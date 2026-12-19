@@ -4,9 +4,9 @@
 
 ## 1. Monorepo layout
 
-`systemcraft/` is the root of **one private development repository**, not a docs submodule. Today it contains `README.md`, `CLAUDE.md` and `docs/`. See [local preview and private setup](../index.html#setup). Open the static HTML locally; it has no build, API or external runtime assets. **Do not enable GitHub Pages.** A private repository alone does not make a Pages site private ([GitHub visibility rules](https://docs.github.com/en/enterprise-cloud@latest/pages/getting-started-with-github-pages/changing-the-visibility-of-your-github-pages-site)). The planned Fastify `/docs` Swagger endpoint is unrelated.
+`systemcraft/` is the root of **one public development repository**, [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft), not a docs submodule. Today it contains `README.md`, `CLAUDE.md`, `.gitignore` and `docs/`. See [local preview, publishing and setup](../index.html#setup). The static HTML has no build, API or external runtime assets. **GitHub Pages** deploys `docs/` from `main` to <https://meet-sukhadiya-142.github.io/systemcraft/>. `docs/.nojekyll` keeps files unchanged, and `docs/source-links.js` opens Markdown links in GitHub's rendered view there. The planned Fastify `/docs` Swagger endpoint is unrelated.
 
-Treat all of `docs/` as internal, including the organiser-derived SOP, model and infrastructure prices, deployment procedures and risk register. External publication requires prior written organiser approval and a disclosure review of the exact files. Keep staging research, the original SOP and private connection details outside this repository. Operational evidence belongs in `evidence/` on approved local storage, excluded from Git. Share records only through the approved submission channel.
+Everything committed is public, including history and the Pages site. Never commit a key, the gateway origin or host mapping, the signing CA bundle, invitation details, the original SOP or staging research. Operational evidence belongs in `evidence/` on approved local storage, excluded from Git by `.gitignore`. Share records only through the approved submission channel. If a secret is pushed, revoke it before removing it; history and forks keep it. Enable GitHub secret scanning and push protection in the repository's security settings.
 
 **Target layout.** Create development directories only with their first real implementation or test. Never place the SPA, migrations, scripts or test suites under `docs/`.
 
@@ -42,8 +42,9 @@ systemcraft/
 ├─ e2e/                        Playwright suites, CSP and performance scripts (E2)
 ├─ infra/                      Dockerfile, docker-compose.yml (+ .dev.yml, .preview.yml, .t1.yml), compose.env.example, Caddyfile,
 │                              Caddyfile.t1, initdb/, backup.sh, smoke.sh (E4)
-├─ docs/                       index.html (diagram source), pricing.html, site.css, explorer.js, prices.js, ARCHITECTURE.md,
-│                              hackathon2_api_sop.md (internal guide), implementation/, systemcraft-architecture-note.pdf
+├─ docs/                       index.html (diagram source), pricing.html, site.css, explorer.js, prices.js, source-links.js,
+│                              .nojekyll, ARCHITECTURE.md, hackathon2_api_sop.md (SOP summary), implementation/,
+│                              systemcraft-architecture-note.pdf, systemcraft-architecture.svg (archived baseline)
 ├─ README.md                   project entry, local preview and links into the blueprint
 ├─ CLAUDE.md                   current state, guide entry points and contributor checks
 ├─ evidence/                   future local records: daily/, release/, eval/ (not committed or published)
@@ -173,7 +174,7 @@ Require one confirmed rate pair per model for the accepted range. Enforce the **
 
 | Topic | Rule |
 |---|---|
-| Model | Trunk-based on private `main` (A§14.6). Merges do not publish documentation. Protected application preview has its own build and deployment. Update `CLAUDE.md` in the same PR when setup, state, paths or validation change. |
+| Model | Trunk-based on public `main` (A§14.6). A merge that changes `docs/` republishes the Pages site, so check the site locally first. Protected application preview has its own build and deployment. Update `CLAUDE.md` in the same PR when setup, state, paths or validation change. |
 | Branches | `<dev>/<task-id>-<slug>`, e.g. `e1/e1-d2-01-queue-fluid`, `e4/e4-d3-01-job-runner`; live < 1 day |
 | Pull requests | < 400 changed lines where possible; one approving review; engine and scenario PRs reviewed by E4 (oracle author); `contract-change` label needs every affected CODEOWNER; the PR template asks for the task ID, tests run, thresholds affected and screenshots for UI |
 | Merging | Squash-merge with a Conventional Commit title; merge windows 13:00, 17:45 (what the checkpoint exercises) and 19:30 (the rest of the day's planned work) ([DAILY-PLAN.md](./DAILY-PLAN.md) §1); a red `main` is fixed before new work. On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag |

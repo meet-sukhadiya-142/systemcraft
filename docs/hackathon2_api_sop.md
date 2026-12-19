@@ -1,6 +1,6 @@
 # Hackathon 2 · API setup for SystemCraft
 
-**Internal only. Do not publish.** This guide is adapted from the organiser SOP. Use the private invitation for the gateway origin, approved host mapping, dashboard location, team key and support channel. Keep those details, the original SOP and all operational evidence out of Git.
+**Public summary.** This guide is adapted from the organiser SOP without its connection details. Use the private invitation for the gateway origin, approved host mapping, dashboard location, team key and support channel. This repository is public: keep those details, the original SOP and all operational evidence out of Git.
 
 ## 1. Choose the environment
 

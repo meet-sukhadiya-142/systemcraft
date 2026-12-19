@@ -7,6 +7,7 @@
   <title>SystemCraft · Architecture guide</title>
   <link rel="stylesheet" href="./site.css">
   <script src="./explorer.js" defer></script>
+  <script src="./source-links.js" defer></script>
 </head>
 <body id="note">
   <a class="skip" href="#architecture">Skip to architecture</a>
@@ -34,7 +35,7 @@
       <p class="callout print-hint">One-page layout selected. Print this page on A4 with backgrounds on and browser headers and footers off. <a href="#architecture">Return to normal printing</a></p>
       <div class="intro">
         <div>
-          <p class="eyebrow"><span class="badge">Private design</span> Blueprint v1.4 <span class="note-only">Architecture note · 20 December 2026</span></p>
+          <p class="eyebrow"><span class="badge">Design only</span> Blueprint v1.4 <span class="note-only">Architecture note · 20 December 2026</span></p>
           <h1 id="page-title">How SystemCraft works</h1>
           <p class="lead">Design a backend, test it under load and compare changes against your latency and budget targets.</p>
         </div>
@@ -546,7 +547,7 @@
     </section>
 
     <section id="setup" class="chapter" aria-labelledby="setup-heading">
-      <p class="eyebrow">Private development</p>
+      <p class="eyebrow">Development</p>
       <h2 id="setup-heading">Setup guides</h2>
       <article class="note" id="api-setup">
         <h3>Hackathon 2 · API setup</h3>
@@ -554,43 +555,40 @@
         <p>Mount the signing CA before Node starts. Confirm deployment attribution, pricing and spending limits. Reject inputs over 100,000 tokens before reservation. The team shares $10, including $1 for qualification and $1.50 protected for the demo.</p>
         <p class="reading"><a href="./hackathon2_api_sop.md">hackathon2_api_sop.md ↗</a><a href="./pricing.html#tokens">14 model list prices</a><a href="#gateway">Gateway design</a></p>
       </article>
-      <h3 class="subheading">One private repository</h3>
-      <p class="lead">Keep GitHub Pages disabled. A private repository alone does not make a Pages site private. The setup guide, prices, operating procedures and risk register are for the team only.</p>
+      <h3 class="subheading">One public repository</h3>
+      <p class="lead">The repository and this GitHub Pages site are public. Pages serves <code>docs/</code> from <code>main</code> unchanged. Never commit a key, the gateway origin or host mapping, the signing CA bundle, the original organiser SOP or operational evidence.</p>
       <div class="disclosures">
         <details open>
           <summary>01 &nbsp; Preview the documentation locally</summary>
-          <p>From the prepared <code>systemcraft/</code> root, open <code>docs/index.html</code> directly or serve the site with Python 3. No application installation, account, database or API key is needed.</p>
-          <pre><code>python3 -m http.server 8080 --bind 127.0.0.1 --directory docs</code></pre>
+          <p>Clone the repository, then open <code>docs/index.html</code> directly or serve the site with Python 3. No application installation, account, database or API key is needed.</p>
+          <pre><code>git clone https://github.com/meet-sukhadiya-142/systemcraft.git
+cd systemcraft
+python3 -m http.server 8080 --bind 127.0.0.1 --directory docs</code></pre>
           <p>Visit <code>http://127.0.0.1:8080/</code>. Stop the server with Ctrl+C. Check every map node, the flow picker, the guide links and the reference page.</p>
         </details>
         <details>
-          <summary>02 &nbsp; Create a private GitHub repository and clone it</summary>
-          <p>Use an approved account. Create an empty <strong>private</strong> repository named <code>systemcraft</code>. Restrict membership to authorised collaborators and leave Pages off. Do not initialise with a README, licence or ignore file. Replace <code>OWNER</code> below and clone into a separate directory.</p>
-          <pre><code>git clone https://github.com/OWNER/systemcraft.git systemcraft-dev
-cd systemcraft-dev
-git branch -M main</code></pre>
-          <p>Copy only the prepared <code>docs/</code> directory and root <code>README.md</code> and <code>CLAUDE.md</code> into the clone. Do not copy the parent workspace, archived research, private connection sheet or secrets.</p>
-          <p>Claude Code can read the existing guide at the repository root. When the application scaffold exists, launch <code>claude</code> from that root and enter <code>/init</code> if supported. Review any proposed changes against real scripts, tests and paths rather than replacing the project rules blindly.</p>
-        </details>
-        <details>
-          <summary>03 &nbsp; Review, commit and push the handoff</summary>
-          <p>Verify the destination is private and approved before pushing. Check the staged files for credentials, raw organiser documents and operational evidence.</p>
+          <summary>02 &nbsp; Review, commit and push changes</summary>
+          <p>Everything pushed is public and stays in the history. Check the staged files for credentials, raw organiser documents and operational evidence. If a secret is ever pushed, revoke it first; deleting the file later does not remove it.</p>
           <pre><code>git add -- README.md CLAUDE.md docs
 git diff --cached --stat
 git status --short
-git commit -m "docs: add SystemCraft architecture and developer guide"
-git push -u origin main</code></pre>
-          <p>Alternatively, if you prefer to use the prepared folder directly, skip the clone and copy steps. In that folder run <code>git init -b main</code> and <code>git remote add origin https://github.com/OWNER/systemcraft.git</code> before the commands above. Use only one approach.</p>
+git commit -m "docs: describe the change"
+git push</code></pre>
         </details>
         <details>
-          <summary>04 &nbsp; Verify access and the one-page note</summary>
-          <p>Confirm visibility is Private and Settings → Pages has no active site or deployment source. Do not publish these files. Any later publication needs prior written organiser approval for the exact material and a separate disclosure review.</p>
-          <p>To refresh the note, open <a href="#note">the print view</a> and print to PDF in Chrome on A4 with backgrounds enabled, headers and footers off. Check one page, the flow, I1 figures and pricing links.</p>
+          <summary>03 &nbsp; Publish with GitHub Pages</summary>
+          <p>In Settings → Pages, choose <strong>Deploy from a branch</strong>, then <code>main</code> and <code>/docs</code>. The site is <a href="https://meet-sukhadiya-142.github.io/systemcraft/">meet-sukhadiya-142.github.io/systemcraft</a>. Each push to <code>main</code> that changes <code>docs/</code> republishes it.</p>
+          <p><code>docs/.nojekyll</code> keeps every file unchanged. On Pages, Markdown links open GitHub's rendered view at the same section.</p>
+        </details>
+        <details>
+          <summary>04 &nbsp; Refresh the one-page note</summary>
+          <p>Open <a href="#note">the print view</a> and print to PDF in Chrome on A4 with backgrounds enabled, headers and footers off. Check one page, the flow, I1 figures and pricing links.</p>
         </details>
         <details>
           <summary>05 &nbsp; Start development in the same repository</summary>
           <p>Start with E4-D1-01 in the <a href="./implementation/DEV-4-PLATFORM.md">platform guide</a>. Create the pnpm workspace, then Vite + React in <code>apps/web</code>, Fastify in <code>apps/server</code> and shared TypeScript modules in <code>packages/</code>. Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
-          <p>Use short branches and reviewed pull requests to <code>main</code>. Update the affected guide and root <code>CLAUDE.md</code> in the same change. Check the site locally. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
+          <p>Use short branches and reviewed pull requests to <code>main</code>. Update the affected guide and root <code>CLAUDE.md</code> in the same change. Check the site locally before merging, because merging to <code>main</code> republishes it. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
+          <p>Claude Code can read the existing guide at the repository root. When the application scaffold exists, launch <code>claude</code> from that root and enter <code>/init</code> if supported. Review any proposed changes against real scripts, tests and paths rather than replacing the project rules blindly.</p>
         </details>
       </div>
     </section>

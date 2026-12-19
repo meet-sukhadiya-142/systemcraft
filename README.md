@@ -2,13 +2,13 @@
 
 SystemCraft is a planned **Architecture Decision Intelligence Platform**. Draw a backend or import an existing one, set traffic and budget targets, then compare changes using one deterministic engine. AI explains the evidence; it does not calculate the numbers.
 
-**Internal design handoff.** Only the documentation works today. Keep this development repository **private** and **GitHub Pages off**. Organiser materials, prices and operational plans are not approved for public release.
+**Design handoff.** Only the documentation works today. This repository and its [GitHub Pages site](https://meet-sukhadiya-142.github.io/systemcraft/) are **public**. Never commit keys, gateway connection details, the original organiser SOP or operational evidence.
 
 ## View the architecture
 
-[One-page PDF for GitHub](./docs/systemcraft-architecture-note.pdf) · [Interactive HTML source](./docs/index.html) · [Six-day scope](./docs/ARCHITECTURE.md#delivery-scope)
+[Interactive site](https://meet-sukhadiya-142.github.io/systemcraft/) · [One-page PDF](./docs/systemcraft-architecture-note.pdf) · [HTML source](./docs/index.html) · [Six-day scope](./docs/ARCHITECTURE.md#delivery-scope)
 
-The PDF is printed from the HTML flow, not maintained separately. GitHub displays the HTML source. Open `docs/index.html` locally or run this from the repository root:
+The PDF is printed from the HTML flow, not maintained separately. GitHub Pages serves `docs/` from `main` unchanged. To preview locally, open `docs/index.html` or run this from the repository root:
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
@@ -25,6 +25,6 @@ Visit `http://127.0.0.1:8080/`. Select a step for its low-level design, a compon
 
 ## Developer references
 
-[Implementation guide](./docs/implementation/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Daily plan](./docs/implementation/DAILY-PLAN.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [Internal API setup](./docs/hackathon2_api_sop.md) · [Agent onboarding](./CLAUDE.md)
+[Implementation guide](./docs/implementation/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Daily plan](./docs/implementation/DAILY-PLAN.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [API setup](./docs/hackathon2_api_sop.md) · [Agent onboarding](./CLAUDE.md)
 
-Use one private `main` branch for documentation and future development. Application code, tests and configuration belong outside `docs/`. See [repository standards](./docs/implementation/REPO-AND-STANDARDS.md) before scaffolding or sharing anything externally.
+Use one `main` branch for documentation and future development; a push that changes `docs/` republishes the site. Application code, tests and configuration belong outside `docs/`. See [repository standards](./docs/implementation/REPO-AND-STANDARDS.md) before scaffolding.

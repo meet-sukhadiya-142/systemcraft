@@ -1,6 +1,6 @@
 # SystemCraft · Implementation Guide
 
-> Build plan for four engineers over six days. **The private documentation works locally; the application is not implemented.** Start with the [interactive HTML architecture](../index.html#architecture) and [delivery scope](../ARCHITECTURE.md#delivery-scope). Keep the repository private and Pages disabled. If a guide disagrees with the blueprint, reconcile it in the same change.
+> Build plan for four engineers over six days. **The documentation works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/); the application is not implemented.** Start with the [interactive HTML architecture](../index.html#architecture) and [delivery scope](../ARCHITECTURE.md#delivery-scope). The repository is public: never commit keys, connection details or evidence. If a guide disagrees with the blueprint, reconcile it in the same change.
 
 Quick references: [failure tests](../index.html#failures) · [base price chart](../pricing.html) · [gateway setup](../hackathon2_api_sop.md) · [one-page note](../systemcraft-architecture-note.pdf).
 
