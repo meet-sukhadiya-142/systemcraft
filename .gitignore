@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Local configuration and secrets (keep the example file)
+.env
+.env.*
+!.env.example
+
+# Dependencies and logs
+node_modules/
+*.log
+
+# Operational evidence, logs and recordings stay on approved local storage
+evidence/

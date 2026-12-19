@@ -1,0 +1,30 @@
+# SystemCraft
+
+SystemCraft is a planned **Architecture Decision Intelligence Platform**. Draw a backend or import an existing one, set traffic and budget targets, then compare changes using one deterministic engine. AI explains the evidence; it does not calculate the numbers.
+
+**Internal design handoff.** Only the documentation works today. Keep this development repository **private** and **GitHub Pages off**. Organiser materials, prices and operational plans are not approved for public release.
+
+## View the architecture
+
+[One-page PDF for GitHub](./docs/systemcraft-architecture-note.pdf) · [Interactive HTML source](./docs/index.html) · [Six-day scope](./docs/ARCHITECTURE.md#delivery-scope)
+
+The PDF is printed from the HTML flow, not maintained separately. GitHub displays the HTML source. Open `docs/index.html` locally or run this from the repository root:
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
+```
+
+Visit `http://127.0.0.1:8080/`. Select a step for its low-level design, a component for its responsibilities or a numbered flow for its data path. No application install, database or API key is needed.
+
+## Design decisions
+
+- [Canvas](./docs/ARCHITECTURE.md#design-canvas) and [engine](./docs/ARCHITECTURE.md#design-engine): edit the graph, highlight the critical path and inspect the calculation behind a number.
+- [Scenario simulation](./docs/ARCHITECTURE.md#design-scenarios): compare surge, scaling and swaps. [Five failure tests and N+1](./docs/ARCHITECTURE.md#failure-tests) reuse that engine on independent copies.
+- [AI decision intelligence](./docs/ARCHITECTURE.md#design-ai): check proposals against the original constraints. [Verification](./docs/ARCHITECTURE.md#design-verification) precedes any recommendation. Policy checks show G4 requirements and G5 findings.
+- [Documentation and sharing](./docs/ARCHITECTURE.md#design-delivery): copy the decision report, export an image or PDF, or share editable JSON. Import rechecks the design in an independent project.
+
+## Developer references
+
+[Implementation guide](./docs/implementation/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Daily plan](./docs/implementation/DAILY-PLAN.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [Internal API setup](./docs/hackathon2_api_sop.md) · [Agent onboarding](./CLAUDE.md)
+
+Use one private `main` branch for documentation and future development. Application code, tests and configuration belong outside `docs/`. See [repository standards](./docs/implementation/REPO-AND-STANDARDS.md) before scaffolding or sharing anything externally.

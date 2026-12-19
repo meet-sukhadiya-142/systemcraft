@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore SystemCraft's planned architecture, data flows, product requirements and six-day implementation guide.">
+  <title>SystemCraft · Architecture guide</title>
+  <link rel="stylesheet" href="./site.css">
+  <script src="./explorer.js" defer></script>
+</head>
+<body id="note">
+  <a class="skip" href="#architecture">Skip to architecture</a>
+  <header class="masthead">
+    <div class="shell mast-inner">
+      <a class="brand" href="./index.html" aria-label="SystemCraft documentation home">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 3 29 10 16 17 3 10Z M3 16 16 23 29 16 M3 22 16 29 29 22"/>
+        </svg>
+        SystemCraft <span>Docs</span>
+      </a>
+      <nav aria-label="Documentation">
+        <a href="#architecture" aria-current="location">Flow</a>
+        <a href="#map">Components</a>
+        <a href="#product">Product</a>
+        <a href="#guide">Guide</a>
+        <a href="#setup">Setup</a>
+      </nav>
+      <a class="reference-link" href="./systemcraft-architecture-note.pdf">One-page PDF <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section id="architecture" aria-labelledby="page-title">
+      <p class="callout print-hint">One-page layout selected. Print this page on A4 with backgrounds on and browser headers and footers off. <a href="#architecture">Return to normal printing</a></p>
+      <div class="intro">
+        <div>
+          <p class="eyebrow"><span class="badge">Private design</span> Blueprint v1.4 <span class="note-only">Architecture note · 20 December 2026</span></p>
+          <h1 id="page-title">How SystemCraft works</h1>
+          <p class="lead">Design a backend, test it under load and compare changes against your latency and budget targets.</p>
+        </div>
+        <div class="actions">
+          <a class="button" href="#api-setup">API setup</a>
+          <a class="button primary" href="./pricing.html">Cost chart · 71 rates ↗</a>
+        </div>
+      </div>
+
+      <div class="journey">
+        <div class="toolbar">
+          <h2 id="flow-title">System flow</h2>
+          <span>Choose a step to open its low-level design</span>
+        </div>
+        <div class="board" id="journey" role="group" aria-labelledby="flow-title">
+          <a class="stage terminal blue" href="#brief" aria-controls="brief">
+            <span class="tag">Start</span><strong>Short requirement or existing architecture</strong><span aria-hidden="true">↓</span>
+          </a>
+          <div class="pillars">
+            <a class="stage blue" href="#canvas-design" aria-controls="canvas-design">
+              <span class="tag">01 / Design</span>
+              <strong>Interactive architecture canvas</strong>
+              <small>AI first draft, components and connections</small>
+            </a>
+            <span class="wire" aria-hidden="true"></span>
+            <a class="stage mint" href="#throughput" aria-controls="throughput">
+              <span class="tag">02 / Calculate</span>
+              <strong>Deterministic throughput &amp; cost engine</strong>
+              <small>Latency, utilisation, bottlenecks and monthly cost</small>
+            </a>
+            <span class="wire" aria-hidden="true"></span>
+            <a class="stage gold" href="#simulation" aria-controls="simulation">
+              <span class="tag">03 / Test</span>
+              <strong>Scenario simulation</strong>
+              <small>Traffic surge, vertical vs horizontal scaling and swaps</small>
+            </a>
+            <span class="wire" aria-hidden="true"></span>
+            <a class="stage violet" href="#intelligence" aria-controls="intelligence">
+              <span class="tag">04 / Compare</span>
+              <strong>AI decision intelligence</strong>
+              <small>Advisor, decision report and AI Architect</small>
+            </a>
+          </div>
+          <a class="stage terminal loop mint" href="#verification" aria-controls="verification">
+            <span aria-hidden="true">↶</span><strong>AI Architect proposals return to the engine for verification</strong>
+          </a>
+          <a class="stage terminal mint" href="#delivery" aria-controls="delivery">
+            <span class="tag">Result</span><strong>Recommended option or limiting evidence</strong><small>Apply, edit, export or share</small><span aria-hidden="true">↓</span>
+          </a>
+        </div>
+        <div class="designs" aria-live="polite">
+          <article id="brief" tabindex="-1">
+            <p class="tag">Low-level design / Input</p>
+            <h3>Start with the user’s requirements</h3>
+            <dl>
+              <div><dt>New design</dt><dd>Describe the system, open a sample or start blank. Confirm requests per second, read share, payload, monthly budget and latency target.</dd></div>
+              <div><dt>Existing design</dt><dd>Open a saved version or copy a shared JSON snapshot. Validate its graph, configuration and data versions. Keep required features and locks.</dd></div>
+              <div><dt>Ready to edit</dt><dd>Resolve conflicting targets. AI can suggest a first draft, but an imported design must be improved in place on a copy, not regenerated.</dd></div>
+            </dl>
+            <p class="reading"><a href="#flow-4">F4 · Draft with AI</a><a href="#flow-9">F9 · Import a copy</a><a href="#optimisation">Worked example</a></p>
+          </article>
+          <article id="canvas-design" tabindex="-1">
+            <p class="tag">Low-level design / 01</p>
+            <h3>Wire the architecture and set the workload</h3>
+            <dl>
+              <div><dt>Canvas · E2</dt><dd>React Flow places a gateway, load balancer, compute, function, relational or NoSQL store, cache and queue or broker. Connect typed sync and async edges.</dd></div>
+              <div><dt>Preview · E2 + E1</dt><dd>A worker validates edits to tiers, replicas, routing and load. Node cards show configuration, edges show operation and hop delay. Highlight the critical path on the canvas.</dd></div>
+              <div><dt>Save · E4</dt><dd>Save after two idle seconds. An invalid graph retains its issues but gets no run. Only current, matching browser and server results show Verified.</dd></div>
+            </dl>
+            <p class="reading"><a href="#editor">Web editor</a><a href="#flow-1">F1 · Edit and preview</a><a href="#flow-2">F2 · Save and verify</a><a href="./implementation/COMPONENT-TAXONOMY.md">Catalog ↗</a></p>
+          </article>
+          <article id="throughput" tabindex="-1">
+            <p class="tag">Low-level design / 02</p>
+            <h3>Find the limiting component and explain its cost</h3>
+            <dl>
+              <div><dt>Propagate · E1</dt><dd>Split reads and writes. Pass cache misses, required writes and async work to the correct nodes. Compare demand to each capacity dimension.</dd></div>
+              <div><dt>Measure</dt><dd>Below 70% is Healthy, 70–95% Warning, above 95% Critical. Trace the slowest active synchronous path. Check queue recovery against its own deadline.</dd></div>
+              <div><dt>Price and decide</dt><dd>Price 730 hours using the base chart, then dated AWS references for gaps. Missing rates withhold cost ranking, not a known throughput failure.</dd></div>
+            </dl>
+            <p class="reading"><a href="#explain">Explain this number</a><a href="#engine">Engine component</a><a href="#flow-8">F8 · Trace a number</a><a href="./pricing.html#example">Eight cost lines ↗</a></p>
+          </article>
+          <article id="simulation" tabindex="-1">
+            <p class="tag">Low-level design / 03</p>
+            <h3>Compare one change at a time</h3>
+            <dl>
+              <div><dt>Baseline · E1</dt><dd>Pin one verified version. Fork 1×, 3× and 5× from that basis. Compare resizing, adding replicas or replacing a compatible component at equal demand.</dd></div>
+              <div><dt>Failure tests</dt><dd>Change one assumption at a time: lose an instance, cool a cache, lose a primary, slow a dependency or lose a zone. Run the same calculation on a copy.</dd></div>
+              <div><dt>N+1 sweep</dt><dd>Lose one serving instance in each eligible tier independently. Show throughput and timing failures separately from budget. No infrastructure changes or automatic fixes.</dd></div>
+            </dl>
+            <p class="reading"><a href="#flow-3">F3 · Simulate traffic</a><a href="#failures">Five failure examples</a><a href="./ARCHITECTURE.md#failure-tests">Calculation rules ↗</a></p>
+          </article>
+          <article id="intelligence" tabindex="-1">
+            <p class="tag">Low-level design / 04</p>
+            <h3>Ask for an explanation or a checked change</h3>
+            <dl>
+              <div><dt>Advisor and report · E3</dt><dd>Turn a question into approved read-only operations. Code compares the options; the model explains the trade-offs using verified evidence.</dd></div>
+              <div><dt>AI Architect · E3 + E1</dt><dd>Propose permitted changes to the current design. Re-evaluate each candidate, preserve mandatory behaviour and compare with doing nothing.</dd></div>
+              <div><dt>Independent review</dt><dd>Review the saved version or proposal against its own run. Check claims before display. Only qualified Crest calls can use the live gateway.</dd></div>
+            </dl>
+            <p class="reading"><a href="#flow-5">F5 · Ask and compare</a><a href="#flow-6">F6 · Optimise</a><a href="#flow-7">F7 · Review</a><a href="#gateway">Gateway</a></p>
+          </article>
+          <article id="verification" tabindex="-1">
+            <p class="tag">Low-level design / Feedback loop</p>
+            <h3>Verify the change before recommending it</h3>
+            <dl>
+              <div><dt>Same target</dt><dd>The engine checks capacity, latency, async deadlines, monthly price and confirmed constraints at the requested workload. A cheaper 1× run cannot win a 5× comparison.</dd></div>
+              <div><dt>Proof</dt><dd>Only a complete search proves the least-cost result within the declared space. An interrupted search is INCOMPLETE, even if it found a feasible candidate.</dd></div>
+              <div><dt>No fit</dt><dd>Use the failed check and limiting node to test a corrective action. Show its calculated effect or direct the user to the Architect. Never ask a model to invent savings.</dd></div>
+            </dl>
+            <p class="reading"><a href="#throughput">Back to the engine</a><a href="#jobs">AI and jobs</a><a href="#flow-10">F10 · Release checks</a><a href="./implementation/INTEGRATION-AND-TESTING.md">Acceptance cases ↗</a></p>
+          </article>
+          <article id="delivery" tabindex="-1">
+            <p class="tag">Low-level design / Output</p>
+            <h3>Keep the evidence with the decision</h3>
+            <dl>
+              <div><dt>Inspect</dt><dd>Show the original and proposed designs, changed components, expected impact, assumptions and limitations. Each figure links to its calculation and source.</dd></div>
+              <div><dt>Apply or edit</dt><dd>Require explicit approval and recheck the version and policy. Reject stale changes. An accepted proposal becomes a new version; editing restarts the flow.</dd></div>
+              <div><dt>Export or share</dt><dd>Copy the checked decision report or export an image, PDF or editable JSON. The recipient imports an independent copy without access to the original project.</dd></div>
+            </dl>
+            <p class="reading"><a href="#canvas-design">Return to the canvas</a><a href="#database">Version storage</a><a href="#sharing">Sharing options</a><a href="#flow-9">F9 · Export</a></p>
+          </article>
+          <a class="back-to-map" href="#journey">↑ Back to system flow</a>
+        </div>
+      </div>
+
+      <div class="note-only">
+        <h2>One engine, two execution sites</h2>
+        <p>React Flow edits the graph. A Web Worker previews it. Fastify runs the same TypeScript engine with pinned inputs on the server. PostgreSQL stores versions, results and traces.</p>
+        <p>Track reads and writes separately. Check the slowest synchronous path and queue deadlines. Utilisation: Healthy below 70%, Warning at 70–95% inclusive, Critical above 95%.</p>
+        <h2>Test a failure without changing the design</h2>
+        <p>Model instance loss, cold cache, primary failure, dependency slowdown or zone loss. N+1 tests each eligible tier independently. Losing one of four tasks leaves three serving but four billed.</p>
+      </div>
+      <p class="reading">Technical architecture <a href="./ARCHITECTURE.md">Full blueprint ↗</a><a href="./ARCHITECTURE.md#delivery-scope">Six-day scope ↗</a><a href="#failures">Failure tests ↓</a></p>
+      <div class="explorer" id="map">
+        <div class="canvas">
+          <div class="toolbar">
+            <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M14 6h4v4M10 18H6v-4"/></svg> Component map</h2>
+            <label class="flow-picker interactive">Trace
+              <select id="flow" aria-label="Trace a data flow">
+                <option value="engine">All connections</option>
+                <option value="flow-1">F1 · Edit and preview</option>
+                <option value="flow-2">F2 · Save and verify</option>
+                <option value="flow-3">F3 · Simulate traffic</option>
+                <option value="flow-4">F4 · Draft with AI</option>
+                <option value="flow-5">F5 · Ask and compare</option>
+                <option value="flow-6">F6 · Optimise a design</option>
+                <option value="flow-7">F7 · Review and fix</option>
+                <option value="flow-8">F8 · Trace a number</option>
+                <option value="flow-9">F9 · Export and import</option>
+                <option value="flow-10">F10 · Build and evaluate</option>
+              </select>
+            </label>
+          </div>
+          <div class="board">
+            <div class="topology" role="group" aria-label="SystemCraft components. Select any component to inspect it.">
+              <a class="node blue" href="#editor" aria-controls="editor">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="17" rx="2"/><path d="M2 8h20M8 8v12M5 5.5h.5M8 5.5h.5"/></svg>
+                <span class="number">01</span><strong>Web editor</strong><small>React · React Flow</small>
+              </a>
+              <span class="wire" data-link="editor api" aria-hidden="true"></span>
+              <a class="node blue" href="#api" aria-controls="api">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M6 6.5h1M6 17.5h1M13 6.5h5M13 17.5h5"/></svg>
+                <span class="number">02</span><strong>API &amp; ingress</strong><small>Caddy · Fastify</small>
+              </a>
+              <span class="wire" data-link="api database" aria-hidden="true"></span>
+              <a class="node gold" href="#database" aria-controls="database">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8.5" ry="3.5"/><path d="M3.5 5.5v13c0 4.7 17 4.7 17 0v-13M3.5 12c0 4.7 17 4.7 17 0"/></svg>
+                <span class="number">03</span><strong>PostgreSQL</strong><small>Versions · Jobs · Posts</small>
+              </a>
+
+              <span class="wire down first" data-link="editor preview" aria-hidden="true"></span>
+              <span class="wire down middle" data-link="api engine" aria-hidden="true"></span>
+              <span class="wire down last async" data-link="database jobs" aria-hidden="true"></span>
+
+              <a class="node blue" href="#preview" aria-controls="preview">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg>
+                <span class="number">04</span><strong>Preview worker</strong><small>Web Worker · Comlink</small>
+              </a>
+              <span class="wire" data-link="preview engine" aria-hidden="true"></span>
+              <a class="node mint" href="#engine" aria-controls="engine">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/></svg>
+                <span class="number">05</span><strong>Decision engine</strong><small>Simulation · Search</small>
+              </a>
+              <span class="wire reverse" data-link="jobs engine" aria-hidden="true"></span>
+              <a class="node violet" href="#jobs" aria-controls="jobs">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="6" rx="1.5"/><path d="M12 8v4M5 16v-4h14v4"/><rect x="2" y="16" width="6" height="6" rx="1.5"/><rect x="16" y="16" width="6" height="6" rx="1.5"/></svg>
+                <span class="number">06</span><strong>AI &amp; jobs</strong><small>pg-boss · Piscina</small>
+              </a>
+
+              <span class="wire down middle reverse" data-link="bundles engine" aria-hidden="true"></span>
+              <span class="wire down last async" data-link="jobs gateway" aria-hidden="true"></span>
+
+              <a class="node gold" href="#tools" aria-controls="tools">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8M10 3v6l-6.5 10A1.4 1.4 0 0 0 5 21h14a1.4 1.4 0 0 0 1.5-2L14 9V3M7 14h10"/></svg>
+                <span class="number">07</span><strong>Offline tools</strong><small>Pricing · Evaluation</small>
+              </a>
+              <span class="wire" data-link="tools bundles" aria-hidden="true"></span>
+              <a class="node gold" href="#bundles" aria-controls="bundles">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4"/></svg>
+                <span class="number">08</span><strong>Data bundles</strong><small>Catalog · Knowledge</small>
+              </a>
+              <a class="node violet last" href="#gateway" aria-controls="gateway">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1-1-9.9A6 6 0 0 1 17.7 7a5.5 5.5 0 0 1 .3 11M9 15l3-3 3 3M12 12v10"/></svg>
+                <span class="number">09</span><strong>Crest gateway</strong><small>Live models · VPN</small>
+              </a>
+            </div>
+          </div>
+          <div class="legend">
+            <span>Call or data</span><span>Background job</span>
+            <span class="hint">Select a component to inspect</span>
+          </div>
+        </div>
+
+        <aside class="inspector" aria-label="Architecture details">
+          <div class="toolbar">
+            <h2>Inspector</h2>
+            <div class="stepper interactive">
+              <button type="button" id="previous" aria-label="Previous detail">←</button>
+              <button type="button" id="next" aria-label="Next detail">→</button>
+            </div>
+          </div>
+          <div class="details" aria-live="polite" aria-atomic="true">
+            <article id="editor" class="blue" tabindex="-1">
+              <p class="tag">01 / Browser · E2</p>
+              <h3>Web editor</h3>
+              <p>Draw a system, open a sample or import an existing design. Explore the model without applying a change.</p>
+              <dl>
+                <dt>Controls</dt><dd>RPS, read share, payload, budget and latency target. Inspect a component to edit its tier or capacity.</dd>
+                <dt>State</dt><dd>React 19 and Zustand keep edits local. The editor saves after two idle seconds and drains pending changes before switching.</dd>
+                <dt>Boundary</dt><dd>Never calculate a verdict in React or send a browser request to a model.</dd>
+              </dl>
+              <a href="./implementation/DEV-2-FRONTEND.md">Frontend guide <span>↗</span></a>
+            </article>
+            <article id="api" class="blue" tabindex="-1">
+              <p class="tag">02 / Application · E4</p>
+              <h3>API &amp; ingress</h3>
+              <p>Caddy terminates HTTPS. Fastify serves the planned application, checks sessions and validates requests before dispatch.</p>
+              <dl>
+                <dt>Inputs</dt><dd>Zod schemas, project scope, head version, requirement revision and a 1 MB body limit.</dd>
+                <dt>Interactions</dt><dd>Run canonical calculations in the pool, store evidence and stream checked job progress over SSE.</dd>
+                <dt>Configuration</dt><dd>One image, with <code>ROLE=all</code> by default. An API-only process can share the database with a worker.</dd>
+              </dl>
+              <a href="./implementation/CONTRACTS.md">API contracts <span>↗</span></a>
+            </article>
+            <article id="database" class="gold" tabindex="-1">
+              <p class="tag">03 / Storage · E4</p>
+              <h3>PostgreSQL</h3>
+              <p>Keep projects, immutable versions, canonical runs, search records and the job queue in one database.</p>
+              <dl>
+                <dt>Write path</dt><dd>Drizzle migrations target PostgreSQL 16. An optimistic head check prevents a late save from overwriting a newer edit.</dd>
+                <dt>Isolation</dt><dd>Each deployment has a separate database. Imported JSON creates an independent copy in the recipient’s scope, not a link to the original project.</dd>
+                <dt>Recovery</dt><dd>Record job ownership, checkpoints and paid reservations before external work.</dd>
+              </dl>
+              <a href="./implementation/DEV-4-PLATFORM.md">Platform guide <span>↗</span></a>
+            </article>
+            <article id="preview" class="blue" tabindex="-1">
+              <p class="tag">04 / Browser · E2 + E1</p>
+              <h3>Preview worker</h3>
+              <p>Move calculations off the UI thread while the engineer edits the diagram.</p>
+              <dl>
+                <dt>Input</dt><dd>Comlink passes the graph and a versioned preview bundle. Panning and layout changes reuse the last result.</dd>
+                <dt>Response</dt><dd>Return per-node health, cost, latency, evidence and unsaved findings. Drop stale replies by sequence and input hash.</dd>
+                <dt>Verification</dt><dd>A preview never certifies itself. Compare the saved result with the server before showing Verified.</dd>
+              </dl>
+              <a href="./implementation/CONTRACTS.md">Worker contract · §7 <span>↗</span></a>
+            </article>
+            <article id="engine" class="mint" tabindex="-1">
+              <p class="tag">05 / Deterministic core · E1</p>
+              <h3>Decision engine</h3>
+              <p>One TypeScript engine runs in the browser and on the server. The same inputs and data versions must give the same result.</p>
+              <dl>
+                <dt>Inputs</dt><dd>Graph, workload, constraints and pinned capacity, latency and pricing data.</dd>
+                <dt>Outputs</dt><dd>Throughput, utilisation, worst synchronous path, monthly cost and a verdict with evidence.</dd>
+                <dt>Decision rule</dt><dd>Search verifies each candidate. Only complete coverage proves the lowest cost within the declared space.</dd>
+              </dl>
+              <a href="./implementation/DEV-1-ENGINE.md">Engine guide <span>↗</span></a>
+            </article>
+            <article id="jobs" class="violet" tabindex="-1">
+              <p class="tag">06 / Application · E3 + E4</p>
+              <h3>AI &amp; jobs</h3>
+              <p>The job runner coordinates drafts, advice, reports, reviews and the Architect. Only the Architect iterates on engine feedback.</p>
+              <dl>
+                <dt>Execution</dt><dd>pg-boss queues work. Piscina runs heavy calculations. Progress is streamed without exposing raw model output.</dd>
+                <dt>Evidence</dt><dd>Resolve allowed fact and claim IDs in code. Recheck graph, policy and proof before Apply.</dd>
+                <dt>Failure</dt><dd>Keep verified work when a model fails. An interrupted search can continue without another model call.</dd>
+              </dl>
+              <a href="./implementation/DEV-3-AI.md">AI guide <span>↗</span></a>
+            </article>
+            <article id="tools" class="gold" tabindex="-1">
+              <p class="tag">07 / Offline · E1 + E4</p>
+              <h3>Offline tools</h3>
+              <p>Prepare the release inputs and independently check the evidence before deployment.</p>
+              <dl>
+                <dt>Pricing</dt><dd>Transcribe the organisers’ chart. Fill only uncovered meters from dated official AWS references and attach the supplementary chart.</dd>
+                <dt>Checks</dt><dd>Compare golden outputs, enumerate small search spaces by brute force and test browser/server parity.</dd>
+                <dt>Access</dt><dd>Keep the documentation private. Submit reviewed artifacts through approved channels. Operational evidence stays outside Git.</dd>
+              </dl>
+              <a href="./implementation/INTEGRATION-AND-TESTING.md">Validation plan <span>↗</span></a>
+            </article>
+            <article id="bundles" class="gold" tabindex="-1">
+              <p class="tag">08 / Release data · E1 + E4</p>
+              <h3>Data bundles</h3>
+              <p>Bundle the catalog, capacity and latency assumptions, prices, rules and reviewed knowledge with each release.</p>
+              <dl>
+                <dt>Selection</dt><dd>The palette uses supported variants. The engine reads registries; AI retrieves relevant cards and evidence by ID.</dd>
+                <dt>Versioning</dt><dd>Verify digests at startup. Never swap in different assumptions during import or replay.</dd>
+                <dt>Failure</dt><dd>A missing price withholds the cost and ranking, not a known throughput failure.</dd>
+              </dl>
+              <a href="./implementation/COMPONENT-TAXONOMY.md">Component catalog <span>↗</span></a>
+            </article>
+            <article id="gateway" class="violet" tabindex="-1">
+              <p class="tag">09 / External · E3</p>
+              <h3>Crest gateway</h3>
+              <p>Only the approved probe and Crest server can make live model calls. Local and protected preview use labelled fixtures.</p>
+              <dl>
+                <dt>Routing</dt><dd>Qualify fast, design, explain and critic profiles on the gateway. An alias alone proves neither capability nor cost.</dd>
+                <dt>Budget</dt><dd>Reserve before dispatch. The $10 total includes a $1 probe cap and $1.50 protected for the demo.</dd>
+                <dt>Outage</dt><dd>Keep deterministic results and explicit replays available. Never substitute simulated output for live evidence.</dd>
+              </dl>
+              <a href="./implementation/DEV-3-AI.md">Gateway rules · §4 <span>↗</span></a>
+            </article>
+
+            <article id="flow-1" data-route="editor preview engine bundles" tabindex="-1">
+              <p class="tag">F1 / Browser</p><h3>Edit and preview</h3>
+              <ol><li>Commit a change to the current graph.</li><li>Send semantic edits to the worker, not movement of the viewport.</li><li>Validate the graph before evaluating. Highlight issues instead of producing numbers for an incomplete design.</li><li>Return metrics to the canvas; only the latest input can update the view.</li></ol>
+              <a href="./implementation/DEV-2-FRONTEND.md">Preview lifecycle <span>↗</span></a>
+            </article>
+            <article id="flow-2" data-route="editor preview api engine database bundles" tabindex="-1">
+              <p class="tag">F2 / Persistence</p><h3>Save and verify</h3>
+              <ol><li>After two idle seconds submit the document and parent version.</li><li>Check access and head. Save invalid but well-formed edits without a run.</li><li>Store or reuse the canonical result. If it times out, the saved version stays pending.</li><li>Compare hashes for the current edit before showing Verified.</li></ol>
+              <a href="./implementation/CONTRACTS.md">Version contract · §5.5 <span>↗</span></a>
+            </article>
+            <article id="flow-3" data-route="editor api engine database bundles preview" tabindex="-1">
+              <p class="tag">F3 / Scenarios</p><h3>Simulate traffic</h3>
+              <ol><li>Pin the original demand, constraints and data snapshot.</li><li>Fork each surge, scaling option or swap from the same basis.</li><li>Compute bottlenecks and costs before ranking eligible options.</li><li>For a failure or N+1 check, evaluate each change independently. Inspect the limiting tier, then reset. Diagnostics never enter the ranking.</li></ol>
+              <a href="./implementation/DEV-1-ENGINE.md">Scenario design <span>↗</span></a>
+            </article>
+            <article id="flow-4" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
+              <p class="tag">F4 / Generation</p><h3>Draft with AI</h3>
+              <ol><li>Parse quantities and ask for missing or conflicting constraints.</li><li>Retrieve mandatory patterns and facts. The model proposes a topology using catalog IDs.</li><li>Code validates, sizes and checks the draft at normal and peak load.</li><li>Show a checked, editable proposal with assumptions. A draft is not a proven optimum.</li></ol>
+              <a href="./implementation/DEV-3-AI.md">Draft pipeline <span>↗</span></a>
+            </article>
+            <article id="flow-5" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
+              <p class="tag">F5 / Decision support</p><h3>Ask and compare</h3>
+              <ol><li>Bind the question to the authorised project and version.</li><li>Check every operation in a read-only plan before executing any.</li><li>Compute the options, rank and recommendation in code.</li><li>Document the comparison with the decision report, including the recommendation or reason no option fits, trade-offs and sources.</li></ol>
+              <a href="./implementation/DEV-3-AI.md">Advisor and reports <span>↗</span></a>
+            </article>
+            <article id="flow-6" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
+              <p class="tag">F6 / Architect</p><h3>Optimise a design</h3>
+              <ol><li>Verify the original version and freeze its constraints, mandatory behaviours and locks.</li><li>Evaluate allowed changes, including doing nothing. AI can propose moves but cannot calculate savings.</li><li>Verify search coverage and show the original, proposed diff and trade-offs.</li><li>Only the user applies an eligible, certified improvement. Drift requires a new run.</li></ol>
+              <a href="#optimisation">See the worked example <span>↓</span></a>
+            </article>
+            <article id="flow-7" data-route="editor api database jobs bundles engine gateway" tabindex="-1">
+              <p class="tag">F7 / Advisory review</p><h3>Review and fix</h3>
+              <ol><li>Pin a saved version or the checked proposal’s own run and policy.</li><li>Give the reviewer evidence without the generator’s rationale or identity.</li><li>Validate each finding and any suggested move before displaying it.</li><li>Fix opens the Architect on a saved version. An unapplied proposal must be applied first.</li></ol>
+              <a href="./implementation/CONTRACTS.md">Findings and jobs <span>↗</span></a>
+            </article>
+            <article id="flow-8" data-route="editor api engine database bundles" tabindex="-1">
+              <p class="tag">F8 / Evidence</p><h3>Trace a number</h3>
+              <ol><li>Select a metric to open its evidence pointer.</li><li>Resolve the calculation and inputs from the stored run.</li><li>Inspect the dated price or capacity source. A delta links to both operands.</li><li>Use the authorised trace for stage timing and origins, not a fresh model call.</li></ol>
+              <a href="./implementation/DEV-4-PLATFORM.md">Tracing and storage <span>↗</span></a>
+            </article>
+            <article id="flow-9" data-route="editor api engine bundles database" tabindex="-1">
+              <p class="tag">F9 / Portability</p><h3>Export and import</h3>
+              <ol><li>Review the content before sharing a file.</li><li>Export an image or PDF for reading, or versioned JSON for editing.</li><li>Validate the schema, graph, variants and bundle digests on import.</li><li>Recompute the run before creating an independent copy. Never trust an uploaded verdict.</li></ol>
+              <a href="#sharing">Export and sharing <span>↓</span></a>
+            </article>
+            <article id="flow-10" data-route="tools bundles engine" tabindex="-1">
+              <p class="tag">F10 / Release</p><h3>Build and evaluate</h3>
+              <ol><li>Validate chart rows and supplementary AWS references offline.</li><li>Freeze the catalog, pricing, knowledge and assumptions with the release.</li><li>Compare the engine with independent examples and test deterministic search.</li><li>Report fixture, live and replay evidence separately. Missing live checks do not pass.</li></ol>
+              <a href="./implementation/INTEGRATION-AND-TESTING.md">Release checks <span>↗</span></a>
+            </article>
+          </div>
+          <a class="back-to-map" href="#map">↑ Back to map</a>
+        </aside>
+      </div>
+      <p class="map-note">This is the planned system, not a running deployment. The one-page note is printed from this HTML flow.</p>
+    </section>
+
+    <section id="product" class="chapter" aria-labelledby="product-heading">
+      <p class="eyebrow">Product requirements</p>
+      <h2 id="product-heading">Start with a design you already have.</h2>
+      <p class="lead">Import a design, test it against the same targets and share a solution without sharing the project.</p>
+      <div class="pair">
+        <article class="feature" id="optimisation">
+          <p class="tag">Existing architecture</p>
+          <h3>Improve, don’t redraw</h3>
+          <p class="screen-only">Open a saved canvas or a SystemCraft JSON export. Confirm required behaviour and locked components. Compare a verified proposal with the original before applying it.</p>
+          <p class="note-only">I1 has a $1,500 monthly budget and a 200 ms target. At 80% reads and 75% cache hits, PostgreSQL sees 200 reads and 200 writes per second. The gateway alone exceeds the budget.</p>
+          <table class="comparison">
+            <caption>I1 · Worked estimate at 1,000 RPS</caption>
+            <thead><tr><th>Metric</th><th>Original</th><th>ALB only</th></tr></thead>
+            <tbody>
+              <tr><th>Monthly cost</th><td>$3,341.34</td><td>$946.14</td></tr>
+              <tr><th>Slowest path</th><td>40.45 ms</td><td>35.45 ms</td></tr>
+              <tr><th>Database load</th><td>80%</td><td>80%</td></tr>
+              <tr><th>Verdict</th><td>Infeasible</td><td>Feasible</td></tr>
+            </tbody>
+          </table>
+          <p class="muted">Reusing the existing load balancer saves $2,395.20 a month if no gateway-only feature is required. Keep the gateway for usage plans, API keys, authorisation, validation, response caching or per-client throttling. Removing it does not reduce database load.</p>
+          <a class="text-link" href="#flow-6">Trace optimisation <span>↑</span></a>
+        </article>
+        <article class="feature" id="sharing">
+          <p class="tag">Documentation and sharing</p>
+          <h3>Share a checked decision</h3>
+          <p>The AI decision report documents the comparison. Code supplies the verdict, cited figures and recommendation. The model explains what changes and why.</p>
+          <ol class="steps">
+            <li><strong>Copy report</strong>Keep the trade-offs, evidence links, assumptions and AI origin together.</li>
+            <li><strong>Export for reading</strong>Choose an image or a PDF with the checked report for this version. Protected links still require access.</li>
+            <li><strong>Export JSON for editing</strong>Review the content first. The recipient imports an independent copy and the engine recalculates it.</li>
+          </ol>
+          <a class="text-link" href="#flow-9">Trace sharing <span>↑</span></a>
+        </article>
+      </div>
+
+      <div class="note-only">
+        <h2>What makes a recommendation defensible</h2>
+        <p>Policy checks separate mandatory requirements (G4) from checklist findings (G5). Missing prices block ranking. Only complete search proves a minimum within the declared space; interruption means INCOMPLETE. The user approves changes.</p>
+        <p>The AI decision report cites engine results. Share a PDF or editable JSON. Protected preview uses <strong>Simulated AI</strong>; live checks require an approved Crest host. Figures are estimates, not measurements.</p>
+        <p class="sources"><strong>Cost basis:</strong> 730 hours, organiser chart, one <a href="https://aws.amazon.com/api-gateway/pricing/">HTTP API</a> in the original, one <a href="https://aws.amazon.com/elasticloadbalancing/pricing/">ALB</a>, four <a href="https://aws.amazon.com/fargate/pricing/">Fargate</a> tasks, two <a href="https://aws.amazon.com/elasticache/pricing/">Redis</a> nodes and <a href="https://aws.amazon.com/rds/postgresql/pricing/">PostgreSQL</a> with 100 GB. AWS us-east-1 references for gaps: <a href="https://aws.amazon.com/vpc/pricing/">two public IPv4 addresses</a> and <a href="https://aws.amazon.com/ec2/pricing/on-demand/">internet egress</a>.</p>
+      </div>
+
+      <h3 class="subheading" id="explain">Explain this number · I1</h3>
+      <p class="lead">The highlighted critical path ends at PostgreSQL on a cache miss. At 75% hits, 200 of 800 reads/s reach the database. Add 200 writes/s and divide by its 500 operations/s capacity: <strong>80% utilisation · Warning</strong>. <a href="#flow-8">Trace the evidence ↑</a></p>
+
+      <h3 class="subheading" id="failures">Five failure tests, one engine</h3>
+      <p class="lead">Each test changes one assumption on a copy. The examples below illustrate the expected results; they do not run a simulation or touch infrastructure.</p>
+      <div class="disclosures" id="failure-list">
+        <details>
+          <summary>Lose one instance <span>Serving capacity</span></summary>
+          <p>I1 loses one of four 500 RPS tasks. Capacity falls to 1,500 RPS, so 1,000 RPS uses 66.67%. All four tasks remain billed.</p>
+        </details>
+        <details>
+          <summary>Cold cache <span>Backing load</span></summary>
+          <p>Cap hits at 20%. I1 now sends 640 misses and 200 writes per second to PostgreSQL. Demand reaches 168% of capacity and the required path becomes unstable.</p>
+        </details>
+        <details>
+          <summary>Primary database failure <span>Failover</span></summary>
+          <p>A loaded single-zone primary fails. A declared Multi-AZ standby can take over at its modelled capacity. A read replica alone is not a standby.</p>
+        </details>
+        <details>
+          <summary>Slow dependency <span>Latency</span></summary>
+          <p>Multiply the selected store or external API’s unloaded latency by five. A 50 ms delay becomes 250 ms and exceeds a 200 ms target before other hops are added.</p>
+        </details>
+        <details>
+          <summary>Lose an availability zone <span>Placement</span></summary>
+          <p>For four tasks evenly split across two zones, two survive. At 1,000 RPS that is 100% utilisation. A single-zone database in the lost zone also loses service.</p>
+        </details>
+      </div>
+      <p class="callout"><strong>N+1 sweep.</strong> Start from the original workload for each eligible pool or primary. Show which loss breaks throughput or timing. Keep budget separate: I1 can survive a task loss even though its original cost exceeds $1,500. <a href="./ARCHITECTURE.md#failure-tests">Calculation rules ↗</a></p>
+      <h3 class="subheading">What the platform needs to verify</h3>
+      <div class="disclosures">
+        <details>
+          <summary>Cloud canvas, AI drafts and design review</summary>
+          <p>Drag or keyboard-place cloud components, connect directed sync or async paths, and adjust tiers and replicas. Start from a requirement or an imported design. AI drafts are checked, not automatically optimal. A separate reviewer flags risks and cites evidence; only the user can request a fix.</p>
+        </details>
+        <details>
+          <summary>Demand, capacity and monthly AWS costs</summary>
+          <p>Compare 1×, 3× and 5× demand and inspect per-node throughput, utilisation and bottlenecks. Use the slowest active synchronous path and a separate async deadline. Price a 730-hour month from the organisers’ chart, using pinned AWS references only for gaps. A missing price withholds ranking.</p>
+        </details>
+        <details>
+          <summary>Policy checks <span>Project compliance</span></summary>
+          <p>G4 checks confirmed mandatory requirements and blocks ineligible recommendations. G5 identifies issues by severity. Missing requirements are not a pass. Neither a checklist nor a model certifies compliance.</p>
+        </details>
+        <details>
+          <summary>Canvas and results dock <span>Planned UI</span></summary>
+          <p>Show configuration on node cards, operation and hop latency on edges, a utilisation legend, auto-layout, minimap and keyboard shortcuts. Put results on the right or below the canvas. Show throughput, latency and explicit drops. If failed-request counts are not modelled, say so instead of displaying zero. Filter messages by Info, Bottleneck, Error or Success.</p>
+        </details>
+      </div>
+      <p class="reading">Design references <a href="./implementation/INTEGRATION-AND-TESTING.md#product-cases">Product checks</a> <a href="./ARCHITECTURE.md">Full blueprint · Markdown</a></p>
+    </section>
+
+    <section id="guide" class="chapter" aria-labelledby="guide-heading">
+      <p class="eyebrow">Implementation plan</p>
+      <h2 id="guide-heading">Four engineers, six days</h2>
+      <p class="lead">Follow the dependency order below. The detailed guides are Markdown source files, not completed application modules.</p>
+      <div class="owners">
+        <a href="./implementation/DEV-1-ENGINE.md"><span>E1 ↗</span><strong>Engine</strong>Traffic, prices, scenarios and proof</a>
+        <a href="./implementation/DEV-2-FRONTEND.md"><span>E2 ↗</span><strong>Frontend</strong>Canvas, worker, results and exports</a>
+        <a href="./implementation/DEV-3-AI.md"><span>E3 ↗</span><strong>AI</strong>Plans, claims, review and gateway</a>
+        <a href="./implementation/DEV-4-PLATFORM.md"><span>E4 ↗</span><strong>Platform</strong>API, storage, knowledge and release</a>
+      </div>
+      <div class="guide-grid">
+        <div>
+          <h3>Delivery sequence</h3>
+          <ol class="days">
+            <li><strong>Contracts first.</strong> Freeze the graph schema, fixtures and module boundaries before parallel development.</li>
+            <li><strong>Model traffic.</strong> Wire preview to the engine, price data and independent oracle cases.</li>
+            <li><strong>Verify edits.</strong> Integrate costs, versioned runs, jobs, AI drafts and grounded answers.</li>
+            <li><strong>Compare designs.</strong> Connect surge, scaling, swaps and the Architect. Test five failures and the N+1 sweep on copies. A certificate is still pending.</li>
+            <li><strong>Check the proof.</strong> Compare search with brute force, verify import/export and qualify live AI on Crest.</li>
+            <li><strong>Freeze and rehearse.</strong> Recheck the final build, publish approved replays and rehearse twice.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>Source guides</h3>
+          <div class="resources">
+            <a href="./implementation/README.md">Overview and technical choices</a>
+            <a href="./implementation/DAILY-PLAN.md">Daily plan and dependencies</a>
+            <a href="./implementation/CONTRACTS.md">API, data models and SQL</a>
+            <a href="./implementation/COMPONENT-TAXONOMY.md">Cloud component taxonomy</a>
+            <a href="./implementation/INTEGRATION-AND-TESTING.md">Integration and validation cases</a>
+            <a href="./implementation/RISKS-AND-DELIVERY.md">Risks and release checklist</a>
+            <a href="./implementation/REPO-AND-STANDARDS.md">Repository and coding standards</a>
+          </div>
+        </div>
+      </div>
+      <p class="callout"><strong>112 planned tasks.</strong> Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/DAILY-PLAN.md#product-integration">See the allocation ↗</a></p>
+    </section>
+
+    <section id="setup" class="chapter" aria-labelledby="setup-heading">
+      <p class="eyebrow">Private development</p>
+      <h2 id="setup-heading">Setup guides</h2>
+      <article class="note" id="api-setup">
+        <h3>Hackathon 2 · API setup</h3>
+        <p>The documentation needs no API key. Use fixtures for the future local app and protected preview. For live qualification, use an approved Crest host on the network or VPN. Get the private origin, model prefix, team key and signing CA bundle from the organisers.</p>
+        <p>Mount the signing CA before Node starts. Confirm deployment attribution, pricing and spending limits. Reject inputs over 100,000 tokens before reservation. The team shares $10, including $1 for qualification and $1.50 protected for the demo.</p>
+        <p class="reading"><a href="./hackathon2_api_sop.md">hackathon2_api_sop.md ↗</a><a href="./pricing.html#tokens">14 model list prices</a><a href="#gateway">Gateway design</a></p>
+      </article>
+      <h3 class="subheading">One private repository</h3>
+      <p class="lead">Keep GitHub Pages disabled. A private repository alone does not make a Pages site private. The setup guide, prices, operating procedures and risk register are for the team only.</p>
+      <div class="disclosures">
+        <details open>
+          <summary>01 &nbsp; Preview the documentation locally</summary>
+          <p>From the prepared <code>systemcraft/</code> root, open <code>docs/index.html</code> directly or serve the site with Python 3. No application installation, account, database or API key is needed.</p>
+          <pre><code>python3 -m http.server 8080 --bind 127.0.0.1 --directory docs</code></pre>
+          <p>Visit <code>http://127.0.0.1:8080/</code>. Stop the server with Ctrl+C. Check every map node, the flow picker, the guide links and the reference page.</p>
+        </details>
+        <details>
+          <summary>02 &nbsp; Create a private GitHub repository and clone it</summary>
+          <p>Use an approved account. Create an empty <strong>private</strong> repository named <code>systemcraft</code>. Restrict membership to authorised collaborators and leave Pages off. Do not initialise with a README, licence or ignore file. Replace <code>OWNER</code> below and clone into a separate directory.</p>
+          <pre><code>git clone https://github.com/OWNER/systemcraft.git systemcraft-dev
+cd systemcraft-dev
+git branch -M main</code></pre>
+          <p>Copy only the prepared <code>docs/</code> directory and root <code>README.md</code> and <code>CLAUDE.md</code> into the clone. Do not copy the parent workspace, archived research, private connection sheet or secrets.</p>
+          <p>Claude Code can read the existing guide at the repository root. When the application scaffold exists, launch <code>claude</code> from that root and enter <code>/init</code> if supported. Review any proposed changes against real scripts, tests and paths rather than replacing the project rules blindly.</p>
+        </details>
+        <details>
+          <summary>03 &nbsp; Review, commit and push the handoff</summary>
+          <p>Verify the destination is private and approved before pushing. Check the staged files for credentials, raw organiser documents and operational evidence.</p>
+          <pre><code>git add -- README.md CLAUDE.md docs
+git diff --cached --stat
+git status --short
+git commit -m "docs: add SystemCraft architecture and developer guide"
+git push -u origin main</code></pre>
+          <p>Alternatively, if you prefer to use the prepared folder directly, skip the clone and copy steps. In that folder run <code>git init -b main</code> and <code>git remote add origin https://github.com/OWNER/systemcraft.git</code> before the commands above. Use only one approach.</p>
+        </details>
+        <details>
+          <summary>04 &nbsp; Verify access and the one-page note</summary>
+          <p>Confirm visibility is Private and Settings → Pages has no active site or deployment source. Do not publish these files. Any later publication needs prior written organiser approval for the exact material and a separate disclosure review.</p>
+          <p>To refresh the note, open <a href="#note">the print view</a> and print to PDF in Chrome on A4 with backgrounds enabled, headers and footers off. Check one page, the flow, I1 figures and pricing links.</p>
+        </details>
+        <details>
+          <summary>05 &nbsp; Start development in the same repository</summary>
+          <p>Start with E4-D1-01 in the <a href="./implementation/DEV-4-PLATFORM.md">platform guide</a>. Create the pnpm workspace, then Vite + React in <code>apps/web</code>, Fastify in <code>apps/server</code> and shared TypeScript modules in <code>packages/</code>. Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
+          <p>Use short branches and reviewed pull requests to <code>main</code>. Update the affected guide and root <code>CLAUDE.md</code> in the same change. Check the site locally. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="shell"><span>SystemCraft · Developer documentation</span><a href="#architecture">Back to top ↑</a></footer>
+</body>
+</html>

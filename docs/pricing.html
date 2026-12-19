@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Internal SystemCraft infrastructure prices, AWS reference meters, worked monthly estimate and model list prices.">
+  <title>Cost reference · SystemCraft</title>
+  <link rel="stylesheet" href="./site.css">
+  <script src="./prices.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#chart">Skip to price chart</a>
+  <header class="masthead">
+    <div class="shell mast-inner">
+      <a class="brand" href="./index.html" aria-label="SystemCraft documentation home">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 3 29 10 16 17 3 10Z M3 16 16 23 29 16 M3 22 16 29 29 22"/>
+        </svg>
+        SystemCraft <span>Docs</span>
+      </a>
+      <nav aria-label="Cost reference">
+        <a href="#chart">Base prices</a>
+        <a href="#example">I1 estimate</a>
+        <a href="#tokens">Model rates</a>
+      </nav>
+      <a class="reference-link" href="./index.html#api-setup">API setup ↗</a>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="chart" aria-labelledby="chart-title">
+      <div class="intro">
+        <div>
+          <p class="eyebrow"><span class="badge">Internal only</span> 18 December 2026</p>
+          <h1 id="chart-title">Base prices for teams</h1>
+          <p class="lead">The organisers’ 71 infrastructure rates, in USD. A dash means no figure was supplied. These are modelling inputs, not live AWS quotes or a list of supported components.</p>
+        </div>
+        <div class="actions">
+          <a class="button" href="./index.html#throughput">Engine design</a>
+          <a class="button primary" href="#example">Trace a bill ↓</a>
+        </div>
+      </div>
+      <div class="disclosures">
+        <details>
+          <summary>How to calculate a monthly estimate <span>730 hours · 2,628,000 seconds</span></summary>
+          <p>For steady traffic, multiply requests per second by 2,628,000, then convert to the row’s billing unit. For scheduled loads, sum the windows first. Divide resource-hours by 730 only for monthly resource rates. Multiply hourly prices by actual hours.</p>
+          <p>Aggregate each meter across the project before applying tiers or free allowances. Extend each cost line using exact decimal rates, round half-even to integer micro-USD, then sum. Round to cents only for display. Missing rates block a complete price, budget verdict and cost ranking; known capacity failures still stand.</p>
+          <p>Use <code>org-chart-2026-12-18</code> first. Only missing meters use pinned official AWS us-east-1 on-demand references. Attach every external rate and derived rule to the final submission. The two examples below are not the full supplementary chart. <a href="./ARCHITECTURE.md#base-prices">Pricing rules · §5.15</a></p>
+        </details>
+      </div>
+      <div class="price-filter" hidden>
+        <label for="filter">Find a row</label>
+        <input type="search" id="filter" placeholder="ID, unit or description" aria-controls="rates" autocomplete="off">
+        <output for="filter" aria-live="polite"><span id="visible-count">71</span> of 71 rates</output>
+      </div>
+      <div class="inventory rates">
+        <table id="rates" aria-labelledby="chart-title">
+          <thead>
+            <tr><th scope="col">Chart ID</th><th scope="col">USD</th><th scope="col">Per</th><th scope="col">RPS</th><th scope="col">ms</th><th scope="col">Size, meter or condition</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">lb.small</th><td>22.27</td><td>instance-month</td><td>1,000</td><td>1</td><td>Load balancer · 1 LCU</td></tr>
+            <tr><th scope="row">lb.medium</th><td>45.63</td><td>instance-month</td><td>5,000</td><td>1</td><td>Load balancer · 5 LCUs</td></tr>
+            <tr><th scope="row">lb.large</th><td>133.23</td><td>instance-month</td><td>20,000</td><td>1</td><td>Load balancer · 20 LCUs</td></tr>
+            <tr><th scope="row">compute.small</th><td>36.04</td><td>instance-month</td><td>250</td><td>20</td><td>1 vCPU · 2 GB</td></tr>
+            <tr><th scope="row">compute.medium</th><td>72.08</td><td>instance-month</td><td>500</td><td>20</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">compute.large</th><td>144.16</td><td>instance-month</td><td>1,000</td><td>20</td><td>4 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">function</th><td>1.03</td><td>1M requests</td><td>—</td><td>30</td><td>512 MB · 100 ms billed</td></tr>
+            <tr><th scope="row">worker</th><td>72.08</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">batch</th><td>0.10</td><td>instance-hour</td><td>—</td><td>—</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">scheduler</th><td>1.00</td><td>1M runs</td><td>—</td><td>—</td><td>First 14M runs per month free</td></tr>
+            <tr><th scope="row">workflow</th><td>0.03</td><td>1,000 steps</td><td>—</td><td>—</td><td>Standard workflow</td></tr>
+            <tr><th scope="row">apigw.tier1</th><td>1.00</td><td>1M HTTP requests</td><td>—</td><td>5</td><td>API Gateway · first 300M per month</td></tr>
+            <tr><th scope="row">apigw.tier2</th><td>0.90</td><td>1M HTTP requests</td><td>—</td><td>5</td><td>API Gateway · above 300M per month</td></tr>
+            <tr><th scope="row">websocket</th><td>1.00</td><td>1M messages</td><td>—</td><td>—</td><td>WebSocket messages</td></tr>
+            <tr><th scope="row">sql.small</th><td>47.45</td><td>instance-month</td><td>500</td><td>5</td><td>Relational DB · 2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">sql.medium</th><td>122.64</td><td>instance-month</td><td>1,500</td><td>5</td><td>Relational DB · 2 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">sql.large</th><td>246.01</td><td>instance-month</td><td>3,000</td><td>5</td><td>Relational DB · 4 vCPU · 16 GB</td></tr>
+            <tr><th scope="row">sql.replica</th><td>122.64</td><td>instance-month</td><td>—</td><td>—</td><td>Read replica · 2 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">sql.storage</th><td>0.12</td><td>GB-month</td><td>—</td><td>—</td><td>Single zone</td></tr>
+            <tr><th scope="row">pooler</th><td>0.02</td><td>vCPU-hour</td><td>—</td><td>—</td><td>Connection pooler</td></tr>
+            <tr><th scope="row">nosql.read</th><td>0.13</td><td>1M reads</td><td>—</td><td>5</td><td>NoSQL read operations</td></tr>
+            <tr><th scope="row">nosql.write</th><td>0.63</td><td>1M writes</td><td>—</td><td>5</td><td>NoSQL write operations</td></tr>
+            <tr><th scope="row">nosql.storage</th><td>0.25</td><td>GB-month</td><td>—</td><td>—</td><td>NoSQL storage</td></tr>
+            <tr><th scope="row">cache.small</th><td>37.96</td><td>instance-month</td><td>10,000</td><td>1</td><td>3 GB</td></tr>
+            <tr><th scope="row">cache.medium</th><td>92.27</td><td>instance-month</td><td>30,000</td><td>1</td><td>6 GB</td></tr>
+            <tr><th scope="row">cache.large</th><td>127.90</td><td>instance-month</td><td>60,000</td><td>1</td><td>13 GB</td></tr>
+            <tr><th scope="row">broker.small</th><td>33.29</td><td>broker-month</td><td>1,000</td><td>5</td><td>2 vCPU · 2 GB</td></tr>
+            <tr><th scope="row">broker.medium</th><td>148.92</td><td>broker-month</td><td>10,000</td><td>5</td><td>2 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">broker.large</th><td>297.84</td><td>broker-month</td><td>20,000</td><td>5</td><td>4 vCPU · 16 GB</td></tr>
+            <tr><th scope="row">queue</th><td>0.40</td><td>1M requests</td><td>—</td><td>—</td><td>Message queue</td></tr>
+            <tr><th scope="row">dlq</th><td>0.40</td><td>1M requests</td><td>—</td><td>—</td><td>Dead-letter queue</td></tr>
+            <tr><th scope="row">pubsub</th><td>0.50</td><td>1M publishes</td><td>—</td><td>—</td><td>Notifications</td></tr>
+            <tr><th scope="row">stream</th><td>10.95</td><td>shard-month</td><td>—</td><td>—</td><td>Provisioned stream</td></tr>
+            <tr><th scope="row">etl</th><td>0.44</td><td>DPU-hour</td><td>—</td><td>—</td><td>ETL processing</td></tr>
+            <tr><th scope="row">warehouse</th><td>0.38</td><td>RPU-hour</td><td>—</td><td>—</td><td>Data warehouse</td></tr>
+            <tr><th scope="row">objectstore</th><td>0.02</td><td>GB-month</td><td>—</td><td>—</td><td>Object storage</td></tr>
+            <tr><th scope="row">search</th><td>82.49</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">cdn</th><td>0.09</td><td>GB out</td><td>—</td><td>—</td><td>CDN data transfer</td></tr>
+            <tr><th scope="row">dns.zone</th><td>0.50</td><td>zone-month</td><td>—</td><td>—</td><td>DNS hosted zone</td></tr>
+            <tr><th scope="row">dns.query</th><td>0.40</td><td>1M queries</td><td>—</td><td>—</td><td>DNS queries</td></tr>
+            <tr><th scope="row">waf.acl</th><td>5.00</td><td>list-month</td><td>—</td><td>—</td><td>Web ACL · until 31 January 2027</td></tr>
+            <tr><th scope="row">waf.rule</th><td>1.00</td><td>rule-month</td><td>—</td><td>—</td><td>WAF rule · until 31 January 2027</td></tr>
+            <tr><th scope="row">waf.request</th><td>0.60</td><td>1M requests</td><td>—</td><td>—</td><td>WAF inspection · no stated expiry</td></tr>
+            <tr><th scope="row">auth</th><td>0.02</td><td>monthly active user</td><td>—</td><td>—</td><td>First 10,000 active users per month free</td></tr>
+            <tr><th scope="row">email</th><td>0.10</td><td>1,000 emails</td><td>—</td><td>—</td><td>Outbound</td></tr>
+            <tr><th scope="row">secrets</th><td>0.40</td><td>secret-month</td><td>—</td><td>—</td><td>Secret storage</td></tr>
+            <tr><th scope="row">logging</th><td>0.50</td><td>GB ingested</td><td>—</td><td>—</td><td>Log ingestion</td></tr>
+            <tr><th scope="row">monitoring</th><td>0.30</td><td>custom metric-month</td><td>—</td><td>—</td><td>Monitoring</td></tr>
+            <tr><th scope="row">nat.base</th><td>32.85</td><td>gateway-month</td><td>—</td><td>—</td><td>NAT gateway · Ohio</td></tr>
+            <tr><th scope="row">nat.data</th><td>0.05</td><td>GB</td><td>—</td><td>—</td><td>NAT data processing · Ohio</td></tr>
+            <tr><th scope="row">vm.t4g.micro</th><td>6.13</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 1 GB</td></tr>
+            <tr><th scope="row">vm.t4g.small</th><td>12.26</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 2 GB</td></tr>
+            <tr><th scope="row">vm.t4g.medium</th><td>24.53</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">vm.t4g.large</th><td>49.06</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">vm.t4g.xlarge</th><td>98.11</td><td>instance-month</td><td>—</td><td>—</td><td>4 vCPU · 16 GB</td></tr>
+            <tr><th scope="row">vm.t3.micro</th><td>7.59</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 1 GB</td></tr>
+            <tr><th scope="row">vm.t3.small</th><td>15.18</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 2 GB</td></tr>
+            <tr><th scope="row">vm.t3.medium</th><td>30.37</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">vm.t3.large</th><td>60.74</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">vm.t3.xlarge</th><td>121.47</td><td>instance-month</td><td>—</td><td>—</td><td>4 vCPU · 16 GB</td></tr>
+            <tr><th scope="row">vm.m7g.medium</th><td>29.78</td><td>instance-month</td><td>—</td><td>—</td><td>1 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">vm.m7g.large</th><td>59.57</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">vm.m7g.xlarge</th><td>119.14</td><td>instance-month</td><td>—</td><td>—</td><td>4 vCPU · 16 GB</td></tr>
+            <tr><th scope="row">vm.m7g.2xlarge</th><td>238.27</td><td>instance-month</td><td>—</td><td>—</td><td>8 vCPU · 32 GB</td></tr>
+            <tr><th scope="row">vm.c7g.medium</th><td>26.50</td><td>instance-month</td><td>—</td><td>—</td><td>1 vCPU · 2 GB</td></tr>
+            <tr><th scope="row">vm.c7g.large</th><td>52.93</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 4 GB</td></tr>
+            <tr><th scope="row">vm.r7g.medium</th><td>39.13</td><td>instance-month</td><td>—</td><td>—</td><td>1 vCPU · 8 GB</td></tr>
+            <tr><th scope="row">vm.r7g.large</th><td>78.18</td><td>instance-month</td><td>—</td><td>—</td><td>2 vCPU · 16 GB</td></tr>
+            <tr><th scope="row">vm.r7g.xlarge</th><td>156.37</td><td>instance-month</td><td>—</td><td>—</td><td>4 vCPU · 32 GB</td></tr>
+            <tr><th scope="row">vm.r7g.2xlarge</th><td>312.73</td><td>instance-month</td><td>—</td><td>—</td><td>8 vCPU · 64 GB</td></tr>
+            <tr><th scope="row">k8s.cluster</th><td>73.00</td><td>cluster-month</td><td>—</td><td>—</td><td>EKS · standard support</td></tr>
+          </tbody>
+        </table>
+        <p class="no-rates" hidden>No matching rates. Clear the search or try a shorter term.</p>
+      </div>
+    </section>
+
+    <section class="chapter" id="example" aria-labelledby="example-title">
+      <p class="eyebrow">Worked example · I1 at 1×</p>
+      <h2 id="example-title">Where the $3,341.34 goes</h2>
+      <p class="lead">1,000 requests/s, 80% reads, 2 KB payload, steady for 730 hours. The two AWS references fill gaps in the base chart. Both are us-east-1 on-demand rates retrieved 17 December 2026.</p>
+      <div class="pair">
+        <article class="note">
+          <h3>Six organiser lines</h3>
+          <table class="comparison">
+            <caption>Monthly USD · 2,628M HTTP requests</caption>
+            <thead><tr><th>Component</th><th>Quantity × rate</th><th>Cost</th></tr></thead>
+            <tbody>
+              <tr><th>Gateway</th><td>300 × 1 + 2,328 × 0.90</td><td>2,395.20</td></tr>
+              <tr><th>ALB</th><td>1 × 45.63</td><td>45.63</td></tr>
+              <tr><th>Compute</th><td>4 × 72.08</td><td>288.32</td></tr>
+              <tr><th>Redis</th><td>2 × 92.27</td><td>184.54</td></tr>
+              <tr><th>PostgreSQL</th><td>1 × 47.45</td><td>47.45</td></tr>
+              <tr><th>Storage</th><td>100 × 0.12</td><td>12.00</td></tr>
+            </tbody>
+          </table>
+          <p>The medium ALB includes 5 LCUs. Don’t bill them again.</p>
+        </article>
+        <article class="note">
+          <h3>Two AWS references</h3>
+          <p><a href="https://aws.amazon.com/vpc/pricing/">Public IPv4</a> · 2 addresses × 730 hours × $0.005 = <strong>$7.30</strong>.<br><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261214171413/us-east-1/index.csv">AmazonVPC offer (CSV)</a> · <code>4GQUNXTFWVSGPUZK</code></p>
+          <p><a href="https://aws.amazon.com/ec2/pricing/on-demand/">Internet egress</a> · 800 read responses/s × 2,048 bytes × 2,628,000 seconds ÷ 2³⁰ = 4,010.009765625 GB. At $0.09/GB: <strong>$360.900879</strong>.<br><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/20261216201215/us-east-1/index.csv">AWSDataTransfer offer (CSV)</a> · <code>HQEH3ZWJVT46JHRG</code></p>
+          <p>Before display rounding: $3,341.340879. Removing only the gateway leaves $946.140879. <a href="./index.html#optimisation">Check eligibility and trade-offs →</a></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="chapter" id="tokens" aria-labelledby="tokens-title">
+      <p class="eyebrow">Separate team budget · 30 November 2026</p>
+      <h2 id="tokens-title">Model list prices</h2>
+      <p class="lead">Internal SOP rates per million tokens for the accepted input range. SystemCraft rejects prompts above 100,000 tokens for every model. List prices neither enter infrastructure estimates nor authorise API spending.</p>
+      <p class="callout"><strong>Planning example.</strong> At 5,000 input and 1,500 output tokens, one Opus 5.5 review costs $0.05. Eight reviews cost $0.40. Actual usage and confirmed billing determine spend. <a href="./implementation/INTEGRATION-AND-TESTING.md#live-budget">Evaluation budget ↗</a></p>
+      <div class="inventory">
+        <table aria-labelledby="tokens-title">
+          <thead><tr><th scope="col">Model suffix</th><th scope="col">Input USD</th><th scope="col">Output USD</th><th scope="col">Prompt length</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">haiku-5-5</th><td data-label="Input USD">0.10</td><td data-label="Output USD">0.50</td><td data-label="Prompt">Up to 100,000 tokens inclusive</td></tr>
+            <tr><th scope="row">haiku-4-5-20251001</th><td data-label="Input USD">1</td><td data-label="Output USD">5</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">sonnet-5-5</th><td data-label="Input USD">2</td><td data-label="Output USD">10</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">sonnet-5</th><td data-label="Input USD">2</td><td data-label="Output USD">10</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">sonnet-4-6</th><td data-label="Input USD">3</td><td data-label="Output USD">15</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">opus-5-5</th><td data-label="Input USD">4</td><td data-label="Output USD">20</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">opus-5</th><td data-label="Input USD">5</td><td data-label="Output USD">25</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">opus-4-8</th><td data-label="Input USD">5</td><td data-label="Output USD">25</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">opus-4-7</th><td data-label="Input USD">5</td><td data-label="Output USD">25</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">opus-4-6</th><td data-label="Input USD">5</td><td data-label="Output USD">25</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">opus-4-5-20251101</th><td data-label="Input USD">5</td><td data-label="Output USD">25</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">fable-5-2</th><td data-label="Input USD">8</td><td data-label="Output USD">40</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">fable-5-1</th><td data-label="Input USD">10</td><td data-label="Output USD">50</td><td data-label="Prompt">Flat rate</td></tr>
+            <tr><th scope="row">fable-5</th><td data-label="Input USD">10</td><td data-label="Output USD">50</td><td data-label="Prompt">Flat rate</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="reading"><a href="./index.html#api-setup">API setup</a><a href="./hackathon2_api_sop.md">Internal SOP · Markdown</a><a href="./implementation/DEV-3-AI.md">Qualification and billing rules</a></p>
+    </section>
+  </main>
+  <footer class="shell"><a href="./index.html">← SystemCraft architecture</a><a href="#chart">Back to prices ↑</a></footer>
+</body>
+</html>
