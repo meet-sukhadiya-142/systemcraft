@@ -1,0 +1,11 @@
+{
+  "code": "E_VALIDATION",
+  "message": "What-if scenarios are not available yet",
+  "details": [
+    {
+      "field": "/scenario/kind"
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

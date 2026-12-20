@@ -86,7 +86,8 @@ const CursorKey = z.tuple([
   ProjectId,
 ]);
 
-function encodeCursor(updatedAt: string, id: string): string {
+/** The opaque `next` cursor: the last row's updated_at as PostgreSQL prints it, and its ID. */
+export function encodeCursor(updatedAt: string, id: string): string {
   return Buffer.from(JSON.stringify([updatedAt, id]), 'utf8').toString('base64url');
 }
 

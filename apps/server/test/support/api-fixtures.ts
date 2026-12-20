@@ -5,6 +5,7 @@ import {
   CatalogResponse,
   CreateProjectRequest,
   CreateProjectResponse,
+  DerivationResponse,
   ErrorEnvelope,
   GetProjectResponse,
   HealthResponse,
@@ -19,12 +20,14 @@ import {
   RenameProjectRequest,
   RenameProjectResponse,
   RunRequest,
+  RunResponse,
   SavedVersion,
   SaveVersionRequest,
   SessionRequest,
   SessionResponse,
   SetHeadRequest,
   SetHeadResponse,
+  StoredRun,
   VersionDetail,
   VersionDiff,
 } from '@systemcraft/domain';
@@ -59,6 +62,9 @@ export const API_FIXTURE_SCHEMAS = {
   'set-head-request': SetHeadRequest,
   'set-head-response': SetHeadResponse,
   'run-request': RunRequest,
+  'run-response': RunResponse,
+  'stored-run': StoredRun,
+  derivation: DerivationResponse,
   error: ErrorEnvelope,
 } as const satisfies Record<string, z.ZodType>;
 
