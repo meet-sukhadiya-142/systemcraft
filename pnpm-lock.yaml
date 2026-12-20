@@ -301,6 +301,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../catalog
       '@systemcraft/domain':
         specifier: workspace:*
         version: link:../domain
