@@ -37,8 +37,7 @@
         "label": "App tier",
         "tier": "compute.medium",
         "config": {
-          "replicas": 6,
-          "autoscaling": "off"
+          "replicas": 6
         }
       },
       {

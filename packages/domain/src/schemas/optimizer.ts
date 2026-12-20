@@ -107,6 +107,13 @@ export const SearchSpace = z.strictObject({
 });
 export type SearchSpace = z.infer<typeof SearchSpace>;
 
+/**
+ * [errata 2026-12-21] What the pure declareSpace() returns: the space without its server ID. The server's
+ * declareScope port assigns `scopeId` when it stores the scope; spaceDigest is computed over this shape.
+ */
+export const DeclaredSpace = SearchSpace.omit({ scopeId: true });
+export type DeclaredSpace = z.infer<typeof DeclaredSpace>;
+
 export const SizingTarget = z.strictObject({
   regimes: z.array(Regime),
   feasibilityMode: Constraints.shape.feasibilityMode,
@@ -277,8 +284,15 @@ export const CandidateEvent = z.strictObject({
 });
 export type CandidateEvent = z.infer<typeof CandidateEvent>;
 
+/**
+ * [errata 2026-12-21] A candidate as the pure enumerate() (or an agent pipeline) produces it: no server ID. The server
+ * assigns `candidateId` when it stores the candidate_evals row; streamed and stored candidates are CandidateEvents.
+ */
+export const ComputedCandidate = CandidateEvent.omit({ candidateId: true });
+export type ComputedCandidate = z.infer<typeof ComputedCandidate>;
+
 export const SearchEvent = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('candidate'), candidate: CandidateEvent }),
+  z.strictObject({ kind: z.literal('candidate'), candidate: ComputedCandidate }),
   /** After every settled position. */
   z.strictObject({ kind: z.literal('checkpoint'), continuation: ContinuationRecord }),
 ]);
@@ -307,15 +321,17 @@ export const SearchSummary = z
         branches: z.array(CertificateBranch),
       })
       .optional(),
-    /** Present exactly when status = INCOMPLETE. */
+    /** Present exactly when status = INCOMPLETE and stopReason ≠ 'unpriced' (the same snapshot cannot resume it). */
     continuation: ContinuationRecord.optional(),
   })
   .superRefine((summary, ctx) => {
     const incomplete = summary.status === 'INCOMPLETE';
-    if (incomplete !== (summary.continuation !== undefined)) {
+    const resumable = incomplete && summary.stopReason !== 'unpriced';
+    if (resumable !== (summary.continuation !== undefined)) {
       ctx.addIssue({
         code: 'custom',
-        message: 'continuation is present exactly when status is INCOMPLETE',
+        message:
+          'continuation is present exactly when status is INCOMPLETE and stopReason is not unpriced',
         path: ['continuation'],
       });
     }
@@ -336,7 +352,7 @@ export const CoverageRecord = z.strictObject({
   slice: Slice,
   counts: SearchCounts,
   complete: z.boolean(),
-  /** null when complete; "Continue search" resumes from it. */
+  /** null when complete or stopped unpriced; "Continue search" resumes from it. */
   continuation: ContinuationRecord.nullable(),
   /** The stored run of the incumbent or winner. */
   incumbentRunId: RunId.nullable(),

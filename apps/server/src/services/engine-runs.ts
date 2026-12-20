@@ -170,7 +170,7 @@ export async function getDerivation(
   const result = ValidResult.parse(row.result);
   if (!Object.hasOwn(result.derivations, pointer)) {
     throw new AppError('E_NOT_FOUND', `No derivation for ${pointer}`, {
-      details: [{ field: 'pointer' }],
+      details: [{ field: '/pointer' }],
     });
   }
   const derivation = deps.engine.explain(result, pointer);

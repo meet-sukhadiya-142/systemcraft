@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ClarificationId,
   FindingId,
   JobId,
   MessageId,
@@ -9,6 +10,7 @@ import {
   RunId,
   ScenarioSetId,
   Sha256Hex,
+  Slug,
   ThreadId,
   VersionId,
 } from '../ids.js';
@@ -18,6 +20,7 @@ import { DateOrTimestamp, HttpUrl, MicroUsd, Revision, Timestamp } from './commo
 import {
   ComponentTypeId,
   EdgeSwapTarget,
+  InputOrigin,
   MoveId,
   NodeSwapTarget,
   ScenarioSpec,
@@ -40,7 +43,7 @@ import { Comparison, ScenarioOption } from './scenarios.js';
 
 const Id = z.string().min(1);
 const CapabilityLevel = z.enum(['must', 'should']);
-/** [start, end] offsets into the requirement text. */
+/** [start, end) offsets in UTF-16 code units of the NFC-normalised requirement text; end-exclusive, as String#slice. */
 const TextSpan = z
   .tuple([z.number().int().nonnegative(), z.number().int().nonnegative()])
   .refine(([start, end]) => start <= end, { message: 'A span ends at or after its start' });
@@ -100,11 +103,14 @@ export const ParsedSpan = z.strictObject({
   span: TextSpan,
   value: z.number(),
   unit: z.string(),
+  /** 'p99 300ms' → 99; null when the text names no percentile (DEV-3 E3-D1-04). */
+  percentile: z.number().int().min(1).max(99).nullable(),
   /** Fields the surrounding words allow, e.g. ['budgetUsd']. */
   candidateFields: z.array(z.string()),
+  /** `by: 'user'` when a clarification answer bound it. */
   binding: z
     .union([
-      z.strictObject({ field: Id, by: z.enum(['code', 'model']) }),
+      z.strictObject({ field: Id, by: z.enum(['code', 'model', 'user']) }),
       z.strictObject({ rejected: z.string() }),
     ])
     .nullable(),
@@ -143,7 +149,7 @@ export const ClarificationOption = z.discriminatedUnion('kind', [
 export type ClarificationOption = z.infer<typeof ClarificationOption>;
 
 export const Clarification = z.strictObject({
-  clarificationId: Id,
+  clarificationId: ClarificationId,
   /** SHA-256 of the NFC-normalised requirement text. */
   textHash: Sha256Hex,
   items: z.array(
@@ -163,7 +169,7 @@ export type Clarification = z.infer<typeof Clarification>;
 
 /** Bound to one clarification and the exact text it was raised on; every item is answered exactly once (else 422). */
 export const ClarificationAnswers = z.strictObject({
-  clarificationId: Id,
+  clarificationId: ClarificationId,
   sourceJobId: JobId,
   textHash: Sha256Hex,
   items: z
@@ -249,10 +255,13 @@ export const AdvisorStep = z.union([
 export type AdvisorStep = z.infer<typeof AdvisorStep>;
 
 export const ADVISOR_PLAN_MAX_STEPS = 4;
-/** LLM output of `advisor_plan`. The intent-specific tool allow-list is validated in code. */
+/**
+ * LLM output of `advisor_plan`. The intent-specific tool allow-list is validated in code. A concept question is exactly
+ * one getCards step with 1–3 card IDs (A§10.6; A§11.1 errata 2026-12-21).
+ */
 export const AdvisorPlan = z.discriminatedUnion('intent', [
   z.strictObject({ intent: z.literal('out_of_scope'), steps: z.tuple([]) }),
-  z.strictObject({ intent: z.literal('concept'), steps: z.array(GetCardsStep) }),
+  z.strictObject({ intent: z.literal('concept'), steps: z.tuple([GetCardsStep]) }),
   z.strictObject({
     intent: z.enum(['explain_metric', 'what_if', 'compare_options', 'recommend_fix']),
     steps: z.array(AdvisorStep).max(ADVISOR_PLAN_MAX_STEPS),
@@ -331,7 +340,7 @@ export const LLM_OUTPUT_SCHEMAS = {
 } as const;
 export type LlmOutputSchemaName = keyof typeof LLM_OUTPUT_SCHEMAS;
 
-/** DEV-3 §5 output schema per task. */
+/** CONTRACTS §3.7 [GD] (DEV-3 §5): the output schema per task; packages/ai re-exports this map. */
 export const TASK_OUTPUT_SCHEMA: Readonly<Record<TaskId, LlmOutputSchemaName>> = {
   extract: 'RequirementSpec',
   topology: 'TopologyProposal',
@@ -377,6 +386,42 @@ export function LLMResult<T extends z.ZodType>(value: T) {
     z.strictObject({ ...llmResultMeta, status: LlmFailureStatus, code: Id }),
   ]);
 }
+
+/**
+ * [GD-8] `fixtures/llm/<task>/<scenarioId>/<attempt>.json` (DEV-3 §4): a synthetic response for the fixture transport.
+ * Never 'blocked': budget, context and rate blocks happen before any transport. An `ok` response parses with its task's
+ * output schema; the other statuses carry what the transport would have received (invalid JSON, a cut-off answer…).
+ */
+export const LlmFixture = z
+  .strictObject({
+    match: z.strictObject({ task: TaskId, scenarioId: Slug, promptVersion: Id }),
+    status: z.enum(['ok', 'refused', 'incomplete', 'invalid', 'error']),
+    /** The task's output JSON, or raw text. */
+    response: z.unknown(),
+    usage: llmResultMeta.usage,
+  })
+  .superRefine((fixture, ctx) => {
+    const name = TASK_OUTPUT_SCHEMA[fixture.match.task];
+    if (fixture.status === 'ok' && !LLM_OUTPUT_SCHEMAS[name].safeParse(fixture.response).success) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `An ok fixture's response parses with ${name}`,
+        path: ['response'],
+      });
+    }
+  });
+export type LlmFixture = z.infer<typeof LlmFixture>;
+
+/** `text:<SHA-256 of the normalised text>`, `<kind>:<inputHash of the pinned version>` or `<kind>:default`. */
+export const LLM_FIXTURE_INDEX_KEY =
+  /^(?:text:[0-9a-f]{64}|(?:draft|advise|report|architect|review):(?:[0-9a-f]{64}|default))$/;
+
+/**
+ * [GD-8] `fixtures/llm/index.json` (DEV-3 §4): routing key → scenarioId. The server tags the job `fixture:<scenarioId>`
+ * at submission; a job no key matches is tagged `fixture:unknown`.
+ */
+export const LlmFixtureIndex = z.record(z.string().regex(LLM_FIXTURE_INDEX_KEY), Slug);
+export type LlmFixtureIndex = z.infer<typeof LlmFixtureIndex>;
 
 const RunPointer = z.strictObject({ runId: RunId, pointer: JsonPointer });
 
@@ -465,18 +510,25 @@ export const DecisionReport = z.strictObject({
 });
 export type DecisionReport = z.infer<typeof DecisionReport>;
 
-export const AdvisorMessage = z.strictObject({
-  messageId: MessageId,
-  threadId: ThreadId,
-  versionId: VersionId,
-  role: z.enum(['user', 'assistant']),
-  question: z.string().optional(),
-  plan: AdvisorPlan.optional(),
-  toolResults: z.array(z.strictObject({ tool: Id, ref: z.string() })).optional(),
-  answer: RenderedAnswer.optional(),
-  suggestedScenarios: z.array(ScenarioSpec).optional(),
-  createdAt: Timestamp,
-});
+export const AdvisorMessage = z
+  .strictObject({
+    messageId: MessageId,
+    threadId: ThreadId,
+    versionId: VersionId,
+    role: z.enum(['user', 'assistant']),
+    question: z.string().optional(),
+    plan: AdvisorPlan.optional(),
+    toolResults: z.array(z.strictObject({ tool: Id, ref: z.string() })).optional(),
+    answer: RenderedAnswer.optional(),
+    suggestedScenarios: z.array(ScenarioSpec).optional(),
+    /** A§12.5: an answer pins its knowledge, prompt, schema and route versions; a user message has none. */
+    versions: z.record(z.string(), z.string()).optional(),
+    createdAt: Timestamp,
+  })
+  .refine((message) => (message.role === 'assistant') === (message.versions !== undefined), {
+    message: 'An assistant message pins its versions; a user message has none',
+    path: ['versions'],
+  });
 export type AdvisorMessage = z.infer<typeof AdvisorMessage>;
 
 /** [GD, errata 2026-12-19] What checklist() (G5), the preview worker and R1 produce; no storage identity. */
@@ -520,17 +572,36 @@ export const Counterfactual = z.strictObject({
 });
 export type Counterfactual = z.infer<typeof Counterfactual>;
 
-export const G0Report = z.strictObject({
-  /** Every parsed quantity, bound, rejected or queried. */
-  spans: z.array(ParsedSpan),
-  resolved: z.array(
-    z.strictObject({ name: StatedInputName, value: z.number(), unit: z.string(), span: TextSpan }),
-  ),
-  missing: z.array(z.string()),
-  conflicts: z.array(z.strictObject({ name: z.string(), spans: z.array(TextSpan) })),
-  status: z.enum(['pass', 'needs_confirmation']),
-  clarification: Clarification.nullable(),
-});
+export const G0Report = z
+  .strictObject({
+    /** Every parsed quantity, bound, rejected or queried. */
+    spans: z.array(ParsedSpan),
+    resolved: z.array(
+      z.strictObject({
+        name: StatedInputName,
+        value: z.number(),
+        unit: z.string(),
+        /** null for a typed answer, which has no source text. */
+        span: TextSpan.nullable(),
+        /** 'user' when a clarification answer fixed it; a default never overwrites it. */
+        origin: InputOrigin.extract(['draft', 'user']),
+      }),
+    ),
+    missing: z.array(z.string()),
+    conflicts: z.array(z.strictObject({ name: z.string(), spans: z.array(TextSpan) })),
+    status: z.enum(['pass', 'needs_confirmation']),
+    clarification: Clarification.nullable(),
+  })
+  .refine(
+    (report) => {
+      const asks = (report.clarification?.items.length ?? 0) > 0;
+      return (report.status === 'needs_confirmation') === asks;
+    },
+    {
+      message: "status is 'needs_confirmation' exactly when the clarification has items",
+      path: ['status'],
+    },
+  );
 export type G0Report = z.infer<typeof G0Report>;
 
 export const CoverageReport = z

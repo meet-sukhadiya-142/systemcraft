@@ -119,7 +119,7 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 ## Coding Standards
 
 - **Existing patterns:** deterministic packages return `Issue[]` for invalid input instead of throwing. The server throws only `AppError` with a code registered in CONTRACTS §4. Shared types come from the Zod schemas in `packages/domain`.
-- **Meaningful names:** quantities end in a unit suffix (`…Ms`, `…Rps`, `…GB`) and money in `…MicroUsd`. IDs use the GD-11 prefixes and are generated on the server; a hash is never an ID.
+- **Meaningful names:** quantities end in a unit suffix (`…Ms`, `…Rps`, `…GB`) and money in `…MicroUsd`. IDs use the GD-11 prefixes and are generated on the server; a hash is never an ID, except the content-addressed `bas_` basis ID.
 - **Money and time:** integer micro-USD, with `bigint` in cost arithmetic. Format money only in `apps/web/src/ui/MoneyLink.tsx`. APIs use ISO 8601 UTC.
 - **Prices:** use the organiser chart first and AWS reference prices for gaps, each shown with its source link. A missing price makes the cost `UNAVAILABLE`; never estimate one.
 - **Health bands:** Healthy below 70%, Warning 70–95% inclusive, Critical above 95%.

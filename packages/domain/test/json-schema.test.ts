@@ -56,6 +56,43 @@ describe('llmSchemaViolations', () => {
       '"nodeLatencies" contains the denied token "latencies"',
     ]);
   });
+
+  it('walks unions, records and the keys of enum-keyed records', () => {
+    const schema = z.strictObject({
+      steps: z.array(
+        z.union([z.strictObject({ tool: z.string() }), z.strictObject({ unitPrice: z.string() })]),
+      ),
+      params: z.record(z.string(), z.strictObject({ sourceLink: z.string() })),
+      byMetric: z.record(z.enum(['latency', 'notes']), z.string()),
+    });
+    const violations = llmSchemaViolations(z.toJSONSchema(schema));
+    expect(violations.map(({ at, detail }) => `${at} ${detail}`).sort()).toEqual([
+      '/properties/byMetric/propertyNames "latency" contains the denied token "latency"',
+      '/properties/params/additionalProperties/properties/sourceLink "sourceLink" contains the denied token "link"',
+      '/properties/steps/items/anyOf/1/properties/unitPrice "unitPrice" contains the denied token "price"',
+    ]);
+  });
+
+  it('denies verdict, recommendation and ranking names (D-01)', () => {
+    const schema = z.strictObject({
+      isFeasible: z.boolean(),
+      healthy: z.boolean(),
+      recommendation: z.string(),
+      winnerOptionId: z.string(),
+      bestOptionId: z.string(),
+      preferredOptionId: z.string(),
+      rankedOptionIds: z.array(z.string()),
+    });
+    expect(llmSchemaViolations(z.toJSONSchema(schema)).map(({ detail }) => detail)).toEqual([
+      '"isFeasible" contains the denied token "feasible"',
+      '"healthy" contains the denied token "healthy"',
+      '"recommendation" contains the denied token "recommendation"',
+      '"winnerOptionId" contains the denied token "winner"',
+      '"bestOptionId" contains the denied token "best"',
+      '"preferredOptionId" contains the denied token "preferred"',
+      '"rankedOptionIds" contains the denied token "ranked"',
+    ]);
+  });
 });
 
 // OpenAPI readiness (E4-D1-05 generates docs/openapi.json from these through fastify-type-provider-zod).

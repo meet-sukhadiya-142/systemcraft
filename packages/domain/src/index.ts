@@ -2,6 +2,7 @@
 export const VERSION = '1.0.0';
 
 export * from './ids.js';
+export * from './canonical.js';
 export * from './text.js';
 export * from './pointer.js';
 export * from './errors.js';

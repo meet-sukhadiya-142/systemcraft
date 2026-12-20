@@ -240,7 +240,7 @@ export async function saveVersion(
       projectId,
       parentId: request.parentId,
       doc: request.doc,
-      inputOrigins: request.inputOrigins ?? {},
+      inputOrigins: request.inputOrigins,
       requirementRev: project.requirementRev,
       changeSummary: request.changeSummary ?? null,
       resolution,

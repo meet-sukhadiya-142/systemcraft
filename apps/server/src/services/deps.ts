@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { EnginePort } from '../compute/engine.js';
+import type { EngineApi } from '../compute/engine.js';
 import type { ComputePool } from '../compute/pool.js';
 import type { VerifiedBundles } from '../config/bundles.js';
 import type { Db } from '../db/client.js';
@@ -8,7 +8,7 @@ import type { Db } from '../db/client.js';
 export type ServiceDeps = {
   db: Db;
   bundles: VerifiedBundles;
-  engine: EnginePort;
+  engine: EngineApi;
   compute: ComputePool;
 };
 

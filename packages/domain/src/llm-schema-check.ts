@@ -3,7 +3,10 @@
 // The helper walks the JSON Schema produced by the pinned converter (z.toJSONSchema, GD-23), so it checks exactly what
 // the provider receives.
 
-/** Property-name tokens that would let a model author a metric, a verdict, a ranking or a link. */
+/**
+ * Property-name tokens that would let a model author a metric, a verdict, a ranking, a recommendation or a link. A name
+ * is denied when any of its camelCase, snake_case or kebab-case tokens, or a token's singular, is listed here.
+ */
 export const LLM_PROPERTY_DENYLIST: readonly string[] = [
   'cost',
   'price',
@@ -23,12 +26,22 @@ export const LLM_PROPERTY_DENYLIST: readonly string[] = [
   'margin',
   'verdict',
   'feasibility',
+  'feasible',
+  'infeasible',
+  'healthy',
   'rank',
   'ranking',
+  'ranked',
   'score',
+  'recommendation',
+  'recommended',
+  'winner',
+  'best',
+  'preferred',
   'url',
   'uri',
   'href',
+  'link',
 ];
 
 const DENIED = new Set(LLM_PROPERTY_DENYLIST);
@@ -72,6 +85,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function checkName(name: string, at: string, violations: LlmSchemaViolation[]): void {
+  const token = deniedToken(name);
+  if (token !== undefined) {
+    violations.push({
+      at,
+      kind: 'property_name',
+      detail: `"${name}" contains the denied token "${token}"`,
+    });
+  }
+}
+
 function walk(node: unknown, at: string, violations: LlmSchemaViolation[]): void {
   if (Array.isArray(node)) {
     node.forEach((item, index) => {
@@ -94,13 +118,17 @@ function walk(node: unknown, at: string, violations: LlmSchemaViolation[]): void
   const properties = node.properties;
   if (isRecord(properties)) {
     for (const name of Object.keys(properties)) {
-      const token = deniedToken(name);
-      if (token !== undefined) {
-        violations.push({
-          at: `${at}/properties/${pointerToken(name)}`,
-          kind: 'property_name',
-          detail: `"${name}" contains the denied token "${token}"`,
-        });
+      checkName(name, `${at}/properties/${pointerToken(name)}`, violations);
+    }
+  }
+  // Record keys declared by an enum or a literal, z.record(z.enum([…]), …), are property names too.
+  if (isRecord(node.propertyNames)) {
+    const keys: unknown[] = Array.isArray(node.propertyNames.enum)
+      ? node.propertyNames.enum
+      : [node.propertyNames.const];
+    for (const name of keys) {
+      if (typeof name === 'string') {
+        checkName(name, `${at}/propertyNames`, violations);
       }
     }
   }

@@ -18,7 +18,8 @@ const ACCESS_CODE_MAX = 128;
 /** DEV-4 §3.8: preview and T1 use at least 20 random characters. */
 const ACCESS_CODE_MIN_HOSTED = 20;
 const SESSION_KEY_BYTES = 32;
-const LLM_BUDGET_MAX_USD = 10;
+/** A§10.2: the team shares one $10 budget, and BudgetSummary pins limitMicroUsd to 10,000,000 (CONTRACTS §3.8). */
+const LLM_BUDGET_USD = 10;
 
 const present = (value: string | undefined): value is string => value !== undefined && value !== '';
 
@@ -136,16 +137,17 @@ function checkGateway(raw: RawEnv, violations: string[]): void {
       violations.push('NODE_EXTRA_CA_CERTS must name a readable CA bundle file');
     }
   }
-  const budget = Number(raw.LLM_BUDGET_USD);
-  if (
-    !present(raw.LLM_BUDGET_USD) ||
-    !Number.isFinite(budget) ||
-    budget <= 0 ||
-    budget > LLM_BUDGET_MAX_USD
-  ) {
+  if (!present(raw.LLM_BUDGET_USD)) {
     violations.push(
-      `LLM_BUDGET_USD is required when APP_ENV=crest and must be > 0 and ≤ ${LLM_BUDGET_MAX_USD}`,
+      `LLM_BUDGET_USD is required when APP_ENV=crest and must be exactly ${LLM_BUDGET_USD}`,
     );
+  }
+}
+
+/** When present on any APP_ENV, the budget is the team's whole $10 (DEV-4 §3.7). */
+function checkBudget(raw: RawEnv, violations: string[]): void {
+  if (present(raw.LLM_BUDGET_USD) && Number(raw.LLM_BUDGET_USD) !== LLM_BUDGET_USD) {
+    violations.push(`LLM_BUDGET_USD must be exactly ${LLM_BUDGET_USD}`);
   }
 }
 
@@ -222,6 +224,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       violations.push(`JUDGE_ACCESS_CODE must be absent when APP_ENV=${appEnv.data}`);
     }
   }
+  checkBudget(raw, violations);
 
   if (violations.length > 0 || !role.success || sessionKey === null || !isLogLevel(logLevel)) {
     throw new ConfigError(violations);

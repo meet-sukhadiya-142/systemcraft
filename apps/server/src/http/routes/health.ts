@@ -45,7 +45,10 @@ async function readiness(options: HealthRouteOptions, log: FastifyBaseLogger): P
   }
   try {
     const status = await migrationStatus(client, options.migrations);
-    if (status.pending > 0) {
+    if (status.drifted.length > 0) {
+      log.warn({ drifted: status.drifted }, 'readiness: migrations drifted');
+      checks.migrations = 'migrations drifted';
+    } else if (status.pending > 0) {
       checks.migrations = 'migrations pending';
     }
   } catch (error) {
@@ -103,7 +106,12 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthRouteOptions> = async (ap
     '/healthz',
     {
       config: { public: true },
-      schema: { tags: ['health'], summary: 'Liveness', response: { 200: HealthResponse } },
+      schema: {
+        tags: ['health'],
+        summary: 'Liveness',
+        security: [],
+        response: { 200: HealthResponse },
+      },
     },
     async () => ({ status: 'ok' as const }),
   );
@@ -115,6 +123,7 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthRouteOptions> = async (ap
       schema: {
         tags: ['health'],
         summary: 'Readiness, naming every failing check',
+        security: [],
         response: { 200: ReadyResponse, 503: ReadyResponse },
       },
     },
@@ -132,6 +141,7 @@ export const healthRoutes: FastifyPluginAsyncZod<HealthRouteOptions> = async (ap
       schema: {
         tags: ['meta'],
         summary: 'Environment, build and bundle versions',
+        security: [],
         response: { 200: MetaResponse, ...errorResponses },
       },
     },

@@ -16,8 +16,11 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
-// CONTRACTS §9, table by table. Check-constraint and key names follow PostgreSQL's own defaults for the DDL there, so
-// the contract check (CONTRACTS §10 check 13) can compare the two schemas directly.
+// CONTRACTS §9, table by table. Primary-key, unique and check-constraint names follow PostgreSQL's own defaults for the
+// DDL there; foreign keys keep drizzle-kit's `<table>_<column>_<table>_<column>_fk` names. Names are not contract except
+// `jobs_proposal_fk`, and the contract check (CONTRACTS §10 check 13) compares definitions, not names.
+// No persistent database has applied 0000_init.sql yet, so a change here regenerates it (DEV-4 E4-D1-04); once one has,
+// changes go into a new migration, and the migrator refuses an edited, applied one ("migrations drifted").
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const tstz = (name: string) => timestamp(name, { withTimezone: true });
@@ -175,6 +178,17 @@ export const jobs = pgTable(
       columns: [t.proposalId],
       foreignColumns: [proposals.id],
     }),
+    check(
+      'jobs_kind_check',
+      sql`kind IN ('draft', 'advise', 'report', 'architect', 'review', 'alternatives')`,
+    ),
+    check(
+      'jobs_status_check',
+      sql`status IN ('queued', 'running', 'succeeded', 'degraded', 'failed', 'blocked', 'cancelled')`,
+    ),
+    check('jobs_attempt_check', sql`attempt BETWEEN 0 AND 2`),
+    // The fencing rule's revocation (DEV-4 §3.5): only a running job has a lease owner.
+    check('jobs_check', sql`status = 'running' OR lease_owner IS NULL`),
   ],
 );
 
@@ -215,6 +229,7 @@ export const proposals = pgTable(
     inputHash: text('input_hash').notNull(),
     proposedRequirement: jsonb('proposed_requirement'),
     checks: jsonb('checks').notNull(),
+    diffSummary: text('diff_summary').notNull(),
     runId: text('run_id').notNull(),
     policy: jsonb('policy').notNull(),
     policyDigest: text('policy_digest').notNull(),
@@ -290,7 +305,9 @@ export const advisorMessages = pgTable(
     threadId: text('thread_id')
       .notNull()
       .references(() => advisorThreads.id),
-    versionId: text('version_id').references(() => graphVersions.id),
+    versionId: text('version_id')
+      .notNull()
+      .references(() => graphVersions.id),
     role: text('role').notNull(),
     content: jsonb('content').notNull(),
     jobId: text('job_id'),
@@ -369,6 +386,7 @@ export const candidateEvals = pgTable(
       .on(t.jobId, t.branchId, t.positionIndex)
       .where(sql`position_index IS NOT NULL`),
     check('candidate_evals_source_check', sql`source IN ('enumerator', 'agent', 'pinned')`),
+    check('candidate_evals_check', sql`(branch_id IS NULL) = (position_index IS NULL)`),
   ],
 );
 
@@ -397,8 +415,13 @@ export const traceSpans = pgTable(
     tokensOut: integer('tokens_out'),
     costMicroUsd: microUsd('cost_micro_usd'),
     cacheHit: boolean('cache_hit'),
+    // TraceSpan.llm.attempt: the attempt within one model call; `attempt` above is the job's.
+    llmAttempt: integer('llm_attempt'),
     servedModel: text('served_model'),
+    servedDeploymentId: text('served_deployment_id'),
     costSource: text('cost_source'),
+    attemptedRetries: integer('attempted_retries'),
+    attemptedFallbacks: integer('attempted_fallbacks'),
     editorSessionId: text('editor_session_id'),
     previewSeq: integer('preview_seq'),
   },
@@ -460,16 +483,23 @@ export const budgetLedger = pgTable(
     status: text('status').notNull(),
     tag: text('tag'),
     clearedReason: text('cleared_reason'),
+    evidenceRef: text('evidence_ref'),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('budget_ledger_one_opening')
       .on(t.tag)
       .where(sql`tag = 'opening'`),
-    check('budget_ledger_key_class_check', sql`key_class IN ('main', 'demo')`),
+    // 'probe' marks the T1 opening row only: the probe spent on its own key (CONTRACTS §9).
+    check('budget_ledger_key_class_check', sql`key_class IN ('main', 'demo', 'probe')`),
     check(
       'budget_ledger_status_check',
       sql`status IN ('reserved', 'settled', 'released', 'unknown', 'exceeded')`,
+    ),
+    check('budget_ledger_check', sql`(key_class = 'probe') = (tag IS NOT DISTINCT FROM 'opening')`),
+    check(
+      'budget_ledger_check1',
+      sql`tag IS DISTINCT FROM 'opening' OR status IN ('settled', 'unknown')`,
     ),
   ],
 );

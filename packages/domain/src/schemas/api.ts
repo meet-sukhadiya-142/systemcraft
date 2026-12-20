@@ -30,6 +30,7 @@ import {
   AssumptionEntry,
   Bundles,
   CapacityEntry,
+  CatalogFamily,
   EdgeRule,
   LatencyEntry,
   MoveDef,
@@ -41,9 +42,9 @@ import {
 import { DateOrTimestamp, HttpUrl, MicroUsd, Revision, Timestamp } from './common.js';
 import {
   ArchitectureDoc,
-  ComponentTypeId,
+  EngineScenario,
   InputOrigins,
-  ScenarioSpec,
+  SurgeSpec,
   SwapTarget,
   TierId,
   VariantId,
@@ -60,7 +61,7 @@ import {
 } from './jobs.js';
 import { KnowledgeSubset, RetrievalManifest, TraitId } from './knowledge.js';
 import { Derivation, Issue, SavedVersion, ValidResult } from './results.js';
-import { BasisRequest, OptionRef, SURGE_MULTIPLIER_MAX } from './scenarios.js';
+import { BasisRequest, OptionRef } from './scenarios.js';
 
 // CONTRACTS §5 REST API request, response, params and query schemas, plus the §3.1 portable export and the §7 preview
 // bundle. A route whose body is a §3 type (Job, ScenarioSet, StoredRun, SearchScope, …) uses that schema directly.
@@ -181,7 +182,7 @@ export const MetaResponse = z
     role: ServerRole,
     aiMode: AiMode,
     reviewAutoRun: z.boolean(),
-    /** null in simulated mode; in live mode true only after model discovery succeeded. */
+    /** null exactly in simulated mode; in live mode false until model discovery succeeds, then true. */
     routesVerified: z.boolean().nullable(),
     build: z.strictObject({ sha: NonEmpty, builtAt: Timestamp }),
     versions: z.strictObject({
@@ -199,21 +200,13 @@ export const MetaResponse = z
       knowledge: Sha256Hex,
     }),
   })
-  .refine((meta) => meta.aiMode === 'live' || meta.routesVerified === null, {
-    message: 'routesVerified is null in simulated mode',
+  .refine((meta) => (meta.aiMode === 'simulated') === (meta.routesVerified === null), {
+    message: 'routesVerified is null exactly in simulated mode',
     path: ['routesVerified'],
   });
 export type MetaResponse = z.infer<typeof MetaResponse>;
 
 // §5.3 Catalog, pricing, reference and cards
-
-export const CatalogFamily = z.strictObject({
-  id: ComponentTypeId,
-  label: NonEmpty,
-  group: NonEmpty,
-  order: Count,
-});
-export type CatalogFamily = z.infer<typeof CatalogFamily>;
 
 /** `selectable` is derived by loadBundles from the §3.2 completeness check: not authored, not in any digest. */
 export const CatalogVariant = VariantDef.extend({ selectable: z.boolean() });
@@ -226,7 +219,11 @@ export const PaletteSource = z.discriminatedUnion('origin', [
 ]);
 export type PaletteSource = z.infer<typeof PaletteSource>;
 
-/** One 730-hour month at the default tier and deployment; a missing price is null with its ID, never zero (G7). */
+/**
+ * One row per palette variant with billable meters. A tiered variant is priced at its default tier and deployment for
+ * one 730-hour month, or is null with the missing price IDs, never zero (G7). A usage-priced variant (no default tier)
+ * has tier null, monthlyMicroUsd null and basis "usage-priced: …"; its sources are its unit prices.
+ */
 export const PalettePrice = z
   .strictObject({
     variant: VariantId,
@@ -236,16 +233,23 @@ export const PalettePrice = z
     sources: z.array(PaletteSource),
     missingPriceIds: z.array(NonEmpty).optional(),
   })
+  .refine((price) => (price.missingPriceIds?.length ?? 0) === 0 || price.monthlyMicroUsd === null, {
+    message: 'A row with missing prices has monthlyMicroUsd null, never a partial price',
+    path: ['monthlyMicroUsd'],
+  })
   .refine(
-    (price) => (price.monthlyMicroUsd === null) === (price.missingPriceIds?.length ?? 0) > 0,
+    (price) =>
+      price.tier === null ||
+      price.monthlyMicroUsd !== null ||
+      (price.missingPriceIds?.length ?? 0) > 0,
     {
-      message: 'monthlyMicroUsd is null exactly when missingPriceIds names the missing prices',
+      message: 'A tiered row without a monthly price names its missing price IDs',
       path: ['missingPriceIds'],
     },
   );
 export type PalettePrice = z.infer<typeof PalettePrice>;
 
-/** GET /api/catalog (ETag = catalog digest). */
+/** GET /api/catalog (ETag = SHA-256 of the canonical body; `digest` stays the catalog bundle digest). */
 export const CatalogResponse = z.strictObject({
   version: NonEmpty,
   digest: Sha256Hex,
@@ -351,8 +355,14 @@ export type Project = z.infer<typeof Project>;
 export const ProjectParams = z.strictObject({ id: ProjectId });
 export type ProjectParams = z.infer<typeof ProjectParams>;
 
-/** A blank project (I1 workload and constraints as editable defaults) or a copy of a seeded sample [GD-5]. */
-export const CreateProjectRequest = z.strictObject({ name: Label, sample: SampleId.nullable() });
+/**
+ * A blank project (I1 workload and constraints as editable defaults) or a copy of a seeded sample [GD-5]. The server
+ * sanitises `name` as for a rename, then applies the Label rules (blank → 422 E_VALIDATION, > 60 → 422 E_TEXT_LIMIT).
+ */
+export const CreateProjectRequest = z.strictObject({
+  name: z.string(),
+  sample: SampleId.nullable(),
+});
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 export const CreateProjectResponse = z.strictObject({
@@ -448,15 +458,18 @@ export const PreviewSpans = z.strictObject({
 });
 export type PreviewSpans = z.infer<typeof PreviewSpans>;
 
-/** Origin is always `user` on this route; AI results arrive through POST /api/jobs/:id/apply. Responds with SavedVersion. */
+/**
+ * Origin is always `user` on this route; AI results arrive through POST /api/jobs/:id/apply. Responds with SavedVersion.
+ * `clientRev` and `inputOrigins` are required (A§11.3); `changeSummary` and `previewSpans` are optional.
+ */
 export const SaveVersionRequest = z.strictObject({
   /** Must equal the head (409 E_STALE_PARENT). */
   parentId: VersionId,
   /** Echoed, so the client acknowledges exactly the edits up to this revision. */
-  clientRev: Revision.optional(),
+  clientRev: Revision,
   doc: ArchitectureDoc,
-  /** Stored with the version and excluded from the engine hash. */
-  inputOrigins: InputOrigins.optional(),
+  /** Stored with the version and excluded from the engine hash; `{}` when none is recorded. */
+  inputOrigins: InputOrigins,
   changeSummary: z.string().optional(),
   previewSpans: PreviewSpans.optional(),
 });
@@ -558,7 +571,8 @@ export const RunRequest = z
     projectId: ProjectId,
     versionId: VersionId.optional(),
     doc: ArchitectureDoc.optional(),
-    scenario: ScenarioSpec.optional(),
+    /** A surge or what-if only: scaling and swaps go through /api/scenarios (A§8.1 errata 2026-12-21). */
+    scenario: EngineScenario.optional(),
   })
   .superRefine((request, ctx) => {
     if ((request.versionId === undefined) === (request.doc === undefined)) {
@@ -609,7 +623,7 @@ export const ResolvedInput = z.strictObject({
 });
 export type ResolvedInput = z.infer<typeof ResolvedInput>;
 
-/** Unknown pointer → 404 E_NOT_FOUND with details [{ field: 'pointer' }]. */
+/** Unknown pointer → 404 E_NOT_FOUND with details [{ field: '/pointer' }]. */
 export const DerivationResponse = z.strictObject({
   pointer: JsonPointer,
   derivation: Derivation,
@@ -623,7 +637,7 @@ const surgeRouteFields = {
   projectId: ProjectId,
   basis: BasisRequest,
   /** 1 returns the baseline run and zero traffic-induced change (A§9.1). */
-  multiplier: z.number().gte(1).lte(SURGE_MULTIPLIER_MAX),
+  multiplier: SurgeSpec.shape.multiplier,
 };
 
 /** durationSec (> 0) only for burst and otherwise omitted; null is rejected. The basis must be 1×. */
@@ -633,7 +647,7 @@ export const SurgeScenarioRequest = z
     z.strictObject({
       ...surgeRouteFields,
       mode: z.literal('burst'),
-      durationSec: z.number().positive().optional(),
+      durationSec: SurgeSpec.shape.durationSec,
     }),
   ])
   .refine((request) => request.basis.surge === undefined, {
@@ -802,8 +816,11 @@ export type PromptParams = z.infer<typeof PromptParams>;
 export const PromptResponse = z.strictObject({
   promptVersion: NonEmpty,
   promptHash: Sha256Hex,
-  redactedMessages: z.array(z.strictObject({ role: z.enum(['system', 'user']), text: z.string() })),
-  retrievalManifest: RetrievalManifest,
+  redactedMessages: z.array(
+    z.strictObject({ role: z.enum(['system', 'user', 'assistant']), text: z.string() }),
+  ),
+  /** null for a task that retrieves nothing (extract, advisor_plan). */
+  retrievalManifest: RetrievalManifest.nullable(),
   expiresAt: Timestamp,
 });
 export type PromptResponse = z.infer<typeof PromptResponse>;
@@ -860,10 +877,10 @@ export const ArchitectureExport = z.strictObject({
 });
 export type ArchitectureExport = z.infer<typeof ArchitectureExport>;
 
-/** projectId null creates a project (also how Duplicate works, §5.4). */
+/** projectId null creates a project (also how Duplicate works, §5.4). The server sanitises `name` as for a rename. */
 export const ImportRequest = z.strictObject({
   projectId: ProjectId.nullable(),
-  name: Label,
+  name: z.string(),
   file: ArchitectureExport,
 });
 export type ImportRequest = z.infer<typeof ImportRequest>;

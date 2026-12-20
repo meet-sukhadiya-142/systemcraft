@@ -7,6 +7,8 @@ import {
   PreviewBundle,
   ReadyResponse,
   ReferenceResponse,
+  canonicalJson,
+  sha256Hex,
 } from '@systemcraft/domain';
 import { CONTENT_SECURITY_POLICY } from '../../src/security/headers.js';
 import { buildTestApp, login, type TestApp, type TestAppOptions } from '../support/app.js';
@@ -113,6 +115,56 @@ describe('the request pipeline', () => {
     expect(response.json()).toMatchObject({ code: 'E_NOT_FOUND' });
   });
 
+  it('answers a bad query parameter with 400 E_BAD_REQUEST naming the field', async () => {
+    const { app } = await start();
+    const cookie = await login(app);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/projects?limit=0',
+      headers: { cookie },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(ErrorEnvelope.parse(response.json())).toMatchObject({
+      code: 'E_BAD_REQUEST',
+      details: [{ field: '/limit' }],
+    });
+  });
+
+  it('answers a malformed path ID like an unknown one, with 404 E_NOT_FOUND', async () => {
+    const { app } = await start();
+    const cookie = await login(app);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/projects/not-a-project-id',
+      headers: { cookie },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(ErrorEnvelope.parse(response.json()).code).toBe('E_NOT_FOUND');
+  });
+
+  it('rejects a text/plain body with 400 E_BAD_REQUEST', async () => {
+    const { app } = await start();
+    const cookie = await login(app);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      headers: { cookie, 'content-type': 'text/plain' },
+      payload: 'name=Plain',
+    });
+    expect(response.statusCode).toBe(400);
+    expect(ErrorEnvelope.parse(response.json()).code).toBe('E_BAD_REQUEST');
+  });
+
+  it('answers 503 E_UNAVAILABLE when the database is unreachable', async () => {
+    const { app } = await start({
+      config: { databaseUrl: 'postgres://unused@127.0.0.1:1/unused' },
+    });
+    const cookie = await login(app);
+    const response = await app.inject({ method: 'GET', url: '/api/projects', headers: { cookie } });
+    expect(response.statusCode).toBe(503);
+    expect(ErrorEnvelope.parse(response.json()).code).toBe('E_UNAVAILABLE');
+  });
+
   it('limits the API to 300 requests a minute per caller', async () => {
     const { app } = await start();
     for (let request = 0; request < 300; request += 1) {
@@ -127,7 +179,7 @@ describe('the request pipeline', () => {
 });
 
 describe('catalog routes', () => {
-  it('serves the catalog with ETag = digest and answers If-None-Match with 304', async () => {
+  it('serves the catalog with ETag = digest of its body and answers If-None-Match with 304', async () => {
     const { app, bundles } = await start();
     const cookie = await login(app);
     const response = await app.inject({ method: 'GET', url: '/api/catalog', headers: { cookie } });
@@ -138,7 +190,8 @@ describe('catalog routes', () => {
       ['compute.fixtureA', true],
       ['compute.fixtureB', false],
     ]);
-    expect(response.headers.etag).toBe(`"${bundles.bundles.catalog.digest}"`);
+    // The body adds palette prices and selectability, which the catalog digest doesn't cover (§2 Caching).
+    expect(response.headers.etag).toBe(`"${sha256Hex(canonicalJson(response.json()))}"`);
     const cached = await app.inject({
       method: 'GET',
       url: '/api/catalog',
@@ -217,5 +270,18 @@ describe('static SPA and API docs', () => {
     const docs = await enabled.app.inject({ method: 'GET', url: '/docs/json' });
     expect(docs.statusCode).toBe(200);
     expect(docs.json()).toMatchObject({ openapi: '3.1.0', info: { title: 'SystemCraft API' } });
+  });
+
+  it('documents the public routes without the session requirement', async () => {
+    const { app } = await start({ config: { apiDocs: true } });
+    const docs = await app.inject({ method: 'GET', url: '/docs/json' });
+    const { paths } = docs.json<{
+      paths: Record<string, Record<string, { security?: unknown[] }>>;
+    }>();
+    expect(paths['/api/session']?.['post']?.security).toEqual([]);
+    expect(paths['/api/meta']?.['get']?.security).toEqual([]);
+    expect(paths['/healthz']?.['get']?.security).toEqual([]);
+    expect(paths['/readyz']?.['get']?.security).toEqual([]);
+    expect(paths['/api/projects']?.['get']?.security).toBeUndefined();
   });
 });

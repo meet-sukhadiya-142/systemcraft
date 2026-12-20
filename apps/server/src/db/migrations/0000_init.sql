@@ -1,7 +1,7 @@
 CREATE TABLE "advisor_messages" (
 	"id" text PRIMARY KEY NOT NULL,
 	"thread_id" text NOT NULL,
-	"version_id" text,
+	"version_id" text NOT NULL,
 	"role" text NOT NULL,
 	"content" jsonb NOT NULL,
 	"job_id" text,
@@ -34,9 +34,12 @@ CREATE TABLE "budget_ledger" (
 	"status" text NOT NULL,
 	"tag" text,
 	"cleared_reason" text,
+	"evidence_ref" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "budget_ledger_key_class_check" CHECK (key_class IN ('main', 'demo')),
-	CONSTRAINT "budget_ledger_status_check" CHECK (status IN ('reserved', 'settled', 'released', 'unknown', 'exceeded'))
+	CONSTRAINT "budget_ledger_key_class_check" CHECK (key_class IN ('main', 'demo', 'probe')),
+	CONSTRAINT "budget_ledger_status_check" CHECK (status IN ('reserved', 'settled', 'released', 'unknown', 'exceeded')),
+	CONSTRAINT "budget_ledger_check" CHECK ((key_class = 'probe') = (tag IS NOT DISTINCT FROM 'opening')),
+	CONSTRAINT "budget_ledger_check1" CHECK (tag IS DISTINCT FROM 'opening' OR status IN ('settled', 'unknown'))
 );
 --> statement-breakpoint
 CREATE TABLE "candidate_evals" (
@@ -59,7 +62,8 @@ CREATE TABLE "candidate_evals" (
 	"reason_code" text NOT NULL,
 	"reason" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "candidate_evals_source_check" CHECK (source IN ('enumerator', 'agent', 'pinned'))
+	CONSTRAINT "candidate_evals_source_check" CHECK (source IN ('enumerator', 'agent', 'pinned')),
+	CONSTRAINT "candidate_evals_check" CHECK ((branch_id IS NULL) = (position_index IS NULL))
 );
 --> statement-breakpoint
 CREATE TABLE "engine_runs" (
@@ -159,7 +163,11 @@ CREATE TABLE "jobs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"started_at" timestamp with time zone,
 	"finished_at" timestamp with time zone,
-	CONSTRAINT "jobs_project_id_kind_idempotency_key_key" UNIQUE("project_id","kind","idempotency_key")
+	CONSTRAINT "jobs_project_id_kind_idempotency_key_key" UNIQUE("project_id","kind","idempotency_key"),
+	CONSTRAINT "jobs_kind_check" CHECK (kind IN ('draft', 'advise', 'report', 'architect', 'review', 'alternatives')),
+	CONSTRAINT "jobs_status_check" CHECK (status IN ('queued', 'running', 'succeeded', 'degraded', 'failed', 'blocked', 'cancelled')),
+	CONSTRAINT "jobs_attempt_check" CHECK (attempt BETWEEN 0 AND 2),
+	CONSTRAINT "jobs_check" CHECK (status = 'running' OR lease_owner IS NULL)
 );
 --> statement-breakpoint
 CREATE TABLE "llm_cache" (
@@ -214,6 +222,7 @@ CREATE TABLE "proposals" (
 	"input_hash" text NOT NULL,
 	"proposed_requirement" jsonb,
 	"checks" jsonb NOT NULL,
+	"diff_summary" text NOT NULL,
 	"run_id" text NOT NULL,
 	"policy" jsonb NOT NULL,
 	"policy_digest" text NOT NULL,
@@ -318,8 +327,12 @@ CREATE TABLE "trace_spans" (
 	"tokens_out" integer,
 	"cost_micro_usd" bigint,
 	"cache_hit" boolean,
+	"llm_attempt" integer,
 	"served_model" text,
+	"served_deployment_id" text,
 	"cost_source" text,
+	"attempted_retries" integer,
+	"attempted_fallbacks" integer,
 	"editor_session_id" text,
 	"preview_seq" integer
 );

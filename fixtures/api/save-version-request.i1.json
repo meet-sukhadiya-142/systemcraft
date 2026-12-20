@@ -38,8 +38,7 @@
         "label": "App tier",
         "tier": "compute.medium",
         "config": {
-          "replicas": 6,
-          "autoscaling": "off"
+          "replicas": 6
         }
       },
       {
@@ -159,9 +158,9 @@
   "inputOrigins": {
     "/workload/rps": "user",
     "/workload/readShare": "sample",
-    "/workload/payloadKB": "sample",
+    "/workload/payloadKB": "assumed",
     "/constraints/monthlyBudgetUsd": "sample",
-    "/constraints/maxLatencyMs": "sample",
+    "/constraints/maxLatencyMs": "assumed",
     "/constraints/feasibilityMode": "sample"
   },
   "changeSummary": "Scale the app tier to 6 replicas",

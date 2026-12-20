@@ -1,6 +1,6 @@
 {
   "code": "E_VALIDATION",
-  "message": "The body failed validation",
+  "message": "Project names are 1–60 characters",
   "details": [
     {
       "field": "/name",

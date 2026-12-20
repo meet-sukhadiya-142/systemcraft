@@ -87,9 +87,18 @@ describe('loadConfig', () => {
       'LLM_API_KEY is required when APP_ENV=crest',
       'MODEL_ROUTES is required when APP_ENV=crest',
       'NODE_EXTRA_CA_CERTS is required when APP_ENV=crest',
-      'LLM_BUDGET_USD is required when APP_ENV=crest and must be > 0 and ≤ 10',
+      'LLM_BUDGET_USD is required when APP_ENV=crest and must be exactly 10',
       'JUDGE_ACCESS_CODE must be 20–128 characters on this APP_ENV',
     ]);
+  });
+
+  it('accepts only the whole $10 budget wherever LLM_BUDGET_USD is set', () => {
+    const crest = local({ APP_ENV: 'crest', APP_ACCESS_CODE: HOSTED_CODE, LLM_BUDGET_USD: '7.5' });
+    expect(violationsOf(crest)).toContain('LLM_BUDGET_USD must be exactly 10');
+    expect(violationsOf(local({ LLM_BUDGET_USD: '5' }))).toEqual([
+      'LLM_BUDGET_USD must be exactly 10',
+    ]);
+    expect(violationsOf(local({ LLM_BUDGET_USD: '10' }))).toEqual([]);
   });
 
   it('rejects a gateway URL with a path', () => {

@@ -140,7 +140,7 @@ export const Settings = z.strictObject({
 });
 export type Settings = z.infer<typeof Settings>;
 
-/** P1 UI only, excluded from hashes. */
+/** P1 UI only, excluded from inputHash. */
 export const GroupSpec = z.strictObject({
   id: z.string().min(1),
   kind: z.enum(['subsystem', 'az']),
@@ -206,7 +206,7 @@ export const ArchitectureDoc = z
     workload: Workload,
     constraints: Constraints,
     settings: Settings,
-    /** UI metadata, excluded from hashes. */
+    /** UI metadata: excluded from inputHash and resultHash; included in docHash. */
     layout: z.record(z.string(), z.strictObject({ x: z.number(), y: z.number() })),
   })
   .superRefine((doc, ctx) => {
@@ -218,12 +218,21 @@ export type ArchitectureDoc = z.infer<typeof ArchitectureDoc>;
 
 // §3.4 [A§9] scenario specs live here because EngineInput (§3.1) carries one.
 
-export const SurgeSpec = z.strictObject({
-  kind: z.literal('surge'),
-  multiplier: z.number(),
-  mode: z.enum(['sustained', 'burst']),
-  durationSec: z.number().optional(),
-});
+/** §3.4: surge multipliers are 1–20 (1, 3 and 5 are the chips); a 1× request basis omits the surge instead. */
+export const SURGE_MULTIPLIER_MAX = 20;
+
+export const SurgeSpec = z
+  .strictObject({
+    kind: z.literal('surge'),
+    multiplier: z.number().gte(1).lte(SURGE_MULTIPLIER_MAX),
+    mode: z.enum(['sustained', 'burst']),
+    /** > 0, burst only; absent = the peak duration if set, else 900 s [A]. */
+    durationSec: z.number().positive().optional(),
+  })
+  .refine((spec) => spec.mode === 'burst' || spec.durationSec === undefined, {
+    message: 'durationSec is set only for a burst surge',
+    path: ['durationSec'],
+  });
 export type SurgeSpec = z.infer<typeof SurgeSpec>;
 
 /** A node swaps to a variant; an edge swaps to a queue + worker. 'queueWorker' is never a node variant. */
@@ -254,10 +263,17 @@ export const WhatIfSpec = z.strictObject({
 export const ScenarioSpec = z.union([SurgeSpec, ScalingSpec, SwapSpec, WhatIfSpec]);
 export type ScenarioSpec = z.infer<typeof ScenarioSpec>;
 
+/**
+ * The scenarios evaluate() applies: a surge, or a what-if with an optional surge. Scaling and swaps are document
+ * patches made by packages/scenarios before evaluation, so they never reach the engine (A§8.1 errata 2026-12-21).
+ */
+export const EngineScenario = z.discriminatedUnion('kind', [SurgeSpec, WhatIfSpec]);
+export type EngineScenario = z.infer<typeof EngineScenario>;
+
 /** A§8.1. */
 export const EngineInput = z.strictObject({
   doc: ArchitectureDoc,
-  scenario: ScenarioSpec.optional(),
+  scenario: EngineScenario.optional(),
 });
 export type EngineInput = z.infer<typeof EngineInput>;
 

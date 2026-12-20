@@ -22,6 +22,7 @@ export const sessionRoutes: FastifyPluginAsyncZod<SessionRouteOptions> = async (
       schema: {
         tags: ['session'],
         summary: 'Exchange an access code for a session cookie',
+        security: [],
         body: SessionRequest,
         response: { 204: NoContent, ...errorResponses },
       },

@@ -1,10 +1,18 @@
 {
-  "version": "pb-f762ef9e5f6c",
-  "digest": "f762ef9e5f6c8a9193323f836f50df0a4ec6bfd83e2be2d27c4095b7622bb595",
+  "version": "pb-753e81e5d95d",
+  "digest": "753e81e5d95d03dc4d7e7021a522e09b393093b2bb832e076ad9d3d8a7d30f54",
   "bundles": {
     "catalog": {
       "version": "cat-fixture-d1",
-      "digest": "ce035ce10eafa4a14b55bf2b24bee4d53d89ef5e4b52975586dbdc2acb8152fb",
+      "digest": "1a358e73a91007a1704e5fc8f730d3005473efe3bc999dcf943384dc9106be90",
+      "families": [
+        {
+          "id": "compute",
+          "label": "Compute",
+          "group": "Compute",
+          "order": 1
+        }
+      ],
       "variants": [
         {
           "id": "compute.fixtureA",
@@ -27,7 +35,8 @@
           },
           "meters": [],
           "costExclusions": [],
-          "cardId": "card.compute.fixture"
+          "cardId": "card.compute.fixture",
+          "fixture": true
         },
         {
           "id": "compute.fixtureB",
@@ -50,7 +59,8 @@
           },
           "meters": [],
           "costExclusions": [],
-          "cardId": "card.compute.fixture"
+          "cardId": "card.compute.fixture",
+          "fixture": true
         }
       ],
       "tiers": [],

@@ -28,10 +28,17 @@ const ORIGIN_POINTERS = [
 
 const SAMPLES: Partial<Record<SampleId, ArchitectureDoc>> = { I1: ArchitectureDoc.parse(i1Doc) };
 
+/** Inputs a sample's source marks as assumed: I1's payload and latency target (A§8.12, Appendix B.1). */
+const SAMPLE_ASSUMED: Partial<Record<SampleId, readonly string[]>> = {
+  I1: ['/workload/payloadKB', '/constraints/maxLatencyMs'],
+};
+
 export type StartingDoc = { doc: ArchitectureDoc; inputOrigins: InputOrigins };
 
-function originsOf(origin: InputOrigin): InputOrigins {
-  return Object.fromEntries(ORIGIN_POINTERS.map((pointer) => [pointer, origin]));
+function originsOf(origin: InputOrigin, assumed: readonly string[] = []): InputOrigins {
+  return Object.fromEntries(
+    ORIGIN_POINTERS.map((pointer) => [pointer, assumed.includes(pointer) ? 'assumed' : origin]),
+  );
 }
 
 export function blankDoc(projectId: string, name: string, pricingSnapshotId: string): StartingDoc {
@@ -69,6 +76,6 @@ export function sampleDoc(sample: SampleId, name: string, pricingSnapshotId: str
   const doc = structuredClone(seeded);
   return {
     doc: { ...doc, name, settings: { ...doc.settings, pricingSnapshotId } },
-    inputOrigins: originsOf('sample'),
+    inputOrigins: originsOf('sample', SAMPLE_ASSUMED[sample]),
   };
 }

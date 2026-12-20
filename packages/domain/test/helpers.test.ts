@@ -6,6 +6,7 @@ import {
   appErrorFromZod,
   base32Lower,
   basisIdFromCanonicalJson,
+  canonicalJson,
   codePointLength,
   edgeId,
   formatPointer,
@@ -13,6 +14,7 @@ import {
   parsePointer,
   resolvePointer,
   sanitiseLabel,
+  sha256Hex,
 } from '../src/index.js';
 
 const EMOJI = '\u{1F600}';
@@ -88,6 +90,24 @@ describe('content-addressed IDs', () => {
   it('derives a basis ID from all 52 characters of the SHA-256', () => {
     expect(basisIdFromCanonicalJson('{"a":1}')).toBe(
       'bas_afnl2724yv5c3wklowipaswybbbhhec64m7mltv6vzrco2ux7bra',
+    );
+  });
+});
+
+describe('canonical JSON (CONTRACTS §2)', () => {
+  it('sorts keys by UTF-16 code unit at every level, drops undefined members and writes −0 as 0', () => {
+    expect(canonicalJson({ b: 1, a: [2, { d: undefined, c: -0 }], '10': true, '9': null })).toBe(
+      '{"10":true,"9":null,"a":[2,{"c":0}],"b":1}',
+    );
+  });
+
+  it('refuses non-finite numbers', () => {
+    expect(() => canonicalJson({ rps: Number.POSITIVE_INFINITY })).toThrow(TypeError);
+  });
+
+  it('hashes the UTF-8 text as lowercase hex SHA-256', () => {
+    expect(sha256Hex('abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
   });
 });
