@@ -1,0 +1,115 @@
+{
+  "version": "pb-f762ef9e5f6c",
+  "digest": "f762ef9e5f6c8a9193323f836f50df0a4ec6bfd83e2be2d27c4095b7622bb595",
+  "bundles": {
+    "catalog": {
+      "version": "cat-fixture-d1",
+      "digest": "ce035ce10eafa4a14b55bf2b24bee4d53d89ef5e4b52975586dbdc2acb8152fb",
+      "variants": [
+        {
+          "id": "compute.fixtureA",
+          "family": "compute",
+          "label": "Fixture A",
+          "provider": "aws",
+          "capabilityLevel": "CL1",
+          "priority": "P0",
+          "archetype": "source",
+          "role": "entry",
+          "elasticity": "per-request",
+          "durability": "ephemeral",
+          "configSchema": {},
+          "defaults": {},
+          "features": [],
+          "limits": {},
+          "latency": {
+            "lfMs": 1,
+            "model": "delay"
+          },
+          "meters": [],
+          "costExclusions": [],
+          "cardId": "card.compute.fixture"
+        },
+        {
+          "id": "compute.fixtureB",
+          "family": "compute",
+          "label": "Fixture B",
+          "provider": "aws",
+          "capabilityLevel": "CL1",
+          "priority": "P0",
+          "archetype": "source",
+          "role": "entry",
+          "elasticity": "per-request",
+          "durability": "ephemeral",
+          "configSchema": {},
+          "defaults": {},
+          "features": [],
+          "limits": {},
+          "latency": {
+            "lfMs": 1,
+            "model": "delay"
+          },
+          "meters": [],
+          "costExclusions": [],
+          "cardId": "card.compute.fixture"
+        }
+      ],
+      "tiers": [],
+      "capacity": [
+        {
+          "variant": "compute.fixtureA",
+          "dimension": "rps",
+          "value": 1000,
+          "unit": "requests/s",
+          "scope": "instance",
+          "sourceType": "organiser_assumption",
+          "rationale": "Fixture value",
+          "retrievedAt": "2026-12-18"
+        }
+      ],
+      "latency": [
+        {
+          "variant": "compute.fixtureA",
+          "lfMs": 1,
+          "model": "delay",
+          "baseMs": 1,
+          "sourceType": "organiser_assumption",
+          "retrievedAt": "2026-12-18"
+        }
+      ],
+      "swapMatrix": [],
+      "moves": [],
+      "edgeRules": []
+    },
+    "pricing": {
+      "snapshotId": "org-chart-2026-12-18",
+      "provider": "aws",
+      "region": "us-east-1",
+      "currency": "USD",
+      "retrievedAt": "2026-12-18",
+      "effectiveDate": "2026-12-18",
+      "sources": [],
+      "prices": [],
+      "digest": "f03b0fd1b1943503b30b48684184a018cd5f7da1d1d46eec3e8e250348e38c3f"
+    },
+    "assumptions": {
+      "version": "asm-fixture-d1",
+      "digest": "6b3cf94d2eb4b16c6fdb1af2e3321766d61b5329905d1812b5d528b4c188e4ff",
+      "entries": [
+        {
+          "key": "fixture.readShare",
+          "value": 0.8,
+          "type": "Default",
+          "usedFor": "Server tests",
+          "rationale": "Fixture value"
+        }
+      ]
+    }
+  },
+  "knowledge": {
+    "digest": "ea09be2458830d738df85a90f1f91019c13693a3a05396372102d88770bd95c4",
+    "traits": [],
+    "rules": [],
+    "capabilities": [],
+    "checklist": []
+  }
+}

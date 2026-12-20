@@ -76,6 +76,18 @@ export default defineConfig([
     rules: { '@typescript-eslint/no-floating-promises': 'error' },
   },
   {
+    // CONTRACTS §10 check 3: no `any` at the route boundaries; request and response types come from packages/domain.
+    files: ['apps/server/src/http/**/*.ts', 'apps/server/src/services/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/no-unsafe-argument': 'error',
+      '@typescript-eslint/no-unsafe-assignment': 'error',
+      '@typescript-eslint/no-unsafe-call': 'error',
+      '@typescript-eslint/no-unsafe-member-access': 'error',
+      '@typescript-eslint/no-unsafe-return': 'error',
+    },
+  },
+  {
     files: deterministicFiles,
     ignores: ['**/*.test.ts', '**/test/**'],
     rules: {

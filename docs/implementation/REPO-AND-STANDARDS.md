@@ -134,8 +134,8 @@ Other rules for every package: `@typescript-eslint/no-explicit-any` (error, exce
   - **fallback:** Zod 3 with `zod-to-json-schema`, per A§4.9.
 
   `fastify-type-provider-zod` is pinned to the version its compatibility matrix lists for that Zod major. Never hand-write a duplicate interface in an app.
-- **Files.** `src/schemas/<area>.ts` (graph, catalog, results, scenarios, optimizer, knowledge, ai, jobs, api); `src/errors.ts` (codes and HTTP mapping); `src/ids.ts` (prefixes and the GD-11 pattern, plus the pure `edgeId()` generator; random ID generation lives in the server); `src/text.ts` (code-point length, label sanitiser); `src/pointer.ts`.
-- **Fixtures.** `packages/domain/fixtures/*.json` are the shared examples every team builds against on Day 1: the I1 document, the I1 result with all eight cost lines, the surge computation and set, and job outputs. Each fixture is parsed in CI.
+- **Files.** `src/schemas/<area>.ts` (graph, catalog, results, scenarios, optimizer, knowledge, ai, jobs, api); `src/errors.ts` (codes and HTTP mapping); `src/ids.ts` (prefixes and the GD-11 pattern, plus the pure `edgeId()` generator; random ID generation lives in the server); `src/text.ts` (code-point length, label sanitiser); `src/pointer.ts`; `src/interfaces.ts` (types only: the §7 worker API and the §8 package signatures and ports); `src/llm-schema-check.ts` (CONTRACTS §10 check 9 over the converter's output). `src` compiles without Node types; `test/` has its own `tsconfig.json` with them.
+- **Fixtures.** `packages/domain/fixtures/*.json` are the shared examples every team builds against on Day 1: the I1 document, the I1 result with all eight cost lines, the surge computation and set, and job outputs. Each fixture is parsed in CI. A file is named `<kind>.<case>.json` (for example `doc.i1.json`, `engine-result.i1.json`), and `test/fixtures.test.ts` maps each kind to its schema, so a new kind fails until it is registered there.
 - **Versioning.** `domain` is `1.0.0` at the `contracts-v1` tag (D1 12:00). After the freeze, a change is a PR labelled `contract-change` with approvals from every affected owner (CODEOWNERS), a fixture update in the same PR and a minor version bump; removing or renaming a field after the freeze needs all four leads ([CONTRACTS.md](./CONTRACTS.md) §1).
 - **Strictness.** Object schemas are `.strict()` at API and LLM boundaries (unknown keys → `E_VALIDATION`), so a malformed document is rejected rather than silently trimmed.
 
@@ -256,6 +256,26 @@ Each stage blocks merges from its **Starts** day. Before that it runs against fi
 
 Target: stages 1–9 under 10 minutes on a pull request (DAILY-PLAN D1 acceptance); stages 10–16 run in parallel jobs.
 
+**Jobs.** `checks` runs stages 1–10 and 14 on every pull request and push. Its status check, **Checks**, is the one branch protection requires. On pushes to `main` and on `rc-*` and `release-*` tags, `image` (build plus stage 16) and `e2e` (stage 15) run in parallel. On `main`, `deploy-preview` (stage 17) follows once all three pass. Actions are pinned by commit SHA. `.github/actions/setup` installs the pinned Node and pnpm, checks that pnpm resolves `https://registry.npmjs.org/` and installs with `--frozen-lockfile`. A stage whose script doesn't exist yet appears as **pending** in the run summary, never as passed. It starts blocking as soon as its producer adds the script.
+
+**Image smoke test.** `bash infra/smoke.sh <image>` runs stage 16 in throwaway containers on a private network and removes them afterwards. It runs in CI, or on Windows in Git Bash with Docker Desktop.
+- A check whose producer hasn't landed prints `PENDING` and names the task that delivers it. Any other problem fails the test.
+- `SMOKE_STRICT=1`, set on release tags, also fails on pending checks.
+- `SMOKE_BUILD_SHA=<sha>` also checks the build that `/api/meta` reports.
+- `bash infra/smoke.sh --http-only <base-url>`, with `SMOKE_ACCESS_CODE` set, repeats the HTTP checks against a running local stack.
+
+**Preview deploy settings** (E4, repository settings). Environment `preview` holds four secrets:
+- `PREVIEW_SSH_HOST`;
+- `PREVIEW_SSH_USER`;
+- `PREVIEW_SSH_KEY`, a deploy-only key;
+- `PREVIEW_SSH_KNOWN_HOSTS`, the `ssh-keyscan` output.
+
+Two repository variables control the deploy:
+- `PREVIEW_SITE_ADDRESS`, the public DNS name;
+- `PREVIEW_ENABLED`. Set it to `true` only once the image smoke test reports the app start as passed rather than pending.
+
+The job copies the compose files, `Caddyfile`, `backup.sh` and `initdb/` to `/srv/systemcraft/infra/`, then loads the image over SSH. It tags the image `systemcraft:preview` and keeps the previous one as `systemcraft:preview-previous`, then runs `up -d`. Finally it waits for `/readyz` and checks that `/api/meta` reports this commit and `aiMode: "simulated"`.
+
 ## 9. Logging, redaction and debugging (A§12.4)
 
 **Log line** (pino JSON): `time`, `level`, `msg`, `reqId`, `traceId`, `projectId`, `jobId`, `route`, `status`, `durationMs`, plus event-specific fields. The session `sid` is logged only as a short hash.
@@ -286,7 +306,7 @@ Target: stages 1–9 under 10 minutes on a pull request (DAILY-PLAN D1 acceptanc
 |---|---|
 | `infra/docker-compose.yml` (base) | `db` (`postgres:16`, health check `pg_isready`, named volume, `initdb/` creates the `systemcraft` role NOSUPERUSER NOCREATEDB NOCREATEROLE), `migrate` (one-off `node dist/db/migrate.js`), `app` (`ROLE=all`); internal network; **no published ports** |
 | `infra/docker-compose.dev.yml` | Publishes `db` on `127.0.0.1:5432` and `app` on `127.0.0.1:3000`; builds the image locally; `app` and `migrate` under profile `app` |
-| `infra/docker-compose.preview.yml` | `app` and `migrate` use `${IMAGE}`; adds `caddy` (`caddy:2`, ports 80/443, `infra/Caddyfile`, `caddy_data` volume, `environment: { SITE_ADDRESS: "${SITE_ADDRESS}" }`) |
+| `infra/docker-compose.preview.yml` | `app` and `migrate` use `${IMAGE}` and `env_file: /srv/systemcraft/app.env`; adds `caddy` (`caddy:2`, ports 80/443, `infra/Caddyfile`, `caddy_data` volume, `environment: { SITE_ADDRESS: "${SITE_ADDRESS}" }`) on an `edge` network that `app` joins; `db` stays on `internal` only |
 | `infra/docker-compose.t1.yml` | Same as preview but `infra/Caddyfile.t1`, organiser certificate files mounted read-only, the gateway CA mounted at `/run/secrets/gateway-ca.pem`; `env_file: /srv/systemcraft/app.env`; caddy gets `SITE_ADDRESS` the same way. Always run with `--env-file /srv/systemcraft/compose.env` |
 
 ```caddyfile
@@ -306,6 +326,20 @@ Target: stages 1–9 under 10 minutes on a pull request (DAILY-PLAN D1 acceptanc
 ```
 
 `infra/Caddyfile.t1` is identical except for a `tls <cert-file> <key-file>` line using the certificate the organisers approve (or another approved ingress); SSE is never compressed or buffered.
+
+**Host files** (preview and T1, `/srv/systemcraft/`, mode 600, never committed):
+- `compose.env` holds interpolation only. Its keys are listed in `infra/compose.env.example`: `SITE_ADDRESS`, `IMAGE`, and the base file's `POSTGRES_PASSWORD` and `SYSTEMCRAFT_DB_PASSWORD`.
+- `app.env` holds the app's variables (§5). Its `DATABASE_URL` uses `SYSTEMCRAFT_DB_PASSWORD` and host `db`.
+
+**Backups.** `infra/backup.sh` runs nightly from the deploy user's cron (the line is in its header). It writes a `pg_dump -Fc` that `pg_restore --list` has validated, as a mode 600 file in a mode 700 `backups/` folder, and deletes dumps older than 7 days. The restore command is in the same header.
+
+**Rollback** (manual). Migrations are forward-only, so roll back only when the newer image's migrations are additive, meaning the previous app still works with the newer schema:
+
+```sh
+cd /srv/systemcraft
+docker tag systemcraft:preview-previous systemcraft:preview
+docker compose --env-file /srv/systemcraft/compose.env -f infra/docker-compose.yml -f infra/docker-compose.preview.yml up -d
+```
 
 ## 11. API documentation [GD-3]
 

@@ -1,0 +1,13 @@
+{
+  "code": "E_VALIDATION",
+  "message": "The body failed validation",
+  "details": [
+    {
+      "field": "/name",
+      "code": "E_VALIDATION",
+      "message": "Labels are non-empty and contain no control characters"
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

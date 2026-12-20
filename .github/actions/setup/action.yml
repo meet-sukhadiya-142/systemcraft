@@ -1,0 +1,49 @@
+name: Setup
+description: >-
+  Node from .nvmrc and the pinned pnpm (package.json packageManager, installed with npm; no Corepack, GD-23) from the
+  public npm registry, the cached pnpm store and Turborepo cache, then a frozen-lockfile install.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+
+    - name: Install the pinned pnpm
+      shell: bash
+      run: npm install --global "$(node -p 'require("./package.json").packageManager')" --registry=https://registry.npmjs.org/
+
+    - name: Check the registry is the public npm registry
+      shell: bash
+      run: |
+        registry="$(pnpm config get registry)"
+        echo "node $(node --version), pnpm $(pnpm --version), registry $registry"
+        if [ "$registry" != "https://registry.npmjs.org/" ]; then
+          echo "::error title=Registry::pnpm resolves $registry; only https://registry.npmjs.org/ is allowed (REPO-AND-STANDARDS §2)"
+          exit 1
+        fi
+
+    - name: Locate the pnpm store
+      id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the pnpm store
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-
+
+    - name: Cache Turborepo
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ github.job }}-
+          turbo-${{ runner.os }}-
+
+    - name: Install dependencies (frozen lockfile)
+      shell: bash
+      run: pnpm install --frozen-lockfile

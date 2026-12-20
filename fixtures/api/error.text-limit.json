@@ -1,0 +1,13 @@
+{
+  "code": "E_TEXT_LIMIT",
+  "message": "The body failed validation",
+  "details": [
+    {
+      "field": "/name",
+      "code": "E_TEXT_LIMIT",
+      "message": "Labels are at most 60 code points"
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

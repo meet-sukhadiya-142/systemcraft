@@ -1,0 +1,10 @@
+{
+  "status": "ready",
+  "checks": {
+    "db": "ok",
+    "migrations": "ok",
+    "bundles": "ok",
+    "jobRunner": "ok",
+    "ledgerOpening": "ok"
+  }
+}

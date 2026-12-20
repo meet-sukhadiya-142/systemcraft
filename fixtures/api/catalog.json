@@ -1,0 +1,78 @@
+{
+  "version": "cat-fixture-d1",
+  "digest": "ce035ce10eafa4a14b55bf2b24bee4d53d89ef5e4b52975586dbdc2acb8152fb",
+  "families": [
+    {
+      "id": "compute",
+      "label": "Compute",
+      "group": "Compute",
+      "order": 1
+    }
+  ],
+  "variants": [
+    {
+      "id": "compute.fixtureA",
+      "family": "compute",
+      "label": "Fixture A",
+      "provider": "aws",
+      "capabilityLevel": "CL1",
+      "priority": "P0",
+      "archetype": "source",
+      "role": "entry",
+      "elasticity": "per-request",
+      "durability": "ephemeral",
+      "configSchema": {},
+      "defaults": {},
+      "features": [],
+      "limits": {},
+      "latency": {
+        "lfMs": 1,
+        "model": "delay"
+      },
+      "meters": [],
+      "costExclusions": [],
+      "cardId": "card.compute.fixture",
+      "selectable": true
+    },
+    {
+      "id": "compute.fixtureB",
+      "family": "compute",
+      "label": "Fixture B",
+      "provider": "aws",
+      "capabilityLevel": "CL1",
+      "priority": "P0",
+      "archetype": "source",
+      "role": "entry",
+      "elasticity": "per-request",
+      "durability": "ephemeral",
+      "configSchema": {},
+      "defaults": {},
+      "features": [],
+      "limits": {},
+      "latency": {
+        "lfMs": 1,
+        "model": "delay"
+      },
+      "meters": [],
+      "costExclusions": [],
+      "cardId": "card.compute.fixture",
+      "selectable": false
+    }
+  ],
+  "tiers": [],
+  "palettePrices": [
+    {
+      "variant": "compute.fixtureA",
+      "tier": null,
+      "basis": "per request",
+      "monthlyMicroUsd": null,
+      "sources": [],
+      "missingPriceIds": [
+        "price.fixtureA"
+      ]
+    }
+  ],
+  "swapMatrix": [],
+  "edgeRules": [],
+  "moves": []
+}

@@ -1,0 +1,17 @@
+{
+  "cardId": "card.compute.fixture",
+  "kind": "component",
+  "family": "compute",
+  "variants": [
+    "compute.fixtureA",
+    "compute.fixtureB"
+  ],
+  "title": "Fixture compute",
+  "aliases": [],
+  "profile": "Fixture card for server tests.",
+  "facts": [],
+  "author": "E4",
+  "reviewer": "E1",
+  "version": "kn-fixture-d1",
+  "lastChecked": "2026-12-18"
+}
