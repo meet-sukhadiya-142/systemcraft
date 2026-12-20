@@ -3,3 +3,4 @@ export { ENGINE_VERSION, ENGINE_VERSION as VERSION } from './version.js';
 export { canonicalise } from './canonical/canonicalise.js';
 export { evaluate } from './evaluate.js';
 export { explain } from './derivations/explain.js';
+export { validate } from './validate/validate.js';
