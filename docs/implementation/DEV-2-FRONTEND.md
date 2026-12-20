@@ -262,6 +262,8 @@ apps/web/src/
 - **Cost panel.**
   - **Contents:** total (elasticity-weighted), the peak-provisioned figure, cost by component (Recharts bar), and the snapshot ID and date.
   - **Line items:** item, quantity with unit, elasticity, unit price, source label ("Organiser chart · `compute.medium`" or "AWS reference", from `priceRefs[].origin` and `chartId`), official link, retrieval date and derivation text.
+  - **One row per cost line.** Show every priced line as its own row, including lines that belong to no single component (public IPv4, internet data transfer). Never fold a line into another component's row. The rows add up exactly to the displayed total, and the total is the sum of the visible rows.
+  - **Note under the table:** "Lines that are not in the organisers' price chart use AWS's official published price." No grouping or subtotal by source is required.
   - **Exclusions:** scope exclusions (taxes, support plans, free tier, savings plans) and per-meter **cost exclusions** (e.g. "DNS queries not costed: set queries per month").
   - **Unavailable cost:** `UNAVAILABLE` shows the `PriceIssue` (item and node) and hides the totals.
 - **Latency panel.** One row per **path witness** (`latency.paths`), with the critical one (`criticalPathId`) marked:

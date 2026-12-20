@@ -1307,7 +1307,7 @@ The single-meter rows map one to one and keep §5.11's quotas and §5.12's laten
 - **Bottleneck banner:** the top 3 nodes by utilisation with their binding dimension and a "Fix…" menu (scale, swap, ask the Architect).
 - **"Breaks at N RPS, limited by <node> (<dimension>)"**, with the system ceiling (§8.7).
 - **Status bar:** component and connection counts, monthly cost, and a "Verified" badge when the preview hash matches the canonical run.
-- **Cost panel:** total (elasticity-weighted), the peak-provisioned figure, cost by component, line items with official links, the snapshot date, and the exclusions (taxes, support plans, free tier).
+- **Cost panel:** total (elasticity-weighted), the peak-provisioned figure, cost by component, line items with official links, the snapshot date, and the exclusions (taxes, support plans, free tier). Every priced line is its own visible row, including lines that belong to no single component (public IPv4, internet data transfer), and the visible rows sum to the total. A note states that lines outside the organisers' chart use AWS's official price, so a reader summing only the chart lines can see where the difference comes from.
 - **Latency panel:** slowest active sync path with each hop's contribution, slowest active read (miss when possible), hit-weighted mean, confidence label and async completion per queue against its target.
 - **Peak timeline (P0):** a deterministic chart over baseline → peak (or surge) → recovery, showing offered and admitted entry RPS, E2E latency per regime, the backlog of each queue and any shed rate (§9.6).
 - **Evidence panel:** one line per evidence layer (§2.3) with drill-down; findings list counted by severity, each with a one-line fix.
