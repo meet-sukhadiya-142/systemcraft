@@ -9,17 +9,17 @@
     "builtAt": "2026-12-19T09:00:00.000Z"
   },
   "versions": {
-    "engine": "engine-fixture-d1",
-    "catalog": "cat-fixture-d1",
+    "engine": "0.1.0",
+    "catalog": "cat-2026-12-21",
     "pricingSnapshot": "org-chart-2026-12-18",
-    "assumptions": "asm-fixture-d1",
-    "knowledge": "kn-fixture-d1",
-    "prompts": "prompts-fixture-d1"
+    "assumptions": "asm-2026-12-21",
+    "knowledge": "kn-d1-empty",
+    "prompts": "prompts-d1-none"
   },
   "digests": {
-    "catalog": "1a358e73a91007a1704e5fc8f730d3005473efe3bc999dcf943384dc9106be90",
+    "catalog": "1b97094b9df17d2b60f06c17ed65148f5015e635da8df49baf40da6a7f0f6bc5",
     "pricing": "f03b0fd1b1943503b30b48684184a018cd5f7da1d1d46eec3e8e250348e38c3f",
-    "assumptions": "6b3cf94d2eb4b16c6fdb1af2e3321766d61b5329905d1812b5d528b4c188e4ff",
+    "assumptions": "c81c8f720adc815dac163ce51ac0f5146a41102251bcc7df15298c0f714393a5",
     "knowledge": "ea09be2458830d738df85a90f1f91019c13693a3a05396372102d88770bd95c4"
   }
 }

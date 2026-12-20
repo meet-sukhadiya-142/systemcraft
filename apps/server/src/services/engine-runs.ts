@@ -31,6 +31,18 @@ import {
 // CONTRACTS §5.6: an explicit canonical evaluation of a saved version or an unsaved document (with an optional
 // scenario). Runs are stored under the hash of the resolved input; only a scenario-free run verifies a version.
 
+/**
+ * The engine evaluates what-if scenarios (the failure tests, §5.6) only from E1-D4-06 and throws for them until then,
+ * so such a request is refused as a field error before any lookup and never reaches the compute pool.
+ */
+function assertEvaluableScenario(request: RunRequest): void {
+  if (request.scenario?.kind === 'whatif') {
+    throw new AppError('E_VALIDATION', 'What-if scenarios are not available yet', {
+      details: [{ field: '/scenario/kind' }],
+    });
+  }
+}
+
 async function inputOf(
   deps: ServiceDeps,
   projectId: string,
@@ -65,6 +77,7 @@ export async function explicitRun(
   access: Access,
   request: RunRequest,
 ): Promise<RunResponse> {
+  assertEvaluableScenario(request);
   const project = await findWritableProject(deps.db, request.projectId, access);
   const input = await inputOf(deps, project.id, request);
   const { bundles } = deps.bundles;

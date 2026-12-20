@@ -5,10 +5,9 @@
 #                                               It creates an "I1 sample" project, so use it on local stacks only.
 # Needs docker, curl and coreutils: a Linux CI runner, or Git Bash with Docker Desktop on Windows.
 #
-# A check whose producer has not landed is reported as PENDING, never as passed. Until E1's bundle loader (E1-D1-02)
-# and engine (E1-D1-03) are wired, the server stops at startup with a "... wired yet" error that names the task; the
-# static check waits for the web build (E2-D1-01), ledger-opening for E4-D3-03 and the fixture job for E4-D3-01.
-# Any other failure fails the test. SMOKE_STRICT=1 (release tags) turns every pending check into a failure.
+# A check whose producer has not landed is reported as PENDING, never as passed: the static check waits for the web
+# build (E2-D1-01), ledger-opening for E4-D3-03 and the fixture job for E4-D3-01. Any other failure fails the test.
+# SMOKE_STRICT=1 (release tags) turns every pending check into a failure.
 # SMOKE_BUILD_SHA, when set, must match the build SHA that /api/meta reports.
 set -euo pipefail
 
@@ -53,13 +52,6 @@ cleanup() {
 }
 
 rand_hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
-
-# The startup stubs' message ("No bundle loader is wired yet: …", "The engine is not wired yet: …"), if present.
-not_wired() {
-  local message
-  message="$(grep -o '[^"]*wired yet[^"]*' <<<"$1" | head -n 1 || true)"
-  [[ -n "$message" ]] && printf '%s' "$message"
-}
 
 # wait_for SECONDS LABEL COMMAND…: retries COMMAND once a second.
 wait_for() {
@@ -120,7 +112,7 @@ http_checks() {
 
   request POST /api/projects '{"name":"Smoke I1","sample":"I1"}'
   expect_status 201 "create the I1 sample project"
-  project_id="$(grep -o '"id":"prj_[a-z0-9]*"' <<<"$body" | head -n 1 | cut -d'"' -f4 || true)"
+  project_id="$(grep -o '"projectId":"prj_[a-z0-9]*"' <<<"$body" | head -n 1 | cut -d'"' -f4 || true)"
   version_id="$(grep -o '"versionId":"ver_[a-z0-9]*"' <<<"$body" | head -n 1 | cut -d'"' -f4 || true)"
   [[ -n "$project_id" && -n "$version_id" ]] || fail "create project: no project or version ID: ${body:0:300}"
   request POST /api/engine/runs "{\"projectId\":\"$project_id\",\"versionId\":\"$version_id\"}"
@@ -153,7 +145,7 @@ wait_app() {
 }
 
 image_smoke() {
-  local image="$1" tag id_before id_after uid health node_major nvmrc out reason files rows code logs
+  local image="$1" tag id_before id_after uid health node_major nvmrc out files rows code
   tag="smoke-$$-$(date +%s)"
   net="$tag"
   db="$tag-db"
@@ -235,39 +227,26 @@ EOF
   pass "migrate applied $files migration(s) as the systemcraft role, then was a no-op; migrate --help works"
 
   say "== 6/8 --check-config with the preview env"
-  if out="$(docker run --rm --network "$net" --env-file "$work/preview.env" "$image" \
-    node dist/main.js --check-config 2>&1)"; then
-    pass "--check-config accepts the preview env: configuration, bundles and manifest"
-  elif reason="$(not_wired "$out")"; then
-    pend "--check-config with the preview env" "$reason"
-  else
-    fail "--check-config rejected the preview env: ${out:0:600}"
-  fi
+  out="$(docker run --rm --network "$net" --env-file "$work/preview.env" "$image" \
+    node dist/main.js --check-config 2>&1)" || fail "--check-config rejected the preview env: ${out:0:600}"
+  pass "--check-config accepts the preview env: configuration, bundles and manifest"
 
   say "== 7/8 the app: health, access code, meta, engine run, static files, HEALTHCHECK, shutdown"
   docker run -d --name "$app" --network "$net" --env-file "$work/preview.env" -p 127.0.0.1::3000 "$image" >/dev/null
-  if wait_app; then
-    base="http://127.0.0.1:$port"
-    http_checks "$access_code"
-    if docker exec "$app" test -f ../web/dist/index.html; then
-      static_check
-    else
-      pend "static index.html" "the image has no web build yet (E2-D1-01)"
-    fi
-    wait_for 60 "HEALTHCHECK" health_is healthy
-    pass "Docker reports the container healthy"
-    docker stop --time 20 "$app" >/dev/null
-    code="$(docker inspect --format '{{.State.ExitCode}}' "$app")"
-    [[ "$code" == 0 ]] || fail "the app exited with $code on SIGTERM; expected 0"
-    pass "SIGTERM: graceful shutdown with exit code 0"
+  wait_app || fail "the app exited during startup"
+  base="http://127.0.0.1:$port"
+  http_checks "$access_code"
+  if docker exec "$app" test -f ../web/dist/index.html; then
+    static_check
   else
-    logs="$(docker logs "$app" 2>&1 || true)"
-    reason="$(not_wired "$logs")" || fail "the app exited during startup"
-    pend "app start: /healthz, /readyz, access code, /api/meta" "$reason"
-    pend "engine run through the API" "$reason"
-    pend "static index.html" "$reason"
-    pend "HEALTHCHECK healthy and graceful shutdown" "$reason"
+    pend "static index.html" "the image has no web build yet (E2-D1-01)"
   fi
+  wait_for 60 "HEALTHCHECK" health_is healthy
+  pass "Docker reports the container healthy"
+  docker stop --time 20 "$app" >/dev/null
+  code="$(docker inspect --format '{{.State.ExitCode}}' "$app")"
+  [[ "$code" == 0 ]] || fail "the app exited with $code on SIGTERM; expected 0"
+  pass "SIGTERM: graceful shutdown with exit code 0"
 
   say "== 8/8 remaining CLI entry points and later gates"
   if docker run --rm --entrypoint sh "$image" -c 'test -f dist/tools/ledger-opening.js'; then

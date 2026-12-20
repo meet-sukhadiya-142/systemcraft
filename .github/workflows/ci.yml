@@ -102,12 +102,7 @@ jobs:
         run: |
           pnpm openapi:gen
           pnpm fixtures:api
-          if ! manifest="$(pnpm bundles:manifest --check 2>&1)"; then
-            echo "$manifest"
-            exit 1
-          fi
-          echo "$manifest"
-          case "$manifest" in *pending*) echo "manifest=pending" >> "$GITHUB_OUTPUT" ;; esac
+          pnpm bundles:manifest --check
           changes="$(git status --porcelain)"
           if [ -n "$changes" ]; then
             echo "$changes"
@@ -138,7 +133,6 @@ jobs:
           SUITES_PENDING: ${{ steps.suites.outputs.pending }}
           CONTRACTS: ${{ steps.contracts.outcome }}
           FRESH: ${{ steps.fresh.outcome }}
-          MANIFEST: ${{ steps.fresh.outputs.manifest }}
           BUILD: ${{ steps.build.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -157,8 +151,6 @@ jobs:
             case " $SUITES_PENDING " in *" $1 "*) printf 'pending: `pnpm %s` is not defined yet (starts %s)' "$1" "$2"; return ;; esac
             mark "$SUITES"
           }
-          manifest_note=""
-          if [ "$MANIFEST" = pending ]; then manifest_note="; the bundle manifest is pending (no bundle loader yet)"; fi
           audit_note=""
           if [ "$TAG" != true ]; then audit_note=" (reported only; blocks release tags)"; fi
           {
@@ -174,7 +166,7 @@ jobs:
             echo "| 6 | Golden B9 (T-01) | $(suite test:golden D2) |"
             echo "| 7 | Data checks (T-04, T-05) | $(suite data:check D2) |"
             echo "| 8 | Contracts | $(mark "$CONTRACTS"). Covers checks 1, 2, 4, 5, 9, 12 (fixture parse) and 13; check 3 is stages 2 and 3. Not in the suite yet: 6 (SSE stub stream), 7, 8 and 10 (fixture route contracts), 11 (stub adapter) |"
-            echo "| 9 | Generated artefacts fresh | $(mark "$FRESH")$manifest_note |"
+            echo "| 9 | Generated artefacts fresh | $(mark "$FRESH") |"
             echo "| 10 | Property and fuzz (T-03, T-07) | $(suite test:property D2) |"
             echo "| 11 | Cross-runtime (T-02) | not started (D3) |"
             echo "| 12 | Optimiser proofs (T-12 to T-14) | not started (D4) |"

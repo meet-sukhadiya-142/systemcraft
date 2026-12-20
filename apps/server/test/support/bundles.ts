@@ -8,14 +8,28 @@ import type {
 } from '@systemcraft/domain';
 import {
   manifestFor,
+  repositoryBundleSource,
   verifyBundles,
   type LoadedBundles,
   type VerifiedBundles,
 } from '../../src/config/bundles.js';
 import { canonicalJson, sha256Hex } from '../../src/services/hash.js';
 
-// Labelled fixture bundles (`*-fixture-d1`) for server tests only. They satisfy the domain schemas but are not the
-// catalog, pricing or assumptions data, which E1's loadBundles() produces.
+// The server tests run on the repository bundles: E1's loadBundles over the committed D1 data, with the Day 1
+// stand-ins of config/bundles.ts. The labelled fixture bundles (`*-fixture-d1`) below satisfy the domain schemas but
+// are not that data; they serve only the tests that need what the D1 bundles lack: a family card (none before
+// E4-D2-04), a selectable variant (none before D2 prices and cards) and the engine double's stored derivation, which
+// cites their capacity entry (see engine.ts).
+
+let repository: Promise<VerifiedBundles> | undefined;
+
+/** The repository bundles, loaded once per test file and verified against their own manifest. */
+export function repositoryBundles(): Promise<VerifiedBundles> {
+  repository ??= repositoryBundleSource
+    .load()
+    .then((loaded) => verifyBundles(loaded, manifestFor(loaded)));
+  return repository;
+}
 
 export const FIXTURE_SNAPSHOT_ID = 'org-chart-2026-12-18';
 const RETRIEVED_AT = '2026-12-18';

@@ -170,8 +170,8 @@
     "spans": [
       {
         "seq": 3,
-        "inputHash": "872a7ff82d7b4df9484a39b259a4ca0c76b708cb77ef729225dec3251c3fdbee",
-        "resultHash": "73f81db42be660156114f576672d5002af6cb304fb9f40312e13c51732eab3a0",
+        "inputHash": "31057d49c47ff5e5e584f6cf88a0fa1e88d0764b8ff24b1dd9fad81d5fcdf272",
+        "resultHash": "d887f9ce7a90aadf2cae6d07fe8f1130c28b68d8fb4ebbf4177827bf51ee2251",
         "durationMs": 14.2,
         "startedAt": "2026-12-19T09:04:00.000Z"
       }

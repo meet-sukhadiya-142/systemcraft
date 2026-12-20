@@ -170,10 +170,10 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 ### 3.4 Compute pool and bundles (A§7.5, A§7.7)
 
 - **Pool size.** Piscina with `maxThreads = max(2, os.availableParallelism() − 1)`.
-- **Loading.** Each thread loads the bundles once at start from the image's data files, passed as paths plus expected digests in `workerData`, and verifies them. Tasks receive only inputs, never bundles.
+- **Loading.** Each thread loads the bundles once, from the committed data built into the server bundle (`@systemcraft/catalog/data` is imported statically, so the image carries it with the code), and verifies them against the manifest passed in `workerData`. Tasks receive only inputs, never bundles.
 - **Tasks.** `evaluate` (2 s), `sizeAll` (5 s), `scenarioSet` (5 s), `enumerate` (bounded by the job deadline; candidate events stream over a transferred `MessagePort`).
 - **Timeouts.** Enforced with an `AbortSignal` passed to `pool.run`; an aborted task's thread is replaced.
-- **Development.** Workers load through the same `tsx` loader (`execArgv: ['--import', 'tsx']`); the image uses compiled `dist/compute/worker.js`.
+- **Development.** Workers load through the same `tsx` loader (`execArgv: ['--import', <tsx resolved from apps/server>]`, so any working directory works); the image uses compiled `dist/compute/worker.js`.
 - **Startup.** `config/bundles.ts` reads `bundles.manifest.json`, recomputes each bundle digest with E1's `loadBundles`, and exits with code 1 on any mismatch or missing bundle (`E_BUNDLE_MISSING`). It takes `palettePrices` from `loadBundles` (tiered rows at the default tier × 730 h via `PricingProvider`, usage-priced rows labelled; CONTRACTS §3.2 and §5.3 `PalettePrice`) and exposes versions and digests at `/api/meta`.
 
 ### 3.5 Job system (A§7.4) [GD-17]

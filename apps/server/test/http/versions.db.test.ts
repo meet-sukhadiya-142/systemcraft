@@ -16,11 +16,12 @@ import {
 } from '@systemcraft/domain';
 import { buildTestApp, login, type TestApp } from '../support/app.js';
 import { describeDb, withTestDb } from '../support/db.js';
-import { engineDouble, OFFERED_POINTER } from '../support/engine.js';
+import { OFFERED_POINTER } from '../support/engine.js';
 import { apiAs, expectError, expectStatus, i1, i1WithRps, type Api } from '../support/http.js';
 
 // CONTRACTS §5.5–§5.6 against a real PostgreSQL (DEV-4 E4-D1-05 tests, contract check 5): the save transaction's
-// three states, history, diff, head, preview spans, explicit runs and derivations.
+// three states, history, diff, head, preview spans, explicit runs and derivations. The app runs E1's engine on the
+// repository bundles through the in-thread pool stand-in, which forces the timeouts and lost workers on demand.
 
 const SAVE_P95_BUDGET_MS = 300;
 
@@ -231,7 +232,7 @@ describeDb('versions and engine runs', () => {
 
     // The next batch starts at 5 (3 and 4 never arrived), drops one more, retries 2, and disagrees with the canonical run.
     const doc = freshDoc();
-    const canonicalInput = engineDouble.canonicalise({ doc }, test.bundles.bundles).inputHash;
+    const canonicalInput = test.engine.canonicalise({ doc }, test.bundles.bundles).inputHash;
     await saved(doc, {
       previewSpans: {
         editorSessionId,
@@ -373,33 +374,83 @@ describeDb('versions and engine runs', () => {
     );
   });
 
-  it('serves a stored run and the derivation of a result value with its catalog inputs', async () => {
-    const result = await saved(freshDoc());
-    const runId = result.runId ?? '';
-    const stored = StoredRun.parse((await api('GET', `/api/engine/runs/${runId}`)).json());
-    expect(stored.runId).toBe(runId);
-    expect(stored.input.doc.workload.rps).toBe(rps);
+  it('C1.5: POST /api/engine/runs on the I1 document returns a stored run with PostgreSQL at rho 0.8, warning', async () => {
+    const response = await run({ doc: i1() });
+    expect(response.result.regimes.baseline.nodes['db']).toMatchObject({
+      rho: 0.8,
+      health: 'warning',
+      binding: 'cpu',
+    });
+    expect(response.result.versions.engine).toBe(test.engine.version);
+    // The project's first version (a copy of I1) stored this run unless an earlier request did.
+    const stored = await api('GET', `/api/engine/runs/${response.runId}`);
+    expectStatus(stored, 200);
+    const storedRun = StoredRun.parse(stored.json());
+    expect(storedRun.runId).toBe(response.runId);
+    expect(storedRun.input.doc.nodes).toEqual(i1().nodes);
+    expect(storedRun.result).toEqual(response.result);
+  });
 
-    const pointer = encodeURIComponent(OFFERED_POINTER);
-    const response = await api('GET', `/api/engine/runs/${runId}/derivations?pointer=${pointer}`);
-    expectStatus(response, 200);
-    const derivation = DerivationResponse.parse(response.json());
-    expect(derivation.pointer).toBe(OFFERED_POINTER);
-    expect(derivation.resolvedInputs).toMatchObject([
-      { name: 'capacity', value: 1000, source: { type: 'organiser_assumption' } },
-    ]);
-    expect(
+  it('answers an engine failure in the pool with 503 E_UNAVAILABLE and stores no run', async () => {
+    const doc = freshDoc();
+    test.compute.mode = 'crash';
+    expectError(await api('POST', '/api/engine/runs', { projectId, doc }), 503, 'E_UNAVAILABLE');
+    test.compute.mode = 'ok';
+    expect((await run({ doc })).cached).toBe(false);
+  });
+
+  // E1's engine stores no derivation until E1-D3-03, so the 200 path runs on the engine double, whose stored derivation
+  // cites the labelled fixture catalog's capacity entry (support/engine.ts), in a project of its own.
+  it('serves a stored run and the derivation of a result value with its catalog inputs', async () => {
+    const { db, migrations } = testDb();
+    const double = await buildTestApp({ db, migrations, fixtures: true });
+    try {
+      const doubleApi = apiAs(double.app, await login(double.app));
+      const created = await doubleApi('POST', '/api/projects', {
+        name: 'Derivations',
+        sample: 'I1',
+      });
+      expectStatus(created, 201);
+      const { version } = CreateProjectResponse.parse(created.json());
+      const runId = version.runId ?? '';
+      const stored = StoredRun.parse((await doubleApi('GET', `/api/engine/runs/${runId}`)).json());
+      expect(stored.runId).toBe(runId);
+      expect(stored.input.doc.workload.rps).toBe(i1().workload.rps);
+
+      const pointer = encodeURIComponent(OFFERED_POINTER);
+      const response = await doubleApi(
+        'GET',
+        `/api/engine/runs/${runId}/derivations?pointer=${pointer}`,
+      );
+      expectStatus(response, 200);
+      const derivation = DerivationResponse.parse(response.json());
+      expect(derivation.pointer).toBe(OFFERED_POINTER);
+      expect(derivation.resolvedInputs).toMatchObject([
+        { name: 'capacity', value: 1000, source: { type: 'organiser_assumption' } },
+      ]);
+      expect(
+        expectError(
+          await doubleApi(
+            'GET',
+            `/api/engine/runs/${runId}/derivations?pointer=${encodeURIComponent('/regimes/none')}`,
+          ),
+          404,
+          'E_NOT_FOUND',
+        ).details,
+      ).toEqual([{ field: '/pointer' }]);
       expectError(
-        await api(
-          'GET',
-          `/api/engine/runs/${runId}/derivations?pointer=${encodeURIComponent('/regimes/none')}`,
-        ),
+        await doubleApi('GET', '/api/engine/runs/run_aaaaaaaaaaaaaaaa'),
         404,
         'E_NOT_FOUND',
-      ).details,
-    ).toEqual([{ field: '/pointer' }]);
-    expectError(await api('GET', '/api/engine/runs/run_aaaaaaaaaaaaaaaa'), 404, 'E_NOT_FOUND');
+      );
+    } finally {
+      await double.app.close();
+    }
   });
+
+  it.todo(
+    "serves E1's derivation of the PostgreSQL rho with its catalog inputs from a run it stored (needs E1-D3-03)",
+  );
 
   it('runs an unsaved document once, then serves it and a later save of it from the store', async () => {
     const doc = freshDoc();
@@ -424,7 +475,7 @@ describeDb('versions and engine runs', () => {
     durations.sort((x, y) => x - y);
     const p95 = durations[Math.ceil(0.95 * durations.length) - 1] ?? Number.POSITIVE_INFINITY;
     process.stdout.write(
-      `save p95 over 50 sequential I1 saves (engine double): ${p95.toFixed(1)} ms\n`,
+      `save p95 over 50 sequential I1 saves (E1 engine, in-thread pool): ${p95.toFixed(1)} ms\n`,
     );
     expect(p95).toBeLessThan(SAVE_P95_BUDGET_MS);
   });

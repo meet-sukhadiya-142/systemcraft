@@ -1,15 +1,18 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { catalogData } from '@systemcraft/catalog/data';
 import { AppError } from '@systemcraft/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  bundlesOf,
   formatManifest,
   manifestFor,
   readManifest,
+  repositoryBundleSource,
   verifyBundles,
 } from '../../src/config/bundles.js';
-import { fixtureLoadedBundles } from '../support/bundles.js';
+import { PATHS } from '../../src/config/paths.js';
 
 let dir: string;
 
@@ -37,8 +40,16 @@ function thrown(run: () => unknown): unknown {
 }
 
 describe('bundle manifest gate (server start)', () => {
+  it('E4-D1-07: the repository bundles match the committed manifest, as the server checks at start', async () => {
+    const committed = await readManifest(PATHS.manifest);
+
+    const verified = verifyBundles(await repositoryBundleSource.load(), committed);
+
+    expect(verified.manifest).toEqual(committed);
+  });
+
   it('starts with the manifest that bundles:manifest writes for the same bundles', async () => {
-    const loaded = fixtureLoadedBundles();
+    const loaded = await repositoryBundleSource.load();
     const path = await manifestFile('ok.json', formatManifest(manifestFor(loaded)));
 
     const verified = verifyBundles(loaded, await readManifest(path));
@@ -47,8 +58,8 @@ describe('bundle manifest gate (server start)', () => {
     expect(verified.previewBundle.version).toMatch(/^pb-[0-9a-f]{12}$/);
   });
 
-  it('refuses any version or digest difference and names each field', () => {
-    const loaded = fixtureLoadedBundles();
+  it('refuses any version or digest difference and names each field', async () => {
+    const loaded = await repositoryBundleSource.load();
     const committed = manifestFor(loaded);
     const stale = {
       ...committed,
@@ -62,6 +73,17 @@ describe('bundle manifest gate (server start)', () => {
     expect(error).toMatchObject({
       code: 'E_BUNDLE_MISSING',
       details: [{ field: '/engine' }, { field: '/digests/extra' }, { field: '/digests/pricing' }],
+    });
+  });
+
+  it('stops with E_BUNDLE_MISSING listing every issue when the data fails to load', () => {
+    const error = thrown(() => bundlesOf({ ...catalogData, catalog: { version: 'cat-broken' } }));
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      code: 'E_BUNDLE_MISSING',
+      message: expect.stringContaining('(/families)'),
+      details: expect.arrayContaining([expect.objectContaining({ field: '/families' })]),
     });
   });
 

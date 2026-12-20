@@ -13,8 +13,11 @@ import type { EngineModule } from '../../src/compute/engine.js';
 import type { ComputePool, Evaluation } from '../../src/compute/pool.js';
 import { canonicalJson, sha256Hex } from '../../src/services/hash.js';
 
-// A deterministic stand-in for E1's engine, for server tests only: a graph without nodes is invalid, the input hash
-// ignores the document's id, name and layout, and every valid graph gets an unpriced result.
+// A deterministic stand-in for E1's engine, paired with the labelled fixture bundles (support/bundles.ts) in the few
+// tests that need what the D1 data and engine lack; every other server test runs E1's engine. Its own reason to exist
+// is a stored derivation: E1's engine stores none until E1-D3-03, so the derivation route's 200 path needs this one.
+// A graph without nodes is invalid, the input hash ignores the document's id, name and layout, and every valid graph
+// gets an unpriced result whose derivation cites the fixture catalog's capacity entry.
 
 export const ENGINE_DOUBLE_VERSION = 'engine-fixture-d1';
 export const OFFERED_POINTER = '/regimes/baseline/entryRps/offered';
@@ -136,7 +139,11 @@ export const engineDouble: EngineModule = {
 
 export type PoolMode = 'ok' | 'timeout' | 'crash';
 
-/** Evaluates on the calling thread; `mode` makes it time out or fail like a lost worker. */
+/**
+ * The compute pool's stand-in, not the engine's: it evaluates with the engine it is given (E1's in the server tests)
+ * on the calling thread, and `mode` forces a timeout or a lost worker on demand, which the save path's pending state
+ * and the run route's 503s need. The real pool and worker are tested in test/compute.
+ */
 export class InlineComputePool implements ComputePool {
   mode: PoolMode = 'ok';
   evaluations = 0;
