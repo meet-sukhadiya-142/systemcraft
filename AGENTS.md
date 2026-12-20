@@ -56,7 +56,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 
 - **Web:** React 19, React Flow (`@xyflow/react`), elkjs, Zustand + Immer + zundo, TanStack Query, Tailwind + shadcn/ui, Recharts, Comlink.
 - **Server:** Node.js Active LTS (pinned in `.nvmrc` on Day 1), Fastify with SSE, PostgreSQL 16 with Drizzle, pg-boss, Piscina, pino.
-- **Shared:** Zod (major version fixed at the Day 1 freeze, GD-23), `@noble/hashes`, and the `openai` npm SDK behind `LLMClient`.
+- **Shared:** Zod 4 (`zod` 4.6.7; JSON Schema only from its native `z.toJSONSchema()`, GD-23, fixed at the Day 1 freeze, so `fastify-type-provider-zod` is pinned to the version its matrix lists for Zod 4), `@noble/hashes`, and the `openai` npm SDK behind `LLMClient`.
 - **Tests:** Vitest, fast-check and Playwright.
 - **Ports:** server 3000, Vite 5173, PostgreSQL 5432.
 
@@ -103,10 +103,17 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 
 - **Registry: public npm only.** Install from `https://registry.npmjs.org/` on every machine; Windows, CI and Docker cannot reach a corporate mirror. `pnpm-workspace.yaml` commits the registry and `.npmrc` is git-ignored. If this machine's npm config points at a mirror, override it for the project only (`npm_config_userconfig` to a file with just the registry line, plus `npm_config_registry` and `pnpm_config_registry`), never with `npm config set`. Before installing, `npm config get registry` and `pnpm config get registry` must print the public URL, and nothing in the lockfile may name a mirror. On a public-registry error, stop and ask; never disable TLS checks. Details in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration).
 - **No global installs?** Keep Node and pnpm in a git-ignored `.toolchain/` and source its `env.sh` before every command (REPO §2).
-- **Available scripts:** `pnpm build`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format` and `test`. Not yet available, and planned with their tasks: `db:*`, `dev`, `contracts`, `test:property`, `test:golden`, `test:e2e`, the generators and the tools.
-- **Before every PR,** run what CI runs. Today that is `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test` and `pnpm build`; add `pnpm contracts`, `pnpm test:property`, `pnpm test:golden` and `pnpm test:e2e` as they land.
+- **Available scripts:**
+  - `pnpm build`, `dev`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format`, `test` and `contracts`;
+  - `db:up`, `db:down` and `db:migrate` (PostgreSQL 16 in Docker), and `db:generate`;
+  - the generators `openapi:gen`, `fixtures:api` and `bundles:manifest`, each with `--check`.
+- **Not yet available,** planned with their tasks: `test:property`, `test:golden`, `test:e2e`, `data:check`, `samples:build`, `docs:gen` and the other tools.
+- **Before every PR,** run what CI's Checks job runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, the generators with `--check`, and `pnpm build`.
+  - Database tests need `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without it they skip locally, visibly, and fail in CI.
+  - Add `pnpm test:property`, `pnpm test:golden` and `pnpm test:e2e` as they land.
+- **Image smoke test** (needs Docker): `docker build -f infra/Dockerfile -t systemcraft:local . && bash infra/smoke.sh systemcraft:local`. On Windows, run it in Git Bash. A check whose producer hasn't landed prints `PENDING`; see REPO §8.
 - **One package:** `pnpm --filter @systemcraft/<package> test`.
-- **Generated files:** after changing routes, schemas, bundles, samples or reference data, run `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build` or `pnpm docs:gen`. CI fails on stale artefacts.
+- **Generated files:** after changing routes, schemas, bundles, samples or reference data, run `pnpm openapi:gen`, `pnpm fixtures:api`, `pnpm bundles:manifest`, `pnpm samples:build` or `pnpm docs:gen`. CI fails on stale artefacts.
 - **Never without an explicit request from the owner:** `pnpm probe`, live evaluation runs, `pnpm ledger:opening` or deploys. These spend the shared budget or change shared environments.
 
 ## Coding Standards

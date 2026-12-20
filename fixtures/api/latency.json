@@ -1,0 +1,13 @@
+{
+  "version": "cat-fixture-d1",
+  "entries": [
+    {
+      "variant": "compute.fixtureA",
+      "lfMs": 1,
+      "model": "delay",
+      "baseMs": 1,
+      "sourceType": "organiser_assumption",
+      "retrievedAt": "2026-12-18"
+    }
+  ]
+}

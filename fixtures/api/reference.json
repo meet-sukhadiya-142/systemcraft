@@ -1,0 +1,39 @@
+{
+  "formulas": [],
+  "assumptions": [
+    {
+      "key": "fixture.readShare",
+      "value": 0.8,
+      "type": "Default",
+      "usedFor": "Server tests",
+      "rationale": "Fixture value"
+    }
+  ],
+  "capacity": [
+    {
+      "variant": "compute.fixtureA",
+      "dimension": "rps",
+      "value": 1000,
+      "unit": "requests/s",
+      "scope": "instance",
+      "sourceType": "organiser_assumption",
+      "rationale": "Fixture value",
+      "retrievedAt": "2026-12-18"
+    }
+  ],
+  "latency": [
+    {
+      "variant": "compute.fixtureA",
+      "lfMs": 1,
+      "model": "delay",
+      "baseMs": 1,
+      "sourceType": "organiser_assumption",
+      "retrievedAt": "2026-12-18"
+    }
+  ],
+  "pricing": {
+    "snapshotId": "org-chart-2026-12-18",
+    "retrievedAt": "2026-12-18",
+    "entries": 0
+  }
+}

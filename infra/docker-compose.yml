@@ -1,0 +1,52 @@
+# Base stack (REPO-AND-STANDARDS §10): no published ports. Overrides add ports (dev) or the proxy (preview).
+# Always run with an explicit env file, for example:
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db
+name: systemcraft
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the --env-file}
+      SYSTEMCRAFT_DB_PASSWORD: ${SYSTEMCRAFT_DB_PASSWORD:?set SYSTEMCRAFT_DB_PASSWORD in the --env-file}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP, not the socket: the image's init-time server listens on the socket only, so this turns healthy
+      # after initdb/ has created the systemcraft role and database.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U systemcraft -d systemcraft']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks: [internal]
+
+  migrate:
+    image: ${IMAGE:-systemcraft:local}
+    command: ['node', 'dist/db/migrate.js']
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+
+  app:
+    image: ${IMAGE:-systemcraft:local}
+    restart: unless-stopped
+    environment:
+      ROLE: all
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  pgdata: {}

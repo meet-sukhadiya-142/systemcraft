@@ -1,0 +1,20 @@
+{
+  "project": {
+    "projectId": "prj_ikq2ma7xhsb6vg5g",
+    "name": "I1 sample",
+    "accessScope": "team",
+    "headVersionId": "ver_x2hesrh5olgae3cz",
+    "createdAt": "2026-12-19T09:00:00.000Z",
+    "updatedAt": "2026-12-19T09:05:00.000Z"
+  },
+  "head": {
+    "versionId": "ver_x2hesrh5olgae3cz",
+    "state": "verified",
+    "runId": "run_omrcbhhnmsheiivu",
+    "resultHash": "73f81db42be660156114f576672d5002af6cb304fb9f40312e13c51732eab3a0",
+    "origin": "user",
+    "createdAt": "2026-12-19T09:05:00.000Z"
+  },
+  "requirement": null,
+  "coverage": null
+}

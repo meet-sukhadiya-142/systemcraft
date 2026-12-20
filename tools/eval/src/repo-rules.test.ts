@@ -70,6 +70,9 @@ describe('E4-D1-01 layer rules', () => {
       ],
       { cwd: dir, encoding: 'utf8' },
     );
+    if (!run.stdout) {
+      throw new Error(`dependency-cruiser did not run: ${run.error?.message ?? run.stderr}`);
+    }
     const result = JSON.parse(run.stdout) as {
       summary: { violations: { rule: { name: string } }[] };
     };
@@ -95,5 +98,15 @@ describe('E4-D1-01 layer rules', () => {
       'packages/domain/src/index.ts': 'export const d = 1;\n',
     });
     expect(names).toEqual([]);
+  });
+
+  it('importing openai outside packages/llm fails lint:layers (A§4.4 rule 3)', () => {
+    const names = violations({ 'packages/ai/src/index.ts': "import 'openai';\n" });
+    expect(names).toContain('llm-only-gateway');
+  });
+
+  it('importing openai in packages/llm passes the gateway rule', () => {
+    const names = violations({ 'packages/llm/src/index.ts': "import 'openai';\n" });
+    expect(names).not.toContain('llm-only-gateway');
   });
 });

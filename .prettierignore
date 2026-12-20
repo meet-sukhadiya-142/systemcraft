@@ -7,3 +7,7 @@ evidence/
 docs/
 pnpm-lock.yaml
 *.md
+# Generated: drizzle-kit migrations, the bundle manifest and the API fixtures (regenerate, never hand-format)
+apps/server/src/db/migrations/
+apps/server/bundles.manifest.json
+fixtures/api/

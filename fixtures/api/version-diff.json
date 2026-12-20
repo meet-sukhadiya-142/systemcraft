@@ -1,0 +1,33 @@
+{
+  "from": "ver_lzcynlqsx4delxs4",
+  "to": "ver_x2hesrh5olgae3cz",
+  "nodes": {
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "id": "app",
+        "fields": [
+          {
+            "path": "/config/replicas",
+            "from": 4,
+            "to": 6
+          },
+          {
+            "path": "/label",
+            "from": "App",
+            "to": "App tier"
+          }
+        ]
+      }
+    ]
+  },
+  "edges": {
+    "added": [],
+    "removed": [],
+    "changed": []
+  },
+  "workload": [],
+  "constraints": [],
+  "settings": []
+}

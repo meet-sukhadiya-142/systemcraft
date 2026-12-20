@@ -1,0 +1,41 @@
+# Preview override (REPO-AND-STANDARDS §10, DEV-4 E4-D1-06): the image from CI, Caddy with automatic HTTPS, and the
+# database on the internal network only. Every host command names the interpolation file explicitly:
+#   docker compose --env-file /srv/systemcraft/compose.env \
+#     -f /srv/systemcraft/infra/docker-compose.yml -f /srv/systemcraft/infra/docker-compose.preview.yml up -d
+# Host-only files, chmod 600, never committed:
+#   compose.env  interpolation only: SITE_ADDRESS, IMAGE and the database passwords (keys in compose.env.example)
+#   app.env      the app's variables: APP_ENV=preview, LLM_TRANSPORT=fixture, a fresh APP_ACCESS_CODE and
+#                SESSION_SECRET, and DATABASE_URL=postgres://systemcraft:<SYSTEMCRAFT_DB_PASSWORD>@db:5432/systemcraft.
+#                Gateway variables (LLM_*) make the server refuse to start on preview.
+services:
+  migrate:
+    image: ${IMAGE:?set IMAGE in compose.env}
+    env_file: /srv/systemcraft/app.env
+
+  app:
+    image: ${IMAGE:?set IMAGE in compose.env}
+    env_file: /srv/systemcraft/app.env
+    # Caddy reaches the app over `edge`; the database stays on `internal`, which has no route out.
+    networks: [internal, edge]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: '${SITE_ADDRESS:?set SITE_ADDRESS in compose.env}'
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+
+networks:
+  edge: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

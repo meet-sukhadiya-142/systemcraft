@@ -1,0 +1,15 @@
+{
+  "version": "cat-fixture-d1",
+  "entries": [
+    {
+      "variant": "compute.fixtureA",
+      "dimension": "rps",
+      "value": 1000,
+      "unit": "requests/s",
+      "scope": "instance",
+      "sourceType": "organiser_assumption",
+      "rationale": "Fixture value",
+      "retrievedAt": "2026-12-18"
+    }
+  ]
+}

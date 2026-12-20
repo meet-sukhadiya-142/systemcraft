@@ -1,0 +1,74 @@
+import i1Doc from '@systemcraft/domain/fixtures/doc.i1.json' with { type: 'json' };
+import {
+  AppError,
+  ArchitectureDoc,
+  type InputOrigin,
+  type InputOrigins,
+  type SampleId,
+} from '@systemcraft/domain';
+
+// CONTRACTS §5.4 [GD-5]: a new project starts blank (the I1 workload and constraints as editable defaults) or as a
+// copy of a seeded sample. Only I1 is seeded on Day 1; the other samples arrive with E4-D3-04.
+
+const DEFAULT_WORKLOAD = { rps: 1000, readShare: 0.8, payloadKB: 2 } as const;
+const DEFAULT_CONSTRAINTS = {
+  monthlyBudgetUsd: 1500,
+  maxLatencyMs: 200,
+  feasibilityMode: 'no_critical',
+} as const;
+
+const ORIGIN_POINTERS = [
+  '/workload/rps',
+  '/workload/readShare',
+  '/workload/payloadKB',
+  '/constraints/monthlyBudgetUsd',
+  '/constraints/maxLatencyMs',
+  '/constraints/feasibilityMode',
+] as const;
+
+const SAMPLES: Partial<Record<SampleId, ArchitectureDoc>> = { I1: ArchitectureDoc.parse(i1Doc) };
+
+export type StartingDoc = { doc: ArchitectureDoc; inputOrigins: InputOrigins };
+
+function originsOf(origin: InputOrigin): InputOrigins {
+  return Object.fromEntries(ORIGIN_POINTERS.map((pointer) => [pointer, origin]));
+}
+
+export function blankDoc(projectId: string, name: string, pricingSnapshotId: string): StartingDoc {
+  return {
+    doc: {
+      schemaVersion: '1.0',
+      id: projectId,
+      name,
+      nodes: [],
+      edges: [],
+      workload: { ...DEFAULT_WORKLOAD },
+      constraints: { ...DEFAULT_CONSTRAINTS },
+      settings: {
+        provider: 'aws',
+        region: 'us-east-1',
+        pricingSnapshotId,
+        availabilityZones: 2,
+        freeTier: false,
+        purchaseOption: 'onDemand',
+      },
+      layout: {},
+    },
+    inputOrigins: originsOf('profile_default'),
+  };
+}
+
+/** A copy of the seeded document, named after the project and priced with the image's snapshot. */
+export function sampleDoc(sample: SampleId, name: string, pricingSnapshotId: string): StartingDoc {
+  const seeded = SAMPLES[sample];
+  if (seeded === undefined) {
+    throw new AppError('E_VALIDATION', `Sample ${sample} is not available yet`, {
+      details: [{ field: '/sample' }],
+    });
+  }
+  const doc = structuredClone(seeded);
+  return {
+    doc: { ...doc, name, settings: { ...doc.settings, pricingSnapshotId } },
+    inputOrigins: originsOf('sample'),
+  };
+}

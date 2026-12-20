@@ -9,7 +9,7 @@ const projects = ['apps', 'packages', 'tools'].flatMap((group) =>
       test: {
         name: `@systemcraft/${entry.name}`,
         root: `./${group}/${entry.name}`,
-        include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+        include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
       },
     })),
 );

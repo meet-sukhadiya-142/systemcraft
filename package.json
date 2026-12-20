@@ -8,11 +8,20 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "dev": "turbo run dev",
     "typecheck": "turbo run typecheck",
     "lint": "eslint . && prettier --check .",
     "lint:layers": "depcruise apps packages tools --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "contracts": "vitest run packages/domain/test apps/server/test/contracts apps/server/test/db/schema-contract apps/server/test/http/versions.db && pnpm openapi:gen --check",
+    "db:up": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db",
+    "db:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down",
+    "db:generate": "pnpm --filter @systemcraft/server db:generate",
+    "db:migrate": "pnpm --filter @systemcraft/server db:migrate",
+    "openapi:gen": "pnpm --filter @systemcraft/server openapi:gen",
+    "bundles:manifest": "pnpm --filter @systemcraft/server bundles:manifest",
+    "fixtures:api": "pnpm --filter @systemcraft/server fixtures:api"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
