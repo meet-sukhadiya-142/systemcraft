@@ -1,0 +1,63 @@
+[
+  {
+    "id": "objectStorage.s3",
+    "family": "objectStorage",
+    "label": "S3 bucket",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "store.requestQuota",
+    "role": "store",
+    "elasticity": "per-request",
+    "durability": "system_of_record",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "storageGB": {
+          "type": "number",
+          "minimum": 0
+        },
+        "storageClass": {
+          "type": "string",
+          "enum": ["standard"]
+        },
+        "prefixes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "storageGB": 100,
+      "storageClass": "standard",
+      "prefixes": 1
+    },
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 100,
+      "model": "delay"
+    },
+    "meters": [
+      {
+        "meterId": "storage",
+        "priceIds": ["chart.objectstore"],
+        "quantityFormulaId": "cost.storage"
+      },
+      {
+        "meterId": "putRequests",
+        "priceIds": ["aws.s3.putRequests"],
+        "quantityFormulaId": "cost.requests"
+      },
+      {
+        "meterId": "getRequests",
+        "priceIds": ["aws.s3.getRequests"],
+        "quantityFormulaId": "cost.requests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.objectStorage",
+    "fixture": true
+  }
+]

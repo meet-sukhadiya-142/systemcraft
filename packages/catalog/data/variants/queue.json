@@ -1,0 +1,64 @@
+[
+  {
+    "id": "queue.sqs",
+    "family": "queue",
+    "label": "SQS standard queue",
+    "provider": "aws",
+    "capabilityLevel": "CL1",
+    "priority": "P0",
+    "archetype": "buffer.queue",
+    "role": "buffer",
+    "elasticity": "per-request",
+    "durability": "durable_buffer",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "batchSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "retentionSec": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 1209600
+        },
+        "dlq": {
+          "type": "boolean"
+        },
+        "maxReceives": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "role": {
+          "type": "string",
+          "enum": ["processing", "deadLetter"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "batchSize": 10,
+      "retentionSec": 345600,
+      "dlq": true,
+      "maxReceives": 5,
+      "role": "processing"
+    },
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 10,
+      "model": "delay"
+    },
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["chart.queue"],
+        "quantityFormulaId": "cost.sqsRequests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.queue",
+    "fixture": true
+  }
+]

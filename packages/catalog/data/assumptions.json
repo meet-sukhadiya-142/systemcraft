@@ -1,0 +1,187 @@
+{
+  "version": "asm-2026-12-21",
+  "entries": [
+    {
+      "key": "workload.payloadKB",
+      "value": 2,
+      "type": "Assumed",
+      "usedFor": "Units, bytes, egress",
+      "rationale": "Applied when the workload omits payloadKB (A§8.13)"
+    },
+    {
+      "key": "constraints.maxLatencyMs",
+      "value": 200,
+      "type": "Assumed",
+      "usedFor": "Latency verdict",
+      "rationale": "Applied when the constraints omit maxLatencyMs (A§8.13)"
+    },
+    {
+      "key": "workload.asyncTargetSec",
+      "value": 300,
+      "type": "Assumed",
+      "usedFor": "Queue health",
+      "rationale": "Default async completion target (A§8.6, A§8.13)"
+    },
+    {
+      "key": "workload.batch.recordsPerFile",
+      "value": 10000,
+      "type": "Assumed",
+      "usedFor": "Object and notification counts",
+      "rationale": "10,000 in B.5; required on file-metered paths (A§8.13)"
+    },
+    {
+      "key": "workload.allowShedding",
+      "value": false,
+      "type": "Default",
+      "usedFor": "Admission comparison, not a target override",
+      "rationale": "Off for every profile; only the user enables a separate what-if (A§8.13)"
+    },
+    {
+      "key": "queue.targetAgeShare",
+      "value": 0.7,
+      "type": "Assumed",
+      "usedFor": "Initial drain sizing hint, not actual capacity",
+      "rationale": "ρ_t reserves part of the deadline for processing (A§8.6)"
+    },
+    {
+      "key": "queue.steadyDrainUtilisation",
+      "value": 0.7,
+      "type": "Assumed",
+      "usedFor": "Initial drain sizing hint, not actual capacity",
+      "rationale": "μ* = max(m_b ÷ 0.7, μ_min) (A§8.6)"
+    },
+    {
+      "key": "autoscaling.target",
+      "value": 0.6,
+      "type": "Assumed",
+      "usedFor": "Effective replicas",
+      "rationale": "Target utilisation when a policy omits it (A§8.13)"
+    },
+    {
+      "key": "autoscaling.peakPaddingSec",
+      "value": 900,
+      "type": "Assumed",
+      "usedFor": "Peak hours",
+      "rationale": "Pre-warm and scale-in padding per peak (A§8.9)"
+    },
+    {
+      "key": "edge.hopLatencyMs",
+      "value": 0,
+      "type": "Assumed",
+      "usedFor": "Latency",
+      "rationale": "Chart latencies include the hop (A§5.15, A§8.13)"
+    },
+    {
+      "key": "loadBalancer.requestsPerConnection",
+      "value": 20,
+      "type": "Assumed",
+      "usedFor": "LCU dimensions of untiered load balancers",
+      "rationale": "A§8.9, A§8.13"
+    },
+    {
+      "key": "loadBalancer.connectionDurationSec",
+      "value": 10,
+      "type": "Assumed",
+      "usedFor": "LCU dimensions of untiered load balancers",
+      "rationale": "A§8.9, A§8.13"
+    },
+    {
+      "key": "compute.cpuMsPerRequest",
+      "value": 4,
+      "type": "Organiser assumption",
+      "usedFor": "Compute capacity and service time",
+      "rationale": "Chart profile: 250 RPS per vCPU (A§5.15); light 2 and heavy 20 ms are benchmark overrides"
+    },
+    {
+      "key": "relational.readsPerVcpu",
+      "value": 500,
+      "type": "Benchmark assumption",
+      "usedFor": "Database capacity (non-chart variants)",
+      "rationale": "Simple OLTP reads per vCPU (A§5.11)"
+    },
+    {
+      "key": "relational.writesPerVcpu",
+      "value": 150,
+      "type": "Benchmark assumption",
+      "usedFor": "Database capacity (non-chart variants)",
+      "rationale": "Simple OLTP writes per vCPU (A§5.11)"
+    },
+    {
+      "key": "relational.replicaApplyFactor",
+      "value": 0.25,
+      "type": "Benchmark assumption",
+      "usedFor": "Replica utilisation",
+      "rationale": "Each replica replays 0.25 × the primary write cost (A§8.7)"
+    },
+    {
+      "key": "cache.hitRatio",
+      "value": 0.75,
+      "type": "Assumed",
+      "usedFor": "Cache backing reads",
+      "rationale": "Used when neither the workload nor the node sets a hit ratio (COMPONENT-TAXONOMY §2.5)"
+    },
+    {
+      "key": "cache.memoryWarningShare",
+      "value": 0.8,
+      "type": "Benchmark assumption",
+      "usedFor": "Cache memory check",
+      "rationale": "A working set above 80% of node memory makes the hit ratio unlikely (A§8.5)"
+    },
+    {
+      "key": "cdn.cacheableFraction",
+      "value": 0.6,
+      "type": "Assumed",
+      "usedFor": "Origin load",
+      "rationale": "A§8.13"
+    },
+    {
+      "key": "cdn.edgeHitRatio",
+      "value": 0.9,
+      "type": "Assumed",
+      "usedFor": "Origin load",
+      "rationale": "A§8.13"
+    },
+    {
+      "key": "function.memoryMB",
+      "value": 512,
+      "type": "Assumed",
+      "usedFor": "Duration, GB-s, latency",
+      "rationale": "The chart's function row (A§5.15, A§8.13)"
+    },
+    {
+      "key": "function.coldStartRate",
+      "value": 0.01,
+      "type": "Assumed",
+      "usedFor": "Latency",
+      "rationale": "A§8.13"
+    },
+    {
+      "key": "settings.availabilityZones",
+      "value": 2,
+      "type": "Default",
+      "usedFor": "Checklist, cost",
+      "rationale": "A§8.13"
+    },
+    {
+      "key": "cost.freeTier",
+      "value": false,
+      "type": "Default",
+      "usedFor": "Cost",
+      "rationale": "Off, except the allowances printed in the chart (A§8.13)"
+    },
+    {
+      "key": "cost.egressShare",
+      "value": 1,
+      "type": "Assumed",
+      "usedFor": "Data transfer",
+      "rationale": "100% of read responses leave AWS (through the CDN if present) (A§8.13)"
+    },
+    {
+      "key": "cost.excluded",
+      "value": "Taxes, support plans, savings plans and reserved pricing, free-tier credits",
+      "type": "Scope",
+      "usedFor": "Scope",
+      "rationale": "A§8.13"
+    }
+  ]
+}

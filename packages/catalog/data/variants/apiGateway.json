@@ -1,0 +1,46 @@
+[
+  {
+    "id": "apiGateway.http",
+    "family": "apiGateway",
+    "label": "API Gateway HTTP API",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "router.quota",
+    "role": "ingress",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "throttleRps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "authoriser": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "authoriser": false
+    },
+    "features": ["jwtAuthoriser", "pathRouting", "throttling"],
+    "limits": {},
+    "latency": {
+      "lfMs": 5,
+      "model": "delay"
+    },
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["chart.apigw"],
+        "quantityFormulaId": "cost.requests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.apiGateway",
+    "fixture": true
+  }
+]

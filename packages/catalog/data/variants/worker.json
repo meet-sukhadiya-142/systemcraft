@@ -1,0 +1,70 @@
+[
+  {
+    "id": "worker.fargate",
+    "family": "worker",
+    "label": "Fargate worker",
+    "provider": "aws",
+    "capabilityLevel": "CL1",
+    "priority": "P0",
+    "archetype": "pool.instances",
+    "role": "compute",
+    "elasticity": "fixed",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "cpuMsPerRequest": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "batchSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "consumersPerReplica": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "visibilityTimeoutSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "drainCapMps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "replicas": 2,
+      "cpuMsPerRequest": 4,
+      "batchSize": 10,
+      "consumersPerReplica": 1,
+      "visibilityTimeoutSec": 30
+    },
+    "defaultTier": "worker",
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 16,
+      "model": "mmc"
+    },
+    "meters": [
+      {
+        "meterId": "tasks",
+        "priceIds": ["chart.worker"],
+        "quantityFormulaId": "cost.instances"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.worker",
+    "fixture": true
+  }
+]

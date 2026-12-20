@@ -1,0 +1,288 @@
+{
+  "aws.cloudfront.httpsRequests": {
+    "origin": "aws_reference",
+    "offerCode": "AmazonCloudFront",
+    "filters": {
+      "productFamily": "Request",
+      "location": "United States",
+      "requestType": "CloudFront-Request-HTTPS-Proxy"
+    },
+    "unit": "Requests",
+    "basis": {
+      "kind": "perCount",
+      "size": 10000
+    },
+    "sourceUrl": "https://aws.amazon.com/cloudfront/pricing/",
+    "gap": "CloudFront requests are not in the organiser chart (A§5.15); filters verified by tools/pricing-snapshot on D2"
+  },
+  "aws.dataTransfer.internetOut": {
+    "origin": "aws_reference",
+    "offerCode": "AWSDataTransfer",
+    "filters": {
+      "sku": "HQEH3ZWJVT46JHRG"
+    },
+    "unit": "GB",
+    "basis": {
+      "kind": "gb"
+    },
+    "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+    "gap": "Internet data transfer out is not in the organiser chart (A§5.15, A§8.12.1)"
+  },
+  "aws.s3.getRequests": {
+    "origin": "aws_reference",
+    "offerCode": "AmazonS3",
+    "filters": {
+      "productFamily": "API Request",
+      "group": "S3-API-Tier2",
+      "storageClass": "General Purpose"
+    },
+    "unit": "Requests",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000
+    },
+    "sourceUrl": "https://aws.amazon.com/s3/pricing/",
+    "gap": "S3 GET-class requests are not in the organiser chart (A§5.15); filters verified by tools/pricing-snapshot on D2"
+  },
+  "aws.s3.putRequests": {
+    "origin": "aws_reference",
+    "offerCode": "AmazonS3",
+    "filters": {
+      "productFamily": "API Request",
+      "group": "S3-API-Tier1",
+      "storageClass": "General Purpose"
+    },
+    "unit": "Requests",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000
+    },
+    "sourceUrl": "https://aws.amazon.com/s3/pricing/",
+    "gap": "S3 PUT-class requests are not in the organiser chart (A§5.15); filters verified by tools/pricing-snapshot on D2"
+  },
+  "aws.vpc.publicIPv4": {
+    "origin": "aws_reference",
+    "offerCode": "AmazonVPC",
+    "filters": {
+      "sku": "4GQUNXTFWVSGPUZK"
+    },
+    "unit": "Hrs",
+    "basis": {
+      "kind": "resourceHour"
+    },
+    "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+    "gap": "Public IPv4 addresses are not in the organiser chart (A§5.15, A§8.12.1)"
+  },
+  "chart.apigw": {
+    "origin": "organiser_chart",
+    "chartIds": ["apigw.tier1", "apigw.tier2"],
+    "unit": "1M requests",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000000
+    },
+    "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/"
+  },
+  "chart.cache.large": {
+    "origin": "organiser_chart",
+    "chartIds": ["cache.large"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/elasticache/pricing/"
+  },
+  "chart.cache.medium": {
+    "origin": "organiser_chart",
+    "chartIds": ["cache.medium"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/elasticache/pricing/"
+  },
+  "chart.cache.small": {
+    "origin": "organiser_chart",
+    "chartIds": ["cache.small"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/elasticache/pricing/"
+  },
+  "chart.cdn": {
+    "origin": "organiser_chart",
+    "chartIds": ["cdn"],
+    "unit": "GB out",
+    "basis": {
+      "kind": "gb"
+    },
+    "sourceUrl": "https://aws.amazon.com/cloudfront/pricing/"
+  },
+  "chart.compute.large": {
+    "origin": "organiser_chart",
+    "chartIds": ["compute.large"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/fargate/pricing/"
+  },
+  "chart.compute.medium": {
+    "origin": "organiser_chart",
+    "chartIds": ["compute.medium"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/fargate/pricing/"
+  },
+  "chart.compute.small": {
+    "origin": "organiser_chart",
+    "chartIds": ["compute.small"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/fargate/pricing/"
+  },
+  "chart.function": {
+    "origin": "organiser_chart",
+    "chartIds": ["function"],
+    "unit": "1M requests",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000000
+    },
+    "sourceUrl": "https://aws.amazon.com/lambda/pricing/"
+  },
+  "chart.lb.large": {
+    "origin": "organiser_chart",
+    "chartIds": ["lb.large"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/"
+  },
+  "chart.lb.medium": {
+    "origin": "organiser_chart",
+    "chartIds": ["lb.medium"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/"
+  },
+  "chart.lb.small": {
+    "origin": "organiser_chart",
+    "chartIds": ["lb.small"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/"
+  },
+  "chart.nosql.read": {
+    "origin": "organiser_chart",
+    "chartIds": ["nosql.read"],
+    "unit": "1M reads",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000000
+    },
+    "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/"
+  },
+  "chart.nosql.storage": {
+    "origin": "organiser_chart",
+    "chartIds": ["nosql.storage"],
+    "unit": "GB-month",
+    "basis": {
+      "kind": "gbMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/"
+  },
+  "chart.nosql.write": {
+    "origin": "organiser_chart",
+    "chartIds": ["nosql.write"],
+    "unit": "1M writes",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000000
+    },
+    "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/"
+  },
+  "chart.objectstore": {
+    "origin": "organiser_chart",
+    "chartIds": ["objectstore"],
+    "unit": "GB-month",
+    "basis": {
+      "kind": "gbMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/s3/pricing/"
+  },
+  "chart.queue": {
+    "origin": "organiser_chart",
+    "chartIds": ["queue"],
+    "unit": "1M requests",
+    "basis": {
+      "kind": "perCount",
+      "size": 1000000
+    },
+    "sourceUrl": "https://aws.amazon.com/sqs/pricing/"
+  },
+  "chart.sql.large": {
+    "origin": "organiser_chart",
+    "chartIds": ["sql.large"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/"
+  },
+  "chart.sql.medium": {
+    "origin": "organiser_chart",
+    "chartIds": ["sql.medium"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/"
+  },
+  "chart.sql.replica": {
+    "origin": "organiser_chart",
+    "chartIds": ["sql.replica"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/"
+  },
+  "chart.sql.small": {
+    "origin": "organiser_chart",
+    "chartIds": ["sql.small"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/"
+  },
+  "chart.sql.storage": {
+    "origin": "organiser_chart",
+    "chartIds": ["sql.storage"],
+    "unit": "GB-month",
+    "basis": {
+      "kind": "gbMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/"
+  },
+  "chart.worker": {
+    "origin": "organiser_chart",
+    "chartIds": ["worker"],
+    "unit": "instance-month",
+    "basis": {
+      "kind": "resourceMonth"
+    },
+    "sourceUrl": "https://aws.amazon.com/fargate/pricing/"
+  }
+}

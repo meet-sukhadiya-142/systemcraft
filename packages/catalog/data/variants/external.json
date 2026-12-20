@@ -1,0 +1,52 @@
+[
+  {
+    "id": "external.api",
+    "family": "external",
+    "label": "External API",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "sink.external",
+    "role": "sink",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "baseLatencyMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rateLimitRps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "timeoutMs": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": ["rateLimitRps"]
+    },
+    "defaults": {
+      "baseLatencyMs": 150,
+      "timeoutMs": 1000
+    },
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 150,
+      "model": "delay"
+    },
+    "meters": [],
+    "costExclusions": [
+      {
+        "meterId": "providerFees",
+        "reason": "Third-party provider fees are outside the AWS cost scope (A§8.9)"
+      }
+    ],
+    "cardId": "card.external",
+    "fixture": true
+  }
+]

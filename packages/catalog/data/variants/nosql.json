@@ -1,0 +1,95 @@
+[
+  {
+    "id": "nosql.dynamodb",
+    "family": "nosql",
+    "label": "DynamoDB table",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "store.requestUnits",
+    "role": "store",
+    "elasticity": "per-request",
+    "durability": "system_of_record",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "capacityMode": {
+          "type": "string",
+          "enum": ["onDemand", "provisioned"]
+        },
+        "rcu": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "wcu": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "readConsistency": {
+          "type": "string",
+          "enum": ["eventual", "strong"]
+        },
+        "transactionalShare": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "gsiCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "itemSizeKB": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 400
+        },
+        "hotKeyShare": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "storageGB": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "capacityMode": "onDemand",
+      "readConsistency": "eventual",
+      "transactionalShare": 0,
+      "gsiCount": 0,
+      "hotKeyShare": 0,
+      "storageGB": 10
+    },
+    "features": [],
+    "limits": {
+      "maxItemKB": 400
+    },
+    "latency": {
+      "lfMs": 5,
+      "model": "delay"
+    },
+    "meters": [
+      {
+        "meterId": "reads",
+        "priceIds": ["chart.nosql.read"],
+        "quantityFormulaId": "cost.readUnits"
+      },
+      {
+        "meterId": "writes",
+        "priceIds": ["chart.nosql.write"],
+        "quantityFormulaId": "cost.writeUnits"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["chart.nosql.storage"],
+        "quantityFormulaId": "cost.storage"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.nosql",
+    "fixture": true
+  }
+]
