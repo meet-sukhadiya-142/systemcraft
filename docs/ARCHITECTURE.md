@@ -683,8 +683,8 @@ systemcraft/
 │                  versioned prompts, renderer helpers
 ├─ tools/          pricing-snapshot/, docs-gen/, eval/
 ├─ infra/          Dockerfile, docker-compose.yml, Caddyfile
-├─ docs/           private local documentation, design and implementation guides
-└─ CLAUDE.md       repository onboarding and current state
+├─ docs/           documentation site (GitHub Pages), design and implementation guides
+└─ AGENTS.md       shared instructions for developers and coding agents
 ```
 
 | Package | Layer | May import | Must not import or use |

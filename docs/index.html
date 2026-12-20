@@ -570,7 +570,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs</code></pre>
         <details>
           <summary>02 &nbsp; Review, commit and push changes</summary>
           <p>Everything pushed is public and stays in the history. Check the staged files for credentials, raw organiser documents and operational evidence. If a secret is ever pushed, revoke it first; deleting the file later does not remove it.</p>
-          <pre><code>git add -- README.md CLAUDE.md docs
+          <pre><code>git add -- README.md AGENTS.md docs
 git diff --cached --stat
 git status --short
 git commit -m "docs: describe the change"
@@ -588,8 +588,8 @@ git push</code></pre>
         <details>
           <summary>05 &nbsp; Start development in the same repository</summary>
           <p>Start with E4-D1-01 in the <a href="./implementation/DEV-4-PLATFORM.md">platform guide</a>. Create the pnpm workspace, then Vite + React in <code>apps/web</code>, Fastify in <code>apps/server</code> and shared TypeScript modules in <code>packages/</code>. Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
-          <p>Use short branches and reviewed pull requests to <code>main</code>. Update the affected guide and root <code>CLAUDE.md</code> in the same change. Check the site locally before merging, because merging to <code>main</code> republishes it. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
-          <p>Claude Code can read the existing guide at the repository root. When the application scaffold exists, launch <code>claude</code> from that root and enter <code>/init</code> if supported. Review any proposed changes against real scripts, tests and paths rather than replacing the project rules blindly.</p>
+          <p>Use short branches and reviewed pull requests to <code>main</code>. Update the affected guide and root <code>AGENTS.md</code> in the same change. Check the site locally before merging, because merging to <code>main</code> republishes it. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
+          <p>Coding agents such as Codex, GitHub Copilot, Cursor and Claude Code load <code>AGENTS.md</code> from the repository root at the start of each session. Keep it the only agent instruction file: do not add <code>CLAUDE.md</code> or run a generator such as <code>/init</code> that creates one, because Claude Code then ignores <code>AGENTS.md</code>.</p>
         </details>
       </div>
     </section>

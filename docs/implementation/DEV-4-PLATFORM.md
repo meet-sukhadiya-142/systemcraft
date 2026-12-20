@@ -462,7 +462,7 @@ pnpm eval report --runs <id,id,…>       # Markdown + PDF report (A§13.4 secti
   - every package with `src/index.ts` exporting `VERSION`;
   - root `package.json` with the `packageManager` pin (`pnpm@<exact version>`) and `engines`, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json` (strict);
   - ESLint flat config with the restricted-globals rule for deterministic packages, Prettier, a Vitest workspace, `.dependency-cruiser.cjs` encoding the A§4.4 layer table;
-  - `.nvmrc` [GD-1], `.env.example` (placeholders only), `CODEOWNERS`, PR template. Preserve the existing root `README.md`, `CLAUDE.md` and `docs/`; exclude `.env`, `evidence/`, dumps and local credentials from Git and the Docker context.
+  - `.nvmrc` [GD-1], `.env.example` (placeholders only), `CODEOWNERS`, PR template. Preserve the existing root `README.md`, `AGENTS.md`, `.gitignore` and `docs/`; exclude `.env`, `evidence/`, dumps and local credentials from Git and the Docker context. Replace the planned commands in `AGENTS.md` with the real scripts and pinned Node and pnpm versions.
 
   Push before 10:00 so everyone branches from it.
 - **Acceptance.**

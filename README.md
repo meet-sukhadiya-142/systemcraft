@@ -25,6 +25,8 @@ Visit `http://127.0.0.1:8080/`. Select a step for its low-level design, a compon
 
 ## Developer references
 
-[Implementation guide](./docs/implementation/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Daily plan](./docs/implementation/DAILY-PLAN.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [API setup](./docs/hackathon2_api_sop.md) · [Agent onboarding](./CLAUDE.md)
+[Implementation guide](./docs/implementation/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Daily plan](./docs/implementation/DAILY-PLAN.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [API setup](./docs/hackathon2_api_sop.md) · [Agent instructions](./AGENTS.md)
+
+Coding agents (Codex, GitHub Copilot, Cursor, Claude Code and others) load [AGENTS.md](./AGENTS.md) automatically when this repository's root is the workspace. It is the only agent instruction file; update it instead of adding tool-specific ones.
 
 Use one `main` branch for documentation and future development; a push that changes `docs/` republishes the site. Application code, tests and configuration belong outside `docs/`. See [repository standards](./docs/implementation/REPO-AND-STANDARDS.md) before scaffolding.

@@ -4,7 +4,7 @@
 
 ## 1. Monorepo layout
 
-`systemcraft/` is the root of **one public development repository**, [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft), not a docs submodule. Today it contains `README.md`, `CLAUDE.md`, `.gitignore` and `docs/`. See [local preview, publishing and setup](../index.html#setup). The static HTML has no build, API or external runtime assets. **GitHub Pages** deploys `docs/` from `main` to <https://meet-sukhadiya-142.github.io/systemcraft/>. `docs/.nojekyll` keeps files unchanged, and `docs/source-links.js` opens Markdown links in GitHub's rendered view there. The planned Fastify `/docs` Swagger endpoint is unrelated.
+`systemcraft/` is the root of **one public development repository**, [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft), not a docs submodule. Today it contains `README.md`, `AGENTS.md`, `.gitignore` and `docs/`. See [local preview, publishing and setup](../index.html#setup). The static HTML has no build, API or external runtime assets. **GitHub Pages** deploys `docs/` from `main` to <https://meet-sukhadiya-142.github.io/systemcraft/>. `docs/.nojekyll` keeps files unchanged, and `docs/source-links.js` opens Markdown links in GitHub's rendered view there. The planned Fastify `/docs` Swagger endpoint is unrelated.
 
 Everything committed is public, including history and the Pages site. Never commit a key, the gateway origin or host mapping, the signing CA bundle, invitation details, the original SOP or staging research. Operational evidence belongs in `evidence/` on approved local storage, excluded from Git by `.gitignore`. Share records only through the approved submission channel. If a secret is pushed, revoke it before removing it; history and forks keep it. Enable GitHub secret scanning and push protection in the repository's security settings.
 
@@ -46,7 +46,7 @@ systemcraft/
 │                              .nojekyll, ARCHITECTURE.md, hackathon2_api_sop.md (SOP summary), implementation/,
 │                              systemcraft-architecture-note.pdf, systemcraft-architecture.svg (archived baseline)
 ├─ README.md                   project entry, local preview and links into the blueprint
-├─ CLAUDE.md                   current state, guide entry points and contributor checks
+├─ AGENTS.md                   shared instructions for developers and coding agents (state, commands, rules, checks)
 ├─ evidence/                   future local records: daily/, release/, eval/ (not committed or published)
 ├─ .github/                    workflows/ci.yml, CODEOWNERS, pull_request_template.md
 └─ package.json, pnpm-workspace.yaml, turbo.json, tsconfig.base.json, eslint.config.js, .prettierrc, .dependency-cruiser.cjs,
@@ -174,7 +174,7 @@ Require one confirmed rate pair per model for the accepted range. Enforce the **
 
 | Topic | Rule |
 |---|---|
-| Model | Trunk-based on public `main` (A§14.6). A merge that changes `docs/` republishes the Pages site, so check the site locally first. Protected application preview has its own build and deployment. Update `CLAUDE.md` in the same PR when setup, state, paths or validation change. |
+| Model | Trunk-based on public `main` (A§14.6). A merge that changes `docs/` republishes the Pages site, so check the site locally first. Protected application preview has its own build and deployment. Update `AGENTS.md` in the same PR when setup, state, paths or validation change. |
 | Branches | `<dev>/<task-id>-<slug>`, e.g. `e1/e1-d2-01-queue-fluid`, `e4/e4-d3-01-job-runner`; live < 1 day |
 | Pull requests | < 400 changed lines where possible; one approving review; engine and scenario PRs reviewed by E4 (oracle author); `contract-change` label needs every affected CODEOWNER; the PR template asks for the task ID, tests run, thresholds affected and screenshots for UI |
 | Merging | Squash-merge with a Conventional Commit title; merge windows 13:00, 17:45 (what the checkpoint exercises) and 19:30 (the rest of the day's planned work) ([DAILY-PLAN.md](./DAILY-PLAN.md) §1); a red `main` is fixed before new work. On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag |

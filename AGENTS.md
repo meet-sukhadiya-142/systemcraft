@@ -1,0 +1,181 @@
+# AGENTS.md · SystemCraft
+
+Shared instructions for every developer and coding agent on this repository. Agents load this file automatically at the start of a session, so keep it accurate and short. Details live in the linked documents.
+
+## Project Overview
+
+SystemCraft is an Architecture Decision Intelligence Platform for Crest Data Hackathon 2.0 (problem statement 2). Users draw or import a backend design, set traffic, latency and budget targets, and compare changes. It has four pillars:
+
+- an interactive architecture canvas;
+- a deterministic throughput, latency, utilisation and cost engine;
+- one-click scenarios: traffic surge, scaling, component swaps, five failure tests and an N+1 sweep;
+- AI decision intelligence: draft, Advisor, decision report, reviewer and Architect.
+
+Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, architecture 15%, engineering and demo 10% ([scoring map](docs/ARCHITECTURE.md#36-scoring-map)).
+
+## Current State
+
+- **Design only (blueprint v1.4).** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). No application code, `package.json`, lockfile, migrations or tests exist yet.
+- Development starts with [E4-D1-01](docs/implementation/DEV-4-PLATFORM.md#e4-d1-01), the monorepo scaffold. Until it lands, the `pnpm` commands below are planned: confirm a script exists in `package.json` before running it.
+- Code blocks and expected values in the docs are specifications, not results. Never report a check as passing unless it ran.
+
+## Project Architecture
+
+- **Understand before changing.** Start from a task ID: read the task in your DEV guide, then the contracts it touches.
+- **Follow the existing design.** Use the patterns and boundaries below rather than inventing new ones.
+
+### Sources of Truth
+
+On a conflict, the earlier item wins. Flag the conflict and fix both documents in the same change.
+
+1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table.
+2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR.
+3. Owner guides with task IDs and acceptance criteria: [DEV-1 engine](docs/implementation/DEV-1-ENGINE.md), [DEV-2 frontend](docs/implementation/DEV-2-FRONTEND.md), [DEV-3 AI](docs/implementation/DEV-3-AI.md), [DEV-4 platform](docs/implementation/DEV-4-PLATFORM.md).
+4. [DAILY-PLAN.md](docs/implementation/DAILY-PLAN.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
+
+### Layout and Owners
+
+Target layout from [REPO §1](docs/implementation/REPO-AND-STANDARDS.md#1-monorepo-layout). Create a directory only with its first real file. Packages use the npm scope `@systemcraft/*`.
+
+| Path | Owner | Contents |
+|---|---|---|
+| `apps/web` | E2 | React SPA: canvas, inspector, results, scenarios, compare, AI panels, exports, preview worker |
+| `apps/server` | E4 | Fastify API, SSE, job runner, database access, tracing |
+| `packages/domain` | All four (E4 steward) | Zod schemas and types, error codes, `edgeId()`, LLM task schemas |
+| `packages/catalog`, `engine`, `optimizer`, `scenarios` | E1 | Component data and pricing, the pure engine, sizing and search, scenarios |
+| `packages/knowledge` | E4, with E1 and E3 | Traits, rules, predicates and reviewed knowledge cards |
+| `packages/quality` | E1, E3, E4 | Checks G0 and G4–G8 |
+| `packages/llm`, `packages/ai` | E3 | `LLMClient`, budget guard and transports; AI pipelines and versioned prompts |
+| `tools/`, `infra/`, `fixtures/api/` | E4 (`tools/probe` and `fixtures/llm/`: E3) | Price snapshot, docs generation, evaluation; Docker, Compose and Caddy |
+| `e2e/` | E2 | Playwright suites |
+| `docs/` | Everyone | Documentation only, published to GitHub Pages |
+
+### Stack
+
+TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with Turborepo.
+
+- **Web:** React 19, React Flow (`@xyflow/react`), elkjs, Zustand + Immer + zundo, TanStack Query, Tailwind + shadcn/ui, Recharts, Comlink.
+- **Server:** Node.js Active LTS (pinned in `.nvmrc` on Day 1), Fastify with SSE, PostgreSQL 16 with Drizzle, pg-boss, Piscina, pino.
+- **Shared:** Zod (major version fixed at the Day 1 freeze, GD-23), `@noble/hashes`, and the `openai` npm SDK behind `LLMClient`.
+- **Tests:** Vitest, fast-check and Playwright.
+- **Ports:** server 3000, Vite 5173, PostgreSQL 5432.
+
+### Architecture Rules
+
+**Deterministic engine**
+
+- One pure engine (`packages/engine`) runs in the browser worker for preview and on the server as the canonical result. The two are hash-compared, so the same input must give the same bits.
+- The deterministic packages are `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer` and `scenarios`. In them, use no I/O, clock, randomness, timers, `fetch`, `process`, `Date`, `Math.random`, `Math.pow`, `Math.exp`, `Math.log*`, `Math.sqrt`, trigonometry or `**`. Lint enforces this.
+- Follow the [layer rules](docs/implementation/REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1), enforced by `pnpm lint:layers`. For example, `engine` imports only `domain` and `catalog`, and `apps/web` never imports `llm` or `ai`.
+- A formula change bumps the engine version and regenerates the goldens in the same PR. E4, the oracle author, reviews engine and scenario PRs.
+
+**AI explains, code decides**
+
+- Models never calculate. Every number in AI text binds to stored engine output. Code runs checks G0–G10, ranks and recommends. Nothing changes the user's design until they click Apply.
+- Only `packages/llm` (`LLMClient`) talks to the model gateway. Use `LLM_TRANSPORT=fixture` locally, in CI and on the preview; live calls happen only on approved Crest hosts.
+- The team shares one $10 budget. Reserve before every paid attempt and reject prompts above 100,000 input tokens. Never send manual or ad hoc prompts to the gateway.
+- Prompts are versioned files (`packages/ai/prompts/<task>@vN.md`). A prompt, schema, model or knowledge change reruns the fixture contracts and needs fresh live cases before promotion.
+- Knowledge cards are written in the team's own words from official documentation, and a second person reviews each one. Never copy, commit or paste text from the system design books into any AI tool (D-25).
+
+**Scope**
+
+- [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope list. Do not build its Won't items, including:
+  - a second simulation engine, live fault injection or SLO and error-budget tooling;
+  - grading, community posts or collaboration;
+  - multi-cloud, live pricing or infrastructure provisioning.
+
+## Commands
+
+The documentation site works today with no install:
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1 --directory docs   # http://127.0.0.1:8080/
+```
+
+After the scaffold ([REPO §7](docs/implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01)):
+
+```sh
+nvm install && nvm use                     # reads .nvmrc
+npm install -g pnpm@<pinned version>       # Corepack is not assumed
+pnpm install --frozen-lockfile
+cp .env.example .env                       # fill local placeholders only (REPO §5)
+pnpm db:up && pnpm db:migrate && pnpm dev  # web :5173, server :3000
+```
+
+- **Before every PR,** run what CI runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, `pnpm test:property` and `pnpm build`. Add `pnpm test:golden` for engine changes and `pnpm test:e2e` for UI flows.
+- **One package:** `pnpm --filter @systemcraft/<package> test`.
+- **Generated files:** after changing routes, schemas, bundles, samples or reference data, run `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build` or `pnpm docs:gen`. CI fails on stale artefacts.
+- **Never without an explicit request from the owner:** `pnpm probe`, live evaluation runs, `pnpm ledger:opening` or deploys. These spend the shared budget or change shared environments.
+
+## Coding Standards
+
+- **Existing patterns:** deterministic packages return `Issue[]` for invalid input instead of throwing. The server throws only `AppError` with a code registered in CONTRACTS §4. Shared types come from the Zod schemas in `packages/domain`.
+- **Meaningful names:** quantities end in a unit suffix (`…Ms`, `…Rps`, `…GB`) and money in `…MicroUsd`. IDs use the GD-11 prefixes and are generated on the server; a hash is never an ID.
+- **Money and time:** integer micro-USD, with `bigint` in cost arithmetic. Format money only in `apps/web/src/ui/MoneyLink.tsx`. APIs use ISO 8601 UTC.
+- **Prices:** use the organiser chart first and AWS reference prices for gaps, each shown with its source link. A missing price makes the cost `UNAVAILABLE`; never estimate one.
+- **Health bands:** Healthy below 70%, Warning 70–95% inclusive, Critical above 95%.
+- **Text:** render user and model text as plain text and never use `dangerouslySetInnerHTML`. The CSP allows no inline scripts.
+- **Policy checks:** a G4 mandatory gap blocks a recommendation. G5 findings are advisory and counted by severity. There is no synthetic weighted score.
+- **Reuse before adding:** use existing components and shadcn/ui primitives before writing new ones.
+- **Dependencies:** use the libraries in [ARCHITECTURE §4.9](docs/ARCHITECTURE.md#49-technology-stack), and justify any new dependency in the PR. Add no feature flag or abstraction that the task doesn't need.
+- **Comments:** only where needed. Each formula cites its ARCHITECTURE section, and every `TODO` has an issue number and owner.
+
+The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-code-conventions-specific-to-this-project).
+
+## Testing
+
+- **New behaviour:** add or update tests for the behaviour you change.
+- **Before finishing:** run the relevant checks from Commands and report which ones ran.
+- **Existing failures:**
+  - never weaken, skip or delete a test to get a green build;
+  - if a test fails for a reason unrelated to your change, report it to its owner rather than changing it in your change;
+  - a broken `main` is fixed before new work starts.
+- **Locations:** colocate `*.test.ts`. Property tests go in `packages/*/test/property/`, goldens in `tools/eval/golden/` and end-to-end tests in `e2e/`.
+- **Names:** name each test after the case or threshold it proves, such as `B9-07` or `T-23`.
+- **Reference values:** I1 at 1,000 RPS costs $3,341.34 a month with a 40.45 ms slowest path. With ALB-only ingress it costs $946.14 and 35.45 ms; PostgreSQL stays at 80%. If these change, explain why in the PR.
+- **AI fixtures:** test AI behaviour with labelled fixtures in `fixtures/llm/<task>/<scenarioId>/<attempt>.json`. The "Simulated AI" label stays visible on the preview.
+
+## Security and Secrets
+
+- **Public:** the repository and its Pages site are public, and Git history is permanent.
+- **Never commit:**
+  - API keys, the gateway origin or host mapping, the CA bundle or invitation details;
+  - the original organiser SOP;
+  - `.env` files (only `.env.example` with placeholders);
+  - `evidence/`, logs, recordings or database dumps.
+- **Where real secrets live:** the team password manager, host env files (mode 600) and CI secrets managed by E4 ([REPO §5](docs/implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration)). Local and preview environments never hold an LLM key.
+- **Printing:** never print, log or echo a secret value. The server validates its environment at startup, and pino redacts keys, cookies, prompts and raw responses.
+- **Leaks:** if a secret is committed or pushed, stop and tell the owner. Revoke or rotate it first, then remove it.
+
+## Git Guidelines
+
+- **Permission:** do not commit, push, merge, tag or deploy without explicit permission. Never force-push.
+- **Focused commits:** keep one task per branch and one logical change per commit. Squash-merge with a Conventional Commit title, such as `feat(engine): …`, `fix(web): …` or `docs: …`.
+- **Branches:** trunk-based on `main`. Name branches `<dev>/<task-id>-<slug>`, for example `e1/e1-d2-01-queue-fluid`, and keep each under a day.
+- **PR size and reviews:**
+  - keep PRs under 400 changed lines where possible, with one approval;
+  - engine and scenario PRs need E4;
+  - `contract-change` PRs need every affected CODEOWNER.
+- **PR template:** it asks for the task ID, tests run, thresholds affected and UI screenshots.
+- **Merge windows:** 13:00, 17:45 and 19:30.
+
+## Problem Solving
+
+- **Root causes first:** reproduce a bug with a failing test, fix the cause rather than the symptom, and keep the test.
+- **No unrelated changes:** don't reformat, rename or refactor code outside the task.
+- **Explain decisions:** explain non-obvious choices in the PR description. Record design decisions in the [decision register](docs/ARCHITECTURE.md#13-decision-register) in the same change.
+- **Ask, don't guess:** if the docs conflict or a decision isn't recorded, ask.
+- **Report honestly:** say what you verified and what you didn't. Label fixture, simulated and estimated figures as such.
+
+## Documentation
+
+- `docs/` holds documentation only. Pushing it to `main` republishes the Pages site, so check the site locally first.
+- Keep `docs/.nojekyll`. Without it, Pages runs Jekyll, which mangles the `{{eng:…}}` placeholders and breaks the `.md` links. On Pages, `docs/source-links.js` points Markdown links to GitHub's rendered view.
+- `docs/index.html` is the only diagram source. When the note content changes, regenerate the one-page PDF from `index.html#note` ([§15.4](docs/ARCHITECTURE.md#154-one-page-architecture-note)). `docs/systemcraft-architecture.svg` is an archived baseline; don't update it.
+- When behaviour, commands, paths or scope change, update the affected guide and this file in the same change. Match the docs' British spelling: organiser, utilisation, optimise.
+
+## Maintaining This File
+
+- **Single file:** this is the only instruction file for agents. Don't add `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md` or `.github/copilot-instructions.md`, and don't run generators that create one, such as Claude Code's `/init`. Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md` or `CLAUDE.local.md`, and parallel files drift apart.
+- **Size:** keep it under about 200 lines, and link to the docs rather than copying them.
+- **After the scaffold:** once E4-D1-01 lands, replace the planned commands with the real scripts and the pinned Node and pnpm versions.
