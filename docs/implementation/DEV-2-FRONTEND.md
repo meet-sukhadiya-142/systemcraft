@@ -514,7 +514,7 @@ The basic trace list, the fixture-backed replay picker and the reference page la
 <a id="e2-d5a-03"></a>
 ### E2-D5A-03 · Performance and accessibility measurement on the candidate (1.5 h, 12:30–14:00)
 
-No merges after the 12:30 cutoff, so this measures the exact `rc-1` candidate commit in preview (finding 31).
+Nothing lands on the line after the 12:30 cutoff, so this measures the exact `rc-1` candidate commit in preview (finding 31).
 
 - **Measure:**
   - commit-to-paint p95 at 100 nodes / 300 edges (target < 50 ms);

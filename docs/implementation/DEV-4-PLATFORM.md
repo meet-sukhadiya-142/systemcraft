@@ -857,7 +857,7 @@ pnpm eval report --runs <id,id,…>       # Markdown + PDF report (A§13.4 secti
 ### E4-D5A-01 · Overnight results, fixes and the repeat run (2 h, 09:00–11:00)
 
 - **What.**
-  - **09:00 triage.** Triage the overnight `--suite all` run on `rc-0`. Every failure gets an owner at the 09:15 stand-up. Fixes merge by 11:00, and then the repeat `--suite all` run starts on the fix commit (automated, about 1 h).
+  - **09:00 triage.** Triage the overnight `--suite all` run on `rc-0`. Every failure gets an owner at the 09:15 stand-up. Fixes land at the top of the line by 11:00, and then the repeat `--suite all` run starts on the fix commit (automated, about 1 h).
   - **Preview run.** Store the repeat as run `preview-<date>`: golden, property, the 1,000-input cross-runtime check, fuzzing, data, B4 (with its controls), B10, B6 (fixture), T-22, T-23, the E2E suite and the image smoke test. No model-quality or provider-latency claims come from this run (A§13.3).
 - **Acceptance.** Checkpoints C5A.1–C5A.4 are recorded with their run IDs. The gate summary shows no missing, empty or quarantined hard suite.
 
@@ -882,7 +882,7 @@ pnpm eval report --runs <id,id,…>       # Markdown + PDF report (A§13.4 secti
 - **What.**
   - **Pre-staging.** Use up to 1 h of this task after the `rc-0` dry run. Confirm access earlier; do not pre-empt another task. Copy the compose files to `/srv/systemcraft/`, create `compose.env` and `app.env` from the organisers' values (mode 600) and load the `rc-0` image. Run `--check-config` with the T1 env, start PostgreSQL, run the migrations on the empty database and confirm `/readyz` names only `ledgerOpening`.
     - **Effect:** promotion is then about 1 h, not 3 h.
-  - **Release pin** (findings 30 and 31). The 12:30 candidate commit is fixed: the final `--suite all` and the image job run on **that exact commit**, and nothing merges until 14:00. Tag `rc-1` on it at 14:00 only if that run is green with **every** CI hard gate present and non-empty. T-06, the manual calculator reconciliation, is not part of this gate: it runs on D5 PM and is required for the release status. Record in `evidence/release/RC-1.md`:
+  - **Release pin** (findings 30 and 31). The 12:30 candidate commit is fixed: the final `--suite all` and the image job run on **that exact commit**, and nothing lands on the line until 14:00. Tag `rc-1` on it at 14:00 only if that run is green with **every** CI hard gate present and non-empty. T-06, the manual calculator reconciliation, is not part of this gate: it runs on D5 PM and is required for the release status. Record in `evidence/release/RC-1.md`:
     - the image ID (`docker image inspect --format '{{.Id}}'`, which survives `docker save`/`load`) and the registry digest if one is used [GD-20];
     - the bundle digests;
     - the engine, catalog, snapshot, knowledge and prompt versions.

@@ -29,7 +29,7 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 On a conflict, the earlier item wins. Flag the conflict and fix both documents in the same change.
 
 1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table.
-2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR.
+2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes are `contract-change` commits on the E4 day branch.
 3. Owner guides with task IDs and acceptance criteria: [DEV-1 engine](docs/implementation/DEV-1-ENGINE.md), [DEV-2 frontend](docs/implementation/DEV-2-FRONTEND.md), [DEV-3 AI](docs/implementation/DEV-3-AI.md), [DEV-4 platform](docs/implementation/DEV-4-PLATFORM.md).
 4. [DAILY-PLAN.md](docs/implementation/DAILY-PLAN.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
 
@@ -67,7 +67,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 - One pure engine (`packages/engine`) runs in the browser worker for preview and on the server as the canonical result. The two are hash-compared, so the same input must give the same bits.
 - The deterministic packages are `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer` and `scenarios`. In them, use no I/O, clock, randomness, timers, `fetch`, `process`, `Date`, `Math.random`, `Math.pow`, `Math.exp`, `Math.log*`, `Math.sqrt`, trigonometry or `**`. Lint enforces this.
 - Follow the [layer rules](docs/implementation/REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1), enforced by `pnpm lint:layers`. For example, `engine` imports only `domain` and `catalog`, and `apps/web` never imports `llm` or `ai`.
-- A formula change bumps the engine version and regenerates the goldens in the same PR. E4, the oracle author, reviews engine and scenario PRs.
+- A formula change bumps the engine version and regenerates the goldens in the same commit. E4, the oracle author, reviews engine and scenario commits.
 
 **AI explains, code decides**
 
@@ -108,7 +108,7 @@ cp .env.example .env                       # fill local placeholders only (REPO 
   - `db:up`, `db:down` and `db:migrate` (PostgreSQL 16 in Docker), and `db:generate`;
   - the generators `openapi:gen`, `fixtures:api` and `bundles:manifest`, each with `--check`.
 - **Not yet available,** planned with their tasks: `test:property`, `test:golden`, `test:e2e`, `data:check`, `samples:build`, `docs:gen` and the other tools.
-- **Before every PR,** run what CI's Checks job runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, the generators with `--check`, and `pnpm build`.
+- **Before every commit,** run what CI's Checks job runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, the generators with `--check`, and `pnpm build`.
   - Database tests need `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without it they skip locally, visibly, and fail in CI.
   - Add `pnpm test:property`, `pnpm test:golden` and `pnpm test:e2e` as they land.
 - **Image smoke test** (needs Docker): `docker build -f infra/Dockerfile -t systemcraft:local . && bash infra/smoke.sh systemcraft:local`. On Windows, run it in Git Bash. A check whose producer hasn't landed prints `PENDING`; see REPO §8.
@@ -126,7 +126,7 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 - **Text:** render user and model text as plain text and never use `dangerouslySetInnerHTML`. The CSP allows no inline scripts.
 - **Policy checks:** a G4 mandatory gap blocks a recommendation. G5 findings are advisory and counted by severity. There is no synthetic weighted score.
 - **Reuse before adding:** use existing components and shadcn/ui primitives before writing new ones.
-- **Dependencies:** use the libraries in [ARCHITECTURE §4.9](docs/ARCHITECTURE.md#49-technology-stack), and justify any new dependency in the PR. Add no feature flag or abstraction that the task doesn't need.
+- **Dependencies:** use the libraries in [ARCHITECTURE §4.9](docs/ARCHITECTURE.md#49-technology-stack), and justify any new dependency in the commit body. Add no feature flag or abstraction that the task doesn't need.
 - **Comments:** only where needed. Each formula cites its ARCHITECTURE section, and every `TODO` has an issue number and owner.
 
 The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-code-conventions-specific-to-this-project).
@@ -158,21 +158,20 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
 
 ## Git Guidelines
 
-- **Permission:** do not commit, push, merge, tag or deploy without explicit permission. Never force-push.
-- **Focused commits:** keep one task per branch and one logical change per commit. Squash-merge with a Conventional Commit title, such as `feat(engine): …`, `fix(web): …` or `docs: …`.
-- **Branches:** trunk-based on `main`. Name branches `<dev>/<task-id>-<slug>`, for example `e1/e1-d2-01-queue-fluid`, and keep each under a day.
-- **PR size and reviews:**
-  - keep PRs under 400 changed lines where possible, with one approval;
-  - engine and scenario PRs need E4;
-  - `contract-change` PRs need every affected CODEOWNER.
-- **PR template:** it asks for the task ID, tests run, thresholds affected and UI screenshots.
-- **Merge windows:** 13:00, 17:45 and 19:30.
+- **Permission:** do not commit, push, merge, tag or deploy without explicit permission.
+- **One branch per developer per day:** `e1/e1-d<n>-engine`, `e2/e2-d<n>-frontend`, `e3/e3-d<n>-ai` and `e4/e4-d<n>-platform`. The four share one line of commits, and new commits go only at its top.
+- **Moving to the top:** `git rebase <top branch> <your branch>`. Every branch tip is already in the line, so this only fast-forwards and takes everyone's changes. Start a new day branch at the top with `git switch -c <branch> <top branch>`.
+- **Depending on another developer:** commit your work if it passes the checks (`wip(<scope>): <task ID> <state>` when unfinished), or stash it if it fails. The producer moves to the top and commits the slice you need, with its tests; then you move back to the top and rework against the real code. Fix a gap in a producer's code on the producer's branch, never around it.
+- **History:** never amend, squash, reorder or drop commits, and never merge developer branches into each other; a fix is a new commit at the top. Push a rebased branch with `git push --force-with-lease`, never `--force`.
+- **Commits:** one task per commit, with a Conventional Commit title that names the task ID, such as `feat(engine): E1-D1-03 canonicalise and hashing`. A message is a title and an optional body, with no `Co-authored-by` or other trailers.
+- **`main` changes once a day:** the top branch merges through one pull request with **Create a merge commit**, never squash or rebase-merge (both copy the commits and leave tags such as `contracts-v1` and the day branches off `main`). Tag `day-<n>` on the merge commit.
+- **Reviews:** one approval; engine and scenario commits need E4; `contract-change` commits need every affected CODEOWNER. The PR template asks for the task IDs, tests run, thresholds affected and UI screenshots.
 
 ## Problem Solving
 
 - **Root causes first:** reproduce a bug with a failing test, fix the cause rather than the symptom, and keep the test.
 - **No unrelated changes:** don't reformat, rename or refactor code outside the task.
-- **Explain decisions:** explain non-obvious choices in the PR description. Record design decisions in the [decision register](docs/ARCHITECTURE.md#13-decision-register) in the same change.
+- **Explain decisions:** explain non-obvious choices in the commit body. Record design decisions in the [decision register](docs/ARCHITECTURE.md#13-decision-register) in the same change.
 - **Ask, don't guess:** if the docs conflict or a decision isn't recorded, ask.
 - **Report honestly:** say what you verified and what you didn't. Label fixture, simulated and estimated figures as such.
 

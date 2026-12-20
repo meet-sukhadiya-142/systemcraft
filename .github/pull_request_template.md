@@ -1,6 +1,6 @@
 ## Task
 
-<!-- Task ID from the DEV guide, for example E4-D1-01 -->
+<!-- Task IDs from the DEV guides, one commit per task, for example E4-D1-01 -->
 
 ## Summary
 
@@ -26,7 +26,7 @@
 
 ## Checklist
 
-- [ ] One task, under about 400 changed lines
+- [ ] One commit per task, titled `type(scope): <task ID> …`, with no `Co-authored-by` or other trailers
 - [ ] `AGENTS.md` and the affected guide are updated for any change to commands, paths, setup or scope
 - [ ] No secrets, `.env` files or gateway details committed
-- [ ] `contract-change` label added if `packages/domain` changed after `contracts-v1`
+- [ ] `contract-change` named for any commit that changed `packages/domain` after `contracts-v1`, with the domain version bumped

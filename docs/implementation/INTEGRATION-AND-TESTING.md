@@ -59,7 +59,7 @@ Every consumer starts against the named mock and switches to the real producer o
 
 **Rules.**
 
-- A bug fix adds the smallest failing case to the right suite. Every feature task adds its own tests in the same PR (DAILY-PLAN §1).
+- A bug fix adds the smallest failing case to the right suite. Every feature task adds its own tests in the same commit (DAILY-PLAN §1).
 - The engine never gets a test that asserts its own output as truth: expected values come from the oracle, A§8.12 or a property.
 - Flaky tests are fixed or quarantined the same day with an owner. A quarantined test never guards a hard threshold: from `rc-1` on, a missing, empty or quarantined hard suite fails the release gate.
 
@@ -279,8 +279,8 @@ Live, probe, fixture and replay results appear in separate sections.
 
 | Every day | What must hold | Owner |
 |---|---|---|
-| Merge windows (13:00, 17:45, 19:30) | CI green on `main`; the preview redeploys from `main`; image ID recorded | Each author; E4 watches |
+| Daily merge (19:30) | CI green on the top branch before it merges into `main` with a merge commit, and on `main` after; the preview redeploys from `main`; image ID recorded | Each author; E4 watches |
 | 18:00 checkpoint | The day's checkpoints in [DAILY-PLAN.md](./DAILY-PLAN.md) run on the preview (T1 from D5 PM) against the shared scenarios S-I1, S-FLASH, S-PIPE, S-MKT, S-SAAS, S-B1001, S-NOSQL as they come online; results in `evidence/daily/DAY-n.md` | E4 runs, all attend |
 | Contract verification | `pnpm contracts` green; any contract change merged with fixtures and all affected approvals | E4 |
-| Tag | `day-n` on the 19:30 commit if CI is green and every failed checkpoint item was re-run green (otherwise on the 17:45 commit); failing items listed with owner and fix time | E4 |
+| Tag | `day-n` on the day's merge commit, once CI is green and every failed checkpoint item was re-run green on the top branch; items still failing are listed with owner and fix time | E4 |
 | After the checkpoint (18:30–19:30) | Checkpoint failures first, then the rest of the day's planned work and the second reviews due that day | Everyone |
