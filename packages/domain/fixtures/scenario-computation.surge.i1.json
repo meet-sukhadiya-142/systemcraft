@@ -1,0 +1,1719 @@
+{
+  "kind": "surge",
+  "basisHash": "0e0288032eb6d88e1a62160c9a75e10b94b38ef0465c9a97619f1f62b1e3df6b",
+  "options": [
+    {
+      "optionKey": "A",
+      "kind": "baseline",
+      "label": "1× as built",
+      "patch": {
+        "moves": [],
+        "sizing": []
+      },
+      "input": {
+        "doc": {
+          "schemaVersion": "1.0",
+          "id": "i1",
+          "name": "I1",
+          "nodes": [
+            {
+              "id": "client",
+              "type": "client",
+              "variant": "client.web",
+              "label": "Client",
+              "config": {}
+            },
+            {
+              "id": "gw",
+              "type": "apiGateway",
+              "variant": "apiGateway.http",
+              "label": "API Gateway",
+              "config": {}
+            },
+            {
+              "id": "lb",
+              "type": "loadBalancer",
+              "variant": "loadBalancer.alb",
+              "label": "ALB",
+              "tier": "lb.medium",
+              "config": {
+                "scheme": "internetFacing",
+                "publicIPv4Count": 2
+              }
+            },
+            {
+              "id": "app",
+              "type": "compute",
+              "variant": "compute.fargate",
+              "label": "App",
+              "tier": "compute.medium",
+              "config": {
+                "replicas": 4
+              }
+            },
+            {
+              "id": "cache",
+              "type": "cache",
+              "variant": "cache.redis",
+              "label": "Redis",
+              "tier": "cache.medium",
+              "config": {
+                "shards": 1,
+                "replicasPerShard": 1,
+                "hitRatio": 0.75,
+                "writePolicy": "invalidate"
+              }
+            },
+            {
+              "id": "db",
+              "type": "rdbms",
+              "variant": "rdbms.postgres",
+              "label": "PostgreSQL",
+              "tier": "sql.small",
+              "config": {
+                "deployment": "singleAz",
+                "storageGB": 100
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "client__gw",
+              "source": "client",
+              "target": "gw",
+              "mode": "sync",
+              "carries": "both"
+            },
+            {
+              "id": "gw__lb",
+              "source": "gw",
+              "target": "lb",
+              "mode": "sync",
+              "carries": "both"
+            },
+            {
+              "id": "lb__app",
+              "source": "lb",
+              "target": "app",
+              "mode": "sync",
+              "carries": "both"
+            },
+            {
+              "id": "app__cache",
+              "source": "app",
+              "target": "cache",
+              "mode": "sync",
+              "carries": "reads"
+            },
+            {
+              "id": "cache__db",
+              "source": "cache",
+              "target": "db",
+              "mode": "sync",
+              "carries": "reads"
+            },
+            {
+              "id": "app__db",
+              "source": "app",
+              "target": "db",
+              "mode": "sync",
+              "carries": "writes"
+            }
+          ],
+          "workload": {
+            "rps": 1000,
+            "readShare": 0.8,
+            "payloadKB": 2
+          },
+          "constraints": {
+            "monthlyBudgetUsd": 1500,
+            "maxLatencyMs": 200,
+            "feasibilityMode": "no_critical"
+          },
+          "settings": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "pricingSnapshotId": "org-chart-2026-12-18",
+            "availabilityZones": 2,
+            "freeTier": false,
+            "purchaseOption": "onDemand"
+          },
+          "layout": {
+            "client": {
+              "x": 0,
+              "y": 80
+            },
+            "gw": {
+              "x": 200,
+              "y": 80
+            },
+            "lb": {
+              "x": 400,
+              "y": 80
+            },
+            "app": {
+              "x": 600,
+              "y": 80
+            },
+            "cache": {
+              "x": 800,
+              "y": 0
+            },
+            "db": {
+              "x": 800,
+              "y": 160
+            }
+          }
+        }
+      },
+      "inputHash": "6f0c1bb8dd5192be9d0297d5c97ea203fe06568c4f8bf11e698b949ecfac3b53",
+      "result": {
+        "valid": true,
+        "inputHash": "6f0c1bb8dd5192be9d0297d5c97ea203fe06568c4f8bf11e698b949ecfac3b53",
+        "resultHash": "cc552c2447a236ce83ed15057cff0d592e12415497ce3b109024d22e38823dac",
+        "versions": {
+          "engine": "fixture-e3-d1-05",
+          "catalog": "fixture-e3-d1-05",
+          "pricingSnapshot": "org-chart-2026-12-18",
+          "assumptions": "fixture-e3-d1-05"
+        },
+        "inputs": {
+          "workload": {
+            "rps": 1000,
+            "readShare": 0.8,
+            "payloadKB": 2
+          },
+          "constraints": {
+            "monthlyBudgetUsd": 1500,
+            "maxLatencyMs": 200,
+            "feasibilityMode": "no_critical"
+          },
+          "settings": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "pricingSnapshotId": "org-chart-2026-12-18",
+            "availabilityZones": 2,
+            "freeTier": false,
+            "purchaseOption": "onDemand"
+          }
+        },
+        "regimes": {
+          "baseline": {
+            "entryRps": {
+              "offered": 1000,
+              "admitted": 1000,
+              "shed": 0,
+              "waiting": 0
+            },
+            "nodes": {
+              "app": {
+                "offered": {
+                  "readRps": 800,
+                  "writeRps": 200,
+                  "bytesPerSec": 2048000
+                },
+                "capacity": {
+                  "cpu": 2000
+                },
+                "utilisation": {
+                  "cpu": 0.5
+                },
+                "rho": 0.5,
+                "binding": "cpu",
+                "health": "healthy",
+                "model": "mmc",
+                "servers": 2,
+                "serviceMs": 4,
+                "waitMs": 1.3333333333333335,
+                "latencyMs": {
+                  "read": 21.333333333333332,
+                  "write": 21.333333333333332
+                },
+                "effectiveReplicas": 4,
+                "ceilingEntryRps": 2000
+              },
+              "cache": {
+                "offered": {
+                  "readRps": 800,
+                  "writeRps": 0,
+                  "opsPerSec": 1200,
+                  "bytesPerSec": 1638400
+                },
+                "capacity": {
+                  "ops": 30000
+                },
+                "utilisation": {
+                  "ops": 0.04
+                },
+                "rho": 0.04,
+                "binding": "ops",
+                "health": "healthy",
+                "model": "mmc",
+                "servers": 1,
+                "serviceMs": 0.03333333333333333,
+                "waitMs": 0.001388888888888889,
+                "latencyMs": {
+                  "read": 1.0013888888888889
+                },
+                "ceilingEntryRps": 25000
+              },
+              "client": {
+                "offered": {
+                  "readRps": 800,
+                  "writeRps": 200,
+                  "bytesPerSec": 2048000
+                },
+                "capacity": {},
+                "utilisation": {},
+                "rho": "not_applicable",
+                "health": "elastic",
+                "model": "delay",
+                "latencyMs": {},
+                "ceilingEntryRps": "unbounded"
+              },
+              "db": {
+                "offered": {
+                  "readRps": 200,
+                  "writeRps": 200,
+                  "bytesPerSec": 819200
+                },
+                "capacity": {
+                  "readsPerSec": 500,
+                  "writesPerSec": 500
+                },
+                "utilisation": {
+                  "cpu": 0.8
+                },
+                "rho": 0.8,
+                "binding": "cpu",
+                "health": "warning",
+                "model": "mmc",
+                "servers": 2,
+                "serviceMs": 4,
+                "waitMs": 7.111111111111114,
+                "latencyMs": {
+                  "read": 12.111111111111114,
+                  "write": 12.111111111111114
+                },
+                "ceilingEntryRps": 1250
+              },
+              "gw": {
+                "offered": {
+                  "readRps": 800,
+                  "writeRps": 200,
+                  "bytesPerSec": 2048000
+                },
+                "capacity": {
+                  "quotaRps": 10000
+                },
+                "utilisation": {
+                  "quotaRps": 0.1
+                },
+                "rho": 0.1,
+                "binding": "quotaRps",
+                "health": "healthy",
+                "model": "delay",
+                "latencyMs": {
+                  "read": 5,
+                  "write": 5
+                },
+                "ceilingEntryRps": 10000
+              },
+              "lb": {
+                "offered": {
+                  "readRps": 800,
+                  "writeRps": 200,
+                  "bytesPerSec": 2048000
+                },
+                "capacity": {
+                  "rps": 5000
+                },
+                "utilisation": {
+                  "rps": 0.2
+                },
+                "rho": 0.2,
+                "binding": "rps",
+                "health": "healthy",
+                "model": "delay",
+                "latencyMs": {
+                  "read": 1,
+                  "write": 1
+                },
+                "ceilingEntryRps": 5000
+              }
+            },
+            "edges": {
+              "app__cache": {
+                "readRps": 800,
+                "writeRps": 0,
+                "bytesPerSec": 1638400
+              },
+              "app__db": {
+                "readRps": 0,
+                "writeRps": 200,
+                "bytesPerSec": 409600
+              },
+              "cache__db": {
+                "readRps": 200,
+                "writeRps": 0,
+                "bytesPerSec": 409600
+              },
+              "client__gw": {
+                "readRps": 800,
+                "writeRps": 200,
+                "bytesPerSec": 2048000
+              },
+              "gw__lb": {
+                "readRps": 800,
+                "writeRps": 200,
+                "bytesPerSec": 2048000
+              },
+              "lb__app": {
+                "readRps": 800,
+                "writeRps": 200,
+                "bytesPerSec": 2048000
+              }
+            },
+            "queues": {},
+            "latency": {
+              "e2eMs": 40.44583333333333,
+              "readMs": 40.44583333333333,
+              "writeMs": 39.44444444444444,
+              "hitWeightedMs": 31.3625,
+              "confidence": "medium",
+              "criticalPath": ["gw", "lb", "app", "cache", "db"],
+              "paths": [
+                {
+                  "pathId": "read:hit",
+                  "class": "read",
+                  "branch": "hit",
+                  "active": true,
+                  "nodeIds": ["gw", "lb", "app", "cache"],
+                  "edgeIds": ["gw__lb", "lb__app", "app__cache"],
+                  "totalMs": 28.334722222222222,
+                  "hops": [
+                    {
+                      "nodeId": "gw",
+                      "edgeId": null,
+                      "ms": 5,
+                      "pointer": "/regimes/baseline/nodes/gw/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "lb",
+                      "edgeId": "gw__lb",
+                      "ms": 1,
+                      "pointer": "/regimes/baseline/nodes/lb/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "app",
+                      "edgeId": "lb__app",
+                      "ms": 21.333333333333332,
+                      "pointer": "/regimes/baseline/nodes/app/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "cache",
+                      "edgeId": "app__cache",
+                      "ms": 1.0013888888888889,
+                      "pointer": "/regimes/baseline/nodes/cache/latencyMs/read"
+                    }
+                  ]
+                },
+                {
+                  "pathId": "read:miss",
+                  "class": "read",
+                  "branch": "miss",
+                  "active": true,
+                  "nodeIds": ["gw", "lb", "app", "cache", "db"],
+                  "edgeIds": ["gw__lb", "lb__app", "app__cache", "cache__db"],
+                  "totalMs": 40.44583333333333,
+                  "hops": [
+                    {
+                      "nodeId": "gw",
+                      "edgeId": null,
+                      "ms": 5,
+                      "pointer": "/regimes/baseline/nodes/gw/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "lb",
+                      "edgeId": "gw__lb",
+                      "ms": 1,
+                      "pointer": "/regimes/baseline/nodes/lb/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "app",
+                      "edgeId": "lb__app",
+                      "ms": 21.333333333333332,
+                      "pointer": "/regimes/baseline/nodes/app/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "cache",
+                      "edgeId": "app__cache",
+                      "ms": 1.0013888888888889,
+                      "pointer": "/regimes/baseline/nodes/cache/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "db",
+                      "edgeId": "cache__db",
+                      "ms": 12.111111111111114,
+                      "pointer": "/regimes/baseline/nodes/db/latencyMs/read"
+                    }
+                  ]
+                },
+                {
+                  "pathId": "write",
+                  "class": "write",
+                  "branch": "all",
+                  "active": true,
+                  "nodeIds": ["gw", "lb", "app", "db"],
+                  "edgeIds": ["gw__lb", "lb__app", "app__db"],
+                  "totalMs": 39.44444444444444,
+                  "hops": [
+                    {
+                      "nodeId": "gw",
+                      "edgeId": null,
+                      "ms": 5,
+                      "pointer": "/regimes/baseline/nodes/gw/latencyMs/write"
+                    },
+                    {
+                      "nodeId": "lb",
+                      "edgeId": "gw__lb",
+                      "ms": 1,
+                      "pointer": "/regimes/baseline/nodes/lb/latencyMs/write"
+                    },
+                    {
+                      "nodeId": "app",
+                      "edgeId": "lb__app",
+                      "ms": 21.333333333333332,
+                      "pointer": "/regimes/baseline/nodes/app/latencyMs/write"
+                    },
+                    {
+                      "nodeId": "db",
+                      "edgeId": "app__db",
+                      "ms": 12.111111111111114,
+                      "pointer": "/regimes/baseline/nodes/db/latencyMs/write"
+                    }
+                  ]
+                }
+              ],
+              "criticalPathId": "read:miss",
+              "asyncCompletionSec": {}
+            }
+          }
+        },
+        "ceilings": {
+          "systemMaxRps": 1250,
+          "breaksAtRps": 1187.5,
+          "breaksAtNodeId": "db",
+          "breaksAtDimension": "cpu"
+        },
+        "assumptionsApplied": [
+          {
+            "key": "compute.cpuMsPerRequest",
+            "value": 4,
+            "source": "global"
+          },
+          {
+            "key": "cost.egressShare",
+            "value": 1,
+            "source": "global"
+          },
+          {
+            "key": "edge.hopLatencyMs",
+            "value": 0,
+            "source": "global"
+          }
+        ],
+        "issues": [],
+        "derivations": {
+          "/regimes/baseline/nodes/db/rho": {
+            "formulaId": "util.primaryReplica",
+            "expression": "λr/μr + λw/μw",
+            "inputs": {
+              "λr": "/regimes/baseline/nodes/db/offered/readRps",
+              "μr": "catalog:rdbms.postgres/sql.small/readsPerSec",
+              "λw": "/regimes/baseline/nodes/db/offered/writeRps",
+              "μw": "catalog:rdbms.postgres/sql.small/writesPerSec"
+            },
+            "value": 0.8
+          }
+        },
+        "timeline": {
+          "horizonSec": 2628000,
+          "peakEverySec": null,
+          "recoveryOverlapsNextPeak": false,
+          "entry": [
+            {
+              "startSec": 0,
+              "endSec": 2628000,
+              "regime": "baseline",
+              "offeredRps": 1000,
+              "admittedRps": 1000,
+              "shedRps": 0
+            }
+          ],
+          "queues": {}
+        },
+        "cost": {
+          "status": "AVAILABLE",
+          "totalMicroUsd": 3341340879,
+          "peakProvisionedMicroUsd": 3341340879,
+          "byNode": {
+            "app": 288320000,
+            "cache": 184540000,
+            "db": 59450000,
+            "gw": 2395200000,
+            "lb": 52930000
+          },
+          "sharedMicroUsd": 360900879,
+          "lines": [
+            {
+              "nodeId": "app",
+              "item": "App tasks (compute.medium)",
+              "elasticity": "fixed",
+              "quantity": 4,
+              "unit": "instance-month",
+              "microUsd": 288320000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.compute.medium",
+                  "unitPriceUsd": "72.08",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "compute.medium"
+                }
+              ],
+              "derivation": "4 tasks × 730 h ÷ 730 = 4 instance-months × $72.08"
+            },
+            {
+              "nodeId": "cache",
+              "item": "Redis primary and replica (cache.medium)",
+              "elasticity": "fixed",
+              "quantity": 2,
+              "unit": "instance-month",
+              "microUsd": 184540000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.cache.medium",
+                  "unitPriceUsd": "92.27",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "cache.medium"
+                }
+              ],
+              "derivation": "1 shard × (1 + 1 replica) = 2 instance-months × $92.27"
+            },
+            {
+              "nodeId": "db",
+              "item": "Database storage (sql.storage)",
+              "elasticity": "fixed",
+              "quantity": 100,
+              "unit": "GB-month",
+              "microUsd": 12000000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.sql.storage",
+                  "unitPriceUsd": "0.12",
+                  "unit": "GB-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "sql.storage"
+                }
+              ],
+              "derivation": "100 GB × billing factor 1 (singleAz) = 100 GB-month × $0.12"
+            },
+            {
+              "nodeId": "db",
+              "item": "PostgreSQL single-AZ (sql.small)",
+              "elasticity": "fixed",
+              "quantity": 1,
+              "unit": "instance-month",
+              "microUsd": 47450000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.sql.small",
+                  "unitPriceUsd": "47.45",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "sql.small"
+                }
+              ],
+              "derivation": "1 instance × billing factor 1 (singleAz) = 1 instance-month × $47.45"
+            },
+            {
+              "nodeId": "gw",
+              "item": "API Gateway HTTP requests",
+              "elasticity": "per-request",
+              "quantity": 2628,
+              "unit": "1M requests",
+              "microUsd": 2395200000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.apigw",
+                  "unitPriceUsd": "1.00",
+                  "unit": "1M requests",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "apigw.tier1"
+                },
+                {
+                  "priceId": "chart.apigw",
+                  "unitPriceUsd": "0.90",
+                  "unit": "1M requests",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "apigw.tier2"
+                }
+              ],
+              "derivation": "1000 RPS × 2,628,000 s ÷ 10⁶ = 2628 M requests; walkTiers: 300 × $1.00 + 2328 × $0.90"
+            },
+            {
+              "nodeId": "lb",
+              "item": "Application Load Balancer (lb.medium)",
+              "elasticity": "fixed",
+              "quantity": 1,
+              "unit": "instance-month",
+              "microUsd": 45630000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.lb.medium",
+                  "unitPriceUsd": "45.63",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "lb.medium"
+                }
+              ],
+              "derivation": "1 load balancer-month × $45.63 (5 LCUs included)"
+            },
+            {
+              "nodeId": "lb",
+              "item": "Public IPv4 addresses",
+              "elasticity": "fixed",
+              "quantity": 1460,
+              "unit": "hour",
+              "microUsd": 7300000,
+              "priceRefs": [
+                {
+                  "priceId": "aws.vpc.publicIPv4",
+                  "unitPriceUsd": "0.005",
+                  "unit": "hour",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+                  "retrievedAt": "2026-12-17",
+                  "origin": "aws_reference",
+                  "sku": "4GQUNXTFWVSGPUZK"
+                }
+              ],
+              "derivation": "2 in-use addresses × 730 h = 1,460 address-hours × $0.005"
+            },
+            {
+              "nodeId": null,
+              "item": "Internet data transfer out",
+              "elasticity": "per-request",
+              "quantity": 4010.009765625,
+              "unit": "GB",
+              "microUsd": 360900879,
+              "priceRefs": [
+                {
+                  "priceId": "aws.dataTransfer.internetOut",
+                  "unitPriceUsd": "0.09",
+                  "unit": "GB",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+                  "retrievedAt": "2026-12-17",
+                  "origin": "aws_reference",
+                  "sku": "HQEH3ZWJVT46JHRG"
+                }
+              ],
+              "derivation": "800 read RPS × 2,048 B × 2,628,000 s ÷ 2³⁰ = 4010.009765625 GB × $0.09"
+            }
+          ],
+          "snapshot": {
+            "id": "org-chart-2026-12-18",
+            "retrievedAt": "2026-12-18"
+          }
+        },
+        "verdict": {
+          "overall": "INFEASIBLE",
+          "checks": [
+            {
+              "check": "throughput",
+              "regime": "baseline",
+              "status": "PASS",
+              "actual": 0.8,
+              "target": 0.95,
+              "unit": "ratio",
+              "margin": 0.1499999999999999,
+              "evidencePointer": "/regimes/baseline/nodes/db/rho",
+              "limiting": {
+                "nodeId": "db",
+                "metric": "cpu",
+                "threshold": 0.95
+              }
+            },
+            {
+              "check": "latency",
+              "regime": "baseline",
+              "status": "PASS",
+              "actual": 40.44583333333333,
+              "target": 200,
+              "unit": "ms",
+              "margin": 159.55416666666667,
+              "evidencePointer": "/regimes/baseline/latency/e2eMs"
+            },
+            {
+              "check": "budget",
+              "status": "FAIL",
+              "actual": 3341340879,
+              "target": 1500000000,
+              "unit": "microUSD",
+              "margin": -1841340879,
+              "evidencePointer": "/cost/totalMicroUsd"
+            }
+          ]
+        }
+      },
+      "notes": []
+    },
+    {
+      "optionKey": "B",
+      "kind": "stressed",
+      "label": "3× unchanged",
+      "spec": {
+        "kind": "surge",
+        "multiplier": 3,
+        "mode": "sustained"
+      },
+      "patch": {
+        "moves": [],
+        "sizing": []
+      },
+      "input": {
+        "doc": {
+          "schemaVersion": "1.0",
+          "id": "i1",
+          "name": "I1",
+          "nodes": [
+            {
+              "id": "client",
+              "type": "client",
+              "variant": "client.web",
+              "label": "Client",
+              "config": {}
+            },
+            {
+              "id": "gw",
+              "type": "apiGateway",
+              "variant": "apiGateway.http",
+              "label": "API Gateway",
+              "config": {}
+            },
+            {
+              "id": "lb",
+              "type": "loadBalancer",
+              "variant": "loadBalancer.alb",
+              "label": "ALB",
+              "tier": "lb.medium",
+              "config": {
+                "scheme": "internetFacing",
+                "publicIPv4Count": 2
+              }
+            },
+            {
+              "id": "app",
+              "type": "compute",
+              "variant": "compute.fargate",
+              "label": "App",
+              "tier": "compute.medium",
+              "config": {
+                "replicas": 4
+              }
+            },
+            {
+              "id": "cache",
+              "type": "cache",
+              "variant": "cache.redis",
+              "label": "Redis",
+              "tier": "cache.medium",
+              "config": {
+                "shards": 1,
+                "replicasPerShard": 1,
+                "hitRatio": 0.75,
+                "writePolicy": "invalidate"
+              }
+            },
+            {
+              "id": "db",
+              "type": "rdbms",
+              "variant": "rdbms.postgres",
+              "label": "PostgreSQL",
+              "tier": "sql.small",
+              "config": {
+                "deployment": "singleAz",
+                "storageGB": 100
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "client__gw",
+              "source": "client",
+              "target": "gw",
+              "mode": "sync",
+              "carries": "both"
+            },
+            {
+              "id": "gw__lb",
+              "source": "gw",
+              "target": "lb",
+              "mode": "sync",
+              "carries": "both"
+            },
+            {
+              "id": "lb__app",
+              "source": "lb",
+              "target": "app",
+              "mode": "sync",
+              "carries": "both"
+            },
+            {
+              "id": "app__cache",
+              "source": "app",
+              "target": "cache",
+              "mode": "sync",
+              "carries": "reads"
+            },
+            {
+              "id": "cache__db",
+              "source": "cache",
+              "target": "db",
+              "mode": "sync",
+              "carries": "reads"
+            },
+            {
+              "id": "app__db",
+              "source": "app",
+              "target": "db",
+              "mode": "sync",
+              "carries": "writes"
+            }
+          ],
+          "workload": {
+            "rps": 1000,
+            "readShare": 0.8,
+            "payloadKB": 2
+          },
+          "constraints": {
+            "monthlyBudgetUsd": 1500,
+            "maxLatencyMs": 200,
+            "feasibilityMode": "no_critical"
+          },
+          "settings": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "pricingSnapshotId": "org-chart-2026-12-18",
+            "availabilityZones": 2,
+            "freeTier": false,
+            "purchaseOption": "onDemand"
+          },
+          "layout": {
+            "client": {
+              "x": 0,
+              "y": 80
+            },
+            "gw": {
+              "x": 200,
+              "y": 80
+            },
+            "lb": {
+              "x": 400,
+              "y": 80
+            },
+            "app": {
+              "x": 600,
+              "y": 80
+            },
+            "cache": {
+              "x": 800,
+              "y": 0
+            },
+            "db": {
+              "x": 800,
+              "y": 160
+            }
+          }
+        },
+        "scenario": {
+          "kind": "surge",
+          "multiplier": 3,
+          "mode": "sustained"
+        }
+      },
+      "inputHash": "3f8a00275fc9e6549132a284ce219c7c1b3c68a9785efff517c1304e800c2a0d",
+      "result": {
+        "valid": true,
+        "inputHash": "3f8a00275fc9e6549132a284ce219c7c1b3c68a9785efff517c1304e800c2a0d",
+        "resultHash": "7943806e4ce08bd849797f880db719a983e325a15569ff772425d6eeee012d84",
+        "versions": {
+          "engine": "fixture-e3-d1-05",
+          "catalog": "fixture-e3-d1-05",
+          "pricingSnapshot": "org-chart-2026-12-18",
+          "assumptions": "fixture-e3-d1-05"
+        },
+        "inputs": {
+          "workload": {
+            "rps": 3000,
+            "readShare": 0.8,
+            "payloadKB": 2
+          },
+          "constraints": {
+            "monthlyBudgetUsd": 1500,
+            "maxLatencyMs": 200,
+            "feasibilityMode": "no_critical"
+          },
+          "settings": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "pricingSnapshotId": "org-chart-2026-12-18",
+            "availabilityZones": 2,
+            "freeTier": false,
+            "purchaseOption": "onDemand"
+          }
+        },
+        "regimes": {
+          "baseline": {
+            "entryRps": {
+              "offered": 3000,
+              "admitted": 3000,
+              "shed": 0,
+              "waiting": 0
+            },
+            "nodes": {
+              "app": {
+                "offered": {
+                  "readRps": 2400,
+                  "writeRps": 600,
+                  "bytesPerSec": 6144000
+                },
+                "capacity": {
+                  "cpu": 2000
+                },
+                "utilisation": {
+                  "cpu": 1.5
+                },
+                "rho": 1.5,
+                "binding": "cpu",
+                "health": "critical",
+                "model": "mmc",
+                "servers": 2,
+                "serviceMs": 4,
+                "latencyMs": {
+                  "read": "unstable",
+                  "write": "unstable"
+                },
+                "effectiveReplicas": 4,
+                "ceilingEntryRps": 2000
+              },
+              "cache": {
+                "offered": {
+                  "readRps": 2400,
+                  "writeRps": 0,
+                  "opsPerSec": 3600,
+                  "bytesPerSec": 4915200
+                },
+                "capacity": {
+                  "ops": 30000
+                },
+                "utilisation": {
+                  "ops": 0.12
+                },
+                "rho": 0.12,
+                "binding": "ops",
+                "health": "healthy",
+                "model": "mmc",
+                "servers": 1,
+                "serviceMs": 0.03333333333333333,
+                "waitMs": 0.004545454545454544,
+                "latencyMs": {
+                  "read": 1.0045454545454546
+                },
+                "ceilingEntryRps": 25000
+              },
+              "client": {
+                "offered": {
+                  "readRps": 2400,
+                  "writeRps": 600,
+                  "bytesPerSec": 6144000
+                },
+                "capacity": {},
+                "utilisation": {},
+                "rho": "not_applicable",
+                "health": "elastic",
+                "model": "delay",
+                "latencyMs": {},
+                "ceilingEntryRps": "unbounded"
+              },
+              "db": {
+                "offered": {
+                  "readRps": 600,
+                  "writeRps": 600,
+                  "bytesPerSec": 2457600
+                },
+                "capacity": {
+                  "readsPerSec": 500,
+                  "writesPerSec": 500
+                },
+                "utilisation": {
+                  "cpu": 2.4
+                },
+                "rho": 2.4,
+                "binding": "cpu",
+                "health": "critical",
+                "model": "mmc",
+                "servers": 2,
+                "serviceMs": 4,
+                "latencyMs": {
+                  "read": "unstable",
+                  "write": "unstable"
+                },
+                "ceilingEntryRps": 1250
+              },
+              "gw": {
+                "offered": {
+                  "readRps": 2400,
+                  "writeRps": 600,
+                  "bytesPerSec": 6144000
+                },
+                "capacity": {
+                  "quotaRps": 10000
+                },
+                "utilisation": {
+                  "quotaRps": 0.3
+                },
+                "rho": 0.3,
+                "binding": "quotaRps",
+                "health": "healthy",
+                "model": "delay",
+                "latencyMs": {
+                  "read": 5,
+                  "write": 5
+                },
+                "ceilingEntryRps": 10000
+              },
+              "lb": {
+                "offered": {
+                  "readRps": 2400,
+                  "writeRps": 600,
+                  "bytesPerSec": 6144000
+                },
+                "capacity": {
+                  "rps": 5000
+                },
+                "utilisation": {
+                  "rps": 0.6
+                },
+                "rho": 0.6,
+                "binding": "rps",
+                "health": "healthy",
+                "model": "delay",
+                "latencyMs": {
+                  "read": 1,
+                  "write": 1
+                },
+                "ceilingEntryRps": 5000
+              }
+            },
+            "edges": {
+              "app__cache": {
+                "readRps": 2400,
+                "writeRps": 0,
+                "bytesPerSec": 4915200
+              },
+              "app__db": {
+                "readRps": 0,
+                "writeRps": 600,
+                "bytesPerSec": 1228800
+              },
+              "cache__db": {
+                "readRps": 600,
+                "writeRps": 0,
+                "bytesPerSec": 1228800
+              },
+              "client__gw": {
+                "readRps": 2400,
+                "writeRps": 600,
+                "bytesPerSec": 6144000
+              },
+              "gw__lb": {
+                "readRps": 2400,
+                "writeRps": 600,
+                "bytesPerSec": 6144000
+              },
+              "lb__app": {
+                "readRps": 2400,
+                "writeRps": 600,
+                "bytesPerSec": 6144000
+              }
+            },
+            "queues": {},
+            "latency": {
+              "e2eMs": "unstable",
+              "readMs": "unstable",
+              "writeMs": "unstable",
+              "hitWeightedMs": "unstable",
+              "confidence": "low",
+              "criticalPath": ["gw", "lb", "app", "cache", "db"],
+              "paths": [
+                {
+                  "pathId": "read:hit",
+                  "class": "read",
+                  "branch": "hit",
+                  "active": true,
+                  "nodeIds": ["gw", "lb", "app", "cache"],
+                  "edgeIds": ["gw__lb", "lb__app", "app__cache"],
+                  "totalMs": "unstable",
+                  "hops": [
+                    {
+                      "nodeId": "gw",
+                      "edgeId": null,
+                      "ms": 5,
+                      "pointer": "/regimes/baseline/nodes/gw/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "lb",
+                      "edgeId": "gw__lb",
+                      "ms": 1,
+                      "pointer": "/regimes/baseline/nodes/lb/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "app",
+                      "edgeId": "lb__app",
+                      "ms": "unstable",
+                      "pointer": "/regimes/baseline/nodes/app/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "cache",
+                      "edgeId": "app__cache",
+                      "ms": 1.0045454545454546,
+                      "pointer": "/regimes/baseline/nodes/cache/latencyMs/read"
+                    }
+                  ]
+                },
+                {
+                  "pathId": "read:miss",
+                  "class": "read",
+                  "branch": "miss",
+                  "active": true,
+                  "nodeIds": ["gw", "lb", "app", "cache", "db"],
+                  "edgeIds": ["gw__lb", "lb__app", "app__cache", "cache__db"],
+                  "totalMs": "unstable",
+                  "hops": [
+                    {
+                      "nodeId": "gw",
+                      "edgeId": null,
+                      "ms": 5,
+                      "pointer": "/regimes/baseline/nodes/gw/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "lb",
+                      "edgeId": "gw__lb",
+                      "ms": 1,
+                      "pointer": "/regimes/baseline/nodes/lb/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "app",
+                      "edgeId": "lb__app",
+                      "ms": "unstable",
+                      "pointer": "/regimes/baseline/nodes/app/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "cache",
+                      "edgeId": "app__cache",
+                      "ms": 1.0045454545454546,
+                      "pointer": "/regimes/baseline/nodes/cache/latencyMs/read"
+                    },
+                    {
+                      "nodeId": "db",
+                      "edgeId": "cache__db",
+                      "ms": "unstable",
+                      "pointer": "/regimes/baseline/nodes/db/latencyMs/read"
+                    }
+                  ]
+                },
+                {
+                  "pathId": "write",
+                  "class": "write",
+                  "branch": "all",
+                  "active": true,
+                  "nodeIds": ["gw", "lb", "app", "db"],
+                  "edgeIds": ["gw__lb", "lb__app", "app__db"],
+                  "totalMs": "unstable",
+                  "hops": [
+                    {
+                      "nodeId": "gw",
+                      "edgeId": null,
+                      "ms": 5,
+                      "pointer": "/regimes/baseline/nodes/gw/latencyMs/write"
+                    },
+                    {
+                      "nodeId": "lb",
+                      "edgeId": "gw__lb",
+                      "ms": 1,
+                      "pointer": "/regimes/baseline/nodes/lb/latencyMs/write"
+                    },
+                    {
+                      "nodeId": "app",
+                      "edgeId": "lb__app",
+                      "ms": "unstable",
+                      "pointer": "/regimes/baseline/nodes/app/latencyMs/write"
+                    },
+                    {
+                      "nodeId": "db",
+                      "edgeId": "app__db",
+                      "ms": "unstable",
+                      "pointer": "/regimes/baseline/nodes/db/latencyMs/write"
+                    }
+                  ]
+                }
+              ],
+              "criticalPathId": "read:miss",
+              "asyncCompletionSec": {}
+            }
+          }
+        },
+        "ceilings": {
+          "systemMaxRps": 1250,
+          "breaksAtRps": 1187.5,
+          "breaksAtNodeId": "db",
+          "breaksAtDimension": "cpu"
+        },
+        "assumptionsApplied": [
+          {
+            "key": "compute.cpuMsPerRequest",
+            "value": 4,
+            "source": "global"
+          },
+          {
+            "key": "cost.egressShare",
+            "value": 1,
+            "source": "global"
+          },
+          {
+            "key": "edge.hopLatencyMs",
+            "value": 0,
+            "source": "global"
+          }
+        ],
+        "issues": [],
+        "derivations": {
+          "/regimes/baseline/nodes/db/rho": {
+            "formulaId": "util.primaryReplica",
+            "expression": "λr/μr + λw/μw",
+            "inputs": {
+              "λr": "/regimes/baseline/nodes/db/offered/readRps",
+              "μr": "catalog:rdbms.postgres/sql.small/readsPerSec",
+              "λw": "/regimes/baseline/nodes/db/offered/writeRps",
+              "μw": "catalog:rdbms.postgres/sql.small/writesPerSec"
+            },
+            "value": 2.4
+          }
+        },
+        "timeline": {
+          "horizonSec": 2628000,
+          "peakEverySec": null,
+          "recoveryOverlapsNextPeak": false,
+          "entry": [
+            {
+              "startSec": 0,
+              "endSec": 2628000,
+              "regime": "baseline",
+              "offeredRps": 3000,
+              "admittedRps": 3000,
+              "shedRps": 0
+            }
+          ],
+          "queues": {}
+        },
+        "cost": {
+          "status": "AVAILABLE",
+          "totalMicroUsd": 8793542637,
+          "peakProvisionedMicroUsd": 8793542637,
+          "byNode": {
+            "app": 288320000,
+            "cache": 184540000,
+            "db": 59450000,
+            "gw": 7125600000,
+            "lb": 52930000
+          },
+          "sharedMicroUsd": 1082702637,
+          "lines": [
+            {
+              "nodeId": "app",
+              "item": "App tasks (compute.medium)",
+              "elasticity": "fixed",
+              "quantity": 4,
+              "unit": "instance-month",
+              "microUsd": 288320000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.compute.medium",
+                  "unitPriceUsd": "72.08",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "compute.medium"
+                }
+              ],
+              "derivation": "4 tasks × 730 h ÷ 730 = 4 instance-months × $72.08"
+            },
+            {
+              "nodeId": "cache",
+              "item": "Redis primary and replica (cache.medium)",
+              "elasticity": "fixed",
+              "quantity": 2,
+              "unit": "instance-month",
+              "microUsd": 184540000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.cache.medium",
+                  "unitPriceUsd": "92.27",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "cache.medium"
+                }
+              ],
+              "derivation": "1 shard × (1 + 1 replica) = 2 instance-months × $92.27"
+            },
+            {
+              "nodeId": "db",
+              "item": "Database storage (sql.storage)",
+              "elasticity": "fixed",
+              "quantity": 100,
+              "unit": "GB-month",
+              "microUsd": 12000000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.sql.storage",
+                  "unitPriceUsd": "0.12",
+                  "unit": "GB-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "sql.storage"
+                }
+              ],
+              "derivation": "100 GB × billing factor 1 (singleAz) = 100 GB-month × $0.12"
+            },
+            {
+              "nodeId": "db",
+              "item": "PostgreSQL single-AZ (sql.small)",
+              "elasticity": "fixed",
+              "quantity": 1,
+              "unit": "instance-month",
+              "microUsd": 47450000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.sql.small",
+                  "unitPriceUsd": "47.45",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "sql.small"
+                }
+              ],
+              "derivation": "1 instance × billing factor 1 (singleAz) = 1 instance-month × $47.45"
+            },
+            {
+              "nodeId": "gw",
+              "item": "API Gateway HTTP requests",
+              "elasticity": "per-request",
+              "quantity": 7884,
+              "unit": "1M requests",
+              "microUsd": 7125600000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.apigw",
+                  "unitPriceUsd": "1.00",
+                  "unit": "1M requests",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "apigw.tier1"
+                },
+                {
+                  "priceId": "chart.apigw",
+                  "unitPriceUsd": "0.90",
+                  "unit": "1M requests",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "apigw.tier2"
+                }
+              ],
+              "derivation": "3000 RPS × 2,628,000 s ÷ 10⁶ = 7884 M requests; walkTiers: 300 × $1.00 + 7584 × $0.90"
+            },
+            {
+              "nodeId": "lb",
+              "item": "Application Load Balancer (lb.medium)",
+              "elasticity": "fixed",
+              "quantity": 1,
+              "unit": "instance-month",
+              "microUsd": 45630000,
+              "priceRefs": [
+                {
+                  "priceId": "chart.lb.medium",
+                  "unitPriceUsd": "45.63",
+                  "unit": "instance-month",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+                  "retrievedAt": "2026-12-18",
+                  "origin": "organiser_chart",
+                  "chartId": "lb.medium"
+                }
+              ],
+              "derivation": "1 load balancer-month × $45.63 (5 LCUs included)"
+            },
+            {
+              "nodeId": "lb",
+              "item": "Public IPv4 addresses",
+              "elasticity": "fixed",
+              "quantity": 1460,
+              "unit": "hour",
+              "microUsd": 7300000,
+              "priceRefs": [
+                {
+                  "priceId": "aws.vpc.publicIPv4",
+                  "unitPriceUsd": "0.005",
+                  "unit": "hour",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+                  "retrievedAt": "2026-12-17",
+                  "origin": "aws_reference",
+                  "sku": "4GQUNXTFWVSGPUZK"
+                }
+              ],
+              "derivation": "2 in-use addresses × 730 h = 1,460 address-hours × $0.005"
+            },
+            {
+              "nodeId": null,
+              "item": "Internet data transfer out",
+              "elasticity": "per-request",
+              "quantity": 12030.029296875,
+              "unit": "GB",
+              "microUsd": 1082702637,
+              "priceRefs": [
+                {
+                  "priceId": "aws.dataTransfer.internetOut",
+                  "unitPriceUsd": "0.09",
+                  "unit": "GB",
+                  "region": "us-east-1",
+                  "pricingModel": "OnDemand",
+                  "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+                  "retrievedAt": "2026-12-17",
+                  "origin": "aws_reference",
+                  "sku": "HQEH3ZWJVT46JHRG"
+                }
+              ],
+              "derivation": "2400 read RPS × 2,048 B × 2,628,000 s ÷ 2³⁰ = 12030.029296875 GB × $0.09"
+            }
+          ],
+          "snapshot": {
+            "id": "org-chart-2026-12-18",
+            "retrievedAt": "2026-12-18"
+          }
+        },
+        "verdict": {
+          "overall": "INFEASIBLE",
+          "checks": [
+            {
+              "check": "throughput",
+              "regime": "baseline",
+              "status": "FAIL",
+              "actual": 2.4,
+              "target": 0.95,
+              "unit": "ratio",
+              "margin": -1.45,
+              "evidencePointer": "/regimes/baseline/nodes/db/rho",
+              "limiting": {
+                "nodeId": "db",
+                "metric": "cpu",
+                "threshold": 0.95
+              }
+            },
+            {
+              "check": "latency",
+              "regime": "baseline",
+              "status": "FAIL",
+              "actual": "unstable",
+              "target": 200,
+              "unit": "ms",
+              "margin": null,
+              "evidencePointer": "/regimes/baseline/latency/e2eMs"
+            },
+            {
+              "check": "budget",
+              "status": "FAIL",
+              "actual": 8793542637,
+              "target": 1500000000,
+              "unit": "microUSD",
+              "margin": -7293542637,
+              "evidencePointer": "/cost/totalMicroUsd"
+            }
+          ]
+        }
+      },
+      "notes": ["db writes alone exceed primary capacity (1.20)"]
+    }
+  ],
+  "comparison": {
+    "basis": {
+      "basisId": "bas_bybiqazow3mi4gtccygju5pbboklhdxqizojvf3bt4pwfmpd35vq",
+      "regimes": ["baseline"],
+      "snapshotId": "org-chart-2026-12-18",
+      "constraints": {
+        "monthlyBudgetUsd": 1500,
+        "maxLatencyMs": 200,
+        "feasibilityMode": "no_critical"
+      },
+      "workloadHash": "e8588b41d655f6889619f610602836a83bbafa2bf2eb2b2a9b72e368722acc53"
+    },
+    "outcome": "no_fit",
+    "eligibility": [
+      {
+        "optionId": "A",
+        "eligible": true,
+        "failedPredicates": []
+      },
+      {
+        "optionId": "B",
+        "eligible": true,
+        "failedPredicates": []
+      }
+    ],
+    "ranking": [],
+    "recommendation": null,
+    "noFit": {
+      "closestOptionId": "A",
+      "action": {
+        "kind": "run_architect"
+      },
+      "trials": []
+    },
+    "withheld": null,
+    "sensitivity": {
+      "kind": "none",
+      "reason": "No verified break-even"
+    },
+    "deltas": [
+      {
+        "deltaId": "d1",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": 5452201758,
+        "formula": "B.totalMicroUsd − A.totalMicroUsd",
+        "operands": [
+          {
+            "optionKey": "A",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "optionKey": "B",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "d2",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": null,
+        "formula": "B.e2eMs − A.e2eMs",
+        "operands": [
+          {
+            "optionKey": "A",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "optionKey": "B",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      }
+    ]
+  },
+  "surge": {
+    "newBottlenecks": [
+      {
+        "nodeId": "app",
+        "from": "healthy",
+        "to": "critical",
+        "rhoFrom": 0.5,
+        "rhoTo": 1.5,
+        "dimension": "cpu"
+      },
+      {
+        "nodeId": "db",
+        "from": "warning",
+        "to": "critical",
+        "rhoFrom": 0.8,
+        "rhoTo": 2.4,
+        "dimension": "cpu"
+      }
+    ],
+    "survival": {
+      "status": "not_found",
+      "absoluteMicroUsd": null,
+      "monthlyDeltaMicroUsd": null,
+      "windowOnlyMicroUsd": null,
+      "limitingFigure": "db cpu 2.4 at 3× (1,200 operations/s on 500)"
+    }
+  }
+}
