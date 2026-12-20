@@ -4,3 +4,4 @@ export { canonicalise } from './canonical/canonicalise.js';
 export { evaluate } from './evaluate.js';
 export { explain } from './derivations/explain.js';
 export { validate } from './validate/validate.js';
+export { erlangWait } from './latency/erlang.js';
