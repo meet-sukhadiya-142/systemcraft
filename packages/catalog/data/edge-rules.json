@@ -1,0 +1,329 @@
+[
+  {
+    "from": "entry",
+    "to": "edge",
+    "modes": ["sync"],
+    "fromVariants": ["client.*"],
+    "note": "1: shopper → cdn (B.3)"
+  },
+  {
+    "from": "entry",
+    "to": "ingress",
+    "modes": ["sync"],
+    "fromVariants": ["client.*"],
+    "note": "2: client → gw (B.1)"
+  },
+  {
+    "from": "entry",
+    "to": "compute",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*"],
+    "note": "3: cron → jobs (B.4), billcron → billjob (B.6)"
+  },
+  {
+    "from": "entry",
+    "to": "compute",
+    "modes": ["sync", "async"],
+    "fromVariants": ["client.*", "source.batch"],
+    "note": "4: client → function URL"
+  },
+  {
+    "from": "entry",
+    "to": "orchestrator",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*", "source.batch"],
+    "note": "5: cron → orch (B.5)"
+  },
+  {
+    "from": "entry",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "6: files → fileq (B.5)"
+  },
+  {
+    "from": "entry",
+    "to": "fanout",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*"],
+    "note": "7: schedule publishes to an event bus"
+  },
+  {
+    "from": "entry",
+    "to": "batch",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*"],
+    "note": "8: schedule starts a batch job"
+  },
+  {
+    "from": "entry",
+    "to": "store",
+    "modes": ["sync"],
+    "fromVariants": ["client.*", "source.batch"],
+    "toVariants": ["objectStorage.*"],
+    "note": "9: files → landing (B.5); never a client → database edge"
+  },
+  {
+    "from": "entry",
+    "to": "sink",
+    "modes": ["sync"],
+    "fromVariants": ["client.*"],
+    "toVariants": ["identity.*"],
+    "note": "10: users → idp (B.6)"
+  },
+  {
+    "from": "edge",
+    "to": "edge",
+    "modes": ["sync"],
+    "note": "11: cdn → waf (B.3)"
+  },
+  {
+    "from": "edge",
+    "to": "ingress",
+    "modes": ["sync"],
+    "note": "12: waf → gw (B.3)"
+  },
+  {
+    "from": "edge",
+    "to": "compute",
+    "modes": ["sync"],
+    "note": "13: CDN origin on compute"
+  },
+  {
+    "from": "edge",
+    "to": "store",
+    "modes": ["sync"],
+    "toVariants": ["objectStorage.*"],
+    "note": "14: cdn → media (B.4)"
+  },
+  {
+    "from": "ingress",
+    "to": "ingress",
+    "modes": ["sync"],
+    "note": "15: gw → lb, gw → room → lb (B.1, B.3)"
+  },
+  {
+    "from": "ingress",
+    "to": "compute",
+    "modes": ["sync", "async"],
+    "note": "16: lb → app (B.1)"
+  },
+  {
+    "from": "ingress",
+    "to": "orchestrator",
+    "modes": ["sync", "async"],
+    "note": "17: gateway → Express workflow"
+  },
+  {
+    "from": "ingress",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "18: ingest → stream (B.5)"
+  },
+  {
+    "from": "ingress",
+    "to": "fanout",
+    "modes": ["async"],
+    "note": "19: gateway → SNS integration"
+  },
+  {
+    "from": "ingress",
+    "to": "store",
+    "modes": ["sync"],
+    "toVariants": ["nosql.*"],
+    "note": "20: gateway service integration"
+  },
+  {
+    "from": "ingress",
+    "to": "sink",
+    "modes": ["sync"],
+    "toVariants": ["identity.*"],
+    "note": "21: gateway authoriser → identity provider"
+  },
+  {
+    "from": "compute",
+    "to": "cache",
+    "modes": ["sync"],
+    "note": "22: app → cache (B.1)"
+  },
+  {
+    "from": "compute",
+    "to": "store",
+    "modes": ["sync", "async"],
+    "note": "23: app → db (B.1)"
+  },
+  {
+    "from": "compute",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "24: checkout → orderq (B.3)"
+  },
+  {
+    "from": "compute",
+    "to": "fanout",
+    "modes": ["async"],
+    "note": "25: api → events (B.4)"
+  },
+  {
+    "from": "compute",
+    "to": "sink",
+    "modes": ["sync", "async"],
+    "note": "26: orderw → pay (B.3)"
+  },
+  {
+    "from": "compute",
+    "to": "compute",
+    "modes": ["sync", "async"],
+    "note": "27: service-to-service call"
+  },
+  {
+    "from": "compute",
+    "to": "orchestrator",
+    "modes": ["async", "sync"],
+    "note": "28: api → saga (B.4)"
+  },
+  {
+    "from": "compute",
+    "to": "ingress",
+    "modes": ["sync"],
+    "note": "29: call through an internal load balancer"
+  },
+  {
+    "from": "compute",
+    "to": "batch",
+    "modes": ["async"],
+    "note": "30: start a job"
+  },
+  {
+    "from": "orchestrator",
+    "to": "compute",
+    "modes": ["sync", "async"],
+    "note": "31: task invocation"
+  },
+  {
+    "from": "orchestrator",
+    "to": "batch",
+    "modes": ["async"],
+    "note": "32: orch → etl (B.5)"
+  },
+  {
+    "from": "orchestrator",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "33: saga → hotelq (B.4)"
+  },
+  {
+    "from": "orchestrator",
+    "to": "fanout",
+    "modes": ["async"],
+    "note": "34: workflow publishes an event"
+  },
+  {
+    "from": "orchestrator",
+    "to": "store",
+    "modes": ["sync", "async"],
+    "note": "35: direct service integration"
+  },
+  {
+    "from": "orchestrator",
+    "to": "sink",
+    "modes": ["sync", "async"],
+    "note": "36: direct call to a provider"
+  },
+  {
+    "from": "cache",
+    "to": "store",
+    "modes": ["sync", "async"],
+    "note": "37: cache → db miss path (B.1); async only for write-behind (V7)"
+  },
+  {
+    "from": "cache",
+    "to": "cache",
+    "modes": ["sync"],
+    "note": "38: L1 → L2"
+  },
+  {
+    "from": "buffer",
+    "to": "compute",
+    "modes": ["async"],
+    "note": "39: orderq → orderw (B.3)"
+  },
+  {
+    "from": "buffer",
+    "to": "batch",
+    "modes": ["async"],
+    "note": "40: fileq → etl (B.5)"
+  },
+  {
+    "from": "buffer",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "41: stream → delivery; queue → DLQ"
+  },
+  {
+    "from": "buffer",
+    "to": "store",
+    "modes": ["async"],
+    "fromVariants": ["delivery.*"],
+    "note": "42: deliver → lake (B.5)"
+  },
+  {
+    "from": "fanout",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "43: events → mailq (B.4)"
+  },
+  {
+    "from": "fanout",
+    "to": "compute",
+    "modes": ["async"],
+    "note": "44: SNS → function"
+  },
+  {
+    "from": "fanout",
+    "to": "sink",
+    "modes": ["async"],
+    "note": "45: SNS → email"
+  },
+  {
+    "from": "fanout",
+    "to": "fanout",
+    "modes": ["async"],
+    "note": "46: SNS → event bus"
+  },
+  {
+    "from": "batch",
+    "to": "store",
+    "modes": ["sync", "async"],
+    "note": "47: etl → dw (B.5)"
+  },
+  {
+    "from": "batch",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "48: job emits work items"
+  },
+  {
+    "from": "batch",
+    "to": "fanout",
+    "modes": ["async"],
+    "note": "49: job publishes completion"
+  },
+  {
+    "from": "store",
+    "to": "buffer",
+    "modes": ["async"],
+    "note": "50: S3 event notification → queue"
+  },
+  {
+    "from": "store",
+    "to": "fanout",
+    "modes": ["async"],
+    "note": "51: S3 event → SNS"
+  },
+  {
+    "from": "store",
+    "to": "compute",
+    "modes": ["async"],
+    "note": "52: DynamoDB stream → function (CDC)"
+  }
+]

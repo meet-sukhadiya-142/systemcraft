@@ -1,0 +1,84 @@
+[
+  {
+    "id": "lb.small",
+    "variant": "loadBalancer.alb",
+    "priceIds": ["chart.lb.small"]
+  },
+  {
+    "id": "lb.medium",
+    "variant": "loadBalancer.alb",
+    "priceIds": ["chart.lb.medium"]
+  },
+  {
+    "id": "lb.large",
+    "variant": "loadBalancer.alb",
+    "priceIds": ["chart.lb.large"]
+  },
+  {
+    "id": "compute.small",
+    "variant": "compute.fargate",
+    "vcpu": 1,
+    "memoryGB": 2,
+    "priceIds": ["chart.compute.small"]
+  },
+  {
+    "id": "compute.medium",
+    "variant": "compute.fargate",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["chart.compute.medium"]
+  },
+  {
+    "id": "compute.large",
+    "variant": "compute.fargate",
+    "vcpu": 4,
+    "memoryGB": 8,
+    "priceIds": ["chart.compute.large"]
+  },
+  {
+    "id": "worker",
+    "variant": "worker.fargate",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["chart.worker"]
+  },
+  {
+    "id": "cache.small",
+    "variant": "cache.redis",
+    "memoryGB": 3,
+    "priceIds": ["chart.cache.small"]
+  },
+  {
+    "id": "cache.medium",
+    "variant": "cache.redis",
+    "memoryGB": 6,
+    "priceIds": ["chart.cache.medium"]
+  },
+  {
+    "id": "cache.large",
+    "variant": "cache.redis",
+    "memoryGB": 13,
+    "priceIds": ["chart.cache.large"]
+  },
+  {
+    "id": "sql.small",
+    "variant": "rdbms.postgres",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["chart.sql.small"]
+  },
+  {
+    "id": "sql.medium",
+    "variant": "rdbms.postgres",
+    "vcpu": 2,
+    "memoryGB": 8,
+    "priceIds": ["chart.sql.medium"]
+  },
+  {
+    "id": "sql.large",
+    "variant": "rdbms.postgres",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "priceIds": ["chart.sql.large"]
+  }
+]

@@ -1,0 +1,182 @@
+[
+  {
+    "moveId": "add_cache",
+    "precondition": "Read-heavy store without a cache; hit ratio from the workload or profile (Assumed)",
+    "addresses": ["read load", "latency", "cost"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "add_read_replicas",
+    "precondition": "Relational store, read-bound",
+    "addresses": ["read load"],
+    "searchedBy": ["enumerator", "sizer"],
+    "inProof": true,
+    "params": {
+      "count": "int"
+    }
+  },
+  {
+    "moveId": "make_async_via_queue",
+    "precondition": "Write edge; not requires_sync_confirmation",
+    "addresses": ["write load", "burst cost", "latency"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "swap",
+    "precondition": "Swap matrix and trait filter",
+    "addresses": ["cost", "capacity"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {
+      "variant": "variant"
+    }
+  },
+  {
+    "moveId": "add_cdn",
+    "precondition": "Cacheable reads",
+    "addresses": ["origin load", "egress cost"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "dynamo_capacity_mode",
+    "precondition": "Steady vs spiky DynamoDB load",
+    "addresses": ["cost"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {
+      "provisioned": "bool"
+    }
+  },
+  {
+    "moveId": "apigw_rest_to_http",
+    "precondition": "No REST-only features required",
+    "addresses": ["cost"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "apigw_to_alb",
+    "precondition": "HTTP/REST route passes A§5.13; no required usage plans, API keys, authorisers, request validation or other lost capability; reuse the downstream ALB if present",
+    "addresses": ["request cost", "gateway quota"],
+    "searchedBy": ["enumerator", "checklist"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "to_graviton",
+    "precondition": "The tier family supports it",
+    "addresses": ["cost"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "enable_multi_az",
+    "precondition": "Required by high_availability",
+    "addresses": ["REL-01"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "add_rds_proxy",
+    "precondition": "Functions or many clients",
+    "addresses": ["connections"],
+    "searchedBy": ["agent", "checklist"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "shard_db",
+    "precondition": "A partition key exists",
+    "addresses": ["write load"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {
+      "shards": "int"
+    }
+  },
+  {
+    "moveId": "hot_key_sharding",
+    "precondition": "Hot key",
+    "addresses": ["partition load"],
+    "searchedBy": ["agent", "checklist"],
+    "inProof": false,
+    "params": {
+      "shards": "int"
+    }
+  },
+  {
+    "moveId": "provisioned_concurrency",
+    "precondition": "Cold-start latency",
+    "addresses": ["latency"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {
+      "count": "int"
+    }
+  },
+  {
+    "moveId": "queue_batching",
+    "precondition": "Queue",
+    "addresses": ["request cost"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {
+      "batchSize": "int"
+    }
+  },
+  {
+    "moveId": "remove_optional",
+    "precondition": "Unused or zero-benefit node; cannot bypass a required capability or ingress guard",
+    "addresses": ["cost"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "quota_increase",
+    "precondition": "Adjustable quota; conditional advice only until the user supplies an approved limit in a new input",
+    "addresses": ["quota"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {
+      "limit": "int"
+    }
+  },
+  {
+    "moveId": "admission_control",
+    "precondition": "Only for an explicitly requested what-if; never reduces the original target",
+    "addresses": ["unmet demand"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "scale_vertical",
+    "precondition": "Provisioned node with a larger permitted tier",
+    "addresses": ["per-instance capacity"],
+    "searchedBy": ["sizer"],
+    "inProof": true,
+    "params": {
+      "tier": "tier"
+    }
+  },
+  {
+    "moveId": "scale_horizontal",
+    "precondition": "Scalable node with eligible replicas, shards or partitions",
+    "addresses": ["parallel capacity"],
+    "searchedBy": ["sizer"],
+    "inProof": true,
+    "params": {
+      "count": "int"
+    }
+  }
+]

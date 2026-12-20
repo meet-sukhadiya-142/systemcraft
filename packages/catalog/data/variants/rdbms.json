@@ -1,0 +1,122 @@
+[
+  {
+    "id": "rdbms.postgres",
+    "family": "rdbms",
+    "label": "RDS PostgreSQL",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "store.primaryReplica",
+    "role": "store",
+    "elasticity": "fixed",
+    "durability": "system_of_record",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "deployment": {
+          "type": "string",
+          "enum": ["singleAz", "multiAzInstance", "multiAzCluster"]
+        },
+        "readReplicas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "readRouting": {
+          "type": "string",
+          "enum": ["replicas", "primary"]
+        },
+        "storageGB": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "queryProfile": {
+          "type": "string",
+          "enum": ["simpleOltp"]
+        },
+        "poolSizePerClient": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "proxy": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "deployment": "multiAzInstance",
+      "readReplicas": 0,
+      "readRouting": "replicas",
+      "storageGB": 100,
+      "queryProfile": "simpleOltp",
+      "poolSizePerClient": 10,
+      "proxy": false
+    },
+    "defaultTier": "sql.small",
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 1,
+      "model": "mmc"
+    },
+    "meters": [
+      {
+        "meterId": "instance",
+        "priceIds": ["chart.sql.small", "chart.sql.medium", "chart.sql.large"],
+        "quantityFormulaId": "cost.dbInstances"
+      },
+      {
+        "meterId": "replicas",
+        "priceIds": ["chart.sql.replica"],
+        "quantityFormulaId": "cost.dbReplicas"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["chart.sql.storage"],
+        "quantityFormulaId": "cost.dbStorage"
+      }
+    ],
+    "costExclusions": [],
+    "deployments": [
+      {
+        "deployment": "singleAz",
+        "priceSelector": "singleAz",
+        "physicalInstancesPerNode": 1,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 1,
+          "storage": 1,
+          "rationale": "One instance and its storage (A§5.15)"
+        }
+      },
+      {
+        "deployment": "multiAzInstance",
+        "priceSelector": "multiAzInstance",
+        "physicalInstancesPerNode": 2,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 1,
+        "billingFactor": {
+          "instance": 2,
+          "storage": 2,
+          "rationale": "AWS prices a Multi-AZ instance and its storage at twice the single-AZ rate; the standby serves no reads (A§5.6, A§5.15)"
+        }
+      },
+      {
+        "deployment": "multiAzCluster",
+        "priceSelector": "multiAzCluster",
+        "physicalInstancesPerNode": 3,
+        "readableInstancesPerNode": 3,
+        "writeLatencyExtraMs": 1,
+        "billingFactor": {
+          "instance": 3,
+          "storage": 1,
+          "rationale": "A Multi-AZ DB cluster bills three instances and its storage once; its two standbys are readable (A§5.6, A§5.15)"
+        }
+      }
+    ],
+    "cardId": "card.rdbms",
+    "fixture": true
+  }
+]

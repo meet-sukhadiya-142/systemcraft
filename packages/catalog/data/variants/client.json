@@ -1,0 +1,42 @@
+[
+  {
+    "id": "client.web",
+    "family": "client",
+    "label": "Web client",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "source",
+    "role": "entry",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "clientRttMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "share": 1
+    },
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 0,
+      "model": "delay"
+    },
+    "meters": [],
+    "costExclusions": [],
+    "cardId": "card.client",
+    "fixture": true
+  }
+]

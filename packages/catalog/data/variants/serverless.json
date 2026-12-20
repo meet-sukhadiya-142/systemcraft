@@ -1,0 +1,69 @@
+[
+  {
+    "id": "serverless.lambda",
+    "family": "serverless",
+    "label": "Lambda function",
+    "provider": "aws",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "pool.concurrency",
+    "role": "compute",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "memoryMB": {
+          "type": "integer",
+          "minimum": 128,
+          "maximum": 10240
+        },
+        "durationMs": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "reservedConcurrency": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "provisionedConcurrency": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coldStartRate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["x86_64", "arm64"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "memoryMB": 512,
+      "durationMs": 28,
+      "provisionedConcurrency": 0,
+      "coldStartRate": 0.01,
+      "arch": "x86_64"
+    },
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 2,
+      "model": "mmc"
+    },
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["chart.function"],
+        "quantityFormulaId": "cost.requests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.serverless",
+    "fixture": true
+  }
+]

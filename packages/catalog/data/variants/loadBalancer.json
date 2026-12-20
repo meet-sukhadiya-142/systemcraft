@@ -1,0 +1,68 @@
+[
+  {
+    "id": "loadBalancer.alb",
+    "family": "loadBalancer",
+    "label": "Application Load Balancer",
+    "provider": "aws",
+    "capabilityLevel": "CL2",
+    "priority": "P0",
+    "archetype": "router.elastic",
+    "role": "ingress",
+    "elasticity": "fixed",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "requestsPerConnection": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ruleCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "crossZone": {
+          "type": "boolean"
+        },
+        "scheme": {
+          "type": "string",
+          "enum": ["internetFacing", "internal"]
+        },
+        "publicIPv4Count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "requestsPerConnection": 20,
+      "ruleCount": 10,
+      "crossZone": true,
+      "scheme": "internetFacing",
+      "publicIPv4Count": 2
+    },
+    "defaultTier": "lb.small",
+    "features": ["grpc", "headerRouting", "hostRouting", "oidc", "pathRouting", "waf", "websocket"],
+    "limits": {},
+    "latency": {
+      "lfMs": 1,
+      "model": "delay"
+    },
+    "meters": [
+      {
+        "meterId": "loadBalancer",
+        "priceIds": ["chart.lb.small", "chart.lb.medium", "chart.lb.large"],
+        "quantityFormulaId": "cost.fixedMonthly"
+      },
+      {
+        "meterId": "publicIPv4",
+        "priceIds": ["aws.vpc.publicIPv4"],
+        "quantityFormulaId": "cost.addressHours"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.loadBalancer",
+    "fixture": true
+  }
+]

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "cdn.cloudfront",
+    "family": "cdn",
+    "label": "CloudFront",
+    "provider": "aws",
+    "capabilityLevel": "CL1",
+    "priority": "P0",
+    "archetype": "cache.edge",
+    "role": "edge",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "cacheableFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "edgeHitRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "cacheableFraction": 0.6,
+      "edgeHitRatio": 0.9
+    },
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 1,
+      "model": "delay"
+    },
+    "meters": [
+      {
+        "meterId": "dataOut",
+        "priceIds": ["chart.cdn"],
+        "quantityFormulaId": "cost.egress"
+      },
+      {
+        "meterId": "httpsRequests",
+        "priceIds": ["aws.cloudfront.httpsRequests"],
+        "quantityFormulaId": "cost.requests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.cdn",
+    "fixture": true
+  }
+]

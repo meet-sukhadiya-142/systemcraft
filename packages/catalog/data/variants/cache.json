@@ -1,0 +1,74 @@
+[
+  {
+    "id": "cache.redis",
+    "family": "cache",
+    "label": "ElastiCache for Redis",
+    "provider": "aws",
+    "capabilityLevel": "CL1",
+    "priority": "P0",
+    "archetype": "cache.distributed",
+    "role": "cache",
+    "elasticity": "fixed",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "shards": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "replicasPerShard": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hitRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "writePolicy": {
+          "type": "string",
+          "enum": ["invalidate", "write-through", "write-behind"]
+        },
+        "coalesceFactor": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "readFromReplica": {
+          "type": "boolean"
+        },
+        "workingSetGB": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "shards": 1,
+      "replicasPerShard": 1,
+      "hitRatio": 0.75,
+      "writePolicy": "invalidate",
+      "coalesceFactor": 1,
+      "readFromReplica": false
+    },
+    "defaultTier": "cache.small",
+    "features": [],
+    "limits": {},
+    "latency": {
+      "lfMs": 0.9,
+      "model": "mmc"
+    },
+    "meters": [
+      {
+        "meterId": "nodes",
+        "priceIds": ["chart.cache.small", "chart.cache.medium", "chart.cache.large"],
+        "quantityFormulaId": "cost.cacheNodes"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "card.cache",
+    "fixture": true
+  }
+]

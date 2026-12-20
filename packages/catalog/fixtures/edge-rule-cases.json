@@ -1,0 +1,156 @@
+[
+  {
+    "source": "client.web",
+    "target": "apiGateway.http",
+    "mode": "sync",
+    "ok": true,
+    "case": "client → gateway (rule 2)"
+  },
+  {
+    "source": "client.web",
+    "target": "cdn.cloudfront",
+    "mode": "sync",
+    "ok": true,
+    "case": "client → CDN (rule 1)"
+  },
+  {
+    "source": "client.web",
+    "target": "rdbms.postgres",
+    "mode": "sync",
+    "ok": false,
+    "case": "a client never writes straight to a database"
+  },
+  {
+    "source": "client.web",
+    "target": "nosql.dynamodb",
+    "mode": "sync",
+    "ok": false,
+    "case": "client → NoSQL is rejected"
+  },
+  {
+    "source": "client.web",
+    "target": "objectStorage.s3",
+    "mode": "sync",
+    "ok": true,
+    "case": "client → object storage (rule 9)"
+  },
+  {
+    "source": "client.web",
+    "target": "compute.fargate",
+    "mode": "async",
+    "ok": true,
+    "case": "client → function URL (rule 4)"
+  },
+  {
+    "source": "apiGateway.http",
+    "target": "loadBalancer.alb",
+    "mode": "sync",
+    "ok": true,
+    "case": "gw → lb (rule 15)"
+  },
+  {
+    "source": "apiGateway.http",
+    "target": "queue.sqs",
+    "mode": "sync",
+    "ok": false,
+    "case": "a synchronous enqueue is rejected"
+  },
+  {
+    "source": "apiGateway.http",
+    "target": "queue.sqs",
+    "mode": "async",
+    "ok": true,
+    "case": "ingress → buffer (rule 18)"
+  },
+  {
+    "source": "loadBalancer.alb",
+    "target": "compute.fargate",
+    "mode": "sync",
+    "ok": true,
+    "case": "lb → app (rule 16)"
+  },
+  {
+    "source": "compute.fargate",
+    "target": "cache.redis",
+    "mode": "sync",
+    "ok": true,
+    "case": "app → cache (rule 22)"
+  },
+  {
+    "source": "compute.fargate",
+    "target": "rdbms.postgres",
+    "mode": "sync",
+    "ok": true,
+    "case": "app → db (rule 23)"
+  },
+  {
+    "source": "compute.fargate",
+    "target": "external.api",
+    "mode": "async",
+    "ok": true,
+    "case": "compute → sink (rule 26)"
+  },
+  {
+    "source": "cache.redis",
+    "target": "rdbms.postgres",
+    "mode": "sync",
+    "ok": true,
+    "case": "cache → db miss path (rule 37)"
+  },
+  {
+    "source": "cache.redis",
+    "target": "rdbms.postgres",
+    "mode": "async",
+    "ok": true,
+    "case": "cache → store async passes the pair table; V7 checks write-behind"
+  },
+  {
+    "source": "cache.redis",
+    "target": "compute.fargate",
+    "mode": "sync",
+    "ok": false,
+    "case": "cache → compute is rejected"
+  },
+  {
+    "source": "queue.sqs",
+    "target": "worker.fargate",
+    "mode": "async",
+    "ok": true,
+    "case": "orderq → orderw (rule 39)"
+  },
+  {
+    "source": "queue.sqs",
+    "target": "worker.fargate",
+    "mode": "sync",
+    "ok": false,
+    "case": "a buffer is drained asynchronously only"
+  },
+  {
+    "source": "queue.sqs",
+    "target": "external.api",
+    "mode": "async",
+    "ok": false,
+    "case": "queue → external API is rejected"
+  },
+  {
+    "source": "rdbms.postgres",
+    "target": "nosql.dynamodb",
+    "mode": "async",
+    "ok": false,
+    "case": "store → store is rejected"
+  },
+  {
+    "source": "nosql.dynamodb",
+    "target": "serverless.lambda",
+    "mode": "async",
+    "ok": true,
+    "case": "DynamoDB stream → function (rule 52)"
+  },
+  {
+    "source": "external.api",
+    "target": "compute.fargate",
+    "mode": "sync",
+    "ok": false,
+    "case": "sinks have no outgoing rules"
+  }
+]

@@ -1,0 +1,15 @@
+[
+  { "id": "client", "label": "Client / traffic source", "group": "Traffic", "order": 10 },
+  { "id": "cdn", "label": "CDN", "group": "Networking", "order": 50 },
+  { "id": "apiGateway", "label": "API gateway", "group": "Networking", "order": 70 },
+  { "id": "loadBalancer", "label": "Load balancer", "group": "Networking", "order": 80 },
+  { "id": "compute", "label": "Compute (VM / containers)", "group": "Compute", "order": 110 },
+  { "id": "serverless", "label": "Serverless function", "group": "Compute", "order": 130 },
+  { "id": "worker", "label": "Worker / consumer", "group": "Compute", "order": 140 },
+  { "id": "cache", "label": "In-memory cache", "group": "Caching", "order": 190 },
+  { "id": "rdbms", "label": "Relational database", "group": "Data", "order": 210 },
+  { "id": "nosql", "label": "NoSQL database", "group": "Data", "order": 230 },
+  { "id": "objectStorage", "label": "Object storage", "group": "Data", "order": 260 },
+  { "id": "queue", "label": "Message queue", "group": "Messaging", "order": 280 },
+  { "id": "external", "label": "External API", "group": "Integration", "order": 330 }
+]
