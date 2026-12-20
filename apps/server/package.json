@@ -1,0 +1,11 @@
+{
+  "name": "@systemcraft/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project @systemcraft/server --passWithNoTests"
+  }
+}

@@ -1,0 +1,41 @@
+# Ownership from docs/implementation/REPO-AND-STANDARDS.md section 6.
+# Replace the placeholders with each developer's GitHub username before enabling
+# branch protection. The last matching pattern wins, so specific paths come last.
+#   E1 = @E1_USERNAME   E2 = @E2_USERNAME   E3 = @E3_USERNAME   E4 = @E4_USERNAME
+
+/packages/domain/ @E1_USERNAME @E2_USERNAME @E3_USERNAME @E4_USERNAME
+
+/packages/engine/ @E1_USERNAME
+/packages/scenarios/ @E1_USERNAME
+/packages/optimizer/ @E1_USERNAME
+/packages/catalog/src/ @E1_USERNAME
+/packages/catalog/data/ @E1_USERNAME @E4_USERNAME
+
+/packages/knowledge/ @E4_USERNAME
+/packages/knowledge/src/predicates/ @E1_USERNAME @E4_USERNAME
+/packages/knowledge/data/cards/pattern/ @E3_USERNAME @E4_USERNAME
+/packages/knowledge/data/dimension-sets.json @E3_USERNAME @E4_USERNAME
+
+/packages/quality/src/g0/ @E3_USERNAME
+/packages/quality/src/g4/ @E4_USERNAME
+/packages/quality/src/g5/ @E1_USERNAME
+/packages/quality/src/g6/ @E3_USERNAME
+/packages/quality/src/g7/ @E3_USERNAME
+/packages/quality/src/g8/ @E3_USERNAME
+
+/packages/llm/ @E3_USERNAME
+/packages/ai/ @E3_USERNAME
+/fixtures/llm/ @E3_USERNAME
+/tools/probe/ @E3_USERNAME
+
+/apps/web/ @E2_USERNAME
+/e2e/ @E2_USERNAME
+
+/apps/server/ @E4_USERNAME
+/infra/ @E4_USERNAME
+/tools/eval/ @E4_USERNAME
+/tools/docs-gen/ @E4_USERNAME
+/tools/pricing-snapshot/ @E4_USERNAME
+/.github/ @E4_USERNAME
+
+/tools/eval/golden/ @E4_USERNAME

@@ -1,6 +1,6 @@
 # Repository and development standards
 
-> Read on Day 1 before writing code. The [documentation site](../index.html) exists. The application, toolchain and CI commands below are **planned**, not runnable yet. E4 creates the scripts in [E4-D1-01](./DEV-4-PLATFORM.md#e4-d1-01). Every secret is a placeholder; nobody commits a real value.
+> Read on Day 1 before writing code. The [documentation site](../index.html) exists. The monorepo scaffold (E4-D1-01) provides `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format` and `test`; every other script, and CI, is **planned** and arrives with its task. Every secret is a placeholder; nobody commits a real value.
 
 ## 1. Monorepo layout
 
@@ -50,8 +50,11 @@ systemcraft/
 ├─ evidence/                   future local records: daily/, release/, eval/ (not committed or published)
 ├─ .github/                    workflows/ci.yml, CODEOWNERS, pull_request_template.md
 └─ package.json, pnpm-workspace.yaml, turbo.json, tsconfig.base.json, eslint.config.js, .prettierrc, .dependency-cruiser.cjs,
-   vitest.workspace.ts, playwright.config.ts, .nvmrc, .env.example, .gitignore, README.md
+   vitest.config.ts (one project per package), playwright.config.ts, .nvmrc, .env.example, .gitignore, .gitattributes,
+   .dockerignore, README.md
 ```
+
+**Line endings.** `.gitattributes` sets `* text=auto eol=lf` and forces LF for shell scripts, SQL, YAML, the Dockerfile and Caddyfiles, so Windows checkouts keep the files that run inside Linux containers intact. It is on `main` before anyone clones on Windows. Import paths must match file-name case exactly, because Linux CI is case-sensitive.
 
 `tools/probe`, `fixtures/` and `e2e/` extend the A§4.4 tree; they add no runtime component. Book files, real prompts from live runs, database dumps, `.env` files and `tools/pricing-snapshot/cache/` are git-ignored and never committed.
 
@@ -60,14 +63,25 @@ systemcraft/
 | File | Content |
 |---|---|
 | `package.json` | `"private": true`, `"type": "module"`, `"packageManager": "pnpm@<pinned on D1>"`, `"engines": { "node": "<LTS major>" }` [GD-1]; scripts below |
-| `pnpm-workspace.yaml` | `packages: [apps/*, packages/*, tools/*]` |
+| `pnpm-workspace.yaml` | `packages: [apps/*, packages/*, tools/*]` and `registry: https://registry.npmjs.org/` (see **Registry** below); `allowBuilds` records which dependency install scripts may run (`esbuild: false`: its binary ships as an optional dependency) |
+| `vitest.config.ts` | One Vitest project per workspace package (named `@systemcraft/<dir>`), so `pnpm --filter @systemcraft/<package> test` runs one package. Replaces `vitest.workspace.ts`, which current Vitest no longer reads. Package scripts pass `--passWithNoTests`; the root run fails when there are no tests at all |
 | `turbo.json` | Tasks `build` (dependsOn `^build`, outputs `dist/**`), `typecheck`, `lint`, `test`, `dev` (persistent, no cache) |
 | `tsconfig.base.json` | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `target ES2022`, `module`/`moduleResolution` `NodeNext` (web overrides to `Bundler`) |
 | Package `exports` | Internal packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`): Vite compiles them for the web; `tsx` runs them in development; `tsup` bundles them into the server and tool outputs |
 | `apps/server/tsup.config.ts` | Entries `src/main.ts`, `src/compute/worker.ts`, `src/db/migrate.ts`, `src/tools/ledger-opening.ts`; `noExternal: [/^@systemcraft\//]`; copies `db/migrations/` and data bundles into `dist/` |
 | `apps/web/vite.config.ts` | Dev server on 5173 with `server.proxy: { '/api': 'http://localhost:3000' }` (SSE passes through); worker format `es` |
 
-**Root scripts** (all run through Turborepo where it applies):
+**Registry: public npm only.** Every package is installed from `https://registry.npmjs.org/`, on every machine. Windows laptops, CI and Docker builds cannot reach a corporate mirror, so nothing may depend on one.
+
+- `pnpm-workspace.yaml` commits the registry, and the Dockerfile's `deps` stage copies it with the lockfile.
+- A developer machine whose npm config points at a mirror overrides it for this project only, never globally: set `npm_config_userconfig` to a file containing only `registry=https://registry.npmjs.org/`, and set `npm_config_registry` and `pnpm_config_registry` to the same URL. Check with `npm config get registry`, `pnpm config get registry` and `npm config get userconfig` before the first install and after every dependency change. Do not run `npm config set`, `pnpm config set` or `npm login`.
+- `.npmrc` is git-ignored (pnpm keeps credentials there, and this repository needs none).
+- `pnpm-lock.yaml` and every change are searched for the mirror's host name before a merge: there must be no match, and any URL in the lockfile must be on `registry.npmjs.org`.
+- If the public registry is unreachable or reports a certificate error, stop and tell the lead. Never fall back to a mirror, disable `strict-ssl` or set `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+
+**Project-local toolchain (optional).** A machine where global installs are not allowed keeps the pinned Node and pnpm in `.toolchain/` at the repository root (git-ignored and Docker-ignored; deleting it removes everything). A `.toolchain/env.sh` that every command sources sets `PATH`, the npm, pnpm and Playwright caches and the registry variables above. ESLint, Prettier, TypeScript, Vitest, Turborepo and dependency-cruiser ignore it.
+
+**Root scripts** (all run through Turborepo where it applies). Only `build`, `typecheck`, `lint`, `lint:layers`, `format` and `test` exist after E4-D1-01; the others arrive with their tasks:
 
 | Script | Does |
 |---|---|
@@ -200,7 +214,7 @@ pnpm db:migrate
 pnpm dev                               # web http://localhost:5173 (proxies /api to :3000); server http://localhost:3000
 ```
 
-CI and the Dockerfile install the same pinned pnpm the same way (`npm install -g pnpm@<pinned>`). None of them relies on Corepack being present.
+CI and the Dockerfile install the same pinned pnpm the same way (`npm install -g pnpm@<pinned>`). None of them relies on Corepack being present. The pinned versions are Node 26 (`.nvmrc`, `engines`) and `pnpm@12.30.1` (`packageManager`).
 
 | Task | Command |
 |---|---|

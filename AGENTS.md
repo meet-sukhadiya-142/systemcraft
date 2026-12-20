@@ -15,8 +15,8 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 ## Current State
 
-- **Design only (blueprint v1.4).** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). No application code, `package.json`, lockfile, migrations or tests exist yet.
-- Development starts with [E4-D1-01](docs/implementation/DEV-4-PLATFORM.md#e4-d1-01), the monorepo scaffold. Until it lands, the `pnpm` commands below are planned: confirm a script exists in `package.json` before running it.
+- **Scaffold landed (E4-D1-01), no product code yet.** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The monorepo has every package as an empty `src/index.ts` exporting `VERSION`, plus lint, layer, typecheck, build and test tooling. Contracts, the server, the database and CI come with their own tasks.
+- Only the scripts listed under Commands exist. Confirm a script is in `package.json` before running any other `pnpm` command mentioned in the docs.
 - Code blocks and expected values in the docs are specifications, not results. Never report a check as passing unless it ran.
 
 ## Project Architecture
@@ -92,17 +92,19 @@ The documentation site works today with no install:
 python3 -m http.server 8080 --bind 127.0.0.1 --directory docs   # http://127.0.0.1:8080/
 ```
 
-After the scaffold ([REPO §7](docs/implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01)):
+Setup ([REPO §7](docs/implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01)). Node is pinned to 26 in `.nvmrc` and pnpm to 12.30.1 in `packageManager`:
 
 ```sh
 nvm install && nvm use                     # reads .nvmrc
-npm install -g pnpm@<pinned version>       # Corepack is not assumed
+npm install -g pnpm@12.30.1                # Corepack is not assumed
 pnpm install --frozen-lockfile
 cp .env.example .env                       # fill local placeholders only (REPO §5)
-pnpm db:up && pnpm db:migrate && pnpm dev  # web :5173, server :3000
 ```
 
-- **Before every PR,** run what CI runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, `pnpm test:property` and `pnpm build`. Add `pnpm test:golden` for engine changes and `pnpm test:e2e` for UI flows.
+- **Registry: public npm only.** Install from `https://registry.npmjs.org/` on every machine; Windows, CI and Docker cannot reach a corporate mirror. `pnpm-workspace.yaml` commits the registry and `.npmrc` is git-ignored. If this machine's npm config points at a mirror, override it for the project only (`npm_config_userconfig` to a file with just the registry line, plus `npm_config_registry` and `pnpm_config_registry`), never with `npm config set`. Before installing, `npm config get registry` and `pnpm config get registry` must print the public URL, and nothing in the lockfile may name a mirror. On a public-registry error, stop and ask; never disable TLS checks. Details in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration).
+- **No global installs?** Keep Node and pnpm in a git-ignored `.toolchain/` and source its `env.sh` before every command (REPO §2).
+- **Available scripts:** `pnpm build`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format` and `test`. Not yet available, and planned with their tasks: `db:*`, `dev`, `contracts`, `test:property`, `test:golden`, `test:e2e`, the generators and the tools.
+- **Before every PR,** run what CI runs. Today that is `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test` and `pnpm build`; add `pnpm contracts`, `pnpm test:property`, `pnpm test:golden` and `pnpm test:e2e` as they land.
 - **One package:** `pnpm --filter @systemcraft/<package> test`.
 - **Generated files:** after changing routes, schemas, bundles, samples or reference data, run `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build` or `pnpm docs:gen`. CI fails on stale artefacts.
 - **Never without an explicit request from the owner:** `pnpm probe`, live evaluation runs, `pnpm ledger:opening` or deploys. These spend the shared budget or change shared environments.
@@ -178,4 +180,4 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
 
 - **Single file:** this is the only instruction file for agents. Don't add `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md` or `.github/copilot-instructions.md`, and don't run generators that create one, such as Claude Code's `/init`. Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md` or `CLAUDE.local.md`, and parallel files drift apart.
 - **Size:** keep it under about 200 lines, and link to the docs rather than copying them.
-- **After the scaffold:** once E4-D1-01 lands, replace the planned commands with the real scripts and the pinned Node and pnpm versions.
+- **After the scaffold:** keep the Commands section limited to scripts that exist, and add each new script, with its task, in the change that creates it.

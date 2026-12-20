@@ -1,0 +1,15 @@
+.git
+.toolchain
+.turbo
+node_modules
+**/node_modules
+.npmrc
+.env
+.env.*
+!.env.example
+evidence
+*.log
+*.dump
+*.pem
+*.crt
+coverage
