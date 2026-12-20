@@ -4,7 +4,7 @@
 
 ## 1. Monorepo layout
 
-`systemcraft/` is the root of **one public development repository**, [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft), not a docs submodule. Today it contains `README.md`, `AGENTS.md`, `.gitignore` and `docs/`. See [local preview, publishing and setup](../index.html#setup). The static HTML has no build, API or external runtime assets. **GitHub Pages** deploys `docs/` from `main` to <https://meet-sukhadiya-142.github.io/systemcraft/>. `docs/.nojekyll` keeps files unchanged, and `docs/source-links.js` opens Markdown links in GitHub's rendered view there. The planned Fastify `/docs` Swagger endpoint is unrelated.
+`systemcraft/` is the root of **one public development repository**, [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft), not a docs submodule. Since E4-D1-01 it holds the monorepo scaffold (§2) beside `README.md`, `AGENTS.md` and `docs/`. See [local preview, publishing and setup](../index.html#setup). The static HTML has no build, API or external runtime assets. **GitHub Pages** deploys `docs/` from `main` to <https://meet-sukhadiya-142.github.io/systemcraft/>. `docs/.nojekyll` keeps files unchanged, and `docs/source-links.js` opens Markdown links in GitHub's rendered view there. The planned Fastify `/docs` Swagger endpoint is unrelated.
 
 Everything committed is public, including history and the Pages site. Never commit a key, the gateway origin or host mapping, the signing CA bundle, invitation details, the original SOP or staging research. Operational evidence belongs in `evidence/` on approved local storage, excluded from Git by `.gitignore`. Share records only through the approved submission channel. If a secret is pushed, revoke it before removing it; history and forks keep it. Enable GitHub secret scanning and push protection in the repository's security settings.
 
@@ -62,10 +62,10 @@ systemcraft/
 
 | File | Content |
 |---|---|
-| `package.json` | `"private": true`, `"type": "module"`, `"packageManager": "pnpm@<pinned on D1>"`, `"engines": { "node": "<LTS major>" }` [GD-1]; scripts below |
+| `package.json` | `"private": true`, `"type": "module"`, `"packageManager": "pnpm@12.30.1"`, `"engines": { "node": "26" }` (the Active LTS major [GD-1], pinned on D1); scripts below |
 | `pnpm-workspace.yaml` | `packages: [apps/*, packages/*, tools/*]` and `registry: https://registry.npmjs.org/` (see **Registry** below); `allowBuilds` records which dependency install scripts may run (`esbuild: false`: its binary ships as an optional dependency) |
 | `vitest.config.ts` | One Vitest project per workspace package (named `@systemcraft/<dir>`), so `pnpm --filter @systemcraft/<package> test` runs one package. Replaces `vitest.workspace.ts`, which current Vitest no longer reads. Package scripts pass `--passWithNoTests`; the root run fails when there are no tests at all |
-| `turbo.json` | Tasks `build` (dependsOn `^build`, outputs `dist/**`), `typecheck`, `lint`, `test`, `dev` (persistent, no cache) |
+| `turbo.json` | Tasks `build` (dependsOn `^build`, outputs `dist/**`), `typecheck`, `lint`, `test`, `dev` (persistent, no cache); `globalDependencies: ["tsconfig.base.json"]`, so a change to the base config invalidates every cached result instead of replaying a stale pass |
 | `tsconfig.base.json` | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `target ES2022`, `module`/`moduleResolution` `NodeNext` (web overrides to `Bundler`) |
 | Package `exports` | Internal packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`): Vite compiles them for the web; `tsx` runs them in development; `tsup` bundles them into the server and tool outputs |
 | `apps/server/tsup.config.ts` | Entries `src/main.ts`, `src/compute/worker.ts`, `src/db/migrate.ts`, `src/tools/ledger-opening.ts`; `noExternal: [/^@systemcraft\//]`; copies `db/migrations/` and data bundles into `dist/` |
@@ -114,7 +114,7 @@ systemcraft/
 
 `catalog` is a pure dependency of the deterministic packages (A§4.4, errata 2026-12-18). There is one `PricingProvider` and one edge-rule resolver, and bundles still arrive as parameters, never through imports of data files.
 
-**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^packages/engine' }, to: { path: '^packages/(knowledge|llm|ai)|^apps/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular` and `not-to-unresolvable`. `pnpm lint:layers` fails on any violation.
+**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^packages/engine' }, to: { path: '^packages/(knowledge|llm|ai)|^apps/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable` and `llm-only-gateway` (only `packages/llm` may import `openai`, A§4.4 rule 3). `pnpm lint:layers` fails on any violation.
 
 **ESLint restrictions for the deterministic packages** (`domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`), in `eslint.config.js`:
 

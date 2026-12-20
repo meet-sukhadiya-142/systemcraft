@@ -48,6 +48,13 @@ module.exports = {
       to: { path: '^tools/' },
     },
     {
+      name: 'llm-only-gateway',
+      severity: 'error',
+      comment: 'Only packages/llm talks to the model gateway (A§4.4 rule 3)',
+      from: { pathNot: '^packages/llm/' },
+      to: { path: '(^|node_modules/)openai(/|$)' },
+    },
+    {
       name: 'deterministic-no-node-builtins',
       severity: 'error',
       comment: 'No I/O in deterministic packages',
