@@ -8,23 +8,25 @@ import {
   type IdPrefix,
   type InputOrigins,
 } from '@systemcraft/domain';
+import type { EngineModule } from '../src/compute/engine.js';
 import { diffDocs } from '../src/services/diff.js';
-import { docHashOf, sha256Hex } from '../src/services/hash.js';
+import { docHashOf } from '../src/services/hash.js';
 import { blankDoc, sampleDoc } from '../src/services/samples.js';
 import { buildTestApp, login } from '../test/support/app.js';
 import { apiFixtureSchema } from '../test/support/api-fixtures.js';
-import { engineDouble } from '../test/support/engine.js';
 import { REPOSITORY_ROOT, display, emit, jsonText, run, say } from './shared.js';
 
 // `pnpm fixtures:api` writes fixtures/api/*.json: one request or response sample per shape for E2's mocks (DEV-4
 // E4-D1-05), each parsed with its registered schema here and again by the contracts job (CONTRACTS §10 check 1).
 //
-// - Routes that need no database are recorded from the real app through inject(), served from the labelled D1
-//   fixture bundles (`*-fixture-d1`) until E1's loadBundles is wired; regenerate then.
+// - Routes that need no database are recorded from the app through inject(), served from the repository bundles
+//   (E1's loadBundles over the committed D1 data, with the Day 1 knowledge and prompts stand-ins). The card sample is
+//   the exception: the knowledge stand-in has no card until E4-D2-04, so it is recorded from the labelled fixture
+//   card (`*-fixture-d1`, test/support/bundles.ts).
 // - Database-backed shapes are composed from the same server functions the routes use (sample and blank documents,
-//   document hashes, the diff), with deterministic IDs and times. Input and result hashes are labelled placeholders
-//   (`sha256("fixture-d1:…")`) until E1's engine computes them.
-// - RunResponse, StoredRun and DerivationResponse wait for E3's packages/domain/fixtures/engine-result.i1.json.
+//   document hashes, the diff, and E1's engine for issues and the input and result hashes), with deterministic IDs
+//   and times.
+// - RunResponse, StoredRun and DerivationResponse samples are not written yet (E4-D1-02).
 
 const FIXTURES_DIR = join(REPOSITORY_ROOT, 'fixtures', 'api');
 const T0 = Date.parse('2026-12-19T09:00:00.000Z');
@@ -38,11 +40,21 @@ function fixtureId(prefix: Exclude<IdPrefix, 'bas'>, name: string): string {
   return `${prefix}_${base32Lower(digest.subarray(0, 10))}`;
 }
 
-function placeholderHash(name: string): string {
-  return sha256Hex(`fixture-d1:${name}`);
-}
-
 type Fixtures = Map<string, unknown>;
+type Repository = { bundles: Bundles; engine: EngineModule };
+
+/** What a verified version of `doc` records from E1's engine: its issues, input hash and result hash. */
+function verifiedRun({ bundles, engine }: Repository, doc: ArchitectureDoc) {
+  const result = engine.evaluate({ doc }, bundles);
+  if (!result.valid) {
+    throw new Error(`${doc.name} does not evaluate: ${JSON.stringify(result.issues)}`);
+  }
+  return {
+    issues: engine.validate(doc, bundles),
+    inputHash: result.inputHash,
+    resultHash: result.resultHash,
+  };
+}
 
 async function recorded(
   app: FastifyInstance,
@@ -64,8 +76,8 @@ async function recorded(
   return response.json();
 }
 
-async function routeFixtures(fixtures: Fixtures): Promise<Bundles> {
-  const { app, bundles } = await buildTestApp();
+async function routeFixtures(fixtures: Fixtures): Promise<Repository> {
+  const { app, bundles, engine } = await buildTestApp();
   try {
     const cookie = await login(app);
     const get = (url: string, status = 200): Promise<unknown> =>
@@ -79,8 +91,6 @@ async function routeFixtures(fixtures: Fixtures): Promise<Bundles> {
     fixtures.set('latency', await get('/api/catalog/latency'));
     fixtures.set('pricing', await get(`/api/pricing/${pricing.snapshotId}`));
     fixtures.set('reference', await get('/api/reference'));
-    const cardId = bundles.knowledge.cards[0]?.cardId ?? 'missing';
-    fixtures.set('card', await get(`/api/knowledge/cards/${encodeURIComponent(cardId)}`));
     fixtures.set('preview-bundle', await get('/api/preview-bundle'));
     fixtures.set('error.unauthenticated', await recorded(app, '', 'GET', '/api/catalog', 401));
     fixtures.set('error.not-found', await get('/api/pricing/no-such-snapshot', 404));
@@ -95,13 +105,29 @@ async function routeFixtures(fixtures: Fixtures): Promise<Bundles> {
       'error.validation',
       await recorded(app, cookie, 'POST', '/api/projects', 422, { name: '   ', sample: null }),
     );
-    return bundles.bundles;
+    return { bundles: bundles.bundles, engine };
   } finally {
     await app.close();
   }
 }
 
-function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
+/** The card route, served from the labelled fixture card: the D1 knowledge stand-in has none (E4-D2-04). */
+async function cardFixture(fixtures: Fixtures): Promise<void> {
+  const { app, bundles } = await buildTestApp({ fixtures: true });
+  try {
+    const cookie = await login(app);
+    const cardId = bundles.knowledge.cards[0]?.cardId ?? 'missing';
+    fixtures.set(
+      'card',
+      await recorded(app, cookie, 'GET', `/api/knowledge/cards/${encodeURIComponent(cardId)}`, 200),
+    );
+  } finally {
+    await app.close();
+  }
+}
+
+function composedFixtures(fixtures: Fixtures, repository: Repository): void {
+  const { bundles, engine } = repository;
   const { snapshotId } = bundles.pricing;
   const projectId = fixtureId('prj', 'project:i1');
   const blankProjectId = fixtureId('prj', 'project:blank');
@@ -111,10 +137,6 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
   const blankVersion = fixtureId('ver', 'version:blank:1');
   const run1 = fixtureId('run', 'run:i1:1');
   const run2 = fixtureId('run', 'run:i1:2');
-  const input1 = placeholderHash('input:i1:1');
-  const input2 = placeholderHash('input:i1:2');
-  const result1 = placeholderHash('result:i1:1');
-  const result2 = placeholderHash('result:i1:2');
 
   const name = 'I1 sample';
   const sample = sampleDoc('I1', name, snapshotId);
@@ -127,9 +149,11 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
         : node,
     ),
   };
+  const { issues: issues1, inputHash: input1, resultHash: result1 } = verifiedRun(repository, doc1);
+  const { issues: issues2, inputHash: input2, resultHash: result2 } = verifiedRun(repository, doc2);
   const origins2: InputOrigins = { ...sample.inputOrigins, '/workload/rps': 'user' };
   const blank = blankDoc(blankProjectId, 'Untitled', snapshotId);
-  const blankIssues = engineDouble.validate(blank.doc, bundles);
+  const blankIssues = engine.validate(blank.doc, bundles);
   const changeSummary = 'Scale the app tier to 6 replicas';
 
   fixtures.set('session-request', { accessCode: 'example-access-code' });
@@ -140,7 +164,7 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
     version: {
       versionId: v1,
       docHash: docHashOf(doc1),
-      issues: [],
+      issues: issues1,
       state: 'verified',
       inputHash: input1,
       runId: run1,
@@ -226,7 +250,7 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
   fixtures.set('saved-version.verified', {
     versionId: v2,
     docHash: docHashOf(doc2),
-    issues: [],
+    issues: issues2,
     clientRev: 7,
     state: 'verified',
     inputHash: input2,
@@ -236,7 +260,7 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
   fixtures.set('saved-version.pending', {
     versionId: pendingVersion,
     docHash: docHashOf(doc2),
-    issues: [],
+    issues: issues2,
     clientRev: 7,
     state: 'pending',
     inputHash: input2,
@@ -287,7 +311,7 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
     docHash: docHashOf(doc2),
     inputOrigins: origins2,
     requirementRev: null,
-    issues: [],
+    issues: issues2,
     state: 'verified',
     inputHash: input2,
     runId: run2,
@@ -323,6 +347,7 @@ function composedFixtures(fixtures: Fixtures, bundles: Bundles): void {
 run('fixtures:api', async () => {
   const fixtures: Fixtures = new Map();
   composedFixtures(fixtures, await routeFixtures(fixtures));
+  await cardFixture(fixtures);
   let fresh = true;
   for (const [name, value] of [...fixtures].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const path = join(FIXTURES_DIR, `${name}.json`);
@@ -337,7 +362,7 @@ run('fixtures:api', async () => {
     fresh = (await emit(path, jsonText(value))) && fresh;
   }
   say(
-    `fixtures:api: ${fixtures.size} samples; RunResponse, StoredRun and DerivationResponse wait for E3's engine-result.i1.json`,
+    `fixtures:api: ${fixtures.size} samples; RunResponse, StoredRun and DerivationResponse samples are not written yet (E4-D1-02)`,
   );
   return fresh;
 });

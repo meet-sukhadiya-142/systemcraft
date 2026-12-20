@@ -45,8 +45,9 @@ export function createPiscinaPool(options: PiscinaPoolOptions): ComputePool {
     workerData: options.workerData,
     minThreads: Math.min(2, maxThreads),
     maxThreads,
-    // From source, the worker is TypeScript and loads through the same tsx loader as the main thread.
-    execArgv: options.filename.endsWith('.ts') ? ['--import', 'tsx'] : [],
+    // From source, the worker is TypeScript and loads through the same tsx loader as the main thread, resolved from
+    // this package so that a pool started from another directory (Vitest runs at the repository root) finds it.
+    execArgv: options.filename.endsWith('.ts') ? ['--import', import.meta.resolve('tsx')] : [],
   });
   return {
     async evaluate(input, { timeoutMs = EVALUATE_TIMEOUT_MS } = {}) {

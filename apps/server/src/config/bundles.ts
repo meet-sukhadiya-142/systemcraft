@@ -1,14 +1,18 @@
 import { readFile } from 'node:fs/promises';
+import { loadBundles } from '@systemcraft/catalog';
+import { catalogData } from '@systemcraft/catalog/data';
 import {
   AppError,
   BundleManifest,
   PreviewBundle,
   type Bundles,
   type Card,
+  type Issue,
   type KnowledgeSubset,
   type PalettePrice,
   type ReferenceFormula,
 } from '@systemcraft/domain';
+import { ENGINE_VERSION } from '@systemcraft/engine';
 import { canonicalJson, sha256Hex } from '../services/hash.js';
 
 // DEV-4 §3.4 and A§7.7: the server starts only when every bundle it loads matches the committed manifest
@@ -31,8 +35,6 @@ export type LoadedBundles = {
 
 export type BundleSource = {
   load(): Promise<LoadedBundles>;
-  /** Set while a producer's loader is not wired yet, naming the task that delivers it. */
-  pending?: string;
 };
 
 export type VerifiedBundles = LoadedBundles & {
@@ -41,19 +43,69 @@ export type VerifiedBundles = LoadedBundles & {
 };
 
 /**
- * The repository's bundles. The catalog, pricing and assumptions loaders are E1's (E1-D1-02), knowledge is E4's
- * (E4-D2) and the prompt versions are E3's; this source is wired to them when they land (owner E4). Until then the
- * server and `pnpm bundles:manifest` stop with E_BUNDLE_MISSING instead of serving unverified data.
+ * Day 1 stand-ins for the bundles whose producers have not landed. Each is replaced here, in the change that wires its
+ * producer (owner E4); the manifest records whatever this source loads.
+ */
+function day1StandIns(): Pick<LoadedBundles, 'formulas' | 'knowledge' | 'prompts'> {
+  const empty = { traits: [], rules: [], capabilities: [], checklist: [] };
+  return {
+    // E1-D3-03 (the formula registry): /api/reference lists E1's formulas once it lands (DEV-4 E4-D1-05).
+    formulas: [],
+    // E4-D2-04 (knowledge v1, packages/knowledge). Without a family card no variant passes the CONTRACTS §3.2
+    // completeness check, so nothing is selectable until then.
+    knowledge: {
+      version: 'kn-d1-empty',
+      subset: { ...empty, digest: sha256Hex(canonicalJson(empty)) },
+      cards: [],
+    },
+    // E3's versioned prompt files (packages/ai/prompts, the first with E3-D1-04) set the version when they land.
+    prompts: { version: 'prompts-d1-none' },
+  };
+}
+
+/** What a family card contributes to loadBundles' completeness check: the variants it covers. */
+function cardCoverage(cards: readonly Card[]): { cardId: string; variants: string[] }[] {
+  return cards.flatMap((card) =>
+    card.kind === 'component' ? [{ cardId: card.cardId, variants: card.variants }] : [],
+  );
+}
+
+function issueText(issue: Issue): string {
+  return issue.field === undefined ? issue.message : `${issue.message} (${issue.field})`;
+}
+
+/**
+ * E1's loadBundles over catalog, pricing and assumptions data (it recomputes every digest, derives `selectable` and
+ * prices the palette), with the engine version and the stand-ins above. Data that fails to load stops the caller with
+ * E_BUNDLE_MISSING listing every issue, so nothing unverified is served.
+ */
+export function bundlesOf(data: typeof catalogData): LoadedBundles {
+  const standIns = day1StandIns();
+  const loaded = loadBundles({ ...data, cards: cardCoverage(standIns.knowledge.cards) });
+  if (!loaded.ok) {
+    throw new AppError(
+      'E_BUNDLE_MISSING',
+      `The bundles failed to load: ${loaded.issues.map(issueText).join('; ')}`,
+      { details: loaded.issues },
+    );
+  }
+  return {
+    engineVersion: ENGINE_VERSION,
+    bundles: loaded.bundles,
+    selectable: new Set(loaded.selectable),
+    palettePrices: loaded.palettePrices,
+    ...standIns,
+  };
+}
+
+/**
+ * The repository's bundles: the committed data of `@systemcraft/catalog/data` (E1-D1-02, the labelled D1 stubs),
+ * imported statically, so the built server and its compute worker carry it. The startup check (main.ts), every compute
+ * worker and `pnpm bundles:manifest` load through this one source.
  */
 export const repositoryBundleSource: BundleSource = {
-  pending: 'E1-D1-02 (loadBundles)',
-  load() {
-    return Promise.reject(
-      new AppError(
-        'E_BUNDLE_MISSING',
-        'No bundle loader is wired yet: catalog, pricing and assumptions arrive with E1-D1-02 (loadBundles)',
-      ),
-    );
+  async load() {
+    return bundlesOf(catalogData);
   },
 };
 

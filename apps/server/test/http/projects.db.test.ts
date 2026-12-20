@@ -10,7 +10,6 @@ import {
   type ProjectListItem,
 } from '@systemcraft/domain';
 import { buildTestApp, login, type TestApp } from '../support/app.js';
-import { FIXTURE_SNAPSHOT_ID } from '../support/bundles.js';
 import { describeDb, withTestDb } from '../support/db.js';
 import { apiAs, expectError, expectStatus, i1, type Api } from '../support/http.js';
 
@@ -138,7 +137,7 @@ describeDb('projects', () => {
     expectStatus(detail, 200);
     const { doc, inputOrigins } = VersionDetail.parse(detail.json());
     expect(doc.name).toBe('My I1');
-    expect(doc.settings.pricingSnapshotId).toBe(FIXTURE_SNAPSHOT_ID);
+    expect(doc.settings.pricingSnapshotId).toBe(test.bundles.bundles.pricing.snapshotId);
     expect(doc.nodes).toEqual(i1().nodes);
     // A§8.12 and Appendix B.1 assume I1's payload and latency target; its other inputs come with the sample.
     expect(inputOrigins).toMatchObject({

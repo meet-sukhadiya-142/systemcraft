@@ -21,7 +21,8 @@ import { createLogger } from './logger.js';
 const log = createLogger();
 
 async function verifiedBundles(): Promise<VerifiedBundles> {
-  // Loader first: while a producer's loader is pending, its error names the task, not the absent manifest.
+  // The same source every compute worker verifies against this manifest (compute/worker.ts). Loading first reports
+  // data that fails to load as such, even when the manifest is missing too.
   const loaded = await repositoryBundleSource.load();
   return verifyBundles(loaded, await readManifest(PATHS.manifest));
 }

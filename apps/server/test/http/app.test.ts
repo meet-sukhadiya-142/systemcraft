@@ -10,9 +10,13 @@ import {
   canonicalJson,
   sha256Hex,
 } from '@systemcraft/domain';
+import { ENGINE_VERSION } from '@systemcraft/engine';
+import { readManifest } from '../../src/config/bundles.js';
+import { PATHS } from '../../src/config/paths.js';
 import { CONTENT_SECURITY_POLICY } from '../../src/security/headers.js';
 import { buildTestApp, login, type TestApp, type TestAppOptions } from '../support/app.js';
 import { FIXTURE_CARD, FIXTURE_SNAPSHOT_ID } from '../support/bundles.js';
+import { i1 } from '../support/http.js';
 
 const WEB_FIXTURE = fileURLToPath(new URL('../fixtures/web', import.meta.url));
 
@@ -60,6 +64,20 @@ describe('public endpoints', () => {
     });
     expect(meta.digests).toEqual(bundles.manifest.digests);
     expect(response.body).not.toMatch(/gateway|LLM_|MODEL_ROUTES|apiKey|baseUrl|EXTRA_CA/i);
+  });
+
+  it('C1.2: /api/meta reports simulated AI and the versions the committed manifest pins', async () => {
+    const { app } = await start();
+    const meta = MetaResponse.parse((await app.inject({ method: 'GET', url: '/api/meta' })).json());
+    expect(meta).toMatchObject({ aiMode: 'simulated', routesVerified: null });
+    // E1's engine and D1 catalog data, E4's D1 pricing snapshot, and the Day 1 knowledge and prompts stand-ins.
+    expect(meta.versions).toMatchObject({
+      engine: ENGINE_VERSION,
+      pricingSnapshot: 'org-chart-2026-12-18',
+      knowledge: 'kn-d1-empty',
+      prompts: 'prompts-d1-none',
+    });
+    expect({ ...meta.versions, digests: meta.digests }).toEqual(await readManifest(PATHS.manifest));
   });
 });
 
@@ -179,8 +197,41 @@ describe('the request pipeline', () => {
 });
 
 describe('catalog routes', () => {
-  it('serves the catalog with ETag = digest of its body and answers If-None-Match with 304', async () => {
+  it('C1.3: serves the D1 catalog, 13 P0 fixture variants one per family, with ETag = digest of its body', async () => {
     const { app, bundles } = await start();
+    const cookie = await login(app);
+    const response = await app.inject({ method: 'GET', url: '/api/catalog', headers: { cookie } });
+    expect(response.statusCode).toBe(200);
+    const catalog = CatalogResponse.parse(response.json());
+    expect(catalog.digest).toBe(bundles.bundles.catalog.digest);
+    expect(response.headers.etag).toBe(`"${sha256Hex(canonicalJson(response.json()))}"`);
+    expect(catalog.families).toHaveLength(13);
+    expect(catalog.variants).toHaveLength(13);
+    expect(catalog.variants.map((variant) => variant.family).sort()).toEqual(
+      catalog.families.map((family) => family.id).sort(),
+    );
+    // Labelled stub data (CONTRACTS §3.2 "Fixture entries"); none is selectable before D2's prices and family cards.
+    for (const variant of catalog.variants) {
+      expect(variant, variant.id).toMatchObject({
+        priority: 'P0',
+        fixture: true,
+        selectable: false,
+      });
+    }
+    // The D1 snapshot has no prices, so no palette row is priced, and none is zero (G7).
+    expect(catalog.palettePrices.length).toBeGreaterThan(0);
+    expect(catalog.palettePrices.every((row) => row.monthlyMicroUsd === null)).toBe(true);
+    const cached = await app.inject({
+      method: 'GET',
+      url: '/api/catalog',
+      headers: { cookie, 'if-none-match': String(response.headers.etag) },
+    });
+    expect(cached.statusCode).toBe(304);
+  });
+
+  // The labelled fixture bundles: the D1 catalog has no selectable variant to show the flag on.
+  it('serves the catalog with ETag = digest of its body and answers If-None-Match with 304', async () => {
+    const { app, bundles } = await start({ fixtures: true });
     const cookie = await login(app);
     const response = await app.inject({ method: 'GET', url: '/api/catalog', headers: { cookie } });
     expect(response.statusCode).toBe(200);
@@ -202,11 +253,11 @@ describe('catalog routes', () => {
   });
 
   it('serves pricing for the loaded snapshot only', async () => {
-    const { app } = await start();
+    const { app, bundles } = await start();
     const cookie = await login(app);
     const ok = await app.inject({
       method: 'GET',
-      url: `/api/pricing/${FIXTURE_SNAPSHOT_ID}`,
+      url: `/api/pricing/${bundles.bundles.pricing.snapshotId}`,
       headers: { cookie },
     });
     expect(ok.statusCode).toBe(200);
@@ -218,8 +269,35 @@ describe('catalog routes', () => {
     expect(missing.statusCode).toBe(404);
   });
 
-  it('serves the reference, knowledge cards and the preview bundle', async () => {
+  it('serves the reference and the preview bundle from the repository bundles', async () => {
     const { app, bundles } = await start();
+    const cookie = await login(app);
+    const reference = ReferenceResponse.parse(
+      (await app.inject({ method: 'GET', url: '/api/reference', headers: { cookie } })).json(),
+    );
+    const { catalog, pricing, assumptions } = bundles.bundles;
+    expect(reference).toEqual({
+      formulas: [],
+      assumptions: assumptions.entries,
+      capacity: catalog.capacity,
+      latency: catalog.latency,
+      pricing: { snapshotId: pricing.snapshotId, retrievedAt: pricing.retrievedAt, entries: 0 },
+    });
+    const preview = PreviewBundle.parse(
+      (await app.inject({ method: 'GET', url: '/api/preview-bundle', headers: { cookie } })).json(),
+    );
+    expect(preview.digest).toBe(bundles.previewBundle.digest);
+    expect({
+      catalog: preview.bundles.catalog.digest,
+      pricing: preview.bundles.pricing.digest,
+      assumptions: preview.bundles.assumptions.digest,
+      knowledge: preview.knowledge.digest,
+    }).toEqual(bundles.manifest.digests);
+  });
+
+  // The labelled fixture bundles: the D1 knowledge stand-in has no card until E4-D2-04.
+  it('serves the reference, knowledge cards and the preview bundle', async () => {
+    const { app, bundles } = await start({ fixtures: true });
     const cookie = await login(app);
     const reference = await app.inject({
       method: 'GET',
@@ -246,6 +324,32 @@ describe('catalog routes', () => {
     });
     expect(PreviewBundle.parse(preview.json()).digest).toBe(bundles.previewBundle.digest);
     expect(preview.headers.etag).toBe(`"${bundles.previewBundle.digest}"`);
+  });
+});
+
+describe('engine runs', () => {
+  it('refuses a what-if run with 422 E_VALIDATION on /scenario/kind before any lookup or evaluation (until E1-D4-06)', async () => {
+    // No database is reachable here, so any lookup would answer 503 instead.
+    const { app, compute } = await start();
+    const cookie = await login(app);
+    for (const patch of [{ op: 'cold_cache', nodeId: 'cache' }, { op: 'az_loss' }]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/engine/runs',
+        headers: { cookie },
+        payload: {
+          projectId: 'prj_aaaaaaaaaaaaaaaa',
+          doc: i1(),
+          scenario: { kind: 'whatif', patch },
+        },
+      });
+      expect(response.statusCode, response.body).toBe(422);
+      expect(ErrorEnvelope.parse(response.json())).toMatchObject({
+        code: 'E_VALIDATION',
+        details: [{ field: '/scenario/kind' }],
+      });
+    }
+    expect(compute.evaluations).toBe(0);
   });
 });
 
