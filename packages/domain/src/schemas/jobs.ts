@@ -1,8 +1,11 @@
 import { z } from 'zod';
+import { ErrorCodeSchema } from '../errors.js';
 import {
   BasisId,
   JobId,
+  LedgerId,
   ProjectId,
+  PromptRecordId,
   ProposalId,
   RecordingId,
   RunId,
@@ -14,7 +17,7 @@ import {
   VersionId,
 } from '../ids.js';
 import { RequirementText } from '../text.js';
-import { DateOrTimestamp, MicroUsd, Revision, Timestamp } from './common.js';
+import { DateOrTimestamp, DecimalString, MicroUsd, Revision, Timestamp } from './common.js';
 import {
   ArchitectureDoc,
   Constraints,
@@ -59,7 +62,10 @@ import {
 
 const Id = z.string().min(1);
 const Count = z.number().int().nonnegative();
+/** Gate details carry engine issue and grounding codes, so their code stays a free string. */
 const Message = z.strictObject({ code: Id, message: z.string() });
+/** A job's own error: a code registered in CONTRACTS §4. */
+const JobError = z.strictObject({ code: ErrorCodeSchema, message: z.string() });
 
 export const JOB_KINDS = [
   'draft',
@@ -132,14 +138,15 @@ export const JobInput = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('advise'),
     threadId: ThreadId.optional(),
-    question: z.string().min(1),
+    /** ≤ 2,000 code points (E_TEXT_LIMIT), like a requirement. */
+    question: RequirementText.min(1),
     basis: BasisRequest.optional(),
     ...replay,
   }),
   z.strictObject({
     kind: z.literal('report'),
     scenarioSetId: ScenarioSetId,
-    question: z.string().optional(),
+    question: RequirementText.optional(),
     ...replay,
   }),
   ArchitectJobInput,
@@ -277,7 +284,7 @@ export const Job = z.strictObject({
   /** Current attempt (part of the ownership check, DEV-4 §3.5). */
   attempt: Count,
   search: SearchResult.optional(),
-  error: Message.nullable(),
+  error: JobError.nullable(),
   createdAt: Timestamp,
   startedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
@@ -288,7 +295,7 @@ export const JobOutcome = z.strictObject({
   status: z.enum(['succeeded', 'degraded', 'failed', 'blocked']),
   result: JobResult.nullable(),
   search: SearchResult.optional(),
-  error: Message.optional(),
+  error: JobError.optional(),
 });
 export type JobOutcome = z.infer<typeof JobOutcome>;
 
@@ -336,7 +343,7 @@ const partialResultEvent = {
 };
 const errorEvent = {
   type: z.literal('error'),
-  data: z.strictObject({ code: Id, message: z.string(), retryable: z.boolean() }),
+  data: z.strictObject({ code: ErrorCodeSchema, message: z.string(), retryable: z.boolean() }),
 };
 
 export const JobEvent = z.discriminatedUnion('type', [
@@ -407,6 +414,7 @@ export const TraceSpan = z.strictObject({
   traceId: TraceId,
   parentId: SpanId.nullable(),
   jobId: JobId.nullable(),
+  /** The job attempt (DEV-4 §3.5 ownership); `llm.attempt` counts attempts within one model call. */
   attempt: Count.nullable(),
   kind: z.enum([
     'http',
@@ -432,13 +440,14 @@ export const TraceSpan = z.strictObject({
       promptVersion: Id,
       promptHash: Sha256Hex,
       /** Restricted, redacted prompt record (llm_prompts), project-scoped. */
-      promptRef: z.string().nullable(),
+      promptRef: PromptRecordId.nullable(),
       /** The reservation that paid for this attempt. */
-      ledgerId: z.string().nullable(),
+      ledgerId: LedgerId.nullable(),
       tokensIn: Count.nullable(),
       tokensOut: Count.nullable(),
       costMicroUsd: MicroUsd.nullable(),
       cacheHit: z.boolean(),
+      /** The attempt within this model call (transport retries and fallbacks), not the job attempt. */
       attempt: Count,
       /** x-litellm-model-group: the name the client asked for, not the upstream model. */
       servedModel: z.string().nullable(),
@@ -454,9 +463,11 @@ export const TraceSpan = z.strictObject({
 export type TraceSpan = z.infer<typeof TraceSpan>;
 
 const sourced = { source: Id, confirmedAt: DateOrTimestamp };
-const UsdAmount = z.number().nonnegative();
 
-/** packages/llm/config/rates.json. Rates alone never authorise a paid call (DEV-3 §4). */
+/**
+ * packages/llm/config/rates.json. Rates alone never authorise a paid call (DEV-3 §4). Rates and caps are decimal strings
+ * (CONTRACTS §2 Money): USD per million tokens × tokens is micro-USD, computed and rounded up once in decimal arithmetic.
+ */
 export const RatesCard = z.strictObject({
   version: Id,
   /** The allowance for estimates only (2,048), never a bound. */
@@ -465,7 +476,11 @@ export const RatesCard = z.strictObject({
     z.string(),
     z.strictObject({
       rate: z
-        .strictObject({ inputUsdPerMTok: UsdAmount, outputUsdPerMTok: UsdAmount, ...sourced })
+        .strictObject({
+          inputUsdPerMTok: DecimalString,
+          outputUsdPerMTok: DecimalString,
+          ...sourced,
+        })
         .nullable(),
       billingBound: z
         .strictObject({
@@ -485,15 +500,15 @@ export const RatesCard = z.strictObject({
     .discriminatedUnion('mode', [
       z.strictObject({
         mode: z.literal('per_class'),
-        probeUsd: UsdAmount,
-        nonDemoUsd: UsdAmount,
-        demoUsd: UsdAmount,
+        probeUsd: DecimalString,
+        nonDemoUsd: DecimalString,
+        demoUsd: DecimalString,
         failClosed: z.literal(true),
         ...sourced,
       }),
       z.strictObject({
         mode: z.literal('single_key'),
-        capUsd: UsdAmount,
+        capUsd: DecimalString,
         failClosed: z.literal(true),
         ...sourced,
       }),

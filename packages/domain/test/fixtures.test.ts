@@ -1,7 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { ArchitectureDoc, ScenarioComputation, ScenarioSet, ValidResult } from '../src/index.js';
+import {
+  ArchitectureDoc,
+  LlmFixture,
+  LlmFixtureIndex,
+  ScenarioComputation,
+  ScenarioSet,
+  ValidResult,
+} from '../src/index.js';
 
 // CONTRACTS §10 check 1: every file in packages/domain/fixtures/** parses with its Zod schema. The schema is chosen by
 // the first dot-separated part of the file name (`<kind>.<case>.json`); a new kind must be registered here.
@@ -54,13 +61,47 @@ describe('domain fixtures', () => {
   );
 
   it.skipIf(!fixtureFiles.includes('engine-result.i1.json'))(
-    'engine-result.i1.json is priced with all eight I1 lines (E3 fixture, due D1 13:00)',
+    'engine-result.i1.json is priced with all eight I1 lines totalling 3,341,340,879 micro-USD (E3 fixture, due D1 13:00)',
     () => {
       const result = ValidResult.parse(readFixture('engine-result.i1.json'));
       expect(result.cost.status).toBe('AVAILABLE');
       if (result.cost.status === 'AVAILABLE') {
         expect(result.cost.lines).toHaveLength(8);
+        expect(result.cost.totalMicroUsd).toBe(3_341_340_879);
       }
     },
   );
+});
+
+// Check 1 for the repository's fixtures/llm/** (E3, DEV-3 §4): each `<task>/<scenarioId>/<attempt>.json` parses as
+// LlmFixture and its match names its own path; index.json parses as LlmFixtureIndex. No directory yet means no files.
+const llmDir = new URL('../../../fixtures/llm/', import.meta.url);
+const llmFiles = existsSync(llmDir)
+  ? readdirSync(llmDir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => file.replaceAll('\\', '/'))
+      .sort()
+  : [];
+const LLM_FIXTURE_PATH = /^([^/]+)\/([^/]+)\/[1-9][0-9]*\.json$/;
+
+function readLlmFixture(file: string): unknown {
+  return JSON.parse(readFileSync(new URL(file, llmDir), 'utf8'));
+}
+
+describe('LLM fixtures', () => {
+  it.each(llmFiles.filter((file) => file !== 'index.json'))(
+    '%s parses as LlmFixture and its match names its path',
+    (file) => {
+      const [, task, scenarioId] = LLM_FIXTURE_PATH.exec(file) ?? [];
+      expect(task, `${file} is not <task>/<scenarioId>/<attempt>.json`).toBeDefined();
+      const parsed = LlmFixture.safeParse(readLlmFixture(file));
+      expect(parsed.error?.issues ?? []).toEqual([]);
+      expect(parsed.data?.match).toMatchObject({ task, scenarioId });
+    },
+  );
+
+  it.skipIf(!llmFiles.includes('index.json'))('index.json parses as LlmFixtureIndex', () => {
+    const parsed = LlmFixtureIndex.safeParse(readLlmFixture('index.json'));
+    expect(parsed.error?.issues ?? []).toEqual([]);
+  });
 });

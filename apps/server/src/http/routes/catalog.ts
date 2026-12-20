@@ -10,13 +10,16 @@ import {
   PricingParams,
   PricingResponse,
   ReferenceResponse,
+  canonicalJson,
+  sha256Hex,
 } from '@systemcraft/domain';
 import type { VerifiedBundles } from '../../config/bundles.js';
-import { canonicalJson, sha256Hex } from '../../services/hash.js';
 import { NotModified, errorResponses, isNotModified, lazy } from './shared.js';
 
 // CONTRACTS §5.3: read-only views of the verified bundles. Each carries ETag = the digest of the bundle it comes from
-// (the reference view combines several, so its tag is the digest of the manifest) and answers 304 to a current copy.
+// and answers 304 to a current copy. The reference view combines several bundles, so its tag is the digest of the
+// manifest; the catalog view adds palette prices and `selectable`, which no bundle digest covers, so its tag is the
+// digest of its own canonical body (§2 Caching, errata 2026-12-21).
 
 export type CatalogRouteOptions = { bundles: VerifiedBundles };
 
@@ -25,7 +28,7 @@ function catalogView(loaded: VerifiedBundles): CatalogResponse {
   return {
     version: catalog.version,
     digest: catalog.digest,
-    families: loaded.families,
+    families: catalog.families,
     variants: catalog.variants.map((variant) => ({
       ...variant,
       selectable: loaded.selectable.has(variant.id),
@@ -60,6 +63,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<CatalogRouteOptions> = async (
   { bundles },
 ) => {
   const catalog = lazy(() => catalogView(bundles));
+  const catalogTag = lazy(() => sha256Hex(canonicalJson(catalog())));
   const reference = lazy(() => referenceView(bundles));
   const referenceDigest = lazy(() => sha256Hex(canonicalJson(bundles.manifest)));
   const cards = lazy(() => new Map(bundles.knowledge.cards.map((card) => [card.cardId, card])));
@@ -74,7 +78,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<CatalogRouteOptions> = async (
       },
     },
     async (request, reply) => {
-      if (isNotModified(request, reply, bundles.bundles.catalog.digest)) {
+      if (isNotModified(request, reply, catalogTag())) {
         return reply.code(304).send(null);
       }
       return catalog();

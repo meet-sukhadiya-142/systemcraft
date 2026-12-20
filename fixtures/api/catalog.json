@@ -1,6 +1,6 @@
 {
   "version": "cat-fixture-d1",
-  "digest": "ce035ce10eafa4a14b55bf2b24bee4d53d89ef5e4b52975586dbdc2acb8152fb",
+  "digest": "1a358e73a91007a1704e5fc8f730d3005473efe3bc999dcf943384dc9106be90",
   "families": [
     {
       "id": "compute",
@@ -32,6 +32,7 @@
       "meters": [],
       "costExclusions": [],
       "cardId": "card.compute.fixture",
+      "fixture": true,
       "selectable": true
     },
     {
@@ -56,6 +57,7 @@
       "meters": [],
       "costExclusions": [],
       "cardId": "card.compute.fixture",
+      "fixture": true,
       "selectable": false
     }
   ],

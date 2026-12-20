@@ -44,12 +44,14 @@ function variant(id: VariantDef['id'], label: string): VariantDef {
     meters: [],
     costExclusions: [],
     cardId: 'card.compute.fixture',
+    fixture: true,
   };
 }
 
 function catalogBundle(): CatalogBundle {
   const body = {
     version: 'cat-fixture-d1',
+    families: [{ id: 'compute', label: 'Compute', group: 'Compute', order: 1 }],
     variants: [variant('compute.fixtureA', 'Fixture A'), variant('compute.fixtureB', 'Fixture B')],
     tiers: [],
     capacity: [
@@ -139,7 +141,6 @@ export function fixtureLoadedBundles(): LoadedBundles {
       pricing: pricingBundle(),
       assumptions: assumptionsBundle(),
     },
-    families: [{ id: 'compute', label: 'Compute', group: 'Compute', order: 1 }],
     selectable: new Set(['compute.fixtureA']),
     palettePrices: [
       {

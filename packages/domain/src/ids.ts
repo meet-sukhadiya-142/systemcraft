@@ -23,6 +23,11 @@ export const ID_PREFIXES = {
   certificate: 'crt',
   span: 'spn',
   trace: 'trc',
+  /** A budget-ledger row: the reservation ID (TraceSpan.llm.ledgerId). */
+  ledger: 'led',
+  /** A restricted, redacted prompt record (TraceSpan.llm.promptRef). */
+  promptRecord: 'prm',
+  clarification: 'clr',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;
@@ -65,6 +70,9 @@ export const CoverageId = idSchema('cov');
 export const CertificateId = idSchema('crt');
 export const SpanId = idSchema('spn');
 export const TraceId = idSchema('trc');
+export const LedgerId = idSchema('led');
+export const PromptRecordId = idSchema('prm');
+export const ClarificationId = idSchema('clr');
 
 /** Node and edge IDs inside a document: user-visible slugs. */
 export const SLUG_MAX_LENGTH = 40;

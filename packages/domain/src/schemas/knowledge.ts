@@ -107,6 +107,25 @@ const CardStewardship = {
   lastChecked: DateOrTimestamp,
 };
 
+export const CONCEPT_ALIASES_MAX = 8;
+export const CONCEPT_ALIAS_MAX_LENGTH = 40;
+const ConceptAlias = z
+  .string()
+  .min(1)
+  .max(CONCEPT_ALIAS_MAX_LENGTH)
+  .refine((alias) => alias === alias.toLowerCase(), { message: 'Aliases are lowercase' });
+
+/**
+ * A card's other names, shown to the `advisor_plan` model in the concept catalog (§7, A§10.4.2): ≤ 8, lowercase, 1–40
+ * characters, unique within the card; `Knowledge` also rejects one equal to another card's ID.
+ */
+export const ConceptAliases = z
+  .array(ConceptAlias)
+  .max(CONCEPT_ALIASES_MAX)
+  .refine((aliases) => new Set(aliases).size === aliases.length, {
+    message: 'Aliases are unique within a card',
+  });
+
 /** One card per palette family; facts are scoped by `variants` and `conditions`, rubric scores per variant. */
 export const ComponentCard = z.strictObject({
   cardId: z.string().min(1),
@@ -114,8 +133,8 @@ export const ComponentCard = z.strictObject({
   family: ComponentTypeId,
   variants: z.array(VariantId),
   title: z.string(),
-  /** Concept catalog (§7, A§10.4.2), e.g. 'NoSQL database (DynamoDB)'. */
-  aliases: z.array(z.string()),
+  /** e.g. 'key-value store', 'dynamodb'. */
+  aliases: ConceptAliases,
   profile: z.string(),
   facts: z.array(Fact),
   rubric: z.record(VariantId, z.partialRecord(RubricDimension, RubricScore)).optional(),
@@ -153,7 +172,7 @@ export const PatternCard = z.strictObject({
   cardId: z.string().min(1),
   kind: z.literal('pattern'),
   title: z.string(),
-  aliases: z.array(z.string()),
+  aliases: ConceptAliases,
   problem: z.string(),
   triggers: z.strictObject({
     traits: z.array(TraitId).optional(),
@@ -271,7 +290,7 @@ export const JudgementItem = z.strictObject({
 });
 export type JudgementItem = z.infer<typeof JudgementItem>;
 
-export const Knowledge = z.strictObject({
+const KnowledgeFields = z.strictObject({
   version: z.string().min(1),
   digest: Sha256Hex,
   cards: z.array(Card),
@@ -284,10 +303,25 @@ export const Knowledge = z.strictObject({
   checklist: z.array(ChecklistRule),
   judgement: z.array(JudgementItem),
 });
+
+/** The reviewed bundle. A card's alias never equals another card's ID, so the concept catalog stays unambiguous. */
+export const Knowledge = KnowledgeFields.superRefine((knowledge, ctx) => {
+  knowledge.cards.forEach((card, cardIndex) => {
+    card.aliases.forEach((alias, aliasIndex) => {
+      if (knowledge.cards.some((other) => other !== card && other.cardId === alias)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Alias "${alias}" is another card's ID`,
+          path: ['cards', cardIndex, 'aliases', aliasIndex],
+        });
+      }
+    });
+  });
+});
 export type Knowledge = z.infer<typeof Knowledge>;
 
 /** §7 [GD] What G4, G5 and policyFor() read; shipped to the preview worker. */
-export const KnowledgeSubset = Knowledge.pick({
+export const KnowledgeSubset = KnowledgeFields.pick({
   digest: true,
   traits: true,
   rules: true,
@@ -310,25 +344,12 @@ export const RetrievalRequest = z.strictObject({
 });
 export type RetrievalRequest = z.infer<typeof RetrievalRequest>;
 
-export const CONCEPT_ALIASES_MAX = 8;
-export const CONCEPT_ALIAS_MAX_LENGTH = 40;
-const ConceptAlias = z
-  .string()
-  .min(1)
-  .max(CONCEPT_ALIAS_MAX_LENGTH)
-  .refine((alias) => alias === alias.toLowerCase(), { message: 'Aliases are lowercase' });
-
 /** [GD] What the `advisor_plan` model chooses from: every approved card once, sorted by ID. */
 export const ConceptCatalogEntry = z.strictObject({
   cardId: z.string().min(1),
   kind: z.enum(['component', 'pattern']),
   title: z.string(),
-  aliases: z
-    .array(ConceptAlias)
-    .max(CONCEPT_ALIASES_MAX)
-    .refine((aliases) => new Set(aliases).size === aliases.length, {
-      message: 'Aliases are unique within a card',
-    }),
+  aliases: ConceptAliases,
 });
 export type ConceptCatalogEntry = z.infer<typeof ConceptCatalogEntry>;
 
@@ -336,6 +357,8 @@ export type ConceptCatalogEntry = z.infer<typeof ConceptCatalogEntry>;
 export const RetrievalManifest = z.strictObject({
   task: TaskId,
   knowledgeDigest: Sha256Hex,
+  /** The pattern and concept cards selected (A§10.4.2 rule 3). */
+  cardIds: z.array(z.string()),
   factIds: z.array(z.string()),
   exampleIds: z.array(z.string()),
   scores: z.record(z.string(), z.number()),

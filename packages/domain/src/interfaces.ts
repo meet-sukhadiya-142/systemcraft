@@ -1,6 +1,9 @@
-import type { PreviewBundle, PreviewPolicy } from './schemas/api.js';
+import type { z } from 'zod';
+import type { MetaResponse, PalettePrice, PreviewBundle, PreviewPolicy } from './schemas/api.js';
 import type {
   AdvisorMessage,
+  ClaimSet,
+  ClarificationAnswers,
   ComputedFinding,
   ConfirmedRequirement,
   Counterfactual,
@@ -8,11 +11,22 @@ import type {
   DecisionReport,
   Finding,
   G0Report,
+  GroundingContext,
+  GroundingReport,
   LLMResult,
+  LlmOrigin,
   RequirementSpec,
 } from './schemas/ai.js';
-import type { Bundles, EdgeMode, EdgeRule, VariantDef } from './schemas/catalog.js';
-import type { ArchitectureDoc, EngineInput, SwapTarget } from './schemas/graph.js';
+import type { Bundles, EdgeMode, EdgeRule, PriceEntry, VariantDef } from './schemas/catalog.js';
+import type {
+  ArchitectureDoc,
+  EngineInput,
+  MoveId,
+  SurgeSpec,
+  SwapTarget,
+  VariantId,
+  Workload,
+} from './schemas/graph.js';
 import type {
   JobContext,
   JobOutcome,
@@ -22,17 +36,22 @@ import type {
 } from './schemas/jobs.js';
 import type {
   ConceptCatalogEntry,
+  DomainProfile,
   Knowledge,
   KnowledgeContext,
   KnowledgeSubset,
+  PatternInput,
   PredicateOutcome,
+  RetrievalManifest,
   RetrievalRequest,
   TaskId,
   TraitId,
 } from './schemas/knowledge.js';
 import type {
   CandidateEvent,
+  ComputedCandidate,
   ContinuationRecord,
+  DeclaredSpace,
   Move,
   MoveError,
   PolicyContext,
@@ -45,18 +64,35 @@ import type {
   SizingTarget,
   SpaceRequest,
 } from './schemas/optimizer.js';
-import type { Derivation, EngineResult, Issue, StoredRun, ValidResult } from './schemas/results.js';
-import type { BasisRequest, OptionRef, ScenarioSet, SurgeRequest } from './schemas/scenarios.js';
+import type {
+  Derivation,
+  EngineResult,
+  FailedCheck,
+  Issue,
+  PriceIssue,
+  StoredRun,
+  ValidResult,
+} from './schemas/results.js';
+import type {
+  BasisRequest,
+  FixSite,
+  NextAction,
+  OptionInput,
+  OptionRef,
+  ScenarioBasis,
+  ScenarioComputation,
+  ScenarioSet,
+  SurgeRequest,
+} from './schemas/scenarios.js';
 
 // CONTRACTS §7 (preview worker) and §8 (package interfaces, frozen with domain v1, A§11.5). Types only: the owning
-// packages implement them, and `satisfies` against these types keeps every implementation on the contract. §8 rows
-// without parameter types in the contract (surge/scaling/swap/compare, nextAction, deriveTraits, ground,
-// PricingProvider) are typed by their owners.
+// packages implement them, and `satisfies` against these types keeps every implementation on the contract.
 
 // §7 Preview worker (Comlink, apps/web/src/workers/engine.worker.ts)
 
 export interface PreviewWorkerApi {
-  init(bundle: PreviewBundle): Promise<{ engineVersion: string; digests: Record<string, string> }>;
+  /** The digests are the ones `/api/meta` reports, so the client compares them key by key. */
+  init(bundle: PreviewBundle): Promise<{ engineVersion: string; digests: MetaResponse['digests'] }>;
   /** A requirement or trait edit; never touches the engine. */
   setPolicy(policy: PreviewPolicy): Promise<{ policyRev: number }>;
   evaluate(req: { seq: number; input: EngineInput }): Promise<{
@@ -78,6 +114,8 @@ export interface PreviewWorkerApi {
     input: EngineInput;
     multipliers: number[];
     mode: 'sustained' | 'burst';
+    /** Burst only (> 0); omitted → the peak duration if set, else 900 s, as the server resolves it (§5.7). */
+    durationSec?: number;
   }): Promise<{
     seq: number;
     results: { multiplier: number; inputHash: string; result: EngineResult }[];
@@ -94,12 +132,23 @@ export type CanonicaliseFn = (
   input: EngineInput,
   bundles: Bundles,
 ) => { json: string; inputHash: string };
-/** engine (E1) */
+/** engine (E1): defined for pointers in `result.derivations`; callers check first (server 404, worker null). */
 export type ExplainFn = (result: ValidResult, pointer: string) => Derivation;
 /** engine (E1): G1 and G2. */
 export type ValidateFn = (doc: ArchitectureDoc, bundles: Bundles) => Issue[];
-/** quality (E3) */
-export type CrossCheckExtractionFn = (text: string, spec: RequirementSpec) => G0Report;
+/**
+ * quality (E3): G0 span reconciliation (DEV-3 E3-D1-04). A draft with answers re-runs it on the same text; the profile
+ * and the retrieved patterns' required inputs decide which missing fields have no default (A§11.5 errata 2026-12-21).
+ */
+export type CrossCheckExtractionFn = (
+  text: string,
+  spec: RequirementSpec,
+  ctx: {
+    answers: ClarificationAnswers | null;
+    profile: DomainProfile | null;
+    requiredInputs: PatternInput[];
+  },
+) => G0Report;
 /** knowledge (E4; the apigw_to_alb predicate by E1) */
 export type EvaluatePredicateFn = (
   predicateId: string,
@@ -126,6 +175,8 @@ export type ChecklistFn = (
   bundles: Bundles,
   counterfactuals?: Counterfactual[],
 ) => ComputedFinding[];
+/** quality (E3): G6, G7 and G8 over a model's claims (A§11.5). */
+export type GroundFn = (claims: ClaimSet, ctx: GroundingContext) => GroundingReport;
 /** optimizer (E1): always returns a valid asBuilt. */
 export type SizeAllFn = (
   input: EngineInput,
@@ -135,13 +186,18 @@ export type SizeAllFn = (
 ) => SizingResult;
 /** optimizer (E1): new edges from edgeId(). */
 export type ApplyMoveFn = (doc: ArchitectureDoc, move: Move) => ArchitectureDoc | MoveError;
-/** optimizer (E1) */
+/** optimizer (E1): pure, so it returns the space without its server ID; declareScope assigns scopeId. */
 export type DeclareSpaceFn = (
   baseline: EngineInput,
   request: SpaceRequest,
   bundles: Bundles,
   policy: PolicyContext,
-) => SearchSpace;
+) => DeclaredSpace;
+/**
+ * What the search port passes to `next()`: a stop at the attempt deadline or on cancel. The generator then returns an
+ * INCOMPLETE summary with that stopReason and the last continuation; work_cap stops come from `remaining`.
+ */
+export type EnumerateControl = { stop?: 'deadline' | 'cancelled' };
 /** optimizer (E1): pure; the server's search port runs it in Piscina. */
 export type EnumerateFn = (
   input: EngineInput,
@@ -149,7 +205,13 @@ export type EnumerateFn = (
   bundles: Bundles,
   policy: PolicyContext,
   resume?: ContinuationRecord,
-) => Generator<SearchEvent, SearchSummary>;
+) => Generator<SearchEvent, SearchSummary, EnumerateControl | undefined>;
+/** knowledge (E4), A§11.5 */
+export type DeriveTraitsFn = (
+  spec: RequirementSpec,
+  doc: ArchitectureDoc,
+  workload: Workload,
+) => TraitId[];
 /** knowledge (E4): built per request or per job, never a startup singleton (finding 13). */
 export type PolicyForFn = (
   requirement: Pick<ConfirmedRequirement, 'rev' | 'spec' | 'traits' | 'confirmed'> | null,
@@ -177,6 +239,81 @@ export type ResolveEdgeRuleFn = (
 ) =>
   | { ok: true; rule: EdgeRule; defaultMode: EdgeMode }
   | { ok: false; code: 'E_EDGE_PAIR'; allowedModes: EdgeMode[] };
+/**
+ * catalog (E1): the only price arithmetic, all amounts `bigint` micro-USD (§3.2). A missing rate is a PriceIssue, never
+ * zero; a negative or unsafe quantity is an `E_NUMERIC_RANGE` Issue. Nothing throws.
+ */
+export type PricingProvider = {
+  readonly snapshotId: string;
+  price(priceId: string): PriceEntry | PriceIssue;
+  /** Marginal walk in the entry's unit; units below the first tier's `from` are E_PRICE_MISSING, never free. */
+  walkTiers(quantity: number, tiers: PriceEntry['tiers']): bigint | PriceIssue | Issue;
+  /** round_half_even(quantity × unitPriceUsd × 10⁶) with exact decimal arithmetic. */
+  extendLine(quantity: number, unitPriceUsd: string): bigint | Issue;
+};
+/** catalog (E1): A§8.9 errata 2026-12-21, the provider over the pinned pricing bundle; nothing else is loaded. */
+export type CreatePricingProviderFn = (pricing: Bundles['pricing']) => PricingProvider;
+/**
+ * catalog (E1-D1-02): pure; the caller reads the data files. Validates and recomputes the digests. `selectable` lists the
+ * variants that pass the §3.2 completeness check (default tier, capacity, latency with retrievedAt, every meter priced
+ * in the snapshot or excluded, deployments for stateful variants, a covering family card); palette prices come from
+ * the default tier and deployment for one 730-hour month.
+ */
+export type LoadBundlesFn = (raw: {
+  catalog: unknown;
+  pricing: unknown;
+  assumptions: unknown;
+  cards: readonly { cardId: string; variants: readonly string[] }[];
+}) =>
+  | { ok: true; bundles: Bundles; selectable: VariantId[]; palettePrices: PalettePrice[] }
+  | { ok: false; issues: Issue[] };
+
+/** scenarios (E1), A§11.5: pure, no IDs, no clock; the server persists the ScenarioSet. */
+export type SurgeFn = (
+  basis: ScenarioBasis,
+  spec: SurgeSpec,
+  bundles: Bundles,
+  policy: PolicyContext,
+) => ScenarioComputation;
+/** scenarios (E1) */
+export type ScalingFn = (
+  basis: ScenarioBasis,
+  nodeId: string,
+  bundles: Bundles,
+  policy: PolicyContext,
+) => ScenarioComputation;
+/** scenarios (E1) */
+export type SwapFn = (
+  basis: ScenarioBasis,
+  target: SwapTarget,
+  bundles: Bundles,
+  policy: PolicyContext,
+) => ScenarioComputation;
+/** scenarios (E1): re-evaluates every option on the target basis; blocked inputs are never evaluated or ranked. */
+export type CompareFn = (
+  target: ScenarioBasis,
+  options: OptionInput[],
+  bundles: Bundles,
+  policy: PolicyContext,
+) => ScenarioComputation;
+
+// [A§9.7.1] The deterministic no-fit action.
+export type FixTarget = { check: FailedCheck['check']; nodeId: string; site: FixSite };
+export type FixKey = `${FixTarget['check']}:${FixSite}`;
+export type Trial =
+  | { status: 'skipped'; reason: string }
+  | {
+      status: 'evaluated';
+      beforeGap: number | null;
+      afterGap: number | null;
+      regression: boolean;
+      effectPointer: string;
+    };
+/** scenarios (E1), A§9.7.1: called by compare; `assess` is a pure move-and-engine check on a copy. */
+export type NextActionFn = (
+  target: FixTarget | undefined,
+  assess: (nodeId: string, moveId: MoveId) => Trial,
+) => NextAction;
 
 // §8 [GD] PipelineDeps: the only way pipelines reach the outside world. Server adapters (apps/server/src/jobs/deps.ts)
 // are built per job by buildDeps(job). Every port that computes in the pool or persists is asynchronous, and a port
@@ -205,7 +342,7 @@ export type OptimizerPort = {
   sizeAll(input: EngineInput, target: SizingTarget, policy?: PolicyContext): Promise<SizingResult>;
   /** Pure and cheap: stays synchronous. */
   applyMove(doc: ArchitectureDoc, move: Move): ArchitectureDoc | MoveError;
-  /** Stores the scope with the job's policy and proposal reference (§3.5). */
+  /** Assigns scopeId to the declared space; stores the scope with the job's policy and proposal reference (§3.5). */
   declareScope(baseline: RunRef, request: SpaceRequest): Promise<SearchScope>;
   /** Stops before the attempt deadline. */
   search(scope: SearchScope, resume?: ContinuationRecord): SearchStream;
@@ -242,9 +379,14 @@ export type KnowledgePort = {
 
 export type LLMMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
-export type LLMRequest = {
+/** `schema` types the value (A§11.5); errata 2026-12-21 adds the prompt version and the retrieval manifest. */
+export type LLMRequest<T> = {
   task: TaskId;
-  schema: unknown;
+  schema: z.ZodType<T>;
+  /** The prompt file's version, e.g. 'extract@v1': matches fixtures and is recorded on the span and cache entry. */
+  promptVersion: string;
+  /** Stored with the redacted prompt record (§5.10); null when the task retrieves nothing. */
+  retrievalManifest: RetrievalManifest | null;
   projectId: string;
   contextHash: string;
   tags?: string[];
@@ -252,16 +394,106 @@ export type LLMRequest = {
 };
 
 /** llm (E3) */
-export type LLMClient = { call<T>(req: LLMRequest): Promise<LLMResult<T>> };
+export type LLMClient = { call<T>(req: LLMRequest<T>): Promise<LLMResult<T>> };
+
+// §8 [GD] The LLM client's ports (DEV-3 E3-D1-02). The server implements them with PostgreSQL (DEV-4 §3.7) and builds
+// them per job, binding the attempt's owner so every write runs inside its ownership check; tests use in-memory doubles.
+
+/** One paid attempt's reservation (budget_ledger). The probe and the T1 opening row have no job. */
+export type LedgerReservation = {
+  jobId: string | null;
+  attempt: number | null;
+  task: TaskId | null;
+  model: string;
+  /** A true upper bound, already rounded up to the micro-USD (DEV-3 §4). */
+  microUsd: number;
+  tag: string | null;
+  keyClass: 'main' | 'demo';
+  /** Serialised mode only: the key's spend captured under its lock before sending. */
+  keySpendBeforeMicroUsd: number | null;
+};
+
+export type LedgerSettlement = {
+  /** The attempt's LLM span (budget_ledger.span_id). */
+  spanId: string | null;
+  costSource: 'proxy' | 'usage_rates' | null;
+  gatewayKeySpendMicroUsd: number | null;
+  proxyCallId: string | null;
+  attemptedRetries: number | null;
+  attemptedFallbacks: number | null;
+  /** The billing bound's maxAttempts (upper-bound source 1); null under hard caps. */
+  maxAttempts: number | null;
+};
+
+export type BudgetLedgerPort = {
+  /** Atomic in the shared ledger; `reservationId` is the row's `led_` ID. */
+  reserve(
+    r: LedgerReservation,
+  ): Promise<
+    | { ok: true; reservationId: string }
+    | { ok: false; code: 'E_BUDGET_BLOCKED' | 'E_LEDGER_UNRECONCILED' | 'E_BOUND_EXCEEDED' }
+  >;
+  /** Always by reservation ID; a null cost settles 'unknown' at the reservation. */
+  settle(reservationId: string, costMicroUsd: number | null, meta: LedgerSettlement): Promise<void>;
+  /** The attempt was never sent (budget, context or cache decision). */
+  release(reservationId: string): Promise<void>;
+};
+
+/** One `spn_` span per attempt, inserted 'open' before the transport call; a cache hit has no ledger row. */
+export type LlmSpanPort = {
+  open(span: {
+    task: TaskId;
+    ledgerId: string | null;
+    attempt: number;
+    origin: LlmOrigin;
+    model: string;
+    promptVersion: string;
+    promptHash: string;
+  }): Promise<{ spanId: string }>;
+  close(spanId: string, status: 'ok' | 'error', llm: NonNullable<TraceSpan['llm']>): Promise<void>;
+};
+
+/** The restricted, redacted prompt record (llm_prompts, §5.10); resolves to its `prm_` ID, the span's promptRef. */
+export type PromptStorePort = {
+  save(record: {
+    spanId: string;
+    promptVersion: string;
+    promptHash: string;
+    redactedMessages: { role: LLMMessage['role']; text: string }[];
+    retrievalManifest: RetrievalManifest | null;
+  }): Promise<string>;
+};
+
+/** The exact response cache (llm_cache): admitted, validated content only, always scoped by project. */
+export type LlmCachePort = {
+  get(
+    projectId: string,
+    keyHash: string,
+  ): Promise<{ response: unknown; usage: LLMResult<unknown>['usage'] } | null>;
+  put(entry: {
+    projectId: string;
+    keyHash: string;
+    model: string;
+    promptVersion: string;
+    contextHash: string;
+    response: unknown;
+    usage: LLMResult<unknown>['usage'];
+  }): Promise<void>;
+};
 
 export type SpanAttrs = TraceSpan['attrs'];
 
 export type SpanFactory = {
+  /**
+   * Resolves once an LLM or job-stage span is stored 'open'; other kinds are buffered (DEV-4 §3.7). `parentId` names
+   * the enclosing span.
+   */
   start(
     kind: TraceSpan['kind'],
     name: string,
     attrs?: SpanAttrs,
-  ): { spanId: string; end(status: 'ok' | 'error', attrs?: SpanAttrs): Promise<void> };
+    parentId?: string,
+  ): Promise<{ spanId: string; end(status: 'ok' | 'error', attrs?: SpanAttrs): Promise<void> }>;
 };
 
 export type CheckpointStore = {
@@ -270,8 +502,8 @@ export type CheckpointStore = {
 };
 
 export type PipelineStore = {
-  /** Agent candidates; appends the candidate event. */
-  saveCandidate(e: CandidateEvent): Promise<void>;
+  /** Agent candidates (no server ID yet); the adapter assigns candidateId and appends the candidate event. */
+  saveCandidate(e: ComputedCandidate): Promise<void>;
   saveReport(r: DecisionReport): Promise<string>;
   saveAdvisorMessage(m: AdvisorMessage): Promise<string>;
   /**

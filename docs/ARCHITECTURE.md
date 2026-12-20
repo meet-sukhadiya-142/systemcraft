@@ -30,6 +30,10 @@
 | **Errata 2026-12-19 (schema and delayed-charge fixes)** | Corrections from the team's deeper validation. **Schema:** `jobs` and `proposals` reference each other, so `jobs.proposal_id` is declared without a reference and `jobs_proposal_fk` is added once both tables exist. The documented DDL now creates all 20 tables on an empty in-memory PostgreSQL, and the earlier form failed with `42P01`. **Delayed charges:** a proxy spend change settles a call only while every earlier call on that key is resolved. A delayed charge lands in a later call's window, so after one unresolved call every later call on that key keeps its reservation until authoritative reconciliation; in the team's case, committed spend is $0.10 rather than $0.03 against $0.08 actual (§10.2). **Continuation:** the scope records the server's `build.sha`, so a new release can't continue an old search, and the stated guarantee names exactly what invalidates one (§10.8). **Smaller:** DEV-3 schedules B8 at 12:56; the continuation test checks the certificate and Apply on D5A, when G9 lands |
 | **Scope decision · 2026-12-20** | [§14.5](#delivery-scope) supersedes earlier priority lists. Five failure tests and the N+1 sweep reuse the analytic engine (§§9.4–9.5). Existing project checks, reports, exports and import → improve cover the product criteria; §3.11 also names those deliberately not provided. The plan retains the original 20 tables and release gates. §10.2 limits every prompt to 100,000 input tokens. |
 | **Publication · 2026-12-20** | At the team's direction the repository is public and GitHub Pages publishes `docs/`, replacing the earlier private-repository rule. The brief sets no publication rule. The organiser SOP asks teams to keep the virtual key private and describes the gateway as internal-only; the repository contains no key, gateway origin, host mapping or CA bundle. The Access rule below and §12.1 govern what may be committed. |
+| **Errata 2026-12-21 (contract review, engine)** | Corrections from the engine lead's review of the `contracts-v1` freeze, with no change to any formula or design decision. The engine input carries only a surge or a what-if; scaling and swaps stay document patches (§8.1). The pricing provider is built from the pinned pricing bundle in `Bundles` rather than loaded by snapshot ID (§8.9). Layout is excluded from the input and result hashes but included in `docHash` (§11.1). The pure `declareSpace()` returns the space without its server `scopeId`, search candidates get their `candidateId` from the server, and the search port stops the clock-free enumerator through `next()` (§11.5). Appendix B.1's `autoscaling=off` is the fixed-replica default. Details: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §2, §3.1–§3.5 and §8 |
+| **Errata 2026-12-21 (contract review, AI)** | Corrections from the AI lead's review of the `contracts-v1` freeze, with no change to any design decision. A concept question's plan is exactly one `getCards` step (§11.1), as §10.6 already says. G0 receives the clarification answers, the domain profile and the required pattern inputs, so a draft with answers re-runs it on the same text (§11.5). An `LLMClient` request names its prompt version and its retrieval manifest (§11.5). Details, including the fixture-file schema, the LLM client's ledger, span, prompt-store and cache ports and the check 9 denylist: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §2, §3.6–§3.8, §8 and §10 |
+| **Errata 2026-12-21 (contract review, API)** | Corrections from the frontend lead's review of the `contracts-v1` freeze, with no change to any design decision. `GET /catalog` carries an ETag over its own body rather than the catalog version, because palette prices and selectability are derived outside the catalog digest (§11.3). A palette card for a variant without a default tier shows "usage-priced" with its unit-price links instead of a monthly price (§6.2). The API answers a bad query parameter with 400 and a malformed path ID with 404, and a save sends `clientRev` and `inputOrigins` as §11.3 lists. Details, including label sanitising, the palette price rows and the preview worker's surge duration: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §2, §3.1, §4, §5 and §7 |
+| **Errata 2026-12-21 (contract review, platform)** | Corrections from the platform lead's review of the `contracts-v1` freeze, with no change to any design decision. Errors always carry `nodeId` and `edgeId`, null when not applicable, and map to 400, 401, 403, 404, 409, 413, 422, 429, 500 or 503; the error model already used 403 for a team-only action and 500 for an unexpected failure (§7.2, §11.3). Scope, coverage and certificates live in `search_records`, and the job result carries their IDs (§11.4). The schema stores a proposal's diff summary, which becomes the applied version's change summary, every LLM span field, and the T1 opening entry's own key class and evidence (§11.4). An unreachable database answers 503, and the migrator refuses an edited, already-applied migration. Details: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §2, §4, §5.2, §5.6 and §9 |
 | **Access** | Public repository [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft). GitHub Pages serves `docs/` from `main` unchanged (`docs/.nojekyll`). Never commit keys, the gateway origin or host mapping, the signing CA bundle, invitation details, the original organiser SOP or operational evidence; revoke any pushed secret before removing it. Protected application preview (§4.7) is not documentation hosting. |
 | **Diagram and note** | [HTML system flow, components and F1–F10](./index.html#architecture) are the single diagram source. [One-page PDF](./systemcraft-architecture-note.pdf) is a print output, not another drawing (§15.4). |
 
@@ -1264,7 +1268,7 @@ The single-meter rows map one to one and keep §5.11's quotas and §5.12's laten
 <a id="design-canvas"></a>
 ### 6.2 Canvas and palette
 
-- **Palette from the catalog.** Components are grouped by family; each family expands into capability levels (for example Load balancer ▸ DNS · L4 NLB · L7 ALB · Global). A filter box and ⌘K search the catalog. Each card shows the default tier's per-instance capacity, base latency and starting monthly price, with the price's official link in a tooltip (G7).
+- **Palette from the catalog.** Components are grouped by family; each family expands into capability levels (for example Load balancer ▸ DNS · L4 NLB · L7 ALB · Global). A filter box and ⌘K search the catalog. Each card shows the default tier's per-instance capacity, base latency and starting monthly price, with the price's official link in a tooltip (G7); a variant without a default tier shows "usage-priced" with the official links of its unit prices instead (errata 2026-12-21, contract review).
 - **Adding and connecting.** Drag onto the canvas (P0) or click to add after the selected node, already connected (P1). Dragging from a handle creates an edge with inferred defaults, shown as chips: mode `sync` (or `async` when the target is a queue, stream, topic or bus) and carries `auto`. `S` and `A` toggle sync/async on the selected edge.
 - **Editing.** Multi-select, copy, paste, duplicate (⌘D), delete, snap to grid, deterministic tidy layout (`L`, elkjs), fit (`F`), minimap, zoom; subsystem and availability-zone group boxes at P1.
 - **Undo and history.** Every change is undoable. An AI change is one undo step with a toast ("Architect applied 4 changes · Undo · View diff"). The version-history drawer restores any version and diffs two versions (nodes and edges added, removed or changed, with config differences).
@@ -1443,7 +1447,7 @@ Source layout: `apps/server/src/{http/(routes, schemas), services/, jobs/(runner
 
 ### 7.2 Request pipeline
 
-Fastify plugins run in this order: request and trace ID → access check → rate limit → body limit (1 MB) → Zod validation (from `packages/domain`) → handler → error mapper (typed codes) → structured log (pino). Errors have the shape `{ code, message, details[], nodeId?, edgeId? }` and map to 400, 401, 404, 409, 413, 422, 429 or 503.
+Fastify plugins run in this order: request and trace ID → access check → rate limit → body limit (1 MB) → Zod validation (from `packages/domain`) → handler → error mapper (typed codes) → structured log (pino). Errors have the shape `{ code, message, details[], nodeId, edgeId }`, with `nodeId` and `edgeId` null when not applicable, and map to 400, 401, 403, 404, 409, 413, 422, 429, 500 or 503 (errata 2026-12-21, contract review).
 
 ### 7.3 Canonical engine service and run cache
 
@@ -1505,7 +1509,9 @@ A span helper wraps HTTP requests, engine runs, scenarios, gates, retrieval, LLM
 evaluate(input: EngineInput, bundles: Bundles): EngineResult      // pure function
 canonicalise(input: EngineInput, bundles: Bundles): { json: string; inputHash: string }
 explain(result: ValidResult, pointer: string): Derivation
-// EngineInput = { doc: ArchitectureDoc; scenario?: ScenarioSpec }   (graph, workload, constraints, settings)
+// EngineInput = { doc: ArchitectureDoc; scenario?: SurgeSpec | WhatIfSpec }   (graph, workload, constraints, settings)
+//   (errata 2026-12-21, contract review: was `scenario?: ScenarioSpec`; scaling and swaps are document patches made by
+//   the scenarios package before evaluation, so only a surge or a what-if with its optional surge reaches the engine)
 // Bundles     = { catalog, pricing, assumptions }                   (their versions are part of the hash)
 ```
 
@@ -1754,7 +1760,7 @@ Example **AWS offer record**: the [versioned us-east-1 offer](https://pricing.us
                "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/" }] }
 ```
 
-`PricingProvider.load(snapshotId)` and `price(priceId)` resolve pinned data only. A missing in-scope price, dimension or official URL yields `E_PRICE_MISSING` with the affected item. Mark cost and the budget check `UNAVAILABLE`; evaluate all operational checks and combine them by §8.10. Never substitute zero, display a partial sum as the total, rank the option or certify it as a winner. A missing or corrupt **bundle** (`E_BUNDLE_MISSING`) prevents a reproducible run altogether (§7.7); never substitute another snapshot.
+`createPricingProvider(pricing bundle)` and `price(priceId)` resolve pinned data only (errata 2026-12-21, contract review: was `PricingProvider.load(snapshotId)`; the provider is built from the pinned pricing bundle that arrives in `Bundles`, and nothing else is loaded). A missing in-scope price, dimension or official URL yields `E_PRICE_MISSING` with the affected item. Mark cost and the budget check `UNAVAILABLE`; evaluate all operational checks and combine them by §8.10. Never substitute zero, display a partial sum as the total, rank the option or certify it as a winner. A missing or corrupt **bundle** (`E_BUNDLE_MISSING`) prevents a reproducible run altogether (§7.7); never substitute another snapshot.
 
 **Elasticity-weighted monthly cost (D-13)**
 
@@ -2600,7 +2606,8 @@ type ArchitectureDoc = {
   id: string; name: string;
   nodes: NodeSpec[]; edges: EdgeSpec[]; groups?: GroupSpec[];
   workload: Workload; constraints: Constraints; settings: Settings;
-  layout: Record<string, { x: number; y: number }>;            // UI metadata, excluded from hashes
+  layout: Record<string, { x: number; y: number }>;            // UI metadata, excluded from inputHash and resultHash;
+                                                               // included in docHash (errata 2026-12-21, contract review)
 };
 
 type NodeSpec = {
@@ -2791,7 +2798,8 @@ type AdvisorStep =
   | { tool: 'getCards'; cardIds: [string, ...string[]] };   // 1–3 IDs from the concept catalog (§10.4.2)
 type AdvisorPlan =
   | { intent: 'out_of_scope'; steps: [] }
-  | { intent: 'concept'; steps: Extract<AdvisorStep, { tool: 'getCards' }>[] }
+  | { intent: 'concept'; steps: [Extract<AdvisorStep, { tool: 'getCards' }>] }   // exactly one step, 1–3 card IDs (§10.6);
+                                                                               // errata 2026-12-21, contract review: was an array
   | { intent: 'explain_metric' | 'what_if' | 'compare_options' | 'recommend_fix';
       steps: AdvisorStep[] };   // maxItems: 4; intent-specific allow-list
 
@@ -2835,7 +2843,7 @@ Tokens follow §2.6. Resolve RFC 6901 pointers relative to the stored result, e.
 |---|---|
 | `POST /session` | Exchange the access code for a session cookie |
 | `GET /healthz`, `GET /readyz`, `GET /meta` | Liveness, readiness, versions (engine, catalog, snapshot, knowledge, prompts) and response mode, never gateway secrets |
-| `GET /catalog`, `GET /catalog/capacity`, `GET /catalog/latency` | Palette, config schemas, registries with sources (ETag = catalog version) |
+| `GET /catalog`, `GET /catalog/capacity`, `GET /catalog/latency` | Palette, config schemas, registries with sources. ETag: capacity and latency carry the catalog digest; `/catalog` carries the digest of its own body, which adds palette prices and selectability to the catalog (errata 2026-12-21, contract review: was "catalog version") |
 | `GET /pricing/:snapshotId` | Price entries with official URLs and dates |
 | `GET /reference` | Data for "How the engine works" (formulas, registries, assumptions) |
 | `GET /knowledge/cards/:id` | A card with its sources |
@@ -2850,7 +2858,7 @@ Tokens follow §2.6. Resolve RFC 6901 pointers relative to the stored result, e.
 | `GET /traces/:traceId`, `GET /projects/:id/traces`, `GET /budget` | Trace view and LLM spend |
 | `POST /import` | Validate and import a JSON export |
 
-Errors are `{ code, message, details[], nodeId?, edgeId? }`; bodies are limited to 1 MB; graphs to 100 nodes and 300 edges (P0); AI endpoints need a session.
+Errors are `{ code, message, details[], nodeId, edgeId }`, with `nodeId` and `edgeId` null when not applicable (errata 2026-12-21, contract review); bodies are limited to 1 MB; graphs to 100 nodes and 300 edges (P0); AI endpoints need a session.
 
 ### 11.4 PostgreSQL schema
 
@@ -2865,10 +2873,10 @@ Errors are `{ code, message, details[], nodeId?, edgeId? }`; bodies are limited 
 | `advisor_threads`, `advisor_messages` | thread: id, project_id; message: id, thread_id, version_id, role, content jsonb (validated claims), job_id, created_at | Project-scoped conversation history, not a knowledge source |
 | `reports` | id, project_id, job_id, kind (`advisor`, `decision`), question, report jsonb, created_at | Rendered from validated claims |
 | `findings` | id, project_id, version_id or proposal_id (exactly one), job_id, source (`checklist`, `reviewer`), item, severity, node_ids, payload jsonb, status | Advisory. The target is the saved version or the stored proposal that was checked or reviewed (errata 2026-12-19) |
-| `candidate_evals` | id, job_id, source (`enumerator`, `agent`, `pinned`), base_version_id (null for generated baselines), baseline_run_id, slice, branch_id, position_index, moves and sizing patch, input_hash, result_hash, run_id, verdict, cost_micro_usd, decision, reason_code, reason jsonb, created_at | Reconstructable attempts and pruning evidence (§7.3); the search position makes an interrupted search resumable (errata 2026-12-18, recheck). Store scope, coverage and G9 certificate in the job result |
-| `trace_spans` | id, project_id, trace_id, parent_id, job_id, kind, name, started_at, ended_at, status, attrs jsonb; LLM fields: origin, model, prompt_version, prompt_hash, tokens_in, tokens_out, cost_micro_usd, cache_hit, attempt; browser preview fields: editor_session_id, preview_seq | Index `(trace_id, started_at)` for the timeline; store retrieval and tool metadata in `attrs`. Preview spans are stored in the save's own transaction and deduplicated by editor session and sequence (errata 2026-12-18, recheck) |
+| `candidate_evals` | id, job_id, source (`enumerator`, `agent`, `pinned`), base_version_id (null for generated baselines), baseline_run_id, slice, branch_id, position_index, moves and sizing patch, input_hash, result_hash, run_id, verdict, cost_micro_usd, decision, reason_code, reason jsonb, created_at | Reconstructable attempts and pruning evidence (§7.3); the search position makes an interrupted search resumable (errata 2026-12-18, recheck). Scope, coverage and G9 certificates are stored in `search_records` (implementation/CONTRACTS.md §9), and the job's `search` result carries their IDs (errata 2026-12-21, contract review) |
+| `trace_spans` | id, project_id, trace_id, parent_id, job_id, kind, name, started_at, ended_at, status, attrs jsonb; LLM fields: origin, model, prompt_version, prompt_hash, tokens_in, tokens_out, cost_micro_usd, cache_hit, attempt (the job's) and llm_attempt (within the call), served_model, served_deployment_id, attempted_retries, attempted_fallbacks (errata 2026-12-21, contract review); browser preview fields: editor_session_id, preview_seq | Index `(trace_id, started_at)` for the timeline; store retrieval and tool metadata in `attrs`. Preview spans are stored in the save's own transaction and deduplicated by editor session and sequence (errata 2026-12-18, recheck) |
 | `llm_cache` | project_id, key_hash, model, prompt_version, context_hash, response jsonb, usage jsonb, created_at | Unique `(project_id, key_hash)`. Store reusable validated responses and pinned evidence, not raw transcripts |
-| `budget_ledger` | id, job_id, attempt, task, span_id, model, reserved_micro_usd, cost_micro_usd, cost_source, gateway_key_spend_micro_usd, proxy_call_id, proxy_retries, proxy_fallbacks, key_class, key_spend_before_micro_usd, status (including `exceeded`), tag, cleared_reason, created_at | Atomic per-attempt reservations and settlement (§10.2); one unique `opening` entry on T1; an uncleared `exceeded` row holds paid calls |
+| `budget_ledger` | id, job_id, attempt, task, span_id, model, reserved_micro_usd, cost_micro_usd, cost_source, gateway_key_spend_micro_usd, proxy_call_id, proxy_retries, proxy_fallbacks, key_class (`main`, `demo`, or `probe` for the opening entry only), key_spend_before_micro_usd, status (including `exceeded`), tag, cleared_reason, evidence_ref, created_at (errata 2026-12-21, contract review) | Atomic per-attempt reservations and settlement (§10.2); one unique `opening` entry on T1, which records the probe report as its evidence; an uncleared `exceeded` row holds paid calls |
 | `requirement_revisions`, `proposals`, `search_records`, `replay_recordings`, `llm_prompts`, `gateway_keys` | See implementation/CONTRACTS.md §9 | Confirmed requirements; checked AI proposals applied once, with their check run and policy; search scope (with its policy), coverage and certificates; explicit replay manifests; restricted redacted prompts (errata 2026-12-18); per-key serialised mode shared by every process (errata 2026-12-19) |
 
 ### 11.5 Package interfaces (frozen in the first hours of Day 1)
@@ -2881,7 +2889,10 @@ explain(result: ValidResult, pointer: string): Derivation;
 validate(doc: ArchitectureDoc, bundles: Bundles): Issue[];                       // G1, G2
 
 // quality (pure); errata 2026-12-18 (recheck): G4 and G5 read the knowledge subset the preview worker also holds, plus the policy
-crossCheckExtraction(text: string, spec: RequirementSpec): G0Report;
+crossCheckExtraction(text: string, spec: RequirementSpec,
+                     ctx: { answers: ClarificationAnswers | null; profile: DomainProfile | null; requiredInputs: PatternInput[] })
+  : G0Report;   // errata 2026-12-21, contract review: a draft with answers re-runs G0 on the same text; the domain profile and
+                // the required pattern inputs decide which missing fields have no default
 coverage(spec: RequirementSpec, doc: ArchitectureDoc, result: ValidResult, k: KnowledgeSubset, policy: PolicyContext,
          bundles: Bundles): CoverageReport;                                     // G4: a report over knowledge predicates
 checklist(doc: ArchitectureDoc, result: ValidResult, policy: PolicyContext, k: KnowledgeSubset, bundles: Bundles,
@@ -2892,9 +2903,13 @@ ground(claims: ClaimSet, ctx: GroundingContext): GroundingReport;               
 // optimizer and scenarios (pure); errata 2026-12-18: every eligibility decision uses the pinned PolicyContext
 sizeAll(input: EngineInput, target: SizingTarget, bundles: Bundles, policy: PolicyContext): SizingResult; // always a valid as-built doc
 applyMove(doc: ArchitectureDoc, move: Move): ArchitectureDoc | MoveError;
-declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): SearchSpace;
+declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): DeclaredSpace;
+  // errata 2026-12-21, contract review: was SearchSpace; the pure function returns the space without its server scopeId,
+  // which the server's declareScope port assigns when it stores the scope
 enumerate(input: EngineInput, space: SearchSpace, bundles: Bundles, policy: PolicyContext, resume?: ContinuationRecord)
-  : Generator<SearchEvent, SearchSummary>;   // errata (recheck): candidate and checkpoint events; pure hashes; server binds run IDs
+  : Generator<SearchEvent, SearchSummary, EnumerateControl | undefined>;   // errata (recheck): candidate and checkpoint events;
+  // pure hashes; server binds run IDs. Errata 2026-12-21, contract review: candidates carry no candidateId (the server assigns
+  // it), and the port passes { stop: 'deadline' | 'cancelled' } to next() so the clock-free generator returns INCOMPLETE
 surge(basis: ScenarioBasis, spec: Extract<ScenarioSpec, { kind: 'surge' }>, bundles: Bundles, policy: PolicyContext): ScenarioComputation;
 scaling(basis: ScenarioBasis, nodeId: string, bundles: Bundles, policy: PolicyContext): ScenarioComputation;
 swap(basis: ScenarioBasis, target: SwapTarget, bundles: Bundles, policy: PolicyContext): ScenarioComputation;
@@ -2910,7 +2925,10 @@ evaluatePredicate(predicateId: string, doc: ArchitectureDoc, result: ValidResult
 
 // llm and ai
 LLMClient.call<T>(req: { task: TaskId; schema: ZodType<T>; messages: Msg[]; projectId: string;
-                         contextHash: string; tags?: string[] }): Promise<LLMResult<T>>;
+                         contextHash: string; tags?: string[]; promptVersion: string;
+                         retrievalManifest: RetrievalManifest | null }): Promise<LLMResult<T>>;
+  // errata 2026-12-21, contract review: the prompt version matches fixtures and is recorded on the span and cache entry; the
+  // retrieval manifest is stored with the redacted prompt record (§12.4)
 runDraft(job, deps), runAdvise(job, deps), runReport(job, deps), runArchitect(job, deps), runReview(job, deps);
   // errata (recheck): AsyncGenerator<PipelineEvent, JobOutcome> over asynchronous server ports (PipelineDeps); the runner alone
   // assigns event sequence numbers and writes the result and terminal events (implementation/CONTRACTS.md §8)
@@ -3337,6 +3355,8 @@ E client->gw sync rw | E gw->lb sync rw | E lb->app sync rw
 E app->cache sync r | E cache->db sync r(miss) | E app->db sync w
 W rps=1000 read=0.8 payloadKB=2(assumed) | C budget=1500 latencyMs=200(assumed)
 ```
+
+*Errata 2026-12-21 (contract review):* `autoscaling=off` states the default rather than a configuration key: a node without `policies.autoscaling` keeps its fixed replica count, so the I1 document (`packages/domain/fixtures/doc.i1.json`) carries no autoscaling field.
 
 **Expected insights:** the cache sends 25% of reads to the database. PostgreSQL is the first bottleneck, reaching 95% at 1,187.5 RPS; at 3× writes alone exceed primary capacity. The single-AZ `sql.small` keeps every I1 component on a chart row (six chart lines; public IPv4 and egress come from the AWS reference) and raises a REL-01 warning (§5.15). At 1× throughput and latency pass but the [HTTP API charge](https://aws.amazon.com/api-gateway/pricing/) already exceeds budget. With no required gateway features, COST-08 proposes `apigw_to_alb(gw)`. For the bounded demo lock all tiers and counts and search the unchanged graph versus that one structural change (§8.12.1).
 

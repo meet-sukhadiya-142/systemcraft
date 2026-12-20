@@ -31,6 +31,7 @@ describeDb('versions and engine runs', () => {
   let projectId: string;
   let head: string;
   let rps = 2_000;
+  let clientRev = 0;
 
   /** I1 with an offered load no earlier save used, so its canonical run is new. */
   const freshDoc = (): ArchitectureDoc => i1WithRps((rps += 1));
@@ -54,10 +55,13 @@ describeDb('versions and engine runs', () => {
     test.compute.mode = 'ok';
   });
 
+  /** Every save sends the editor's revision and the input origins (CONTRACTS §5.5: both are required). */
   async function save(doc: ArchitectureDoc, extra: object = {}, parentId = head) {
     const response = await api('POST', `/api/projects/${projectId}/versions`, {
       parentId,
+      clientRev: (clientRev += 1),
       doc,
+      inputOrigins: {},
       ...extra,
     });
     if (response.statusCode === 201) {
@@ -335,7 +339,12 @@ describeDb('versions and engine runs', () => {
     ]);
     const foreignUrl = `/api/projects/${foreign.project.projectId}/versions`;
     expectError(
-      await api('POST', foreignUrl, { parentId: foreign.version.versionId, doc: i1() }),
+      await api('POST', foreignUrl, {
+        parentId: foreign.version.versionId,
+        clientRev: 1,
+        doc: i1(),
+        inputOrigins: {},
+      }),
       404,
       'E_NOT_FOUND',
     );
@@ -379,14 +388,16 @@ describeDb('versions and engine runs', () => {
     expect(derivation.resolvedInputs).toMatchObject([
       { name: 'capacity', value: 1000, source: { type: 'organiser_assumption' } },
     ]);
-    expectError(
-      await api(
-        'GET',
-        `/api/engine/runs/${runId}/derivations?pointer=${encodeURIComponent('/regimes/none')}`,
-      ),
-      404,
-      'E_NOT_FOUND',
-    );
+    expect(
+      expectError(
+        await api(
+          'GET',
+          `/api/engine/runs/${runId}/derivations?pointer=${encodeURIComponent('/regimes/none')}`,
+        ),
+        404,
+        'E_NOT_FOUND',
+      ).details,
+    ).toEqual([{ field: '/pointer' }]);
     expectError(await api('GET', '/api/engine/runs/run_aaaaaaaaaaaaaaaa'), 404, 'E_NOT_FOUND');
   });
 

@@ -36,7 +36,7 @@ function validate(doc: ArchitectureDoc): Issue[] {
         {
           code: 'E_NO_ENTRY',
           severity: 'error',
-          ruleId: 'V1',
+          ruleId: 'V2',
           message: 'Add an entry node to evaluate the graph',
         },
       ]

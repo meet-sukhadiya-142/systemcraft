@@ -159,18 +159,25 @@ export const RegimeResult = z.strictObject({
     z.strictObject({ readRps: z.number(), writeRps: z.number(), bytesPerSec: z.number() }),
   ),
   queues: z.record(z.string(), QueueMetrics),
-  latency: z.strictObject({
-    e2eMs: MsOrUnstable,
-    readMs: MsOrUnstable,
-    writeMs: MsOrUnstable,
-    hitWeightedMs: MsOrUnstable,
-    confidence: z.enum(['high', 'medium', 'low']),
-    criticalPath: z.array(z.string()),
-    paths: z.array(PathWitness),
-    /** The slowest active sync path (its totalMs = e2eMs); null when idle. */
-    criticalPathId: z.string().nullable(),
-    asyncCompletionSec: z.record(z.string(), NumberOrUnbounded),
-  }),
+  latency: z
+    .strictObject({
+      e2eMs: MsOrUnstable,
+      readMs: MsOrUnstable,
+      writeMs: MsOrUnstable,
+      hitWeightedMs: MsOrUnstable,
+      confidence: z.enum(['high', 'medium', 'low']),
+      criticalPath: z.array(z.string()),
+      paths: z.array(PathWitness),
+      /** The slowest active sync path (its totalMs = e2eMs); null when idle. */
+      criticalPathId: z.string().nullable(),
+      asyncCompletionSec: z.record(z.string(), NumberOrUnbounded),
+    })
+    .refine(
+      (latency) =>
+        latency.criticalPathId === null ||
+        latency.paths.some((path) => path.pathId === latency.criticalPathId),
+      { message: 'criticalPathId names one of paths[].pathId', path: ['criticalPathId'] },
+    ),
 });
 export type RegimeResult = z.infer<typeof RegimeResult>;
 
@@ -211,15 +218,39 @@ export const CostLine = z.strictObject({
 });
 export type CostLine = z.infer<typeof CostLine>;
 
-export const PricedCost = z.strictObject({
-  status: z.literal('AVAILABLE'),
-  totalMicroUsd: MicroUsd,
-  peakProvisionedMicroUsd: MicroUsd,
-  byNode: z.record(z.string(), MicroUsd),
-  sharedMicroUsd: MicroUsd,
-  lines: z.array(CostLine),
-  snapshot: z.strictObject({ id: z.string().min(1), retrievedAt: DateOrTimestamp }),
-});
+export const PricedCost = z
+  .strictObject({
+    status: z.literal('AVAILABLE'),
+    totalMicroUsd: MicroUsd,
+    peakProvisionedMicroUsd: MicroUsd,
+    byNode: z.record(z.string(), MicroUsd),
+    sharedMicroUsd: MicroUsd,
+    lines: z.array(CostLine),
+    snapshot: z.strictObject({ id: z.string().min(1), retrievedAt: DateOrTimestamp }),
+  })
+  .superRefine((cost, ctx) => {
+    // A§8.9: total = sum(lines) = sum(byNode) + shared, compared exactly in micro-USD.
+    const total = BigInt(cost.totalMicroUsd);
+    const lines = cost.lines.reduce((sum, line) => sum + BigInt(line.microUsd), 0n);
+    const allocated = Object.values(cost.byNode).reduce(
+      (sum, microUsd) => sum + BigInt(microUsd),
+      BigInt(cost.sharedMicroUsd),
+    );
+    if (lines !== total) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'totalMicroUsd equals the sum of the lines',
+        path: ['totalMicroUsd'],
+      });
+    }
+    if (allocated !== total) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'totalMicroUsd equals sum(byNode) + sharedMicroUsd',
+        path: ['byNode'],
+      });
+    }
+  });
 export type PricedCost = z.infer<typeof PricedCost>;
 
 export const UnavailableCost = z.strictObject({
@@ -338,15 +369,29 @@ function samePriceIssue(a: PriceIssue, b: PriceIssue): boolean {
   return a.code === b.code && a.item === b.item && a.nodeId === b.nodeId && a.message === b.message;
 }
 
+function anyFail(checks: readonly { status: string }[]): boolean {
+  return checks.some((check) => check.status === 'FAIL');
+}
+
 export const PricedValidResult = ValidResultBase.extend({
   cost: PricedCost,
   verdict: AssessedVerdict,
+}).superRefine((result, ctx) => {
+  // A§8.10 precedence, enforced on ingestion (A§11.1): any FAIL → INFEASIBLE; only all PASS → FEASIBLE.
+  if ((result.verdict.overall === 'INFEASIBLE') !== anyFail(result.verdict.checks)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'INFEASIBLE exactly when a check FAILs, otherwise FEASIBLE',
+      path: ['verdict', 'overall'],
+    });
+  }
 });
 export const UnpricedValidResult = ValidResultBase.extend({
   cost: UnavailableCost,
   verdict: UnpricedVerdict,
 }).superRefine((result, ctx) => {
-  // §3.3 invariants: one PriceIssue everywhere; an unpriced INFEASIBLE needs an operational FAIL.
+  // §3.3 invariants: one PriceIssue everywhere; A§8.10 precedence: INFEASIBLE exactly when an operational check
+  // FAILs, otherwise UNAVAILABLE.
   const budget = result.verdict.checks.at(-1);
   const reasons = [
     result.verdict.reason,
@@ -359,13 +404,10 @@ export const UnpricedValidResult = ValidResultBase.extend({
       path: ['verdict'],
     });
   }
-  if (
-    result.verdict.overall === 'INFEASIBLE' &&
-    !result.verdict.checks.some((check) => check.status === 'FAIL')
-  ) {
+  if ((result.verdict.overall === 'INFEASIBLE') !== anyFail(result.verdict.checks)) {
     ctx.addIssue({
       code: 'custom',
-      message: 'INFEASIBLE needs a FAIL check',
+      message: 'INFEASIBLE exactly when an operational check FAILs, otherwise UNAVAILABLE',
       path: ['verdict', 'overall'],
     });
   }

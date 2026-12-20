@@ -27,9 +27,11 @@
 
 ```text
 packages/catalog/src/
-  schemas.ts          Zod: VariantDef, TierDef, CapacityEntry, LatencyEntry, PriceEntry, PricingSnapshot, AssumptionEntry, SwapRule, EdgeRule, MoveDef
-  load.ts             loadBundles(parsed JSON) → Bundles (validates, computes digests)
-  pricing.ts          PricingProvider: price(priceId), walkTiers(qty, tiers), extendLine(qty, unitPriceUsd) → bigint micro-USD
+  schemas.ts          catalog-internal file shapes only (the price map, data-file wrappers); the §3.2 schemas (VariantDef, TierDef,
+                      CapacityEntry, LatencyEntry, PriceEntry, PricingSnapshot, AssumptionEntry, SwapRule, EdgeRule, MoveDef,
+                      CatalogFamily) are imported from @systemcraft/domain
+  load.ts             loadBundles(raw) → { bundles, selectable, palettePrices } | { issues } (validates, computes digests)
+  pricing.ts          createPricingProvider(pricing) → PricingProvider: price(priceId), walkTiers(qty, tiers), extendLine(qty, unitPriceUsd) → bigint micro-USD
   data/               variants/*.json, tiers/*.json, capacity.json, latency.json, swap-matrix.json, moves.json,
                       edge-rules.json, assumptions.json, price-map.json, pricing/<snapshotId>.json   (data owned with E4)
 packages/engine/src/
@@ -110,9 +112,9 @@ Every formula below is documented in A§8 and exposed through `explain()` with a
 <a id="e1-d1-02"></a>
 ### E1-D1-02 · Catalog schemas, loaders, `PricingProvider` and the edge-rule resolver (2 h)
 
-- **What.** Zod schemas for every catalog structure in [CONTRACTS.md](./CONTRACTS.md) §3.2.
-  - `loadBundles(raw): Bundles` validates and computes each bundle's SHA-256 digest over canonical JSON. It marks each variant **selectable** only when the §3.2 completeness rule holds (tier, capacity, latency with `retrievedAt`, meters or exclusions, deployments, family card, fixture); E2's palette hides the rest.
-  - `PricingProvider` with `price(priceId)`, `walkTiers(quantity, tiers)` and `extendLine(quantity, unitPriceUsd)`. It is the only price arithmetic; engine, optimizer, scenarios, quality and the server import it (A§4.4 errata).
+- **What.** The catalog structures of [CONTRACTS.md](./CONTRACTS.md) §3.2 are the Zod schemas in `@systemcraft/domain`, frozen in `contracts-v1`: import them. `catalog/src/schemas.ts` holds only catalog-internal file shapes, such as the price map.
+  - `loadBundles(raw): { ok: true; bundles; selectable; palettePrices } | { ok: false; issues }` (CONTRACTS §3.2) is pure: the caller reads the data files and the family cards. It validates and computes each bundle's SHA-256 digest over canonical JSON (`canonicalJson()` from `@systemcraft/domain`). It derives **selectable** for each variant only when the §3.2 completeness rule holds (default tier, capacity, latency with `retrievedAt`, every meter priced in the snapshot or excluded, deployments for stateful variants, a covering family card); E2's palette hides the rest. The positive-fixture-graph condition is checked in CI by `pnpm data:check`, not at load time. It prices one palette row per variant with billable meters, as `PalettePrice` in [CONTRACTS.md](./CONTRACTS.md) §5.3 specifies: a tiered variant at its default tier and deployment, or `null` with `missingPriceIds`; a usage-priced variant with `tier: null`, `monthlyMicroUsd: null` and `basis: "usage-priced: …"` (errata 2026-12-21).
+  - `createPricingProvider(bundles.pricing)` → `PricingProvider` with `price(priceId)`, `walkTiers(quantity, tiers)` and `extendLine(quantity, unitPriceUsd)`. It is the only price arithmetic; engine, optimizer, scenarios, quality and the server import it (A§4.4 errata).
   - `resolveEdgeRule(rules, source, target, mode?)`: the **single first-match resolver** used by V3, the canvas and the DSL parser.
 - **Business logic.**
   - `price(priceId)` returns the entry or a `PriceIssue { code: 'E_PRICE_MISSING', item: priceId }`; it never returns zero for a missing rate.
@@ -128,7 +130,7 @@ Every formula below is documented in A§8 and exposed through `explain()` with a
   - Zero-priced first tiers: `chart.scheduler` at 14,000,000 runs = 0, at 14,000,001 runs = 1 micro-USD, at 15,000,000 runs = 1,000,000; `chart.auth` at 10,000 users = 0, at 10,001 = 20,000, at 12,500 = 50,000,000.
   - `resolveEdgeRule` returns the first matching rule even when a later rule would accept the mode. The canvas, V3 and the DSL parser share one fixture table of (source, target, mode) → verdict.
 - **Output.**
-  - `packages/catalog` with 13 P0 variant stubs: IDs, family, archetype, role, config schema skeleton, `meters` and `deployments` skeletons. They are **labelled fixture data** (finding 30): until the data lands, `/api/catalog` serves them with `fixture: true` and the palette may drag them. From D2 the derived `selectable` flag applies to entries marked delivered, and from D4 to every entry, once the family cards are complete.
+  - `packages/catalog` with 13 P0 variant stubs: IDs, family, archetype, role, config schema skeleton, `meters` and `deployments` skeletons, chart tiers (A§5.15) with organiser-assumption capacity and latency but no prices yet, plus the palette families (`CatalogBundle.families`). They are **labelled fixture data** (finding 30): each stub carries `fixture: true`, so `/api/catalog` serves it labelled and the palette may drag it (CONTRACTS §3.2 "Fixture entries"). From D2 the derived `selectable` flag applies to entries marked delivered, and from D4 to every entry, once the family cards are complete.
   - `data/price-map.json` by 18:00, so E4 can run `tools/pricing-snapshot` on D2 ([DEV-4-PLATFORM.md](./DEV-4-PLATFORM.md#e4-d2-01)). For every `priceId` the P0 meters and deployments reference, give either `{ origin: 'organiser_chart', chartIds, unit, sourceUrl }` (the default: every meter with a chart row, A§5.15; its `basis` comes from the fixed chart-unit table in A§8.9) or, for gaps only, `{ origin: 'aws_reference', offerCode, filters: { productFamily, usagetype, operation, … }, unit, basis: UnitBasis, sourceUrl, gap }` ([CONTRACTS.md](./CONTRACTS.md) §3.2; for example `{ kind: 'perCount', size: 10000 }` for CloudFront HTTPS requests). Map I1's two reference lines (public IPv4, egress) exactly as in A§8.12.1.
 
 <a id="e1-d1-03"></a>
@@ -142,7 +144,7 @@ Every formula below is documented in A§8 and exposed through `explain()` with a
 <a id="e1-d1-04"></a>
 ### E1-D1-04 · Validation V1–V11 (G1, G2) (2 h)
 
-- **What.** One function per rule from A§8.3 returning `Issue[]` with the codes in [CONTRACTS.md](./CONTRACTS.md) §4; `validate(doc, bundles)` runs them in order and also enforces the graph limits (≤ 100 nodes, ≤ 300 edges).
+- **What.** One function per rule from A§8.3 returning `Issue[]` with the codes in [CONTRACTS.md](./CONTRACTS.md) §4; `validate(doc, bundles)` runs them in order. The graph limits (≤ 100 nodes, ≤ 300 edges) are enforced by the domain schema before `validate()` (`E_GRAPH_TOO_LARGE`, 413), so `validate()` does not repeat them.
 - **Business logic.**
   - Resolve implied cache-aside edges (R-CA) **before** cycle (V4) and reachability (V5) checks.
   - V3 pair check calls `resolveEdgeRule` ([COMPONENT-TAXONOMY.md](./COMPONENT-TAXONOMY.md) §3). The **first** rule whose roles and variant filters match decides, and the edge is valid only if that rule lists its `mode`. A client → relational/NoSQL edge, a synchronous enqueue or a synchronous scheduler call is `E_EDGE_PAIR`; the hint names the allowed modes or targets.
@@ -423,7 +425,7 @@ Limit the manual menu to the three brief swaps and gateway → ALB. REST → HTT
 <a id="e1-d4-04"></a>
 ### E1-D4-04 · Enumerator with branch and bound; G10 (2.5 h)
 
-- **What.** `space/declare.ts`, `enumerate/enumerate.ts`, `bounds/*` and `alternatives/g10.ts` per A§10.8: `declareSpace(baseline, request, bundles, policy): SearchSpace` and `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>`, a pure synchronous generator that the server's `search` port runs in the pool ([CONTRACTS.md](./CONTRACTS.md) §3.5, §8).
+- **What.** `space/declare.ts`, `enumerate/enumerate.ts`, `bounds/*` and `alternatives/g10.ts` per A§10.8: `declareSpace(baseline, request, bundles, policy): DeclaredSpace` (no `scopeId`: the server's `declareScope` port assigns it) and `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary, EnumerateControl | undefined>`, a pure synchronous generator that the server's `search` port runs in the pool ([CONTRACTS.md](./CONTRACTS.md) §3.5, §8).
 - **Declaring S.** `declare.ts` builds S deterministically from a `SpaceRequest`.
   - **Presets:** `i1_ingress` (tiers and counts locked; the unchanged graph vs `apigw_to_alb`) and `b10_01` (2 sizes × 2 counts).
   - **Otherwise** ≤ 8 binary switches `(site, concrete move, fixed params)`, chosen by violations, cost impact and stable ID.
@@ -437,11 +439,11 @@ Limit the manual menu to the three brief swaps and gateway → ALB. REST → HTT
   - Cost floor: only unavoidable lower bounds at marginal rates. Prune strictly above the budget or a verified incumbent, never on a tie. A missing price is an error, never a bound.
   - Exhaustion.
 - **Missing-price rule (A§10.8).** A fully specified candidate with a failed operational check is ruled out even if unpriced. A potentially feasible unpriced candidate stays unresolved.
-- **Output.** Yield `{kind: 'candidate'}` for every evaluation, duplicate, invalid move and pruned branch, each with its `SearchPosition`, and return a `SearchSummary` with counts.
+- **Output.** Yield `{kind: 'candidate'}` for every evaluation, duplicate, invalid move and pruned branch, each with its `SearchPosition` and no `candidateId` (a `ComputedCandidate`; the server assigns the ID when it stores the candidate), and return a `SearchSummary` with counts.
 - **Positions, checkpoints and continuation** (finding 15).
   - **Positions.** A branch is `'b'` + one bit per switch in declared order. Inside a branch, sizings are positions 0 … N−1 in mixed-radix order over `SearchSpace.sizing`: declared node order, then declared choice order, last node fastest. Positions are settled in increasing order; a bound may settle a contiguous range or a whole branch at once.
   - **Checkpoints.** After every settled position, yield `{kind: 'checkpoint', continuation}`: a pure `ContinuationRecord` with the cursor, the frontier with floors, the covered ranges, the incumbent, unresolved prices, cumulative counts and the evaluations left in this slice.
-  - **Stop.** On a stop (work cap, deadline or cancel), return `INCOMPLETE` with `continuation` set; it is never certified.
+  - **Stop.** On a stop (work cap, deadline or cancel), return `INCOMPLETE` with `continuation` set; it is never certified. The generator reads no clock: the search port passes `{ stop: 'deadline' | 'cancelled' }` to `next()` (`EnumerateControl`), and a work-cap stop comes from `remaining.evaluations`. An unpriced stop returns `INCOMPLETE` without a continuation.
   - **Resume.** `resume` restarts at exactly `continuation.cursor` and the frontier, never revisiting a covered position: no model calls, same S. A **retry** (attempt 2) passes the last persisted record unchanged (same slice, the stored remainder). A **continuation** job passes it with `slice + 1` and a fresh `remaining`, after the server has checked the digests.
 - **G10.** Run the same search without the LLM and report the verified cheaper alternative, the gap and the completion status.
 - **Day 4 status (C4.5 is provisional).** Today the enumerator reports `complete` coverage from its own branch accounting, but without G9 there is no certificate. The server therefore stores the result as `INCOMPLETE` with the reason "certificate pending" and the best verified candidate. The UI shows that candidate and "coverage complete — verdict pending certificate", never an `OPTIMAL` or `INFEASIBLE` label (finding 30), and offers no Architect Apply. That changes when G9 verifies the certificate on D5A ([E1-D5A-01](#e1-d5a-01)).
@@ -548,7 +550,7 @@ A§2.9 and §10.9 (errata 2026-12-19): six planted flaws and five clean referenc
   - **Live part** (`--origin live`, excluded from `--suite all`, as for b8). For each judgement case and clean reference (8 in all), the runner checks every step and stops the case on any mismatch:
     1. **Copy** the seed (`POST /api/projects {name, sample}`).
     2. **Apply the mutation.** Requirement mutations (`setTraits`, `confirmCapabilities`) go through `PUT /api/projects/:id/requirement`. Read the requirement back and check its spec, traits, `confirmed` flag and revision against the case. They don't change the engine input hash, so the hash check below can't detect them. Graph mutations are applied to the copy's head document.
-    3. **Save** the mutated document as a new version (`POST /api/projects/:id/versions` with the head as `parentId`). A clean reference, or a case whose only mutation is to the requirement, uses the copied seed version unchanged.
+    3. **Save** the mutated document as a new version (`POST /api/projects/:id/versions` with the head as `parentId`, plus the required `clientRev` and the copy's `inputOrigins`, [CONTRACTS.md](./CONTRACTS.md) §5.5). A clean reference, or a case whose only mutation is to the requirement, uses the copied seed version unchanged.
     4. **Evaluate.** Wait until the version's `state` is `verified` (the `SavedVersion`, or `GET /api/versions/:vid`), which means its canonical engine run is stored.
     5. **Verify the input hash.** For a graph mutation, the version's `inputHash` must equal the hash the runner computes locally for the mutated document; `SavedVersion` and `GET /api/versions/:vid` expose it directly. This proves the server holds the planted flaw, not the original design.
     6. **Review that version.** Submit `POST /api/jobs {kind: 'review', versionId: <that version>}` and check that `GET /api/jobs/:id` pins that version and the requirement revision read back in step 2.

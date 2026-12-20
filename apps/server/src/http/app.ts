@@ -11,7 +11,7 @@ import type { BuildInfo } from '../build-info.js';
 import type { VerifiedBundles } from '../config/bundles.js';
 import type { AppConfig } from '../config/env.js';
 import type { ComputePool } from '../compute/pool.js';
-import type { EnginePort } from '../compute/engine.js';
+import type { EngineApi } from '../compute/engine.js';
 import type { Db } from '../db/client.js';
 import type { MigratorOptions } from '../db/migrator.js';
 import { newId, newRequestId } from '../ids.js';
@@ -45,7 +45,7 @@ export type AppDeps = {
   config: AppConfig;
   db: Db;
   bundles: VerifiedBundles;
-  engine: EnginePort;
+  engine: EngineApi;
   compute: ComputePool;
   build: BuildInfo;
   migrations: MigratorOptions;
@@ -95,6 +95,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  // JSON bodies only (CONTRACTS §5): any other content type is 415 from Fastify, mapped to 400 E_BAD_REQUEST (§4).
+  app.removeContentTypeParser('text/plain');
 
   // 1. Request ID and trace ID.
   app.decorateRequest('traceId', '');

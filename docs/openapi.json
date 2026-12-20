@@ -43,6 +43,7 @@
             }
           }
         },
+        "security": [],
         "responses": {
           "204": {
             "description": "No content"
@@ -554,6 +555,7 @@
         "tags": [
           "health"
         ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -586,6 +588,7 @@
         "tags": [
           "health"
         ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -710,6 +713,7 @@
         "tags": [
           "meta"
         ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -1330,6 +1334,12 @@
                             "type": "string",
                             "minLength": 1
                           },
+                          "fixture": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
                           "selectable": {
                             "type": "boolean"
                           }
@@ -1660,13 +1670,23 @@
                           },
                           "modes": {
                             "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sync",
+                                  "async"
+                                ]
+                              }
+                            ],
                             "items": {
                               "type": "string",
                               "enum": [
                                 "sync",
                                 "async"
                               ]
-                            }
+                            },
+                            "minItems": 1
                           },
                           "fromVariants": {
                             "type": "array",
@@ -3672,9 +3692,12 @@
                           "type": "string"
                         },
                         "aliases": {
+                          "maxItems": 8,
                           "type": "array",
                           "items": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
                           }
                         },
                         "profile": {
@@ -3904,9 +3927,12 @@
                           "type": "string"
                         },
                         "aliases": {
+                          "maxItems": 8,
                           "type": "array",
                           "items": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
                           }
                         },
                         "problem": {
@@ -4738,6 +4764,38 @@
                               "type": "string",
                               "pattern": "^[0-9a-f]{64}$"
                             },
+                            "families": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-zA-Z0-9]*$"
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "order": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "group",
+                                  "order"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "variants": {
                               "type": "array",
                               "items": {
@@ -5009,6 +5067,12 @@
                                   "cardId": {
                                     "type": "string",
                                     "minLength": 1
+                                  },
+                                  "fixture": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -5425,13 +5489,23 @@
                                   },
                                   "modes": {
                                     "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "sync",
+                                          "async"
+                                        ]
+                                      }
+                                    ],
                                     "items": {
                                       "type": "string",
                                       "enum": [
                                         "sync",
                                         "async"
                                       ]
-                                    }
+                                    },
+                                    "minItems": 1
                                   },
                                   "fromVariants": {
                                     "type": "array",
@@ -5461,6 +5535,7 @@
                           "required": [
                             "version",
                             "digest",
+                            "families",
                             "variants",
                             "tiers",
                             "capacity",
@@ -8666,7 +8741,9 @@
                 },
                 "required": [
                   "parentId",
-                  "doc"
+                  "clientRev",
+                  "doc",
+                  "inputOrigins"
                 ],
                 "additionalProperties": false
               }
@@ -11427,7 +11504,7 @@
                     "additionalProperties": false
                   },
                   "scenario": {
-                    "anyOf": [
+                    "oneOf": [
                       {
                         "type": "object",
                         "properties": {
@@ -11438,7 +11515,9 @@
                             ]
                           },
                           "multiplier": {
-                            "type": "number"
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 20
                           },
                           "mode": {
                             "type": "string",
@@ -11448,7 +11527,8 @@
                             ]
                           },
                           "durationSec": {
-                            "type": "number"
+                            "type": "number",
+                            "exclusiveMinimum": 0
                           }
                         },
                         "required": [
@@ -11457,82 +11537,6 @@
                           "mode"
                         ],
                         "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "enum": [
-                              "scaling"
-                            ]
-                          },
-                          "nodeId": {
-                            "type": "string",
-                            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "nodeId"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "nodeId": {
-                                "type": "string",
-                                "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-                              },
-                              "target": {
-                                "type": "string",
-                                "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
-                              },
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "swap"
-                                ]
-                              }
-                            },
-                            "required": [
-                              "nodeId",
-                              "target",
-                              "kind"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "edgeId": {
-                                "type": "string",
-                                "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-                              },
-                              "target": {
-                                "type": "string",
-                                "enum": [
-                                  "queueWorker"
-                                ]
-                              },
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "swap"
-                                ]
-                              }
-                            },
-                            "required": [
-                              "edgeId",
-                              "target",
-                              "kind"
-                            ],
-                            "additionalProperties": false
-                          }
-                        ]
                       },
                       {
                         "type": "object",
@@ -11595,7 +11599,9 @@
                                 ]
                               },
                               "multiplier": {
-                                "type": "number"
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 20
                               },
                               "mode": {
                                 "type": "string",
@@ -11605,7 +11611,8 @@
                                 ]
                               },
                               "durationSec": {
-                                "type": "number"
+                                "type": "number",
+                                "exclusiveMinimum": 0
                               }
                             },
                             "required": [
@@ -18573,7 +18580,7 @@
                           "additionalProperties": false
                         },
                         "scenario": {
-                          "anyOf": [
+                          "oneOf": [
                             {
                               "type": "object",
                               "properties": {
@@ -18584,7 +18591,9 @@
                                   ]
                                 },
                                 "multiplier": {
-                                  "type": "number"
+                                  "type": "number",
+                                  "minimum": 1,
+                                  "maximum": 20
                                 },
                                 "mode": {
                                   "type": "string",
@@ -18594,7 +18603,8 @@
                                   ]
                                 },
                                 "durationSec": {
-                                  "type": "number"
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
                                 }
                               },
                               "required": [
@@ -18603,82 +18613,6 @@
                                 "mode"
                               ],
                               "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "scaling"
-                                  ]
-                                },
-                                "nodeId": {
-                                  "type": "string",
-                                  "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "nodeId"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "nodeId": {
-                                      "type": "string",
-                                      "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-                                    },
-                                    "target": {
-                                      "type": "string",
-                                      "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
-                                    },
-                                    "kind": {
-                                      "type": "string",
-                                      "enum": [
-                                        "swap"
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "nodeId",
-                                    "target",
-                                    "kind"
-                                  ],
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "edgeId": {
-                                      "type": "string",
-                                      "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-                                    },
-                                    "target": {
-                                      "type": "string",
-                                      "enum": [
-                                        "queueWorker"
-                                      ]
-                                    },
-                                    "kind": {
-                                      "type": "string",
-                                      "enum": [
-                                        "swap"
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "edgeId",
-                                    "target",
-                                    "kind"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              ]
                             },
                             {
                               "type": "object",
@@ -18741,7 +18675,9 @@
                                       ]
                                     },
                                     "multiplier": {
-                                      "type": "number"
+                                      "type": "number",
+                                      "minimum": 1,
+                                      "maximum": 20
                                     },
                                     "mode": {
                                       "type": "string",
@@ -18751,7 +18687,8 @@
                                       ]
                                     },
                                     "durationSec": {
-                                      "type": "number"
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
                                     }
                                   },
                                   "required": [

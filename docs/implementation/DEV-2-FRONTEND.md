@@ -59,7 +59,7 @@ apps/web/src/
 
 | Slice | Shape | Notes |
 |---|---|---|
-| `doc` | `{ nodesById: Record<string, NodeSpec>; edgesById: Record<string, EdgeSpec>; nodeOrder: string[]; edgeOrder: string[]; workload; constraints; settings; layout; meta }` | **ID-keyed maps**, so every Immer patch path names an entity ID (`['nodesById', 'db', 'replicas']`), never an array index. `toDoc()` converts to the `ArchitectureDoc` arrays for the worker and the API (order is excluded from hashes) |
+| `doc` | `{ nodesById: Record<string, NodeSpec>; edgesById: Record<string, EdgeSpec>; nodeOrder: string[]; edgeOrder: string[]; workload; constraints; settings; layout; meta }` | **ID-keyed maps**, so every Immer patch path names an entity ID (`['nodesById', 'db', 'config', 'replicas']`), never an array index. `toDoc()` converts to the `ArchitectureDoc` arrays for the worker and the API (order is excluded from `inputHash`) |
 | `selection` | `{ nodeIds: string[]; edgeIds: string[] }` | Drives inspector mode (overview / node / edge) |
 | `view` | `{ regime: Regime; overlays: { criticalPath: boolean; missPath: boolean }; basis: { versionId: string; multiplier: number; mode: 'sustained' \| 'burst'; durationSec?: number }; scenario: { setId?: string; optionId?: string } }` | `basis` is what the user is looking at (version + surge chip). Scale, swap, compare, advise and Architect use `toBasisRequest(view.basis)` ([CONTRACTS.md](./CONTRACTS.md) §3.4): `surge` omitted at 1×, no `kind`, `durationSec` only for burst, never `null`. Failure diagnostics use the resolved `EngineInput` (§5.6). |
 | `preview` | `{ seq: number; inputHash?: string; result?: EngineResult; findings: ComputedFinding[]; coverage: CoverageReport \| null; status: 'idle' \| 'running' \| 'invalid' \| 'stale' }` | From the worker; `stale` while invalid or while a newer edit is pending. Worker findings have no ID or target (errata 2026-12-19) |
@@ -78,7 +78,8 @@ apps/web/src/
      - `invalid` → **Invalid**;
      - `pending` → **Unverified**; retry `POST /api/engine/runs {projectId, versionId}` once, then offer "Verify";
      - `verified` → **Verified**, but only when `resultHash` equals the worker's result for the same `inputHash`. Otherwise show "Unverified · preview differs"; the server counts the mismatch.
-5. **`409 E_STALE_PARENT` (rebase by ID).** Fetch the head document named in `details`, convert it to maps, then apply each pending entry with `rev > ackedRev` in order.
+   - **`422 E_BUNDLE_MISSING`** on `/doc/settings/pricingSnapshotId` instead of a `201` (the image no longer has the document's pricing snapshot, so nothing was stored; [CONTRACTS.md](./CONTRACTS.md) §5.5): stop autosave, keep the edits pending and offer "Switch to `meta.versions.pricingSnapshot`", a settings edit that is then saved like any other.
+5. **`409 E_STALE_PARENT` (rebase by ID).** Fetch the head document named by `details[].expected` where `field === '/parentId'`, convert it to maps, then apply each pending entry with `rev > ackedRev` in order.
    - A patch whose path names a node or edge **absent from the head** (deleted remotely) is **not applied**. It becomes a reported conflict: "Your change to `cache` conflicts: it was deleted in a newer version", with *Keep mine* (re-add it from your copy) and *Discard mine*.
    - Because paths are IDs, a remote reorder or delete can never redirect an edit to a different node.
    - After resolution, save again with the head as parent.
@@ -96,7 +97,7 @@ apps/web/src/
    - **Late responses are ignored.** Every request is tagged in memory with the `editorSessionId` that made it. A response that arrives after the store moved to another project or session never touches the new store.
    - **Opening a project** replaces the store from `GET /api/projects/:id` and its head version: a new `editorSessionId`, `clientRev = ackedRev = 0`, an empty undo history, an empty `jobPins`, and `view.basis` at the head and 1×. The worker policy comes from the project's current requirement in that response: `setPolicy({ requirement, traits: requirement?.traits ?? [] })`, with `policy.requirementRev = requirement?.rev ?? null`. Older states come from the History drawer, not undo.
    - **Background jobs.** The previous project's SSE streams close; its jobs keep running on the server, and the trace list shows them on return. A job started before leaving is re-read with `GET /api/jobs/:id`: its stored pins (`versionId`, `destinationHeadVersionId`, `requirementRev` and `basis`, the surge included) replace the lost `jobPins` for the step 7 checks.
-     - **Surge basis.** A reopened editor starts at 1×. If the job's `basis` differs from `view.basis` (for example a 3× Architect result), Apply stays disabled with "Computed at 3× on v12". A "View at 3×" action sets the surge chip to the job's basis while its version is still the head, after which the normal checks run. Otherwise the user re-runs at the current view.
+     - **Surge basis.** A reopened editor starts at 1×. If the job's `basis` differs from `toBasisRequest(view.basis)` (for example a 3× Architect result), Apply stays disabled with "Computed at 3× on v12". A "View at 3×" action sets the surge chip to the job's basis while its version is still the head, after which the normal checks run. Otherwise the user re-runs at the current view.
      - Any other drift shows the usual dialog.
 
 **UI rules (apply everywhere).**
@@ -114,7 +115,7 @@ apps/web/src/
 <a id="e2-d1-01"></a>
 ### E2-D1-01 · App scaffold, session and "Simulated AI" banner (2 h)
 
-- **What.** Vite + React 19 + TS app; Tailwind + shadcn setup; routes; `api/client.ts` that maps non-2xx responses to `ApiError {status, code, message, details}` ([CONTRACTS.md](./CONTRACTS.md) §4); login screen calling `POST /api/session`; `GET /api/meta` on start.
+- **What.** Vite + React 19 + TS app; Tailwind + shadcn setup; routes; `api/client.ts` that maps non-2xx responses to `ApiError {status, code, message, details, nodeId, edgeId, requestId, retryAfterSec}` ([CONTRACTS.md](./CONTRACTS.md) §4: the envelope plus the `x-request-id` header and, on `429`, the `Retry-After` wait); login screen calling `POST /api/session`; `GET /api/meta` on start.
 - **Behaviour.** No session → `/login`; wrong code shows the server message; `aiMode === 'simulated'` shows a persistent banner "Simulated AI — responses are synthetic and are not evidence of model quality" on every page; `appEnv` and versions shown in the footer.
 - **Edge cases.** `429` on login shows the retry delay; expired session mid-work redirects to login and preserves the unsaved document in memory.
 - **Acceptance.** Playwright: login with the team code reaches the start screen; banner visible on preview.
@@ -155,14 +156,14 @@ apps/web/src/
 <a id="e2-d1-04"></a>
 ### E2-D1-04 · Catalog-driven palette with drag and drop (1.5 h)
 
-- **What.** `Palette` from `GET /api/catalog` (use `fixtures/api/catalog.json` until E4's route lands).
+- **What.** `Palette` from `GET /api/catalog`. The route serves the real catalog only once E1-D1-02 wires `loadBundles`; until then the server does not start, so use `fixtures/api/catalog.json`, which holds labelled `*-fixture-d1` stub variants.
   - Groups by family in A§5.2 order; each family expands into its capability levels (e.g. Load balancer ▸ DNS · L4 NLB · L7 ALB · Global).
   - A filter box and ⌘K search over label, family and variant ID.
   - Dragging to the canvas creates a node with `defaults` and `defaultTier`.
 - **Rules.**
-  - Only **selectable** `P0` and `P0-lite` variants are draggable (the catalog route's derived `selectable` flag, CONTRACTS §3.2 and §5.3).
+  - Only **selectable** `P0` and `P0-lite` variants are draggable (the catalog route's derived `selectable` flag, CONTRACTS §3.2 and §5.3), plus, until entries are delivered, `fixture: true` stub entries labelled as fixture data (CONTRACTS §3.2 "Fixture entries").
   - `P1`/`P2` entries and incomplete variants appear under "More (catalog only)" with their priority tag and are not draggable.
-  - Each item shows the default tier's capacity, base latency and starting monthly price from `palettePrices`, with its source in a tooltip: "Organiser chart · `sql.small`" plus the official AWS link, or "AWS reference" plus the offer link (A§5.15); `monthlyMicroUsd: null` shows "price unavailable".
+  - Each item shows the default tier's capacity, base latency and starting monthly price from `palettePrices`, with its source in a tooltip: "Organiser chart · `sql.small`" plus the official AWS link, or "AWS reference" plus the offer link (A§5.15). `monthlyMicroUsd: null` with `missingPriceIds` shows "price unavailable"; a usage-priced row (`tier: null`, no `missingPriceIds`) shows "usage-priced" with its unit-price sources, not "price unavailable" ([CONTRACTS.md](./CONTRACTS.md) §5.3).
 - **Acceptance.** All 8 required types plus the other P0 items are draggable on D1; P0-lite appear when E4's D3 data lands.
 
 <a id="e2-d1-05"></a>
@@ -173,7 +174,7 @@ apps/web/src/
   - `SchemaForm` turns the variant's JSON Schema into fields: number with min/max/step and unit, enum → select, boolean → switch, nested objects → sections.
   - `TierSelect` lists tiers with vCPU, memory, per-instance capacity and a price link.
   - `EdgePanel` offers mode, carries, routing (split weight / fan-out share), calls per request, retry policy (advanced), hop latency, payload override, Reverse and Delete. **Reverse** replaces the edge with a new one whose ID is `edgeId(target, source, taken)`, in one undo step; an edge ID is never edited in place.
-- **Validation.** Client-side Zod (from the same schema) shows the error under the field (`E_CONFIG_RANGE`); the value is still stored so the user can fix it (the graph becomes invalid, not the form).
+- **Validation.** Client-side Zod (from the same schema) shows the error under the field (`E_CONFIG_RANGE`); the value is still stored so the user can fix it (the graph becomes invalid, not the form). Label and name inputs pass through `sanitiseLabel()` (`packages/domain`) before entering `doc`, because the schema rejects control characters ([CONTRACTS.md](./CONTRACTS.md) §3.1).
 - **Acceptance.** Editing replicas, tier and hit ratio updates `doc`; invalid values show inline errors; the Node panel's "Load", "Latency" and "Cost" sections render placeholders until D2–D3.
 
 ## 5. Day 2 · live preview, health, workload and verification
@@ -298,9 +299,9 @@ apps/web/src/
 - **Policy checks.** Show existing G4 coverage and G5 checklist findings together. Distinguish mandatory gaps from advisory findings, including “No confirmed requirements” when coverage is absent. Do not calculate a grade.
 - **What.**
   - **`ScenarioBar`:** 1×, 3×, 5× and custom chips plus a sustained/burst toggle.
-    - A click runs `surgePreview` in the worker immediately.
+    - A click runs `surgePreview` in the worker immediately, with the chip's `mode` and, for burst, its `durationSec`, exactly as the surge request sends them.
     - It then flushes autosave (§3 step 6) and calls `POST /api/scenarios/surge` with `basis: {versionId: head}` (1×) for the canonical set.
-    - It sets `view.basis.surge` to the chosen chip, so every later scale, swap and compare request runs at that load. The bar always shows the current basis, e.g. "Basis: v12 · 3× sustained".
+    - It sets `view.basis.{multiplier, mode, durationSec}` to the chosen chip, so every later scale, swap and compare request runs at that load. The bar always shows the current basis, e.g. "Basis: v12 · 3× sustained".
   - **New bottlenecks** pulse.
   - **`SurgeSummary`** card: cost to survive (monthly and window, with the coverage label `found` / `best found` / `not found` / `unavailable`), structural limits and "Breaks at".
   - **`BottleneckBanner`:** the top 3 nodes by utilisation with binding dimension and a "Fix…" menu (Scale, Swap, Ask the Architect), and "Breaks at N RPS, limited by <node> (<dimension>)" with the system ceiling.

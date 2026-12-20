@@ -5,6 +5,8 @@ import type pg from 'pg';
 // Applies the committed drizzle-kit migrations (E4-D1-04). The bookkeeping table matches drizzle's own
 // (`drizzle.__drizzle_migrations`: hash, created_at = the journal's folderMillis), and a session advisory lock keyed
 // by the target schema makes concurrent migrators queue instead of racing. Migrations never run at server start.
+// An applied migration whose committed file has changed or disappeared is drift: the migrator refuses to run and
+// /readyz reports it, because an edited migration is never re-applied (CONTRACTS §5.2).
 
 export const DEFAULT_SCHEMA = 'public';
 export const DEFAULT_MIGRATIONS_SCHEMA = 'drizzle';
@@ -65,42 +67,60 @@ function statementsFor(migration: MigrationMeta, schema: string): string[] {
     .filter((statement) => statement.trim() !== '');
 }
 
-async function lastAppliedMillis(
+type AppliedMigration = { hash: string; createdAt: number };
+
+async function appliedMigrations(
   client: Queryable,
   migrationsSchema: string,
-): Promise<number | null> {
+): Promise<AppliedMigration[]> {
   const table = `${quoteIdent(migrationsSchema)}.${quoteIdent(MIGRATIONS_TABLE)}`;
   const exists = await client.query<{ present: boolean }>(
     'SELECT to_regclass($1) IS NOT NULL AS present',
     [`${migrationsSchema}.${MIGRATIONS_TABLE}`],
   );
   if (exists.rows[0]?.present !== true) {
-    return null;
+    return [];
   }
-  const last = await client.query<{ created_at: string | null }>(
-    `SELECT created_at FROM ${table} ORDER BY created_at DESC LIMIT 1`,
+  const rows = await client.query<{ hash: string; created_at: string | null }>(
+    `SELECT hash, created_at FROM ${table} ORDER BY created_at`,
   );
-  const value = last.rows[0]?.created_at;
-  return value === undefined || value === null ? null : Number(value);
+  return rows.rows.map((row) => ({ hash: row.hash, createdAt: Number(row.created_at) }));
 }
 
-function pendingOf(migrations: MigrationMeta[], last: number | null): MigrationMeta[] {
-  return migrations.filter((migration) => last === null || migration.folderMillis > last);
+/** Every applied migration whose committed file is gone or has changed since it ran. */
+function driftOf(migrations: MigrationMeta[], applied: AppliedMigration[]): string[] {
+  return applied.flatMap(({ hash, createdAt }) => {
+    const index = migrations.findIndex((migration) => migration.folderMillis === createdAt);
+    if (index < 0) {
+      return [`an applied migration (created_at ${createdAt}) is not in the committed journal`];
+    }
+    const tag = String(index).padStart(4, '0');
+    return migrations[index]?.hash === hash ? [] : [`${tag} changed after it was applied`];
+  });
 }
 
-export type MigrationStatus = { total: number; pending: number };
+function pendingOf(migrations: MigrationMeta[], applied: AppliedMigration[]): MigrationMeta[] {
+  const last = applied.at(-1)?.createdAt;
+  return migrations.filter((migration) => last === undefined || migration.folderMillis > last);
+}
 
-/** Read-only: how many committed migrations the database has not applied yet (`/readyz`). */
+export type MigrationStatus = { total: number; pending: number; drifted: string[] };
+
+/** Read-only: how many committed migrations the database has not applied yet, and any drift (`/readyz`). */
 export async function migrationStatus(
   client: Queryable,
   options: MigratorOptions,
 ): Promise<MigrationStatus> {
   const { migrationsSchema, migrations } = resolve(options);
-  const last = await lastAppliedMillis(client, migrationsSchema);
-  return { total: migrations.length, pending: pendingOf(migrations, last).length };
+  const applied = await appliedMigrations(client, migrationsSchema);
+  return {
+    total: migrations.length,
+    pending: pendingOf(migrations, applied).length,
+    drifted: driftOf(migrations, applied),
+  };
 }
 
-/** Applies every pending migration in one transaction under the schema's advisory lock. */
+/** Applies every pending migration in one transaction under the schema's advisory lock; refuses on drift. */
 export async function runMigrations(
   client: pg.ClientBase,
   options: MigratorOptions,
@@ -109,7 +129,12 @@ export async function runMigrations(
   const lockKey = migrationLockKey(schema);
   await client.query('SELECT pg_advisory_lock($1::bigint)', [lockKey]);
   try {
-    const pending = pendingOf(migrations, await lastAppliedMillis(client, migrationsSchema));
+    const applied = await appliedMigrations(client, migrationsSchema);
+    const drifted = driftOf(migrations, applied);
+    if (drifted.length > 0) {
+      throw new Error(`migrations drifted: ${drifted.join('; ')}`);
+    }
+    const pending = pendingOf(migrations, applied);
     if (pending.length === 0) {
       return { applied: 0 };
     }

@@ -17,8 +17,11 @@ export type EngineModule = {
   explain: ExplainFn;
 };
 
-/** What request handlers may call; evaluation goes through ComputePool. */
-export type EnginePort = Omit<EngineModule, 'evaluate'>;
+/**
+ * What request handlers may call; evaluation goes through ComputePool. Not CONTRACTS §8's `EnginePort`, the
+ * asynchronous pipeline port that `jobs/deps.ts` builds per job.
+ */
+export type EngineApi = Omit<EngineModule, 'evaluate'>;
 
 /**
  * The repository engine. `@systemcraft/engine` exports these functions from E1-D1-03; the server is wired to it when it

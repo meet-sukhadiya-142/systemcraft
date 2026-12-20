@@ -136,10 +136,17 @@ describeDb('projects', () => {
 
     const detail = await api('GET', `/api/versions/${version.versionId}`);
     expectStatus(detail, 200);
-    const { doc } = VersionDetail.parse(detail.json());
+    const { doc, inputOrigins } = VersionDetail.parse(detail.json());
     expect(doc.name).toBe('My I1');
     expect(doc.settings.pricingSnapshotId).toBe(FIXTURE_SNAPSHOT_ID);
     expect(doc.nodes).toEqual(i1().nodes);
+    // A§8.12 and Appendix B.1 assume I1's payload and latency target; its other inputs come with the sample.
+    expect(inputOrigins).toMatchObject({
+      '/workload/rps': 'sample',
+      '/workload/payloadKB': 'assumed',
+      '/constraints/maxLatencyMs': 'assumed',
+      '/constraints/monthlyBudgetUsd': 'sample',
+    });
     expect(project.name).toBe('My I1');
   });
 
@@ -187,6 +194,20 @@ describeDb('projects', () => {
       422,
       'E_TEXT_LIMIT',
     );
+    expectError(
+      await api('POST', '/api/projects', { name: ' \t ', sample: null }),
+      422,
+      'E_VALIDATION',
+    );
+  });
+
+  it('sanitises a new project name like a rename: "a\\tb" is stored as "a b"', async () => {
+    const { project, version } = await create('a\tb');
+    expect(project.name).toBe('a b');
+    const detail = VersionDetail.parse(
+      (await api('GET', `/api/versions/${version.versionId}`)).json(),
+    );
+    expect(detail.doc.name).toBe('a b');
   });
 
   it('hides a foreign project (404) and lets a sample be read but not renamed', async () => {
@@ -226,7 +247,9 @@ describeDb('projects', () => {
     const doc = { ...i1(), name: 'Project A' };
     const saved = await api('POST', `/api/projects/${a.project.projectId}/versions`, {
       parentId: a.version.versionId,
+      clientRev: 1,
       doc: { ...doc, workload: { ...doc.workload, rps: 1500 } },
+      inputOrigins: { '/workload/rps': 'user' },
     });
     expectStatus(saved, 201);
     expect(SavedVersion.parse(saved.json()).state).toBe('verified');

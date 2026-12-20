@@ -34,7 +34,7 @@ A gate is **fixture** (runs against committed fixtures and route contracts) unti
 | Gate (suite) | D1 | D2 | D3 | D4 | D5 (`rc-1` candidate 12:30, tag 14:00) | D6 (`release-1`) |
 |---|---|---|---|---|---|---|
 | Lint, types, layers, unit, `pnpm audit` report | real | real | real | real | real (audit blocks tags) | real |
-| Contracts §10 checks 1–5 and 9 | real (check 5 pending path from D2) | real | real | real | real | real |
+| Contracts §10 checks 1–5, 9 and 13 | real (check 5 pending path from D2) | real | real | real | real | real |
 | Contracts check 6 (SSE) | fixture: route contract with a stub stream | fixture | real | real | real | real |
 | Contracts checks 7, 8 and 10 (export/import, registries, scenario persistence) | fixture | fixture | fixture | real | real | real |
 | Contracts check 11 (pipeline adapters, no casts) | fixture: stub adapter | fixture | real: report pipeline | real: + interrupted and continued search | real | real |
@@ -154,7 +154,7 @@ Task timeboxes are capped at **10 h per day** per developer (GD-14). The Day 5 m
 |---|---|---|
 | C1.1 | E4 CI → everyone | `contracts-v1` tag on `main`; CI green with the D1 column of the gate matrix (§1.1), where SSE and import are route contracts on fixtures until D3/D4; a deliberate `import 'openai'` in `packages/engine` fails the layer check |
 | C1.2 | E4 preview → E2 | `https://<preview>/` asks for the access code; after login `/api/meta` shows `aiMode: "simulated"` and the banner is visible |
-| C1.3 | E4 catalog route → E2 palette | Palette shows the 13 P0 items grouped by family from the **labelled D1 stub catalog** (fixture data: `fixture: true`, no real tiers or prices yet; P0-lite may still be missing); dragging an item creates a node; connecting two nodes creates a slug edge ID from `edgeId()`. Selectability is enforced from D2 for delivered entries and from D4 for all (finding 30) |
+| C1.3 | E4 catalog route → E2 palette | Palette shows the 13 P0 items grouped by family from the **labelled D1 stub catalog** (fixture data: `fixture: true` on each stub variant; chart tiers with organiser-assumption capacity and latency, no prices yet; P0-lite may still be missing); dragging an item creates a node; connecting two nodes creates a slug edge ID from `edgeId()`. Selectability is enforced from D2 for delivered entries and from D4 for all (finding 30) |
 | C1.4 | E2 store → E4 versions | Edit → autosave or Save → `201` with `versionId`, `state` and the echoed `clientRev`; reload restores the graph; a stale `parentId` returns `409 E_STALE_PARENT`, and the rebase keeps the edit |
 | C1.5 | E1 engine → E4 engine route | `POST /api/engine/runs` on the I1 fixture returns a stored run whose PostgreSQL node has `rho` 0.8 and `health: "warning"` (cost and latency may be absent until D2–D3) |
 | C1.6 | E3 `llm` → tests | `LLMClient.call` with `LLM_TRANSPORT=fixture` returns `{origin: "fixture", status: "ok"}` for a known request and `E_FIXTURE_MISSING` for an unknown one |

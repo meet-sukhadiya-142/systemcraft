@@ -117,6 +117,12 @@ export const VariantDef = z.strictObject({
   deployments: z.array(DeploymentDef).optional(),
   /** The family card (§3.6) that covers this variant. */
   cardId: z.string().min(1),
+  /**
+   * Labelled stub data (finding 30): until an entry is delivered, `/api/catalog` serves it with `fixture: true`, and the
+   * palette lets P0/P0-lite fixture entries be dragged, labelled as fixture data. `selectable` stays the derived
+   * completeness flag.
+   */
+  fixture: z.literal(true).optional(),
 });
 export type VariantDef = z.infer<typeof VariantDef>;
 
@@ -264,8 +270,8 @@ export type EdgeMode = z.infer<typeof EdgeMode>;
 export const EdgeRule = z.strictObject({
   from: NodeRole,
   to: NodeRole,
-  /** modes[0] is the default when connecting. */
-  modes: z.array(EdgeMode),
+  /** modes[0] is the default when connecting, so the list is never empty. */
+  modes: z.tuple([EdgeMode], EdgeMode),
   /** Globs on VariantId, e.g. 'objectStorage.*'. */
   fromVariants: z.array(z.string()).optional(),
   toVariants: z.array(z.string()).optional(),
@@ -283,9 +289,19 @@ export const MoveDef = z.strictObject({
 });
 export type MoveDef = z.infer<typeof MoveDef>;
 
+/** A palette family: its label, palette group and order, inside the catalog digest. */
+export const CatalogFamily = z.strictObject({
+  id: ComponentTypeId,
+  label: z.string().min(1),
+  group: z.string().min(1),
+  order: z.number().int().nonnegative(),
+});
+export type CatalogFamily = z.infer<typeof CatalogFamily>;
+
 export const CatalogBundle = z.strictObject({
   version: z.string().min(1),
   digest: Sha256Hex,
+  families: z.array(CatalogFamily),
   variants: z.array(VariantDef),
   tiers: z.array(TierDef),
   capacity: z.array(CapacityEntry),

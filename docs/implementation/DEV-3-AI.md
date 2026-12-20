@@ -42,10 +42,12 @@ packages/llm/src/
   transports/fixture.ts   fixtures/llm/<task>/<scenarioId>/<attempt>.json matcher; E_FIXTURE_MISSING
   transports/direct.ts    openai SDK, baseURL + key + CA from env; strict schema when supported, JSON-only fallback when not
 packages/ai/src/
-  pipelines/          draft.ts, advise.ts, report.ts, architect.ts (improve, from_proposal, from_numbers, continue), review.ts
+  pipelines/          draft.ts, advise.ts, report.ts, architect.ts (improve, from_proposal, from_numbers), review.ts;
+                      a continue job has no pipeline: the runner resumes it through the search port (CONTRACTS §8)
   prompts/            <task>@v<N>.md (system instructions, rules, examples) — versioned files
-  schemas/            task → output schema map only; the Zod schemas themselves (RequirementSpec, TopologyProposal, AdvisorPlan,
-                      ClaimSet, MovePlan, ReviewFindings) live in packages/domain (A§4.4, CONTRACTS §3.7); you author them, E4 stewards
+  schemas/            re-exports TASK_OUTPUT_SCHEMA (task → output schema) from @systemcraft/domain; the map and the Zod schemas
+                      themselves (RequirementSpec, TopologyProposal, AdvisorPlan, ClaimSet, MovePlan, ReviewFindings) live in
+                      packages/domain (A§4.4, CONTRACTS §3.7), where check 9 runs over them; you author them, E4 stewards
   context/            builder.ts (task-specific context, token budget, trimming order), dsl.ts (graph ↔ compact DSL), history.ts (last 6 messages)
   claims/             issue.ts (IssuedClaim with run or delta operands), catalog.ts (planner ClaimCatalogEntry list, ≤ 40),
                       bindings.ts (FactBinding per option, dimension and conditions), render.ts (RenderedAnswer), words.ts (direction words)
@@ -133,13 +135,13 @@ Review [CONTRACTS.md](./CONTRACTS.md) §3.6–§3.8 (knowledge, AI artefacts, jo
 <a id="e3-d1-02"></a>
 ### E3-D1-02 · `packages/llm`: port, decorators and transports (3 h)
 
-- **What.** `LLMClient.call<T>({ task, schema, messages, projectId, contextHash, tags })` returning `LLMResult<T>`; the decorator chain in §4; `transports/fixture.ts`; `transports/direct.ts` (OpenAI SDK with `baseURL = LLM_BASE_URL + '/v1'`, `apiKey = LLM_API_KEY`, TLS trusting `NODE_EXTRA_CA_CERTS`, SDK retries disabled).
+- **What.** `LLMClient.call<T>({ task, schema, promptVersion, retrievalManifest, messages, projectId, contextHash, tags })` returning `LLMResult<T>` (CONTRACTS §8 `LLMRequest<T>`: the task's Zod `schema` types the value); the decorator chain in §4; `transports/fixture.ts`; `transports/direct.ts` (OpenAI SDK with `baseURL = LLM_BASE_URL + '/v1'`, `apiKey = LLM_API_KEY`, TLS trusting `NODE_EXTRA_CA_CERTS`, SDK retries disabled).
 - **Startup validation.** `LLM_TRANSPORT=direct` is accepted only when `APP_ENV` is `spike` or `crest` and all of `LLM_BASE_URL`, `LLM_API_KEY`, `MODEL_ROUTES`, `LLM_BUDGET_USD` are present; `fixture` is the only value accepted for `local` and `preview`, and gateway variables present there are a startup error. Never disable TLS verification.
-- **Ports for E4.**
-  - `BudgetLedgerPort { reserve({ jobId, attempt, task, model, microUsd, tag, keyClass: 'main' | 'demo', keySpendBeforeMicroUsd: number | null }) → reservationId | Blocked; settle(id, cost | null, meta: { costSource: 'proxy' | 'usage_rates' | null; gatewayKeySpendMicroUsd: number | null; proxyCallId: string | null; attemptedRetries: number | null; attemptedFallbacks: number | null; maxAttempts: number | null }); release(id) }`. The job and attempt travel with every reservation, so spend reconciles from ledger rows even if a span is never flushed.
-  - `SpanPort` (an LLM span is inserted `open` **before** the transport call and carries `ledgerId`).
-  - `PromptStorePort` (redacted prompt record → `promptRef`).
-  - `CachePort`.
+- **Ports for E4** (CONTRACTS §8, errata 2026-12-21).
+  - `BudgetLedgerPort { reserve(LedgerReservation: { jobId, attempt, task, model, microUsd, tag, keyClass: 'main' | 'demo', keySpendBeforeMicroUsd: number | null }) → { ok: true, reservationId } | { ok: false, code }; settle(id, cost | null, meta: LedgerSettlement: { spanId, costSource: 'proxy' | 'usage_rates' | null; gatewayKeySpendMicroUsd; proxyCallId; attemptedRetries; attemptedFallbacks; maxAttempts }); release(id) }`. The reservation ID is a `led_` ID. The job and attempt travel with every reservation, so spend reconciles from ledger rows even if a span is never flushed; the probe and the T1 opening row have no job.
+  - `LlmSpanPort` (an LLM span is inserted `open` **before** the transport call and carries `ledgerId`).
+  - `PromptStorePort` (redacted prompt record → `promptRef`, a `prm_` ID).
+  - `LlmCachePort`.
 
   E4 implements them with PostgreSQL on D3; you provide in-memory implementations for tests.
 - **Acceptance.** Unit tests:
@@ -166,7 +168,7 @@ Write synthetic fixtures for `extract`, `topology` and `advisor_plan` covering t
 <a id="e3-d1-04"></a>
 ### E3-D1-04 · G0 quantity parser and the extraction task (3 h)
 
-- **What.** `quality/g0/parse.ts` tokenises the requirement and parses typed quantities with spans, each producing a `ParsedSpan` ([CONTRACTS.md](./CONTRACTS.md) §3.7) with `candidateFields` from the surrounding words. Input IDs are assigned as `in-1`, `in-2`, ….
+- **What.** `quality/g0/parse.ts` tokenises the requirement and parses typed quantities with spans, each producing a `ParsedSpan` ([CONTRACTS.md](./CONTRACTS.md) §3.7) with `candidateFields` from the surrounding words. Input IDs are assigned as `in-1`, `in-2`, …. Span offsets are UTF-16 code units of the NFC-normalised text, end-exclusive, so the UI highlights exactly what G0 parsed.
 
   | Kind | Examples |
   |---|---|
@@ -175,11 +177,11 @@ Write synthetic fixtures for `extract`, `topology` and `advisor_plan` covering t
   | Durations | `15 minutes`, `2 h` |
   | Frequency | `8 times a month` |
   | Money | `$3,000/month`, `3k USD per month` |
-  | Latency | `300 ms`, `p99 300ms` (percentile recorded on the span) |
+  | Latency | `300 ms`, `p99 300ms` (percentile recorded on the span, `ParsedSpan.percentile`) |
   | Percentages | `80% reads`, `75% hit rate` |
   | Payload | `2 KB` |
 
-- **Span reconciliation** (`g0/reconcile.ts`, `crossCheckExtraction(text, spec): G0Report`). The model's omissions must not pass silently.
+- **Span reconciliation** (`g0/reconcile.ts`, `crossCheckExtraction(text, spec, ctx: { answers, profile, requiredInputs }): G0Report`, CONTRACTS §8). The model's omissions must not pass silently.
   1. Bind every `stated[].inputId` the model returned. The ID must exist, its unit must match the field, and the field must be among the span's `candidateFields`.
   2. **Every parsed span the model did not bind** is handled by code. A span with exactly one candidate field that the spec leaves unset is bound by code (`by: 'code'`), e.g. a dropped `10× peaks` becomes `peakMultiplier` 10. Otherwise it becomes an `unbound_quantity` clarification item. It is never ignored and never defaulted over.
   3. **Conflicts:** two spans bound to one field with different values (two budgets) → a `conflict` item with both spans as options.
@@ -375,7 +377,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 | `improve` | The pinned `basis` and an optional `SpaceRequest` (presets `i1_ingress`, `b10_01`) |
 | `from_proposal` | A§10.8 "design from a requirement (draft first)". The UI first runs a normal draft job, with its own calls, clarifications and answers, then submits this mode on the draft's checked proposal. The baseline is that proposal's canonical run, and the destination head is the project head at submission. This job keeps the A§10.8 limits of ≤ 4 LLM calls + 2 repairs; the draft's extraction and topology calls were budgeted by the draft job (finding 15). It pins the draft proposal's stored policy and requirement revision (`JobContext.proposal`), not the project's current requirement (errata 2026-12-19) |
 | `from_numbers` | Starts from the disclosed generic B.1 topology with the given workload and constraints (A§10.8). The server stores it as the baseline **run**, never as a version |
-| `continue` | Loads the `SearchScope` and `CoverageRecord.continuation` of `resumeOf` and searches the next slice with `deps.optimizer.search(scope, continuation)`. **No model calls**, same S, same versions; the result is compared with the uninterrupted run in tests |
+| `continue` | **No pipeline** (CONTRACTS §8): the runner loads the `SearchScope` and `CoverageRecord.continuation` of `resumeOf` and searches the next slice through the search port, `search(scope, continuation)`. **No model calls**, same S, same versions; the result is compared with the uninterrupted run in tests |
 
 **Steps:**
 

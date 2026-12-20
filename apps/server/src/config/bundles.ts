@@ -5,7 +5,6 @@ import {
   PreviewBundle,
   type Bundles,
   type Card,
-  type CatalogFamily,
   type KnowledgeSubset,
   type PalettePrice,
   type ReferenceFormula,
@@ -20,9 +19,9 @@ import { canonicalJson, sha256Hex } from '../services/hash.js';
 /** Everything the producers' loaders return; the digests inside are recomputed by them, never copied from files. */
 export type LoadedBundles = {
   engineVersion: string;
+  /** The catalog bundle carries the palette families (labels, groups, order) inside its digest. */
   bundles: Bundles;
-  families: CatalogFamily[];
-  /** Variant IDs that pass the §3.2 completeness rule (derived by loadBundles, not part of any digest). */
+  /** Variant IDs that pass the §3.2 completeness check (derived by loadBundles, not part of any digest). */
   selectable: ReadonlySet<string>;
   palettePrices: PalettePrice[];
   formulas: ReferenceFormula[];

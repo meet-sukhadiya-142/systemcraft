@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalJson } from '../canonical.js';
 import { BasisId, NodeId, ProjectId, RunId, ScenarioSetId, Sha256Hex, VersionId } from '../ids.js';
 import { JsonPointer } from '../pointer.js';
 import { MicroUsd, Revision, Timestamp } from './common.js';
@@ -9,6 +10,7 @@ import {
   MoveId,
   ScalingSpec,
   ScenarioSpec,
+  SURGE_MULTIPLIER_MAX,
   SurgeSpec,
   SwapSpec,
   Workload,
@@ -42,7 +44,6 @@ export const NextAction = z.discriminatedUnion('kind', [
 ]);
 export type NextAction = z.infer<typeof NextAction>;
 
-export const SURGE_MULTIPLIER_MAX = 20;
 const SurgeMultiplier = z.number().gt(1).lte(SURGE_MULTIPLIER_MAX);
 
 /** Wire shape, exactly: no `kind`; `durationSec` (> 0) only with burst. 1× is an absent surge, never multiplier 1. */
@@ -88,20 +89,25 @@ export function toBasisRequest(view: BasisView): BasisRequest {
 }
 
 /** [GD] The immutable, content-addressed basis every scenario, scale, swap, comparison and Architect run forks from. */
-export const ScenarioBasis = z.strictObject({
-  /** 'bas_' + all 52 base32 characters of SHA-256(canonical JSON), §2. */
-  basisId: BasisId,
-  versionId: VersionId,
-  docHash: Sha256Hex,
-  requirementRev: Revision.nullable(),
-  surge: SurgeSpec.nullable(),
-  /** { doc, scenario: surge | undefined } */
-  input: EngineInput,
-  /** Display only: the workload after the surge transformation. */
-  effectiveWorkload: Workload,
-  constraints: Constraints,
-  versions: BasisVersions,
-});
+export const ScenarioBasis = z
+  .strictObject({
+    /** 'bas_' + all 52 base32 characters of SHA-256(canonical JSON of the basis key), §3.4. */
+    basisId: BasisId,
+    versionId: VersionId,
+    docHash: Sha256Hex,
+    requirementRev: Revision.nullable(),
+    surge: SurgeSpec.nullable(),
+    /** { doc, scenario: surge | undefined } */
+    input: EngineInput,
+    /** Display only: the workload after the surge transformation. */
+    effectiveWorkload: Workload,
+    constraints: Constraints,
+    versions: BasisVersions,
+  })
+  .refine((basis) => canonicalJson(basis.input.scenario ?? null) === canonicalJson(basis.surge), {
+    message: 'input.scenario is the basis surge, and absent when surge is null',
+    path: ['input', 'scenario'],
+  });
 export type ScenarioBasis = z.infer<typeof ScenarioBasis>;
 
 export const OptionKind = z.enum([
@@ -118,9 +124,25 @@ export const OptionKind = z.enum([
 ]);
 export type OptionKind = z.infer<typeof OptionKind>;
 
-/** Applied to the basis doc; empty for the baseline. */
+/** Applied to the basis doc: empty for the baseline and stressed options; null only when blocked or saved_version. */
 export const OptionPatch = z.strictObject({ moves: z.array(Move), sizing: z.array(SizingChoice) });
 export type OptionPatch = z.infer<typeof OptionPatch>;
+
+/** null exactly for blocked options and saved versions (their doc is the version's own, not a patch of the basis doc). */
+function patchMatchesOption(option: {
+  kind: OptionKind;
+  patch: OptionPatch | null;
+  blocked?: unknown;
+}): boolean {
+  return (
+    (option.patch === null) === (option.blocked !== undefined || option.kind === 'saved_version')
+  );
+}
+
+const PATCH_RULE = {
+  message: 'patch is null exactly for blocked and saved_version options',
+  path: ['patch'],
+};
 
 export const SizingOutcome = z.strictObject({
   status: SizingResult.shape.status,
@@ -374,23 +396,25 @@ function optionReferenceIssues(
   });
 }
 
-export const ComputedOption = z.strictObject({
-  /** 'A', 'B', … stable within the computation. */
-  optionKey: z.string().min(1),
-  kind: OptionKind,
-  label: z.string().min(1),
-  spec: ScenarioSpec.optional(),
-  versionId: VersionId.optional(),
-  /** null when blocked before any input exists. */
-  patch: OptionPatch.nullable(),
-  input: EngineInput.nullable(),
-  inputHash: Sha256Hex.nullable(),
-  /** The server stores it as a canonical run and binds runId. */
-  result: EngineResult.nullable(),
-  blocked: BlockedOption.optional(),
-  sizing: SizingOutcome.optional(),
-  notes: z.array(z.string()),
-});
+export const ComputedOption = z
+  .strictObject({
+    /** 'A', 'B', … stable within the computation. */
+    optionKey: z.string().min(1),
+    kind: OptionKind,
+    label: z.string().min(1),
+    spec: ScenarioSpec.optional(),
+    versionId: VersionId.optional(),
+    /** null when blocked before any input exists, and for saved versions. */
+    patch: OptionPatch.nullable(),
+    input: EngineInput.nullable(),
+    inputHash: Sha256Hex.nullable(),
+    /** The server stores it as a canonical run and binds runId. */
+    result: EngineResult.nullable(),
+    blocked: BlockedOption.optional(),
+    sizing: SizingOutcome.optional(),
+    notes: z.array(z.string()),
+  })
+  .refine(patchMatchesOption, PATCH_RULE);
 export type ComputedOption = z.infer<typeof ComputedOption>;
 
 /** Pure output of surge/scaling/swap/compare: no server IDs, no run IDs, no clock. */
@@ -417,30 +441,33 @@ export const ScenarioComputation = z
 export type ScenarioComputation = z.infer<typeof ScenarioComputation>;
 
 /** Server record (scenario_sets row); a reload never recalculates. */
-export const ScenarioOption = z.strictObject({
-  /** = optionKey */
-  optionId: z.string().min(1),
-  kind: OptionKind,
-  label: z.string().min(1),
-  spec: ScenarioSpec.optional(),
-  /** For saved versions. */
-  versionId: VersionId.optional(),
-  patch: OptionPatch.nullable(),
-  /** null when the option is blocked or invalid. */
-  runId: RunId.nullable(),
-  inputHash: Sha256Hex.nullable(),
-  resultHash: Sha256Hex.nullable(),
-  verdict: z.enum(['FEASIBLE', 'INFEASIBLE', 'UNAVAILABLE']).nullable(),
-  /** null when cost is UNAVAILABLE. */
-  totalMicroUsd: MicroUsd.nullable(),
-  systemMaxRps: Ceiling.nullable(),
-  e2eMs: z.union([z.number(), z.literal('unstable')]).nullable(),
-  blocked: BlockedOption.optional(),
-  /** For sized options (§9.8). */
-  sizing: SizingOutcome.optional(),
-  /** Deterministic notes, e.g. 'cannot fix: writes bound to the primary'. */
-  notes: z.array(z.string()),
-});
+export const ScenarioOption = z
+  .strictObject({
+    /** = optionKey */
+    optionId: z.string().min(1),
+    kind: OptionKind,
+    label: z.string().min(1),
+    spec: ScenarioSpec.optional(),
+    /** For saved versions. */
+    versionId: VersionId.optional(),
+    /** null exactly for blocked and saved_version options. */
+    patch: OptionPatch.nullable(),
+    /** null when the option is blocked or invalid. */
+    runId: RunId.nullable(),
+    inputHash: Sha256Hex.nullable(),
+    resultHash: Sha256Hex.nullable(),
+    verdict: z.enum(['FEASIBLE', 'INFEASIBLE', 'UNAVAILABLE']).nullable(),
+    /** null when cost is UNAVAILABLE. */
+    totalMicroUsd: MicroUsd.nullable(),
+    systemMaxRps: Ceiling.nullable(),
+    e2eMs: z.union([z.number(), z.literal('unstable')]).nullable(),
+    blocked: BlockedOption.optional(),
+    /** For sized options (§9.8). */
+    sizing: SizingOutcome.optional(),
+    /** Deterministic notes, e.g. 'cannot fix: writes bound to the primary'. */
+    notes: z.array(z.string()),
+  })
+  .refine(patchMatchesOption, PATCH_RULE);
 export type ScenarioOption = z.infer<typeof ScenarioOption>;
 
 export const ScenarioSetSpec = z.union([

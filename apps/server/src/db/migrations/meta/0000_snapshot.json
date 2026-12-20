@@ -1,5 +1,5 @@
 {
-  "id": "23d74307-7413-484b-866b-d60f97a12a1f",
+  "id": "86b230a2-b9ae-49b8-9668-0a1fb376ba0e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -24,7 +24,7 @@
           "name": "version_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "role": {
           "name": "role",
@@ -251,6 +251,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "evidence_ref": {
+          "name": "evidence_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -284,11 +290,19 @@
       "checkConstraints": {
         "budget_ledger_key_class_check": {
           "name": "budget_ledger_key_class_check",
-          "value": "key_class IN ('main', 'demo')"
+          "value": "key_class IN ('main', 'demo', 'probe')"
         },
         "budget_ledger_status_check": {
           "name": "budget_ledger_status_check",
           "value": "status IN ('reserved', 'settled', 'released', 'unknown', 'exceeded')"
+        },
+        "budget_ledger_check": {
+          "name": "budget_ledger_check",
+          "value": "(key_class = 'probe') = (tag IS NOT DISTINCT FROM 'opening')"
+        },
+        "budget_ledger_check1": {
+          "name": "budget_ledger_check1",
+          "value": "tag IS DISTINCT FROM 'opening' OR status IN ('settled', 'unknown')"
         }
       },
       "isRLSEnabled": false
@@ -486,6 +500,10 @@
         "candidate_evals_source_check": {
           "name": "candidate_evals_source_check",
           "value": "source IN ('enumerator', 'agent', 'pinned')"
+        },
+        "candidate_evals_check": {
+          "name": "candidate_evals_check",
+          "value": "(branch_id IS NULL) = (position_index IS NULL)"
         }
       },
       "isRLSEnabled": false
@@ -1249,7 +1267,24 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "jobs_kind_check": {
+          "name": "jobs_kind_check",
+          "value": "kind IN ('draft', 'advise', 'report', 'architect', 'review', 'alternatives')"
+        },
+        "jobs_status_check": {
+          "name": "jobs_status_check",
+          "value": "status IN ('queued', 'running', 'succeeded', 'degraded', 'failed', 'blocked', 'cancelled')"
+        },
+        "jobs_attempt_check": {
+          "name": "jobs_attempt_check",
+          "value": "attempt BETWEEN 0 AND 2"
+        },
+        "jobs_check": {
+          "name": "jobs_check",
+          "value": "status = 'running' OR lease_owner IS NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.llm_cache": {
@@ -1564,6 +1599,12 @@
         "checks": {
           "name": "checks",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "diff_summary": {
+          "name": "diff_summary",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -2316,8 +2357,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "llm_attempt": {
+          "name": "llm_attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "served_model": {
           "name": "served_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "served_deployment_id": {
+          "name": "served_deployment_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2325,6 +2378,18 @@
         "cost_source": {
           "name": "cost_source",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempted_retries": {
+          "name": "attempted_retries",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempted_fallbacks": {
+          "name": "attempted_fallbacks",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

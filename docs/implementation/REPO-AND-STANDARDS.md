@@ -18,10 +18,11 @@ systemcraft/
 │  └─ server/                  Fastify API + job runner (E4): src/{config, http, security, services, jobs, sse, events, tracing,
 │                              compute, db, tools}; seed/; bundles.manifest.json; tsup.config.ts
 ├─ packages/                   (npm scope @systemcraft/*)
-│  ├─ domain/                  Zod schemas and types, error codes, edgeId(), LLM task schemas, JSON Pointer and text helpers; fixtures/ (E4 steward)
-│  ├─ catalog/                 schemas, loaders (selectable check), PricingProvider, resolveEdgeRule (E1); data/ variants (meters,
-│  │                           deployments), tiers, capacity, latency, swap-matrix, moves, edge-rules, assumptions, price-map,
-│  │                           pricing/<snapshotId>.json and organiser-chart-<date>.tsv (E1 + E4)
+│  ├─ domain/                  Zod schemas and types, error codes, edgeId(), canonicalJson(), LLM task schemas, JSON Pointer and text helpers; fixtures/ (E4 steward)
+│  ├─ catalog/                 catalog-internal file shapes (the §3.2 schemas come from domain), loaders (selectable check),
+│  │                           PricingProvider, resolveEdgeRule (E1); data/ variants (meters, deployments), tiers, capacity,
+│  │                           latency, swap-matrix, moves, edge-rules, assumptions, price-map, pricing/<snapshotId>.json and
+│  │                           organiser-chart-<date>.tsv (E1 + E4)
 │  ├─ knowledge/               load, digest, deriveTraits, retrieve, policy (PolicyContext), predicates/ + evaluatePredicate (E4;
 │  │                           apigw-to-alb predicate by E1); data/ traits, rules, capabilities, profiles, checklist, judgement,
 │  │                           dimension-sets, reference/, cards/ (one component card per family)
@@ -134,10 +135,10 @@ Other rules for every package: `@typescript-eslint/no-explicit-any` (error, exce
   - **fallback:** Zod 3 with `zod-to-json-schema`, per A§4.9.
 
   `fastify-type-provider-zod` is pinned to the version its compatibility matrix lists for that Zod major. Never hand-write a duplicate interface in an app.
-- **Files.** `src/schemas/<area>.ts` (graph, catalog, results, scenarios, optimizer, knowledge, ai, jobs, api); `src/errors.ts` (codes and HTTP mapping); `src/ids.ts` (prefixes and the GD-11 pattern, plus the pure `edgeId()` generator; random ID generation lives in the server); `src/text.ts` (code-point length, label sanitiser); `src/pointer.ts`; `src/interfaces.ts` (types only: the §7 worker API and the §8 package signatures and ports); `src/llm-schema-check.ts` (CONTRACTS §10 check 9 over the converter's output). `src` compiles without Node types; `test/` has its own `tsconfig.json` with them.
+- **Files.** `src/schemas/<area>.ts` (graph, catalog, results, scenarios, optimizer, knowledge, ai, jobs, api); `src/errors.ts` (codes and HTTP mapping); `src/ids.ts` (prefixes and the GD-11 pattern, plus the pure `edgeId()` generator; random ID generation lives in the server); `src/canonical.ts` (`canonicalJson()` and `sha256Hex()`, CONTRACTS §2); `src/text.ts` (code-point length, label sanitiser); `src/pointer.ts`; `src/interfaces.ts` (types only: the §7 worker API and the §8 package signatures and ports); `src/llm-schema-check.ts` (CONTRACTS §10 check 9 over the converter's output). `src` compiles without Node types; `test/` has its own `tsconfig.json` with them.
 - **Fixtures.** `packages/domain/fixtures/*.json` are the shared examples every team builds against on Day 1: the I1 document, the I1 result with all eight cost lines, the surge computation and set, and job outputs. Each fixture is parsed in CI. A file is named `<kind>.<case>.json` (for example `doc.i1.json`, `engine-result.i1.json`), and `test/fixtures.test.ts` maps each kind to its schema, so a new kind fails until it is registered there.
 - **Versioning.** `domain` is `1.0.0` at the `contracts-v1` tag (D1 12:00). After the freeze, a change is a PR labelled `contract-change` with approvals from every affected owner (CODEOWNERS), a fixture update in the same PR and a minor version bump; removing or renaming a field after the freeze needs all four leads ([CONTRACTS.md](./CONTRACTS.md) §1).
-- **Strictness.** Object schemas are `.strict()` at API and LLM boundaries (unknown keys → `E_VALIDATION`), so a malformed document is rejected rather than silently trimmed.
+- **Strictness.** Object schemas are `.strict()` at API and LLM boundaries (unknown keys in a body → `E_VALIDATION`; in a query string → `E_BAD_REQUEST`, [CONTRACTS.md](./CONTRACTS.md) §4), so a malformed document is rejected rather than silently trimmed.
 
 ## 5. Environment variables and configuration
 

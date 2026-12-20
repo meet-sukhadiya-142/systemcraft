@@ -40,8 +40,7 @@
         "label": "App tier",
         "tier": "compute.medium",
         "config": {
-          "replicas": 6,
-          "autoscaling": "off"
+          "replicas": 6
         }
       },
       {
@@ -158,13 +157,13 @@
       }
     }
   },
-  "docHash": "4c426da709cba1cc572861b00d3f96283d7c15b36c5f2cf25d855786ec4572cd",
+  "docHash": "1381070a594d5396cb86b6d73773248816466973786c4c95ec40df24e33bcde8",
   "inputOrigins": {
     "/workload/rps": "user",
     "/workload/readShare": "sample",
-    "/workload/payloadKB": "sample",
+    "/workload/payloadKB": "assumed",
     "/constraints/monthlyBudgetUsd": "sample",
-    "/constraints/maxLatencyMs": "sample",
+    "/constraints/maxLatencyMs": "assumed",
     "/constraints/feasibilityMode": "sample"
   },
   "requirementRev": null,

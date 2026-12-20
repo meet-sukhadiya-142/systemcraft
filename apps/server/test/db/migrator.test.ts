@@ -1,15 +1,65 @@
 import pg from 'pg';
-import { afterAll, expect, it } from 'vitest';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { afterAll, describe, expect, it } from 'vitest';
 import { PATHS } from '../../src/config/paths.js';
 import { createDb, createPool } from '../../src/db/client.js';
 import { migrationStatus, runMigrations, type MigratorOptions } from '../../src/db/migrator.js';
 import { buildTestApp } from '../support/app.js';
 import { DATABASE_URL, describeDb, testSchemaName, withClient } from '../support/db.js';
 
-// E4-D1-04 acceptance: migrations create every table, a second run is a no-op, concurrent migrators do not race, and
-// /readyz reports `migrations pending` (503) on an unmigrated database.
+// E4-D1-04 acceptance: migrations create every table, a second run is a no-op, concurrent migrators do not race,
+// /readyz reports `migrations pending` (503) on an unmigrated database, and an edited, applied migration is drift.
 
 const TABLE_COUNT = 20;
+
+describe('migrator drift (no database)', () => {
+  const options: MigratorOptions = { migrationsFolder: PATHS.migrations, schema: 'drift_check' };
+  const [init] = readMigrationFiles({ migrationsFolder: PATHS.migrations });
+
+  /** Answers the migrator's bookkeeping queries from `applied` and records every statement it is sent. */
+  function fakeClient(applied: { hash: string; created_at: string }[]) {
+    const sent: string[] = [];
+    return {
+      sent,
+      async query<R extends pg.QueryResultRow>(text: string): Promise<pg.QueryResult<R>> {
+        sent.push(text);
+        const rows: unknown[] = text.startsWith('SELECT to_regclass')
+          ? [{ present: true }]
+          : text.startsWith('SELECT hash, created_at')
+            ? applied
+            : [];
+        return { rows: rows as R[], rowCount: rows.length, command: 'SELECT', oid: 0, fields: [] };
+      },
+    };
+  }
+
+  it('accepts an applied migration whose committed file is unchanged', async () => {
+    const client = fakeClient([{ hash: init?.hash ?? '', created_at: String(init?.folderMillis) }]);
+    expect(await migrationStatus(client, options)).toEqual({ total: 1, pending: 0, drifted: [] });
+  });
+
+  it('reports an edited, applied migration and refuses to migrate', async () => {
+    const client = fakeClient([{ hash: 'f'.repeat(64), created_at: String(init?.folderMillis) }]);
+    expect(await migrationStatus(client, options)).toEqual({
+      total: 1,
+      pending: 0,
+      drifted: ['0000 changed after it was applied'],
+    });
+    await expect(runMigrations(client as unknown as pg.ClientBase, options)).rejects.toThrow(
+      'migrations drifted',
+    );
+    expect(client.sent).not.toContain('BEGIN');
+    expect(client.sent.at(-1)).toMatch(/pg_advisory_unlock/);
+  });
+
+  it('reports an applied migration that is no longer in the journal', async () => {
+    const client = fakeClient([{ hash: init?.hash ?? '', created_at: '1700000000000' }]);
+    const status = await migrationStatus(client, options);
+    expect(status.drifted).toEqual([
+      'an applied migration (created_at 1700000000000) is not in the committed journal',
+    ]);
+  });
+});
 
 describeDb('migrator', () => {
   const schemas: string[] = [];
@@ -31,15 +81,27 @@ describeDb('migrator', () => {
   it('creates every table on the first run, and a second run is a no-op', async () => {
     const options = freshSchema();
     await withClient(async (client) => {
-      expect(await migrationStatus(client, options)).toEqual({ total: 1, pending: 1 });
+      expect(await migrationStatus(client, options)).toEqual({ total: 1, pending: 1, drifted: [] });
       expect(await runMigrations(client, options)).toEqual({ applied: 1 });
       expect(await runMigrations(client, options)).toEqual({ applied: 0 });
-      expect(await migrationStatus(client, options)).toEqual({ total: 1, pending: 0 });
+      expect(await migrationStatus(client, options)).toEqual({ total: 1, pending: 0, drifted: [] });
       const tables = await client.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = $1 AND tablename <> '__drizzle_migrations'`,
         [options.schema],
       );
       expect(tables.rows[0]?.count).toBe(TABLE_COUNT);
+    });
+  });
+
+  it('refuses to migrate after an applied migration was edited', async () => {
+    const options = freshSchema();
+    await withClient(async (client) => {
+      await runMigrations(client, options);
+      await client.query(`UPDATE "${options.schema}".__drizzle_migrations SET hash = 'edited'`);
+      expect((await migrationStatus(client, options)).drifted).toEqual([
+        '0000 changed after it was applied',
+      ]);
+      await expect(runMigrations(client, options)).rejects.toThrow('migrations drifted');
     });
   });
 
