@@ -6,15 +6,15 @@
 
 | Time | Activity | Owner |
 |---|---|---|
-| 09:00 | Pull `main`, read today's section of this file and your DEV file, then build | Everyone |
+| 09:00 | Fetch, start your day branch at the top of the shared line (`git switch -c <branch> <top branch>`), read today's section of this file and your DEV file, then build | Everyone |
 | 10:00 | Stand-up (10 min): yesterday's DoD status, today's blockers, contract changes needed | E4 facilitates |
-| 10:10–17:45 | Build. Short-lived branches, PRs < 400 lines, one reviewer (engine PRs reviewed by the oracle author, E4) | Everyone |
-| 13:00 | Merge window 1: `main` must stay green; preview auto-deploys from `main` | Everyone |
-| 17:45 | Merge window 2: everything the 18:00 checkpoint exercises | Everyone |
-| 18:00–18:30 | **Integration checkpoint** on the protected preview (from D5 afternoon: on T1): run the day's shared scenarios live, record pass/fail in `evidence/daily/DAY-n.md` | E4 runs; all attend |
-| 18:30–19:30 | Second reviews within the booked owner hours (§2); use the remaining minutes for checkpoint fixes and the last merge | Everyone |
-| 19:30 | Merge window 3, the last of the day: checkpoint fixes and the remaining planned work, with CI green | Everyone |
-| 19:45 | Tag `day-n` on the 19:30 commit if CI is green and every failed checkpoint item was re-run green, otherwise on the 17:45 commit; E4 posts the DoD table | E4 |
+| 10:10–17:45 | Build on your day branch: move it to the top by rebase and commit each task there, one task per commit; one reviewer (engine commits reviewed by the oracle author, E4) | Everyone |
+| 13:00 | Integration sync: every developer moves to the top and runs the checks; the top of the shared line must stay green | Everyone |
+| 17:45 | Checkpoint build: everything the 18:00 checkpoint exercises is at the top of the line; open the day's pull request from the top branch into `main` so CI runs on it | Everyone |
+| 18:00–18:30 | **Integration checkpoint** on the stack built from the top branch (the protected preview redeploys from `main` after the day's merge; from D5 afternoon: on T1): run the day's shared scenarios live, record pass/fail in `evidence/daily/DAY-n.md` | E4 runs; all attend |
+| 18:30–19:30 | Second reviews within the booked owner hours (§2); use the remaining minutes for checkpoint fixes, committed at the top | Everyone |
+| 19:30 | The day's merge: the top branch's pull request merges into `main` with **Create a merge commit** (never squash or rebase-merge) once CI is green; the preview redeploys from `main` | Everyone |
+| 19:45 | Tag `day-n` on the merge commit; failed checkpoint items that were not re-run green are listed with owner and fix time; E4 posts the DoD table | E4 |
 
 D1–D4 use 09:00–19:30 with 30 minutes for breaks. The ten owner-hours include stand-up, integration and reviews, not ten coding hours plus meetings (GD-14). Protect the 17:45 checkpoint build. A missed required check is recorded and displaces optional work, not a review.
 
@@ -317,9 +317,9 @@ On the preview: run I1 through 1×/3×/5×; open the scale dialog for PostgreSQL
 |---|---|---|
 | 09:00 | Overnight `--suite all` results on `rc-0` triaged; every failure gets an owner at the 09:15 stand-up | E4 (E4-D5A-01), all |
 | 09:15–11:00 | Fixes; G9 certificates; B4/B10 against the oracle; exports; T-22/T-23 | E1, E2, E3 |
-| 11:00 | Fix merge; repeat `--suite all` starts | E4 |
+| 11:00 | Fixes are at the top of the line; the repeat `--suite all` starts on it | E4 |
 | 11:00–12:30 | Replay recordings, judge publishing and the evidence-checking runner (E4-D5A-02); trace timeline, onboarding and the live replay picker (E2-D5A-02) | E4, E2 |
-| 12:30 | **Candidate cutoff.** The last D5A merges (G9, exports, replay) form the `rc-1` candidate commit. The final `--suite all` and the image job start on **that exact commit**, and nothing else merges before 14:00 | All; E4 runs |
+| 12:30 | **Candidate cutoff.** The last D5A commits at the top of the line (G9, exports, replay) form the `rc-1` candidate commit. The final `--suite all` and the image job start on **that exact commit**, and nothing else lands on the line before 14:00 | All; E4 runs |
 | 12:30–14:00 | T1 pre-staged (if not done earlier) and readiness checklist (E4-D5A-03); performance and accessibility measured on the candidate (E2-D5A-03) | E4, E2 |
 | 14:00 | **Checkpoint C5A**, then tag `rc-1` on the candidate commit only if green | All |
 

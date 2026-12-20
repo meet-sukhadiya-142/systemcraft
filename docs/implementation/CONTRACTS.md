@@ -8,7 +8,7 @@
 |---|---|
 | Freeze (D1 09:30–12:00) | E4 opens the `domain` PR from this file. E1 reviews engine/scenario/optimizer types, E2 reviews API and worker shapes, E3 reviews AI and job types, E4 reviews DB and errors. Merge = `domain@1.0.0`, tag `contracts-v1` |
 | Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, DAILY-PLAN §2), three engine fixtures: `packages/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `fixtures/llm/**` happy-path files; E4 commits `fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
-| Change after freeze | PR labelled `contract-change`, approved by every owner of an affected package (CODEOWNERS), bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
+| Change after freeze | A `contract-change` commit on the E4 day branch, moved to the top of the shared line first and approved in the day's pull request by every owner of an affected package (CODEOWNERS); it bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
 | Breaking changes | Not allowed after D4 18:00 except to fix a P0 defect; then announced at stand-up with a migration note |
 | Verification | CI job `contracts` (owner E4): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
@@ -2053,7 +2053,7 @@ Each check is **enabled on the day its producer delivers**. Before that day the 
 | # | Check | Real producer from |
 |---|---|---|
 | 1 | Parse every file in `packages/domain/fixtures/**`, `fixtures/api/**` and `fixtures/llm/**` with its Zod schema; the I1 fixture's total equals the sum of its eight line items in micro-USD | D1 |
-| 2 | Generate OpenAPI from the Fastify route schemas and fail on drift against the committed `docs/openapi.json` (regenerated in the same PR) | D1 |
+| 2 | Generate OpenAPI from the Fastify route schemas and fail on drift against the committed `docs/openapi.json` (regenerated in the same commit) | D1 |
 | 3 | Type-check the server routes against `packages/domain` (no `any` at route boundaries; ESLint rule) | D1 |
 | 4 | Edge IDs: `edgeId()` on two 40-character node IDs, collisions and the DSL parser always yields slugs ≤ 40 characters; a node swap target `queueWorker` is rejected | D1 |
 | 5 | Save round trip: verified, invalid and pending (forced timeout → explicit run → reload shows `verified`, no second version) | D1 (pending path D2) |

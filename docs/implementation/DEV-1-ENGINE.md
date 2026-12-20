@@ -20,7 +20,7 @@
 | Hard constraints | **Pure functions only:** no I/O, no clock, no randomness, no `Math.exp`, `Math.log`, `Math.pow`, `Math.sqrt` or `**` (A§8.2). **Inputs:** bundles and the pinned `PolicyContext` arrive as parameters. **Outputs:** scenario functions return a pure `ScenarioComputation` (no IDs, no clock); the server assigns IDs. **Failure mode:** invalid input never throws; it returns structured issues |
 | Depends on | **E4:** catalog/registry data verification (D2), pricing snapshot v1 (D2), oracle goldens (D2, D4), G5 rule data (D4), knowledge predicates and `PolicyContext` content (D4; stub until then). **E3:** the I1 mock fixtures (D1 13:00). Until they land, use the fixtures named in each task |
 | Consumed by | E2 preview worker (D2), E4 server routes (D1 onward), E3 pipelines (D3 onward), `tools/eval` (D4) |
-| Integration duties | Keep `evaluate()` and the scenario/optimizer signatures exactly as in [CONTRACTS.md](./CONTRACTS.md) §8. Publish the engine semver in every result. On any formula change, bump it and update the recorded result hashes in the same PR (expected values change only through the oracle log). Every rewrite creates edges with `edgeId()` |
+| Integration duties | Keep `evaluate()` and the scenario/optimizer signatures exactly as in [CONTRACTS.md](./CONTRACTS.md) §8. Publish the engine semver in every result. On any formula change, bump it and update the recorded result hashes in the same commit (expected values change only through the oracle log). Every rewrite creates edges with `edgeId()` |
 | Testing duties | Unit tests per archetype and formula, written **with** each feature. Golden suite runner (the oracle owns expected values). Property and metamorphic tests (B7): generators and properties added per archetype from D2, 1,000 seeded inputs run in both runtimes on D5A. Cross-runtime hash test. Hidden-input fuzzing (T-07). B4/B10 runners for T-12–T-14 |
 
 ## 2. Package layout you create
@@ -512,7 +512,7 @@ Run the golden suite and B10 against the T1 deployment through the API; compare 
 <a id="e1-d5p-02"></a>
 ### E1-D5P-02 · Engine defect fixes and live-trial support (2.5 h)
 
-Fix defects found by the eval and judge-path tests. Every formula change bumps the engine version and updates the recorded result hashes in the same PR. Expected golden values change only through E4's oracle log, never in your PR. Each such change triggers the parity check again. Support E3's live trials by checking that issued claims and scenario tools reference the right runs. (Errata 2026-12-19: 1.5 h of this allowance moved to E1-D5P-03; the D6 fix buffer is unchanged.)
+Fix defects found by the eval and judge-path tests. Every formula change bumps the engine version and updates the recorded result hashes in the same commit. Expected golden values change only through E4's oracle log, never in your PR. Each such change triggers the parity check again. Support E3's live trials by checking that issued claims and scenario tools reference the right runs. (Errata 2026-12-19: 1.5 h of this allowance moved to E1-D5P-03; the D6 fix buffer is unchanged.)
 
 <a id="e1-d5p-03"></a>
 ### E1-D5P-03 · B5 P0 slice: planted flaws, runner and adjudication (1.5 h)
