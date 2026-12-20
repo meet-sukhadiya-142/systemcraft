@@ -1,0 +1,7 @@
+{
+  "code": "E_ACCESS_DENIED",
+  "message": "The access code is not valid",
+  "details": [],
+  "nodeId": null,
+  "edgeId": null
+}

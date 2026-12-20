@@ -7,11 +7,13 @@ import {
   type Derivation,
   type DerivationResponse,
   type EngineInput,
+  type Issue,
   type ResolvedInput,
   type RunRequest,
   type RunResponse,
   type StoredRun,
 } from '@systemcraft/domain';
+import type { EngineApi } from '../compute/engine.js';
 import { graphVersions } from '../db/schema.js';
 import { newId } from '../ids.js';
 import { readableScopes, type Access } from '../security/access.js';
@@ -41,6 +43,11 @@ function assertEvaluableScenario(request: RunRequest): void {
       details: [{ field: '/scenario/kind' }],
     });
   }
+}
+
+/** G1 or G2 errors on an explicit evaluation: 422 with the engine's issues, and no run is stored. */
+export function graphInvalid(issues: Issue[]): AppError {
+  return new AppError('E_GRAPH_INVALID', 'The graph has validation errors', { details: issues });
 }
 
 async function inputOf(
@@ -83,7 +90,7 @@ export async function explicitRun(
   const { bundles } = deps.bundles;
   const issues = deps.engine.validate(input.doc, bundles);
   if (hasErrors(issues)) {
-    throw new AppError('E_GRAPH_INVALID', 'The graph has validation errors', { details: issues });
+    throw graphInvalid(issues);
   }
   const { inputHash } = deps.engine.canonicalise(input, bundles);
   const verifiesVersions = input.scenario === undefined;
@@ -173,6 +180,22 @@ function resolvedInputsOf(
   return resolved;
 }
 
+/** How one value of a stored result was derived, with the catalog inputs it cites and their provenance. */
+export function derivationOf(
+  engine: Pick<EngineApi, 'explain'>,
+  capacity: readonly CapacityEntry[],
+  result: ValidResult,
+  pointer: string,
+): DerivationResponse {
+  if (!Object.hasOwn(result.derivations, pointer)) {
+    throw new AppError('E_NOT_FOUND', `No derivation for ${pointer}`, {
+      details: [{ field: '/pointer' }],
+    });
+  }
+  const derivation = engine.explain(result, pointer);
+  return { pointer, derivation, resolvedInputs: resolvedInputsOf(derivation, capacity) };
+}
+
 export async function getDerivation(
   deps: ServiceDeps,
   access: Access,
@@ -180,16 +203,10 @@ export async function getDerivation(
   pointer: string,
 ): Promise<DerivationResponse> {
   const row = await findReadableRun(deps.db, runId, readableScopes(access));
-  const result = ValidResult.parse(row.result);
-  if (!Object.hasOwn(result.derivations, pointer)) {
-    throw new AppError('E_NOT_FOUND', `No derivation for ${pointer}`, {
-      details: [{ field: '/pointer' }],
-    });
-  }
-  const derivation = deps.engine.explain(result, pointer);
-  return {
+  return derivationOf(
+    deps.engine,
+    deps.bundles.bundles.catalog.capacity,
+    ValidResult.parse(row.result),
     pointer,
-    derivation,
-    resolvedInputs: resolvedInputsOf(derivation, deps.bundles.bundles.catalog.capacity),
-  };
+  );
 }

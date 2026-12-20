@@ -1,0 +1,34 @@
+{
+  "pointer": "/regimes/baseline/nodes/db/rho",
+  "derivation": {
+    "formulaId": "util.primaryReplica",
+    "expression": "λr/μr + λw/μw",
+    "inputs": {
+      "λr": "/regimes/baseline/nodes/db/offered/readRps",
+      "μr": "catalog:rdbms.postgres/sql.small/readsPerSec",
+      "λw": "/regimes/baseline/nodes/db/offered/writeRps",
+      "μw": "catalog:rdbms.postgres/sql.small/writesPerSec"
+    },
+    "value": 0.8
+  },
+  "resolvedInputs": [
+    {
+      "name": "μr",
+      "value": 500,
+      "source": {
+        "type": "organiser_assumption",
+        "rationale": "Chart row sql.small: 500 RPS, reads and writes alike (A§5.15)",
+        "retrievedAt": "2026-12-18"
+      }
+    },
+    {
+      "name": "μw",
+      "value": 500,
+      "source": {
+        "type": "organiser_assumption",
+        "rationale": "Chart row sql.small: 500 RPS, reads and writes alike (A§5.15)",
+        "retrievedAt": "2026-12-18"
+      }
+    }
+  ]
+}
