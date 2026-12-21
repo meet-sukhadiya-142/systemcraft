@@ -19,8 +19,9 @@ import {
   type LedgerRowStatus,
 } from '../budget.js';
 
-// In-memory doubles of the LLM client's ports (CONTRACTS §8, DEV-3 E3-D1-02) for tests. E4 implements the real ones
-// with PostgreSQL (DEV-4 §3.7); the ledger here follows the same reserve and settle rules in a single process.
+// In-memory doubles of the LLM client's ports (CONTRACTS §8, DEV-3 E3-D1-02) for tests and single-process local tools
+// (`pnpm llm:try`). E4 implements the real ones with PostgreSQL (DEV-4 §3.7); the ledger here follows the same reserve
+// and settle rules in a single process, so it never stands in for the team's shared gateway ledger.
 
 /** A deterministic, well-formed GD-11 ID: prefix + 16 base32 characters encoding n. */
 export function sequentialId(prefix: IdPrefix, n: number): string {

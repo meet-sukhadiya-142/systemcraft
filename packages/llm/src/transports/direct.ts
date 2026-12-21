@@ -12,9 +12,10 @@ import {
 } from '../port.js';
 import { utf8Bytes } from '../tokens.js';
 
-// Direct transport (DEV-3 §4, A§10.2): the openai SDK against the organisers' LiteLLM proxy. The SDK base is the
-// approved origin plus /v1, exactly once; the SDK never retries (the client is the one retry owner); TLS trusts the CA
-// bundle Node loads from NODE_EXTRA_CA_CERTS at start and is never disabled. Only this file imports `openai`.
+// Direct transport (DEV-3 §4, A§10.2): the openai SDK against the organisers' LiteLLM proxy (LLM_PROVIDER=crest) or, for
+// local testing with a developer's own key, the public OpenAI API (LLM_PROVIDER=openai, provider.ts). The SDK base is
+// the origin plus /v1, exactly once; the SDK never retries (the client is the one retry owner); TLS trusts the CA bundle
+// Node loads from NODE_EXTRA_CA_CERTS at start and is never disabled. Only this file imports `openai`.
 
 /** What the transport needs from an SDK client; tests inject a fake, so no test touches the network. */
 export type ChatClient = {
@@ -32,7 +33,9 @@ export type HeadersLike = { get(name: string): string | null };
 export type ChatRequestBody = {
   model: string;
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
-  max_tokens: number;
+  /** The output cap travels in exactly one of these (DirectTransportOptions.tokenLimitParam). */
+  max_tokens?: number;
+  max_completion_tokens?: number;
   temperature?: number;
   response_format:
     | {
@@ -107,12 +110,16 @@ function retryAfterMs(headers: HeadersLike | undefined): number | null {
   return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
 }
 
-/** A LiteLLM budget refusal is final (E_BUDGET_BLOCKED, never retried); 429, 5xx and transport failures retry. */
+/**
+ * A budget refusal is final (E_BUDGET_BLOCKED, never retried): LiteLLM's budget_exceeded, or OpenAI's 429
+ * insufficient_quota, which no retry can fix. Other 429s, 5xx and transport failures retry.
+ */
 export function classifyError(error: TransportErrorLike): TransportOutcome {
   const proxy = proxyHeaders(error.headers);
   const budget =
     error.type === 'budget_exceeded' ||
     error.code === 'budget_exceeded' ||
+    error.code === 'insufficient_quota' ||
     (error.status !== undefined && error.status < 500 && /budget/i.test(error.message ?? ''));
   if (budget) {
     return { kind: 'error', code: 'E_BUDGET_BLOCKED', retryable: false, retryAfterMs: null, proxy };
@@ -167,6 +174,11 @@ export type DirectTransportOptions = {
   strictSchema: (model: string) => boolean;
   /** Low temperature only where the route supports it; null leaves the provider default. */
   temperature: (model: string) => number | null;
+  /**
+   * Where the output cap goes: `max_tokens` for the gateway (default); `max_completion_tokens` for the OpenAI API,
+   * whose current models refuse `max_tokens`.
+   */
+  tokenLimitParam?: 'max_tokens' | 'max_completion_tokens';
   createClient?: CreateChatClient;
 };
 
@@ -189,7 +201,9 @@ export function createDirectTransport(options: DirectTransportOptions): Transpor
     return {
       model: request.model,
       messages: request.messages.map(({ role, content }) => ({ role, content })),
-      max_tokens: request.outputCap,
+      ...(options.tokenLimitParam === 'max_completion_tokens'
+        ? { max_completion_tokens: request.outputCap }
+        : { max_tokens: request.outputCap }),
       ...(temperature === null ? {} : { temperature }),
       response_format: options.strictSchema(request.model)
         ? {

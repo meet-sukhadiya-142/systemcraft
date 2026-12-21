@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./test-support": "./src/test-support/index.ts",
-    "./config/rates.json": "./config/rates.json"
+    "./config/rates.json": "./config/rates.json",
+    "./config/rates.openai.json": "./config/rates.openai.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

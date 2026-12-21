@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { RequirementSpec } from '@systemcraft/domain';
 import {
   budgetState,
   createDirectTransport,
+  createLlmClient,
+  liveSetup,
   loadLlmConfig,
   LlmConfigError,
   loadRatesCard,
@@ -15,8 +18,14 @@ import {
   type ClientOptions,
   type HeadersLike,
 } from '../src/index.js';
-import { InMemoryBudgetLedger } from '../src/test-support/index.js';
+import {
+  InMemoryBudgetLedger,
+  InMemoryLlmCache,
+  InMemoryLlmSpans,
+  InMemoryPromptStore,
+} from '../src/test-support/index.js';
 import rates from '../config/rates.json' with { type: 'json' };
+import openaiRates from '../config/rates.openai.json' with { type: 'json' };
 
 const ORIGIN = 'https://gateway.example.test';
 const ROUTES = JSON.stringify({ extract: { primary: 'm-fast', fallback: null } });
@@ -27,9 +36,17 @@ const DIRECT = {
   MODEL_ROUTES: ROUTES,
   LLM_BUDGET_USD: '10',
 };
+const OPENAI_ROUTES = JSON.stringify({ extract: { primary: 'gpt-4.1-mini', fallback: null } });
+const OPENAI = {
+  APP_ENV: 'local',
+  LLM_TRANSPORT: 'direct',
+  LLM_PROVIDER: 'openai',
+  OPENAI_API_KEY: 'sk-test-openai-key',
+  OPENAI_MODEL_ROUTES: OPENAI_ROUTES,
+};
 
 describe('startup validation (E3-D1-02)', () => {
-  it('accepts fixture as the only transport on local and preview', () => {
+  it('accepts fixture on local and preview, and nothing else on preview', () => {
     expect(loadLlmConfig({ APP_ENV: 'local', LLM_TRANSPORT: 'fixture' })).toEqual({
       transport: 'fixture',
       appEnv: 'local',
@@ -56,9 +73,10 @@ describe('startup validation (E3-D1-02)', () => {
     }
   });
 
-  it('accepts direct only on spike and crest with every gateway variable present', () => {
+  it('accepts the gateway (LLM_PROVIDER=crest, the default) only on spike and crest with every gateway variable', () => {
     expect(loadLlmConfig({ APP_ENV: 'crest', ...DIRECT })).toMatchObject({
       transport: 'direct',
+      provider: 'crest',
       baseUrl: ORIGIN,
       apiKeyDemo: null,
       routes: { extract: { primary: 'm-fast' } },
@@ -92,11 +110,68 @@ describe('startup validation (E3-D1-02)', () => {
     ).toThrow('MODEL_ROUTES');
   });
 
+  it('LLM_PROVIDER=openai calls the OpenAI API with your own key, on local only', () => {
+    expect(loadLlmConfig(OPENAI)).toEqual({
+      transport: 'direct',
+      provider: 'openai',
+      appEnv: 'local',
+      baseUrl: 'https://api.openai.com',
+      apiKey: 'sk-test-openai-key',
+      apiKeyDemo: null,
+      routes: { extract: { primary: 'gpt-4.1-mini', fallback: null } },
+      budgetUsd: 10,
+    });
+    // The key may stay in .env while fixtures run: only LLM_TRANSPORT decides whether a call is made.
+    expect(loadLlmConfig({ ...OPENAI, LLM_TRANSPORT: 'fixture' })).toEqual({
+      transport: 'fixture',
+      appEnv: 'local',
+    });
+    expect(() => loadLlmConfig({ ...OPENAI, LLM_PROVIDER: undefined })).toThrow(
+      'needs LLM_PROVIDER=openai',
+    );
+    expect(() => loadLlmConfig({ ...OPENAI, OPENAI_API_KEY: undefined })).toThrow(
+      'OPENAI_API_KEY is required',
+    );
+    expect(() => loadLlmConfig({ ...OPENAI, OPENAI_MODEL_ROUTES: '[]' })).toThrow(
+      'OPENAI_MODEL_ROUTES must',
+    );
+    expect(() => loadLlmConfig({ ...OPENAI, LLM_PROVIDER: 'gemini' })).toThrow(
+      'LLM_PROVIDER must be crest or openai',
+    );
+  });
+
+  it('keeps the gateway on approved hosts and OpenAI off preview, the probe and T1', () => {
+    expect(() => loadLlmConfig({ ...OPENAI, LLM_PROVIDER: 'crest' })).toThrow(
+      'approved Crest host',
+    );
+    expect(() => loadLlmConfig({ ...OPENAI, LLM_API_KEY: 'team-key' })).toThrow(
+      'LLM_API_KEY must be absent',
+    );
+    for (const name of ['OPENAI_API_KEY', 'OPENAI_MODEL_ROUTES', 'LLM_PROVIDER']) {
+      expect(() =>
+        loadLlmConfig({ APP_ENV: 'preview', LLM_TRANSPORT: 'fixture', [name]: 'openai' }),
+      ).toThrow(`${name} must be absent when APP_ENV=preview`);
+    }
+    for (const appEnv of ['spike', 'crest']) {
+      expect(() => loadLlmConfig({ APP_ENV: appEnv, ...DIRECT, LLM_PROVIDER: 'openai' })).toThrow(
+        'LLM_PROVIDER=openai is for local testing',
+      );
+      expect(() => loadLlmConfig({ APP_ENV: appEnv, ...DIRECT, OPENAI_API_KEY: 'sk-x' })).toThrow(
+        'OPENAI_API_KEY must be absent',
+      );
+    }
+  });
+
   it('never prints a value in a violation', () => {
     try {
       loadLlmConfig({ APP_ENV: 'local', LLM_TRANSPORT: 'fixture', LLM_API_KEY: 'secret-value' });
     } catch (error) {
       expect(String(error)).not.toContain('secret-value');
+    }
+    try {
+      loadLlmConfig({ APP_ENV: 'preview', LLM_TRANSPORT: 'fixture', OPENAI_API_KEY: 'sk-secret' });
+    } catch (error) {
+      expect(String(error)).not.toContain('sk-secret');
     }
   });
 });
@@ -149,6 +224,18 @@ describe('rates card (config/rates.json)', () => {
         (model) => model.rate === null && model.billingBound === null,
       ),
     ).toBe(true);
+  });
+});
+
+describe('OpenAI rates card (config/rates.openai.json)', () => {
+  it("prices every model at OpenAI's published rate with a one-attempt bound it serves itself", () => {
+    const card = loadRatesCard(openaiRates);
+    expect(card.hardCaps).toBeNull();
+    expect(card.proxyHeaders?.omittedAttemptCountsMeanZero).toBe(true);
+    for (const [model, entry] of Object.entries(card.models)) {
+      expect(entry.rate?.source, model).toContain('developers.openai.com/api/docs/pricing');
+      expect(entry.billingBound, model).toMatchObject({ maxAttempts: 1, servedBy: [model] });
+    }
   });
 });
 
@@ -360,6 +447,146 @@ describe('direct transport (no network: the SDK client is injected)', () => {
       code: 'E_GATEWAY_UNAVAILABLE',
       retryable: true,
       retryAfterMs: 2_000,
+    });
+  });
+});
+
+describe('provider switch (LLM_PROVIDER, liveSetup)', () => {
+  const SPEC: RequirementSpec = {
+    domain: 'flash_sale',
+    summary: 'Flash-sale checkout',
+    capabilities: [],
+    stated: [],
+    unmapped: [],
+    assumptions: [],
+  };
+
+  function fakeOpenAi(
+    bodies: unknown[],
+    options: ClientOptions[],
+  ): (o: ClientOptions) => ChatClient {
+    return (created) => {
+      options.push(created);
+      return {
+        complete: (body) => {
+          bodies.push(body);
+          return Promise.resolve({
+            data: {
+              choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(SPEC) } }],
+              usage: { prompt_tokens: 1_000, completion_tokens: 200 },
+            },
+            headers: { get: () => null },
+          });
+        },
+      };
+    };
+  }
+
+  it('OpenAI gets its own origin, key, routes and rates, and the output cap as max_completion_tokens', () => {
+    const config = loadLlmConfig(OPENAI);
+    if (config.transport !== 'direct') throw new Error('expected a live configuration');
+    const options: ClientOptions[] = [];
+    const setup = liveSetup(config, { createClient: fakeOpenAi([], options) });
+    expect(options).toEqual([
+      {
+        baseURL: 'https://api.openai.com/v1',
+        apiKey: 'sk-test-openai-key',
+        maxRetries: 0,
+        timeout: 30_000,
+      },
+    ]);
+    expect(setup.routes).toEqual({ extract: { primary: 'gpt-4.1-mini', fallback: null } });
+    expect(setup.rates.version).toBe('rates-openai-2026-12-21');
+    expect(setup.demoKey).toBe(false);
+    const request = {
+      task: 'extract' as const,
+      model: 'gpt-4.1-mini',
+      messages: [{ role: 'user' as const, content: 'hi' }],
+      schemaName: 'RequirementSpec',
+      jsonSchema: {},
+      outputCap: 800,
+      promptVersion: 'extract@v1',
+      tags: [],
+      keyClass: 'main' as const,
+    };
+    expect(JSON.parse(setup.transport.prepare(request).body)).toMatchObject({
+      max_completion_tokens: 800,
+      response_format: { type: 'json_object' },
+    });
+    const crest = loadLlmConfig({ APP_ENV: 'crest', ...DIRECT });
+    if (crest.transport !== 'direct') throw new Error('expected a live configuration');
+    const gateway = liveSetup(crest, { createClient: fakeOpenAi([], []) });
+    expect(gateway.rates.version).toBe('rates-v0');
+    expect(
+      JSON.parse(gateway.transport.prepare({ ...request, model: 'm-fast' }).body),
+    ).toMatchObject({ max_tokens: 800 });
+  });
+
+  it('settles an OpenAI call from its usage at the published rate, with no proxy headers', async () => {
+    const config = loadLlmConfig(OPENAI);
+    if (config.transport !== 'direct') throw new Error('expected a live configuration');
+    const bodies: unknown[] = [];
+    const setup = liveSetup(config, { createClient: fakeOpenAi(bodies, []) });
+    const ledger = new InMemoryBudgetLedger();
+    const client = createLlmClient({
+      environment: 'local',
+      scope: { projectId: 'prj_aaaaaaaaaaaaaaaa', jobId: null, attempt: null },
+      transport: setup.transport,
+      routes: setup.routes,
+      rates: setup.rates,
+      ledger,
+      spans: new InMemoryLlmSpans(),
+      prompts: new InMemoryPromptStore(),
+      cache: new InMemoryLlmCache(),
+    });
+    const result = await client.call({
+      task: 'extract',
+      schema: RequirementSpec,
+      promptVersion: 'extract@v1',
+      retrievalManifest: null,
+      projectId: 'prj_aaaaaaaaaaaaaaaa',
+      contextHash: 'a'.repeat(64),
+      tags: ['cli'],
+      messages: [{ role: 'user', content: 'Flash-sale checkout at 2,000 RPS. Answer in JSON.' }],
+    });
+    expect(result).toMatchObject({ status: 'ok', origin: 'live', value: SPEC });
+    // 1,000 input tokens × $0.40/M + 200 output tokens × $1.60/M = $0.00072 = 720 micro-USD.
+    expect(result.costMicroUsd).toBe(720);
+    expect(ledger.rows.map((row) => [row.status, row.meta?.costSource])).toEqual([
+      ['settled', 'usage_rates'],
+    ]);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('treats OpenAI insufficient_quota as a final budget block, never retried', async () => {
+    const transport = createDirectTransport({
+      baseUrl: 'https://api.openai.com',
+      apiKey: 'sk-test',
+      apiKeyDemo: null,
+      timeoutMs: 1_000,
+      strictSchema: () => false,
+      temperature: () => null,
+      tokenLimitParam: 'max_completion_tokens',
+      createClient: () => ({
+        complete: () =>
+          Promise.reject({ status: 429, code: 'insufficient_quota', message: 'quota' }),
+      }),
+    });
+    const prepared = transport.prepare({
+      task: 'extract',
+      model: 'gpt-4.1-mini',
+      messages: [],
+      schemaName: 'RequirementSpec',
+      jsonSchema: {},
+      outputCap: 800,
+      promptVersion: 'extract@v1',
+      tags: [],
+      keyClass: 'main',
+    });
+    expect(await prepared.send(new AbortController().signal)).toMatchObject({
+      kind: 'error',
+      code: 'E_BUDGET_BLOCKED',
+      retryable: false,
     });
   });
 });

@@ -1,0 +1,117 @@
+{
+  "version": "rates-openai-2026-12-21",
+  "estimateOverheadTokens": 2048,
+  "models": {
+    "gpt-4o-mini": {
+      "rate": {
+        "inputUsdPerMTok": "0.15",
+        "outputUsdPerMTok": "0.60",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-4o-mini"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    },
+    "gpt-4o": {
+      "rate": {
+        "inputUsdPerMTok": "2.50",
+        "outputUsdPerMTok": "10.00",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-4o"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    },
+    "gpt-4.1-mini": {
+      "rate": {
+        "inputUsdPerMTok": "0.40",
+        "outputUsdPerMTok": "1.60",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-4.1-mini"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    },
+    "gpt-4.1": {
+      "rate": {
+        "inputUsdPerMTok": "2.00",
+        "outputUsdPerMTok": "8.00",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-4.1"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    },
+    "gpt-5.4-mini": {
+      "rate": {
+        "inputUsdPerMTok": "0.75",
+        "outputUsdPerMTok": "4.50",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-5.4-mini"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    },
+    "gpt-6-luna": {
+      "rate": {
+        "inputUsdPerMTok": "0.10",
+        "outputUsdPerMTok": "0.50",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier, short context: the input guard caps prompts at 100,000 tokens)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-6-luna"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    },
+    "gpt-6.1-terra": {
+      "rate": {
+        "inputUsdPerMTok": "1.00",
+        "outputUsdPerMTok": "5.00",
+        "source": "https://developers.openai.com/api/docs/pricing (Standard tier, short context: the input guard caps prompts at 100,000 tokens)",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": {
+        "overheadTokens": 256,
+        "maxAttempts": 1,
+        "servedBy": ["gpt-6.1-terra"],
+        "source": "Direct OpenAI API: one billed attempt per call (no proxy, SDK retries off); prompt tokens never exceed the request's UTF-8 bytes plus chat framing",
+        "confirmedAt": "2026-12-21"
+      }
+    }
+  },
+  "hardCaps": null,
+  "proxyHeaders": {
+    "omittedAttemptCountsMeanZero": true,
+    "source": "No proxy on the direct OpenAI API: the attempt that answered is the only billed one, so absent LiteLLM attempt headers mean 0 retries and fallbacks",
+    "confirmedAt": "2026-12-21"
+  }
+}
