@@ -89,7 +89,7 @@ systemcraft/
 | `pnpm dev` | Web (Vite, 5173) and server (`tsx watch`, 3000) together; needs `pnpm db:up` first |
 | `pnpm db:up` / `pnpm db:down` | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db` / `down` |
 | `pnpm db:generate` / `pnpm db:migrate` | `drizzle-kit generate` / apply migrations [GD-19] |
-| `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm lint:layers`, `pnpm format` | Build; `tsc --noEmit` per package; ESLint + Prettier check; dependency-cruiser; Prettier write |
+| `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm lint:layers`, `pnpm format` | Build; `tsc --noEmit` per package, then `tsc -p e2e` for the Playwright suite; ESLint + Prettier check; dependency-cruiser; Prettier write |
 | `pnpm test`, `pnpm test:golden`, `pnpm test:property`, `pnpm test:e2e` | Vitest unit; oracle goldens; fast-check properties; Playwright |
 | `pnpm contracts` | CONTRACTS §10 checks: fixtures parse, OpenAPI drift, LLM schema denylist, move registry |
 | `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale) |
@@ -221,7 +221,7 @@ CI and the Dockerfile install the same pinned pnpm the same way (`npm install -g
 |---|---|
 | One package's tests | `pnpm --filter @systemcraft/engine test` |
 | Goldens, properties, layers | `pnpm test:golden`, `pnpm test:property`, `pnpm lint:layers` |
-| E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3000 with `LLM_TRANSPORT=fixture`) |
+| E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3000 with `APP_ENV=local` and `LLM_TRANSPORT=fixture`; it reads `APP_ACCESS_CODE`, `SESSION_SECRET` and the migrated `DATABASE_URL` from the environment or `.env`; install Chromium once with `pnpm exec playwright install chromium`) |
 | The whole stack in containers | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build` |
 | Reset the local database | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down -v && pnpm db:up && pnpm db:migrate` |
 | psql shell | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml exec db psql -U systemcraft systemcraft` |
@@ -250,7 +250,7 @@ Each stage blocks merges from its **Starts** day. Before that it runs against fi
 | 12 | Optimiser proofs (T-12–T-14) | `pnpm eval run --suite b4,b10` (B4's 6 proved cases with the controls reported separately; B10 winner and proof coverage) | Yes | D4 (no G9), D5A (with G9) |
 | 13 | AI checks (T-22, T-23) and B6 | `pnpm eval run --suite t22,t23,b6` (fixture transport) | Yes | D3 (b6), D4 (t22, t23) |
 | 14 | Audit | `pnpm audit --prod --audit-level high` | Report on PRs; blocks release tags [GD-15] | D1 |
-| 15 | E2E | `pnpm test:e2e` on the built image; the judge path grows daily and is full from D5A (DAILY-PLAN §1.1) | Required before each preview deploy | D1 |
+| 15 | E2E | `pnpm test:e2e` after `pnpm build`: Playwright starts the built server (`node apps/server/dist/main.js`, which serves `apps/web/dist`) against a migrated PostgreSQL; the judge path grows daily and is full from D5A (DAILY-PLAN §1.1) | Required before each preview deploy | D1 |
 | 16 | Image smoke test | `infra/smoke.sh`: `docker save`/`load` round trip, then from the runtime image `--check-config`, `migrate`, `/healthz` and `/readyz`, static `index.html`, an engine run (worker thread), a fixture job (from D3) and every CLI entry point | Yes on `main` and tags | D1 |
 | 17 | Image and deploy | build image, record image ID, deploy preview | `main` only | D1 |
 | 18 | Release gate | `pnpm eval run --suite all --env preview` on the exact commit to be tagged: every hard suite present, non-empty and not quarantined. T-06 is manual (D5 PM) and gates the release status, not the `rc-1` tag | Blocks `rc-*` and `release-*` tags | D4 (`rc-0`, overnight) |
