@@ -1,6 +1,6 @@
 # Contracts · shared models, API, events, interfaces and database
 
-> **Planned freeze: Day 1 by 12:00.** This document specifies `packages/domain` v1.0.0 (Zod schemas + inferred TypeScript types); it is not an implemented API. Types marked **[A§11.1]** are copied from ARCHITECTURE.md §11.1; **[GD]** fills in guide-level details. [A§14.5](../ARCHITECTURE.md#delivery-scope) sets delivery scope. A change to any contract follows §1.
+> **Planned freeze: Day 1 by 12:00.** This document specifies `packages/domain` v1.1.0 (Zod schemas + inferred TypeScript types): v1.0.0 was frozen as `contracts-v1`, and each later change is marked **[contract-change 1.1.0]** where it applies. Types marked **[A§11.1]** are copied from ARCHITECTURE.md §11.1; **[GD]** fills in guide-level details. [A§14.5](../ARCHITECTURE.md#delivery-scope) sets delivery scope. A change to any contract follows §1.
 
 ## 1. Freeze and change process
 
@@ -8,7 +8,7 @@
 |---|---|
 | Freeze (D1 09:30–12:00) | E4 opens the `domain` PR from this file. E1 reviews engine/scenario/optimizer types, E2 reviews API and worker shapes, E3 reviews AI and job types, E4 reviews DB and errors. Merge = `domain@1.0.0`, tag `contracts-v1` |
 | Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, DAILY-PLAN §2), three engine fixtures: `packages/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `fixtures/llm/**` happy-path files; E4 commits `fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
-| Change after freeze | A `contract-change` commit on the E4 day branch, moved to the top of the shared line first and approved in the day's pull request by every owner of an affected package (CODEOWNERS); it bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
+| Change after freeze | A `contract-change` commit on the E4 day branch, moved to the top of the shared line first and approved in the day's pull request by every owner of an affected package (CODEOWNERS); it bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same commit |
 | Breaking changes | Not allowed after D4 18:00 except to fix a P0 defect; then announced at stand-up with a migration note |
 | Verification | CI job `contracts` (owner E4): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
@@ -799,7 +799,9 @@ type ParsedSpan = { inputId: string; span: [number, number]; value: number; unit
 // Every offered option is representable by the engine (finding 17). There is no "leave latency unconstrained": the engine
 // needs a numeric maxLatencyMs. A value fixed by an answer gets origin 'user', and a default never overwrites it.
 type ClarificationOption =
-  | { kind: 'use_span'; spanIndex: number; label: string }                  // bind that span's value to the item's field
+  | { kind: 'use_span'; spanIndex: number; field?: string; label: string }  // bind that span's value to the item's field, or to
+                                                                            // `field` [contract-change 1.1.0]: a span with several
+                                                                            // candidate fields gets one option per candidate
   | { kind: 'use_value'; value: number; unit: string; label: string }       // e.g. "use 300 ms as the mean-latency target"
   | { kind: 'typed'; unit: string; min: number; max: number; label: string } // the user types the value
   | { kind: 'not_a_requirement'; spanIndex: number; label: string };        // reject a span (never offered for a required field)
@@ -921,9 +923,14 @@ type Counterfactual = { ruleId: 'COST-04' | 'COST-06'; nodeId: string; change: '
                         currentMicroUsd: number; alternativeMicroUsd: number | null; alternativeRunId: string };
 // [errata 2026-12-21] status is 'needs_confirmation' exactly when the clarification has items. A typed answer has no source
 // span; origin 'user' marks every answered value, and a default never overwrites it.
+// [contract-change 1.1.0] `subject` names the capability a per-sink input belongs to (whose rateLimitRps); `assumed` lists
+// the domain-profile defaults G0 applied last (DEV-3 E3-D1-04 step 6), only to fields still unset, never repeating a
+// resolved field. A 1.0.0 report without `assumed` parses with an empty list.
 type G0Report = { spans: ParsedSpan[];                     // every parsed quantity, bound, rejected or queried
                   resolved: { name: RequirementSpec['stated'][number]['name']; value: number; unit: string;
-                              span: [number, number] | null; origin: 'draft' | 'user' }[];
+                              span: [number, number] | null; origin: 'draft' | 'user'; subject?: CapabilityId }[];
+                  assumed: { name: RequirementSpec['stated'][number]['name']; value: number; unit: string;
+                             origin: 'profile_default' }[];
                   missing: string[]; conflicts: { name: string; spans: [number, number][] }[];
                   status: 'pass' | 'needs_confirmation'; clarification: Clarification | null };
 type CoverageReport = { capabilities: { id: CapabilityId; level: 'must' | 'should'; status: 'covered' | 'gap'; evidence: string[] }[];
@@ -1739,7 +1746,7 @@ interface PreviewWorkerApi {
 | `canonicalise(input, bundles): { json: string; inputHash: string }` | engine (E1) | server (run cache), eval |
 | `explain(result: ValidResult, pointer: string): Derivation` — defined for pointers in `result.derivations`; callers check first (the server answers 404, the worker `null`) | engine (E1) | server derivations route, worker |
 | `validate(doc, bundles): Issue[]` (G1, G2) | engine (E1) | server saves, ai (draft repair), import |
-| `crossCheckExtraction(text, spec, ctx: { answers, profile, requiredInputs }): G0Report` — a draft with answers re-runs G0 on the same text (errata 2026-12-21) | quality (E3) | ai draft/advisor |
+| `crossCheckExtraction(text, spec, ctx: { answers, profile, requiredInputs, clarificationId? }): G0Report` — a draft with answers re-runs G0 on the same text (errata 2026-12-21); `clarificationId` is the server-generated `clr_` ID G0 stamps on a clarification it raises, because a pure function cannot mint one, and G0 throws without it rather than invent one [contract-change 1.1.0] | quality (E3) | ai draft/advisor |
 | `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` | knowledge (E4; the `apigw_to_alb` predicate by E1) | quality G4, scenarios eligibility, optimizer search, worker |
 | `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (E4) | ai draft, server project view, worker |
 | `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (E1 engine-facing rules, E4 catalogue data) | worker, server saves, ai |

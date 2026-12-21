@@ -119,10 +119,14 @@ export type ParsedSpan = z.infer<typeof ParsedSpan>;
 
 /** Every offered option is representable by the engine; there is no "leave latency unconstrained". */
 export const ClarificationOption = z.discriminatedUnion('kind', [
-  /** Bind that span's value to the item's field. */
+  /**
+   * Bind that span's value to the item's field, or to `field` when the span has several candidate fields
+   * ([contract-change 1.1.0]: one option per candidate, so the user picks the field).
+   */
   z.strictObject({
     kind: z.literal('use_span'),
     spanIndex: z.number().int().nonnegative(),
+    field: Id.optional(),
     label: z.string(),
   }),
   z.strictObject({
@@ -585,8 +589,24 @@ export const G0Report = z
         span: TextSpan.nullable(),
         /** 'user' when a clarification answer fixed it; a default never overwrites it. */
         origin: InputOrigin.extract(['draft', 'user']),
+        /** [contract-change 1.1.0] The capability a per-sink input belongs to (e.g. whose `rateLimitRps`). */
+        subject: CapabilityId.optional(),
       }),
     ),
+    /**
+     * [contract-change 1.1.0] Step 6: domain-profile defaults (workload and constraints), applied last and only to
+     * fields that are still unset, each shown as "Assumed". A field in `resolved` is never repeated here.
+     */
+    assumed: z
+      .array(
+        z.strictObject({
+          name: StatedInputName,
+          value: z.number(),
+          unit: z.string(),
+          origin: z.literal('profile_default'),
+        }),
+      )
+      .default([]),
     missing: z.array(z.string()),
     conflicts: z.array(z.strictObject({ name: z.string(), spans: z.array(TextSpan) })),
     status: z.enum(['pass', 'needs_confirmation']),

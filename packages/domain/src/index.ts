@@ -1,5 +1,5 @@
 // @systemcraft/domain: the contracts-v1 types (CONTRACTS.md §2–§8). Every other package imports its shapes from here.
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export * from './ids.js';
 export * from './canonical.js';

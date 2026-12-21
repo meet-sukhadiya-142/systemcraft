@@ -12,6 +12,7 @@ import {
   CoveredRange,
   DeclaredSpace,
   EdgeRule,
+  ClarificationOption,
   G0Report,
   JobInput,
   JobOutcome,
@@ -682,6 +683,52 @@ describe('AI and job contracts', () => {
       clarification: null,
     };
     expect(G0Report.safeParse(answered).success).toBe(true);
+  });
+
+  it('1.1.0 is additive: a 1.0.0 G0 report still parses, with no profile defaults', () => {
+    const report = {
+      spans: [],
+      resolved: [{ name: 'rps', value: 2000, unit: 'rps', span: [0, 9], origin: 'draft' }],
+      missing: [],
+      conflicts: [],
+      status: 'pass',
+      clarification: null,
+    };
+    expect(G0Report.parse(report).assumed).toEqual([]);
+  });
+
+  it('lists profile defaults as assumed, binds a per-sink input to its subject and offers one field per candidate', () => {
+    const report = G0Report.parse({
+      spans: [],
+      resolved: [
+        {
+          name: 'rateLimitRps',
+          value: 500,
+          unit: 'rps',
+          span: [4, 11],
+          origin: 'draft',
+          subject: 'payment_provider',
+        },
+      ],
+      assumed: [{ name: 'maxLatencyMs', value: 300, unit: 'ms', origin: 'profile_default' }],
+      missing: [],
+      conflicts: [],
+      status: 'pass',
+      clarification: null,
+    });
+    expect(report.assumed.map((input) => input.origin)).toEqual(['profile_default']);
+    expect(report.resolved[0]?.subject).toBe('payment_provider');
+    expect(
+      G0Report.safeParse({ ...report, assumed: [{ ...report.assumed[0], origin: 'user' }] })
+        .success,
+    ).toBe(false);
+    const option = {
+      kind: 'use_span',
+      spanIndex: 0,
+      field: 'asyncTargetSec',
+      label: 'Use as queue age',
+    };
+    expect(ClarificationOption.parse(option)).toEqual(option);
   });
 
   it('pins versions on an assistant message only (A§12.5)', () => {

@@ -147,6 +147,12 @@ export type CrossCheckExtractionFn = (
     answers: ClarificationAnswers | null;
     profile: DomainProfile | null;
     requiredInputs: PatternInput[];
+    /**
+     * [contract-change 1.1.0] The server-generated `clr_` ID (GD-11) that G0 stamps on a clarification it raises: G0
+     * is pure and cannot mint one. A caller that may receive a clarification passes it; G0 throws a RangeError rather
+     * than invent an ID when it must raise one without it.
+     */
+    clarificationId?: string;
   },
 ) => G0Report;
 /** knowledge (E4; the apigw_to_alb predicate by E1) */
