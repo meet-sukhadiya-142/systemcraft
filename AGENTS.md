@@ -104,14 +104,15 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 - **Registry: public npm only.** Install from `https://registry.npmjs.org/` on every machine; Windows, CI and Docker cannot reach a corporate mirror. `pnpm-workspace.yaml` commits the registry and `.npmrc` is git-ignored. If this machine's npm config points at a mirror, override it for the project only (`npm_config_userconfig` to a file with just the registry line, plus `npm_config_registry` and `pnpm_config_registry`), never with `npm config set`. Before installing, `npm config get registry` and `pnpm config get registry` must print the public URL, and nothing in the lockfile may name a mirror. On a public-registry error, stop and ask; never disable TLS checks. Details in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration).
 - **No global installs?** Keep Node and pnpm in a git-ignored `.toolchain/` and source its `env.sh` before every command (REPO §2).
 - **Available scripts:**
-  - `pnpm build`, `dev`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format`, `test` and `contracts`;
+  - `pnpm build`, `dev`, `typecheck` (also type-checks `e2e/`), `lint` (ESLint and Prettier check), `lint:layers`, `format`, `test` and `contracts`;
+  - `test:e2e` (Playwright, E2-D1): run `pnpm build` first; it starts the built server itself (`node apps/server/dist/main.js` with `APP_ENV=local`, `LLM_TRANSPORT=fixture`) and needs `APP_ACCESS_CODE`, `SESSION_SECRET` and a migrated `DATABASE_URL` from the environment or `.env`. Install Chromium once with `pnpm exec playwright install chromium` (REPO §7);
   - `db:up`, `db:down` and `db:migrate` (PostgreSQL 16 in Docker), and `db:generate`;
   - the generators `openapi:gen`, `fixtures:api` and `bundles:manifest`, each with `--check`;
   - `fixtures:new <task> <scenarioId>` (E3-D1-03): writes a validated `fixtures/llm/<task>/<scenarioId>/1.json` skeleton and never overwrites a file.
-- **Not yet available,** planned with their tasks: `test:property`, `test:golden`, `test:e2e`, `data:check`, `samples:build`, `docs:gen` and the other tools.
+- **Not yet available,** planned with their tasks: `test:property`, `test:golden`, `data:check`, `samples:build`, `docs:gen` and the other tools.
 - **Before every commit,** run what CI's Checks job runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, the generators with `--check`, and `pnpm build`.
   - Database tests need `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without it they skip locally, visibly, and fail in CI.
-  - Add `pnpm test:property`, `pnpm test:golden` and `pnpm test:e2e` as they land.
+  - CI runs `pnpm test:e2e` in its own job on `main` and tags; run it locally before a UI change lands. Add `pnpm test:property` and `pnpm test:golden` as they land.
 - **Image smoke test** (needs Docker): `docker build -f infra/Dockerfile -t systemcraft:local . && bash infra/smoke.sh systemcraft:local`. On Windows, run it in Git Bash. A check whose producer hasn't landed prints `PENDING`; see REPO §8.
 - **One package:** `pnpm --filter @systemcraft/<package> test`.
 - **Generated files:** after changing routes, schemas, bundles, samples or reference data, run `pnpm openapi:gen`, `pnpm fixtures:api`, `pnpm bundles:manifest`, `pnpm samples:build` or `pnpm docs:gen`. CI fails on stale artefacts.

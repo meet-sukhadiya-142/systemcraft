@@ -9,11 +9,12 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc -p e2e",
     "lint": "eslint . && prettier --check .",
     "lint:layers": "depcruise apps packages tools --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "contracts": "vitest run packages/domain/test apps/server/test/contracts apps/server/test/db/schema-contract apps/server/test/http/versions.db && pnpm openapi:gen --check",
     "db:up": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db",
     "db:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down",
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "dependency-cruiser": "18.9.1",
     "eslint": "10.17.0",
