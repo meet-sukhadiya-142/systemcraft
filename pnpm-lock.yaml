@@ -288,7 +288,17 @@ importers:
 
   apps/web: {}
 
-  packages/ai: {}
+  packages/ai:
+    dependencies:
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@systemcraft/llm':
+        specifier: workspace:*
+        version: link:../llm
+      '@systemcraft/quality':
+        specifier: workspace:*
+        version: link:../quality
 
   packages/catalog:
     dependencies:
@@ -336,7 +346,11 @@ importers:
 
   packages/optimizer: {}
 
-  packages/quality: {}
+  packages/quality:
+    dependencies:
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../domain
 
   packages/scenarios: {}
 
