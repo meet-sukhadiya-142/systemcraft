@@ -156,7 +156,7 @@ apps/web/src/
 <a id="e2-d1-04"></a>
 ### E2-D1-04 · Catalog-driven palette with drag and drop (1.5 h)
 
-- **What.** `Palette` from `GET /api/catalog`. The route serves the real catalog only once E1-D1-02 wires `loadBundles`; until then the server does not start, so use `fixtures/api/catalog.json`, which holds labelled `*-fixture-d1` stub variants.
+- **What.** `Palette` from `GET /api/catalog`, which serves E1's catalog through `loadBundles` (E1-D1-02, wired by E4-D1-05); component tests use `fixtures/api/catalog.json`, generated from the same data: the 13 P0 stub variants labelled `fixture: true`.
   - Groups by family in A§5.2 order; each family expands into its capability levels (e.g. Load balancer ▸ DNS · L4 NLB · L7 ALB · Global).
   - A filter box and ⌘K search over label, family and variant ID.
   - Dragging to the canvas creates a node with `defaults` and `defaultTier`.
