@@ -1,25 +1,46 @@
 import { Link, useParams } from 'react-router';
-import { errorMessage } from '../api/client';
-import { useProject } from '../api/queries';
+import { useProjectStore } from '../store/projectStore';
+import { useUndoShortcuts } from '../store/useUndoShortcuts';
+import { ProjectHeader } from './ProjectHeader';
+import { useLeaveGuard, useOpenProject } from './useProjectSession';
 
-/** The project route. The editor (store, canvas, palette and inspector) mounts here from E2-D1-02 on. */
+/** The editor: the project's head opened into the store. */
 export function ProjectPage() {
   const { projectId = '' } = useParams();
-  const project = useProject(projectId);
-  return (
-    <div className="flex flex-col gap-2 p-6">
-      <Link to="/" className="text-sm hover:underline">
-        ← All projects
-      </Link>
-      {project.isPending ? (
-        <p role="status">Opening the project…</p>
-      ) : project.isError ? (
+  useOpenProject(projectId);
+  const leave = useLeaveGuard();
+  useUndoShortcuts();
+  const status = useProjectStore((state) => state.sync.status);
+  const loadError = useProjectStore((state) => state.sync.loadError);
+  const ready = useProjectStore(
+    (state) => state.sync.projectId === projectId && state.sync.status === 'ready',
+  );
+
+  if (status === 'error') {
+    return (
+      <div className="flex flex-col gap-2 p-6">
         <p role="alert" className="text-destructive">
-          {errorMessage(project.error)}
+          {loadError}
         </p>
-      ) : (
-        <h1 className="text-xl font-semibold">{project.data.project.name}</h1>
-      )}
+        <Link to="/" className="text-sm hover:underline">
+          ← All projects
+        </Link>
+      </div>
+    );
+  }
+  if (!ready) {
+    return (
+      <p role="status" className="p-6 text-sm text-muted-foreground">
+        Opening the project…
+      </p>
+    );
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ProjectHeader leave={leave} />
+      <p className="p-6 text-sm text-muted-foreground">
+        The canvas, palette and inspector mount here (E2-D1-03 to E2-D1-05).
+      </p>
     </div>
   );
 }
