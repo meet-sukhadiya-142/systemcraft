@@ -15,7 +15,7 @@ Every item carries one of these labels, in a Status column or in italics after i
 | **Supported on `main`** | On `main` today: the monorepo scaffold and the documentation only |
 | **Supported on the Day 1 line** | On the branch `e4/e4-d1-platform`, not yet merged to `main`. It lands with the Day 1 merge ([modules §7](./implementation/modules/README.md#7-moving-from-the-day-1-line)) |
 | **Planned (hackathon)** | Scheduled in modules 01–15, including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
-| **Proposed (M1)** | Platform milestone M1, after the hackathon: modules 16–21 ([PLATFORM-ARCHITECTURE.md](./PLATFORM-ARCHITECTURE.md)). Nothing in it is scheduled before `release-1` |
+| **Proposed (M1)** | Platform milestone M1, after the hackathon: modules 16–22 ([PLATFORM-ARCHITECTURE.md](./PLATFORM-ARCHITECTURE.md)). Nothing in it is scheduled before `release-1` |
 
 ## 1. Prerequisites
 
@@ -64,7 +64,7 @@ pnpm install --frozen-lockfile  # its lockfile differs from main's
 - Install again each time you switch between `main` and the Day 1 line.
 - The Day 1 line lands on `main` once, with a merge commit ([modules §7](./implementation/modules/README.md#7-moving-from-the-day-1-line)).
 
-**Module documents** (*Planned (hackathon)* for modules 01–15; *Proposed (M1)* for modules 16–21). Until they are merged, the module guides are on the branch `docs/module-wise-plan`, and the platform architecture with modules 16–21 is on `docs/platform-architecture`. Read them in a local preview of that branch.
+**Module documents** (*Planned (hackathon)* for modules 01–15; *Proposed (M1)* for modules 16–22). Until they are merged, the module guides and the platform architecture are on the branch `docs/module-wise-plan`. Read them in a local preview of that branch.
 
 **Root scripts by line.** Run only the scripts that exist on your branch; see [A documented script is missing](#a-documented-script-is-missing).
 
@@ -123,11 +123,14 @@ cp .env.example .env
 | `EMAIL_FROM` | Any address | The sender of account emails | Proposed (M1) |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Absolute links in emails; the token stays in the URL fragment | Proposed (M1) |
 | `WORKER_CONCURRENCY` | `1` | Multiplies each job class's per-process concurrency on `ROLE=worker` ([OPS-01](./implementation/modules/18-operations.md#ops-01)) | Proposed (M1) |
+| `PROVIDER_KEYS_KEK` | 32 random bytes, base64, generated like `SESSION_SECRET` | Seals workspace AI provider keys ([KEY-02](./implementation/modules/22-provider-keys.md#key-02)). A secret. Without it, workspace keys are unavailable; a malformed value stops the server. Changing it makes the keys already stored unreadable | Proposed (M1) |
+| `PROVIDER_KEYS_KEK_ID` | `k1` | The label stored with each sealed key, for rotation | Proposed (M1) |
 
 **Settings, not variables** (*Proposed (M1)*). M1 moves some configuration into platform settings, which platform administrators change in the admin console ([PLATFORM §13](./PLATFORM-ARCHITECTURE.md#13-configuration)):
 
-- model routing moves from the `MODEL_ROUTES` variable to the setting `ai.routes`, seeded from the current `MODEL_ROUTES` value on first start ([ADM-05](./implementation/modules/16-administration.md#adm-05));
-- feature flags cover only the new M1 features: `features.approaches`, `features.discussions`, `features.approvals`, `features.community` and `features.passwordRecovery`. Live collaboration and the AI assistant cannot be switched off.
+- model routing moves from the `MODEL_ROUTES` and `OPENAI_MODEL_ROUTES` variables to the setting `ai.routes`, per provider type, seeded on first start: `crest` from `MODEL_ROUTES`, and `openai` from the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment) (`gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.3-astra`; errata 2026-12-21) ([ADM-05](./implementation/modules/16-administration.md#adm-05));
+- feature flags cover only the new M1 features: `features.approaches`, `features.discussions`, `features.approvals`, `features.community`, `features.passwordRecovery` and `features.providerKeys`. Live collaboration and the AI assistant cannot be switched off;
+- `ai.providers` and `ai.platformKey.enabled` decide which workspace AI provider keys are offered and whether the platform key serves workspaces without one ([PLATFORM §13.5](./PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44)).
 
 ## 4. Database
 
@@ -229,6 +232,15 @@ pnpm dev    # web http://localhost:5173 (proxies /api to :3000); server http://l
 - `pnpm fixtures:new <task> <scenarioId>` writes a validated fixture skeleton and never overwrites a file.
 - `pnpm llm:try "<requirement>"` runs one extraction through `LLMClient`, with the transport set in `.env`.
 - Never send manual or ad hoc prompts to the gateway. `pnpm probe`, live evaluation runs, `pnpm ledger:opening` and deploys need an explicit request from the owner ([AGENTS.md](../AGENTS.md#commands)).
+
+**OpenAI with your own key** (*Supported on the Day 1 line; routes changed by errata 2026-12-21*). The team uses OpenAI for now. To test the AI code on real models locally, set `LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai`, your own `OPENAI_API_KEY` (your spend, never the team's key) and `OPENAI_MODEL_ROUTES`, as the comments in `.env.example` describe. The routes to use are the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment): `gpt-6-luna` for `extract` and `advisor_plan`; `gpt-6.2-sol` for `topology`, `architect_moves`, `advisor_answer`, `report`, `draft_explain` and `architect_explain`; `gpt-6.3-astra` for `review`. A route is accepted only for a model with a rate in `packages/llm/config/rates.openai.json`. Until the LLM module's next slice adds these models to that file and to the `.env.example` example, the Day 1 line keeps its current example routes.
+
+**Workspace AI provider keys** (*Proposed (M1)*). Owners and admins enter a provider type (Crest gateway or OpenAI), an API endpoint and an API key in Settings → AI provider; there are no model fields ([KEY-04](./implementation/modules/22-provider-keys.md#key-04)). To develop and test the feature locally:
+
+- keep `LLM_TRANSPORT=fixture`. The fixture transport answers the key check (`GET <endpoint>/models`) and every call, and checks only the form of the endpoint, so dummy values work: any `https` URL with a host name, such as `https://fixture.example/v1`, and any key-shaped value, such as `sk-fixture-0000000000000000`;
+- the endpoint rules (public hosts only, no redirects) are tested with the KEY-02 fixtures, not by pointing the app at internal addresses;
+- set `PROVIDER_KEYS_KEK` in `.env` (proposed variables above);
+- never paste a real provider key into a local or preview instance. The preview offers no workspace keys at all, because it makes no live calls, and the Crest option appears only on approved Crest hosts.
 
 **Live editing** (*Planned (hackathon)*). Live collaboration (D-32) runs over a WebSocket at `/api/collab`, inside the API process ([COL-02](./implementation/modules/12-collaboration.md#col-02)). On the preview, Caddy passes WebSockets through. To test it, open the same project in two browsers and check that each shows the other's edits. **Known gap:** the Day 1 Vite proxy forwards HTTP and SSE, not WebSockets. Local live editing through `pnpm dev` will also need WebSocket forwarding for `/api/collab` (`ws: true` in `server.proxy`). The collaboration slices do not specify it yet; add it with COL-02.
 

@@ -145,3 +145,8 @@
 # 21 Community posts (CMY)
 /apps/server/src/community/ @E2_USERNAME @E4_USERNAME
 /apps/web/src/community/ @E2_USERNAME
+
+# 22 AI provider keys (KEY)
+/apps/server/src/ai-provider/ @E3_USERNAME @E1_USERNAME
+/apps/web/src/ai-provider/ @E2_USERNAME @E3_USERNAME
+/packages/llm/src/credentials/ @E3_USERNAME

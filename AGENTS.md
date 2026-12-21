@@ -17,7 +17,7 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 - **Scaffold landed (E4-D1-01), no product code yet.** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The monorepo has every package as an empty `src/index.ts` exporting `VERSION`, plus lint, layer, typecheck, build and test tooling. Contracts, the server, the database and CI come with their own tasks.
 - **Work is organised by module.** Each module has one owner and a backlog of slices, one pull request each, against `main` ([modules](docs/implementation/modules/README.md)). The Day 1 work is on the shared line (`e4/e4-d1-platform`) until it lands once ([modules §7](docs/implementation/modules/README.md#7-moving-from-the-day-1-line)).
-- **Platform milestone M1 is proposed, not scheduled.** [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) and modules 16–21 describe the multi-user, multi-tenant target after the hackathon. Build none of it before `release-1` (D-34). Open decisions are listed in [PLATFORM §20.2](docs/PLATFORM-ARCHITECTURE.md#202-open-decisions); the hackathon capacity decision is in the [roadmap](docs/implementation/ROADMAP.md#new-scope).
+- **Platform milestone M1 is proposed, not scheduled.** [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) and modules 16–22 describe the multi-user, multi-tenant target after the hackathon. Build none of it before `release-1` (D-34). Open decisions are listed in [PLATFORM §20.2](docs/PLATFORM-ARCHITECTURE.md#202-open-decisions); the hackathon capacity decision is in the [roadmap](docs/implementation/ROADMAP.md#new-scope).
 - Only the scripts listed under Commands exist. Confirm a script is in `package.json` before running any other `pnpm` command mentioned in the docs.
 - Code blocks and expected values in the docs are specifications, not results. Never report a check as passing unless it ran.
 
@@ -30,9 +30,9 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 On a conflict, the earlier item wins. Flag the conflict and fix both documents in the same change.
 
-1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table. [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) details the proposed M1 decisions D-34–D-43 without changing earlier ones.
+1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table. [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) details the proposed M1 decisions D-34–D-44 without changing earlier ones.
 2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR. §11 (identity, tenancy, collaboration and onboarding) is planned and lands the same way.
-3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map), numbered in implementation order (`01-platform.md` … `21-community.md`; 16–21 are proposed for M1).
+3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map), numbered in implementation order (`01-platform.md` … `22-provider-keys.md`; 16–22 are proposed for M1).
 4. [ROADMAP.md](docs/implementation/ROADMAP.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md), [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md), [TEST-SCENARIOS.md](docs/implementation/TEST-SCENARIOS.md) (planned scenarios), [SETUP-GUIDE.md](docs/SETUP-GUIDE.md) and [USER-GUIDE.md](docs/USER-GUIDE.md).
 
 ### Layout and Owners
@@ -89,7 +89,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 
 - Every project belongs to a workspace (the tenant). Resolve each ID through `requireProject`, which returns 404 for another workspace, and query inside `withTenant`; only the dispatcher, sweeper and boot reclaim use `withSystem`. Keep the T-25 isolation suite green (D-31).
 - The shared Yjs document is a project's live state: the editor store writes through it, and only the server creates versions and applies AI results. Only `packages/collab` and the `collab` folders of the apps import `yjs` or `@hocuspocus/*` (D-32).
-- **Proposed for M1 (D-35–D-42).** Platform administrators see workspace metadata, never content. Settings come from `req.ctx.config` (code default → platform → workspace, clamped to code bounds). Community posts are copies. Every number in an approach comes from an engine run. Queue limits and fairness are per workspace.
+- **Proposed for M1 (D-35–D-44).** Platform administrators see workspace metadata, never content. Workspace AI providers are an endpoint and a key entered by owners or admins, with no model data: the endpoint must be a public HTTPS host, and the key is bound to it, write-only, sealed at rest and used only by that workspace's jobs, with no fallback between keys. OpenAI routes: A§2.2 (errata 2026-12-21). Settings come from `req.ctx.config` (code default → platform → workspace, clamped to code bounds). Community posts are copies. Every number in an approach comes from an engine run. Queue limits and fairness are per workspace.
 
 **Scope**
 
@@ -159,7 +159,7 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
   - the original organiser SOP;
   - `.env` files (only `.env.example` with placeholders);
   - `evidence/`, logs, recordings or database dumps.
-- **Where real secrets live:** the team password manager, host env files (mode 600) and CI secrets managed by E4 ([REPO §5](docs/implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration)). Local and preview environments never hold an LLM key.
+- **Where real secrets live:** the team password manager, host env files (mode 600) and CI secrets managed by E4 ([REPO §5](docs/implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration)). Local and preview environments never hold an LLM key. Workspace provider keys (M1, D-44) live only sealed in the database; never put a real one in a local or preview instance.
 - **Printing:** never print, log or echo a secret value. The server validates its environment at startup, and pino redacts keys, cookies, passwords, tokens, prompts and raw responses.
 - **Leaks:** if a secret is committed or pushed, stop and tell the owner. Revoke or rotate it first, then remove it.
 

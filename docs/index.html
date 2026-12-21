@@ -550,7 +550,7 @@
             </details>
             <details>
               <summary>Approaches and optimisation <span>M1 · D-39</span></summary>
-              <p>Two or three verified approaches from distinct pattern sets. Every number in the trade-off matrix comes from engine runs, with no weighted score. Any editor can optimise a shared version and compare it with the original. The lineage runs from requirement revision to approval.</p>
+              <p>Up to three verified approaches from distinct pattern sets. Every number in the trade-off matrix comes from engine runs, with no weighted score. Any editor can optimise a shared version and compare it with the original. The lineage runs from requirement revision to approval.</p>
               <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#7-ai-architecture-generation">AI generation ↗</a><a href="./PLATFORM-ARCHITECTURE.md#8-architecture-optimisation">Optimisation ↗</a><a href="./implementation/modules/20-approaches.md">Approaches guide ↗</a></p>
             </details>
             <details>
@@ -590,8 +590,13 @@
             </details>
             <details>
               <summary>LLM gateway and email <span>Planned · M1 email</span></summary>
-              <p>Only workers call the model, through <code>LLMClient</code>. The LLM composes and explains; the engine decides every number. In M1, an SMTP provider sends account emails only.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#71-responsibilities-extends-a101">LLM and engine responsibilities ↗</a><a href="./implementation/modules/09-llm.md">LLM guide ↗</a></p>
+              <p>Only workers call the model, through <code>LLMClient</code>. The LLM composes and explains; the engine decides every number. Each task's model comes from an internal route: on OpenAI, <code>gpt-6-luna</code>, <code>gpt-6.2-sol</code> or <code>gpt-6.3-astra</code>, the equivalents of the gateway's haiku, sonnet and opus. In M1, an SMTP provider sends account emails only.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#71-responsibilities-extends-a101">LLM and engine responsibilities ↗</a><a href="./implementation/modules/09-llm.md">LLM guide ↗</a><a href="./ARCHITECTURE.md#22-technique-assessment">Model routes ↗</a></p>
+            </details>
+            <details>
+              <summary>Your own AI provider <span>M1 · D-44</span></summary>
+              <p>Owners and admins enter their workspace's own AI provider: OpenAI or the Crest gateway, as an API endpoint and an API key. Models stay internal. The endpoint must be a public HTTPS host and is checked on every connection. The key is bound to that endpoint, sealed at rest, never shown again and used only for that workspace's jobs. A job never switches keys silently.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44">Provider keys design ↗</a><a href="./implementation/modules/22-provider-keys.md">Provider keys guide ↗</a></p>
             </details>
             <details>
               <summary>Operations <span>M1 · D-43</span></summary>
@@ -615,7 +620,7 @@
     <section id="guide" class="chapter" aria-labelledby="guide-heading">
       <p class="eyebrow">Implementation plan</p>
       <h2 id="guide-heading">Modules, not hand-offs</h2>
-      <p class="lead">The hackathon work is split into fifteen modules, numbered in implementation order, each with one owner and a backlog of small slices. Six more (16–21) are proposed for the platform milestone after the hackathon. They include team workspaces, live co-editing of one diagram and a guided first run. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
+      <p class="lead">The hackathon work is split into fifteen modules, numbered in implementation order, each with one owner and a backlog of small slices. Seven more (16–22) are proposed for the platform milestone after the hackathon. They include team workspaces, live co-editing of one diagram and a guided first run. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
       <div class="owners">
         <a href="./implementation/modules/03-engine.md"><span>ENG · SCN · CAT ↗</span><strong>Modelling</strong>Engine, scenarios, search, catalog and prices</a>
         <a href="./implementation/modules/04-editor.md"><span>EDT · RES · COL · ONB ↗</span><strong>Workspace</strong>Editor, results, live co-editing and onboarding</a>
@@ -652,7 +657,7 @@
           </div>
         </div>
       </div>
-      <p class="callout"><strong>144 planned slices in 15 modules.</strong> The original 112 tasks became 121 slices; identity, collaboration and onboarding add 23 more, plus 3 kept for later. Modules 16–21 add about 75 engineer-hours for milestone M1, after the hackathon. The 33 new-scope hours need a capacity decision at the Day 2 stand-up (<a href="./implementation/ROADMAP.md#new-scope">new scope ↗</a>). Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
+      <p class="callout"><strong>144 planned slices in 15 modules.</strong> The original 112 tasks became 121 slices; identity, collaboration and onboarding add 23 more, plus 3 kept for later. Modules 16–22 add about 84 engineer-hours for milestone M1, after the hackathon. The 33 new-scope hours need a capacity decision at the Day 2 stand-up (<a href="./implementation/ROADMAP.md#new-scope">new scope ↗</a>). Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
     </section>
 
     <section id="setup" class="chapter" aria-labelledby="setup-heading">
