@@ -72,7 +72,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 **AI explains, code decides**
 
 - Models never calculate. Every number in AI text binds to stored engine output. Code runs checks G0–G10, ranks and recommends. Nothing changes the user's design until they click Apply.
-- Only `packages/llm` (`LLMClient`) talks to the model gateway. Use `LLM_TRANSPORT=fixture` locally, in CI and on the preview; live calls happen only on approved Crest hosts.
+- Only `packages/llm` (`LLMClient`) talks to a model. Use `LLM_TRANSPORT=fixture` in CI and on the preview, and by default locally. The team's gateway key and live gateway calls stay on approved Crest hosts (`LLM_PROVIDER=crest`). To test the AI code locally before gateway access, set `LLM_TRANSPORT=direct` with `LLM_PROVIDER=openai` and your own `OPENAI_API_KEY`; `LLM_PROVIDER` is the one switch between the two.
 - The team shares one $10 budget. Reserve before every paid attempt and reject prompts above 100,000 input tokens. Never send manual or ad hoc prompts to the gateway.
 - Prompts are versioned files (`packages/ai/prompts/<task>@vN.md`). A prompt, schema, model or knowledge change reruns the fixture contracts and needs fresh live cases before promotion.
 - Knowledge cards are written in the team's own words from official documentation, and a second person reviews each one. Never copy, commit or paste text from the system design books into any AI tool (D-25).

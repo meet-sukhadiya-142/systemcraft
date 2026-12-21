@@ -7,7 +7,7 @@
 | Where | What to use |
 |---|---|
 | This documentation site | No API, key, network access or setup required. |
-| Future local development and protected preview | `LLM_TRANSPORT=fixture` with `APP_ENV=local` or `preview`. No gateway variables, CA mount or real key. Use labelled synthetic responses. |
+| Future local development and protected preview | `LLM_TRANSPORT=fixture` with `APP_ENV=local` or `preview`. No gateway variables, CA mount or team key. Use labelled synthetic responses. Locally, a developer may test the AI code against the public OpenAI API with **their own** OpenAI key (`LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai`); that spend is theirs, outside the team's $10, and never reaches the preview. |
 | Approved probe machine | Crest network or VPN. Only the planned probe tool accepts `APP_ENV=spike`. Its **$1 maximum is part of** the shared $10. |
 | Approved Crest VM | `APP_ENV=crest`, server-side direct transport. The browser never receives credentials or contacts the model gateway. |
 

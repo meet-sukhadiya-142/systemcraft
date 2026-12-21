@@ -808,7 +808,7 @@ Model names in F4–F7 describe **live** execution. In local and public preview,
 
 | Phase | Runtime and data | AI boundary | Exit gate |
 |---|---|---|---|
-| Local development | Docker Compose, local PostgreSQL, synthetic projects | `APP_ENV=local`, `LLM_TRANSPORT=fixture` | Contract, engine and UI tests without VPN |
+| Local development | Docker Compose, local PostgreSQL, synthetic projects | `APP_ENV=local`, `LLM_TRANSPORT=fixture`; optionally `direct` with `LLM_PROVIDER=openai` and a developer's own OpenAI key to test the AI code (never the team key) | Contract, engine and UI tests without VPN |
 | Protected public preview | HTTPS, team access only, separate database, access code and sessions; synthetic data only | `APP_ENV=preview`, `LLM_TRANSPORT=fixture`; persistent "Simulated AI" label | Day 5 morning: deterministic gates and interaction tests; **not** evidence of model quality |
 | Isolated O-2/O-8 probe (parallel) | First approved Crest VPN machine, synthetic cases, no public listener or preview connection | `APP_ENV=spike`, `LLM_TRANSPORT=direct`; only the bounded test runner (§10.2) | Record compatibility, failures, latency and spend. This does **not** satisfy T-24 or populate the demo cache |
 | Final T1 | Start by **Day 5 afternoon** on the organiser's VM or approved Crest host. Use the tested image digest and bundles, private PostgreSQL and approved TLS ingress | `APP_ENV=crest`, `LLM_TRANSPORT=direct`; server-side gateway over trusted TLS | Verify parity and uncached T-24 on the release build, then warm replay and rehearse |
