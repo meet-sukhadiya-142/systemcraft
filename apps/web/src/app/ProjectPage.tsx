@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router';
 import { Canvas } from '../canvas/Canvas';
+import { Palette } from '../palette/Palette';
 import { useProjectStore } from '../store/projectStore';
 import { useUndoShortcuts } from '../store/useUndoShortcuts';
 import { ProjectHeader } from './ProjectHeader';
@@ -40,6 +41,7 @@ export function ProjectPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <ProjectHeader leave={leave} />
       <div className="flex min-h-0 flex-1">
+        <Palette />
         <Canvas />
       </div>
     </div>
