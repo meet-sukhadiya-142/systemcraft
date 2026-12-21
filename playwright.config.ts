@@ -51,7 +51,9 @@ export default defineConfig({
     stderr: 'pipe',
     env: {
       APP_ENV: process.env.APP_ENV ?? 'local',
-      LLM_TRANSPORT: process.env.LLM_TRANSPORT ?? 'fixture',
+      // The judge path always runs on labelled fixtures (REPO §7), even when a developer's .env enables live testing
+      // (LLM_TRANSPORT=direct with LLM_PROVIDER=openai): it checks the "Simulated AI" banner and must never spend.
+      LLM_TRANSPORT: 'fixture',
       PORT: String(port),
     },
   },
