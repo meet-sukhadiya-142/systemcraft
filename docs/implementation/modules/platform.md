@@ -8,9 +8,9 @@
 
 | | |
 |---|---|
-| **Owns** | Workspace and build configuration, CI and the layer rules; stewardship of `packages/domain` (the contract-PR process, not the content of each module's schemas); the server kernel: entry point, environment validation, bundle verification, plugin order, error mapper, security headers, compute pool, database client and migrator; the access-code session; Docker, Compose and Caddy; the protected preview, T1 pre-staging and promotion |
-| **Paths** | Root configuration files, `.github/`, `infra/`, `apps/server/src/{main.ts, build-info.ts, logger.ts, config/, http/app.ts, http/errors.ts, http/paths.ts, http/static.ts, http/routes/health.ts, security/headers.ts, security/rate-limit.ts, security/text.ts, compute/pool.ts, compute/worker.ts, db/client.ts, db/migrate.ts, db/migrator.ts, security/access.ts, http/routes/session.ts}`, `apps/server/bundles.manifest.json`, `docs/openapi.json` (generated) |
-| **Not here** | Routes and tables of a feature (each module owns its own), jobs and SSE ([Jobs](./jobs.md)), release evidence and the eval report ([Evaluation](./evaluation.md)) |
+| **Owns** | Workspace and build configuration, CI and the layer rules; stewardship of `packages/domain` (the contract-PR process, not the content of each module's schemas); the server kernel: entry point, environment validation, bundle verification, plugin order, error mapper, security headers, compute pool, database client and migrator; Docker, Compose and Caddy; the protected preview, T1 pre-staging and promotion |
+| **Paths** | Root configuration files, `.github/`, `infra/`, `apps/server/src/{main.ts, build-info.ts, logger.ts, config/, http/app.ts, http/errors.ts, http/paths.ts, http/static.ts, http/routes/health.ts, security/headers.ts, security/rate-limit.ts, security/text.ts, compute/pool.ts, compute/worker.ts, db/client.ts, db/migrate.ts, db/migrator.ts}`, `apps/server/bundles.manifest.json`, `docs/openapi.json` (generated) |
+| **Not here** | Routes and tables of a feature (each module owns its own), accounts, sessions and tenancy ([Identity](./identity.md)), jobs and SSE ([Jobs](./jobs.md)), release evidence and the eval report ([Evaluation](./evaluation.md)) |
 | **Design authority** | [ARCHITECTURE.md](../../ARCHITECTURE.md) A§4.3–§4.7, A§7.1–§7.2, A§7.5, A§7.7, A§12; [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) |
 
 ## 2. Interfaces
@@ -30,7 +30,7 @@
 ## 3. Working independently
 
 - **Seams, not shared edits.** After [PLT-08](#plt-08), a module adds a route file, a schema file and a migration without touching another module's files. The only shared lines are one registration line per module in the app factory and in `db/schema/index.ts`.
-- **Migrations in order.** Two modules can add migrations on the same day: rebase on `main` just before merging and regenerate the journal (`pnpm db:generate`) if it conflicts. A migration PR updates the CONTRACTS §9 DDL in the same PR, because contract check 13 compares the two.
+- **Migrations in order.** Two modules can add migrations on the same day: rebase on `main` just before merging and regenerate the journal (`pnpm db:generate`) if it conflicts. A migration PR updates the CONTRACTS §9 DDL in the same PR, because contract check 13 compares the two; a new table also raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
 - **Generated files.** A route change regenerates `docs/openapi.json` (`pnpm openapi:gen`) in the PR that changes the route; CI fails on drift.
 - **Environments stay boring.** No feature flag is added to switch a module on. A feature becomes reachable only in the slice that adds its entry point, so `main` is always deployable.
 
@@ -102,7 +102,7 @@ evidence/                private, excluded from Git: daily/, release/ (access, c
 Fastify plugins and hooks run in this order:
 
 1. Request ID `req_…` returned as `x-request-id`, plus the trace ID.
-2. Access check ([access, sessions and scopes](#access-sessions-and-scopes)). Routes marked `config.public` are exempt: session, `/api/meta` and the health checks.
+2. Access check ([Identity: access, sessions and scopes](./identity.md#access-sessions-and-scopes)). Routes marked `config.public` are exempt: session, `/api/meta` and the health checks.
 3. Rate limit.
 4. Body limit: `bodyLimit: 1_048_576`, otherwise `413 E_PAYLOAD_TOO_LARGE`.
 5. Zod validation through `fastify-type-provider-zod` ([CONTRACTS.md](../CONTRACTS.md) §4, errata 2026-12-21): a body that fails → `422 E_VALIDATION` with JSON-Pointer `details` (`413 E_GRAPH_TOO_LARGE`, `422 E_TEXT_LIMIT` for limits); a query string that fails → `400 E_BAD_REQUEST` with the same field `details`; a path parameter that fails → `404 E_NOT_FOUND`, because a malformed ID is an unknown one. A body that is not `application/json` → `400 E_BAD_REQUEST` (the `text/plain` parser is removed).
@@ -133,18 +133,6 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 - **Scripts.** Scripts stay `'self'` only, as A§12.1 requires ("no inline scripts").
 - **Verification.** The E2E suite fails on any CSP violation in the console.
 - **Swagger UI.** `/docs` exists in local and preview only, is excluded from this hook, and uses the plugin's own static CSP.
-
-<a id="access-sessions-and-scopes"></a>
-### Access, sessions and scopes ([GD-4], [GD-5])
-
-- **Login.** `POST /api/session {accessCode}` compares SHA-256 digests of the submitted code and of `APP_ACCESS_CODE` with `crypto.timingSafeEqual` (scope `team`). On T1 it does the same against `JUDGE_ACCESS_CODE` (scope `judge`, accepted only when `APP_ENV=crest`).
-- **Cookie.** On success, set the `@fastify/secure-session` cookie `sc_session`: HttpOnly, SameSite=Strict, Path=/, Max-Age 43,200, and Secure unless `APP_ENV=local`. The payload is `{sid, scope, issuedAt}`, where `sid` is 128 random bits used as the rate-limit and trace key. The key is the 32 bytes decoded from `SESSION_SECRET` (base64).
-- **Expiry.** The server rejects payloads older than 12 h, whatever the browser does with the cookie.
-- **Scope checks.** Every project-scoped read, write, job, event stream, trace, cache lookup and export check looks the project up with `WHERE id = $1 AND access_scope IN ($scope, 'sample')`.
-  - **Writes:** require `access_scope = $scope`. A sample or a foreign project returns `404 E_NOT_FOUND`, so existence is never revealed.
-  - **Samples:** "Load a sample" (`POST /api/projects {sample}`) copies the seeded document into a new project in the caller's scope.
-- **Judge tag** [GD-21]. Every job created by a `judge` session is tagged `demo`, which gives it queue priority and access to the demo reserve. Team sessions cannot set the tag. During the demo the presenter is logged in with the judge code (ROADMAP pre-demo checklist).
-- **Recordings** [GD-26]. A judge session lists and replays only recordings the team has **published** (`visibility = 'judge'`, [CONTRACTS.md](../CONTRACTS.md) §5.13). A replay always writes into a project of the session's own scope, such as a fresh judge sample copy, so project isolation is never relaxed. The fallback is a judge-scoped demo project that the presenter creates from the samples before the demo and that later judge sessions reuse.
 
 <a id="compute-pool-and-bundles"></a>
 ### Compute pool and bundles (A§7.5, A§7.7)
@@ -277,7 +265,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   - **Routes.**
     - [CONTRACTS.md](../CONTRACTS.md) §5.1 session and §5.2 health and meta.
     - §5.3 catalog (ETag = SHA-256 of its canonical body, CONTRACTS §2, errata 2026-12-21; with the derived `selectable` flag), capacity, latency, pricing, reference (assumptions and registries now, E1's formula list when it lands), cards and `GET /api/preview-bundle`.
-    - §5.4 projects: blank, and `sample: "I1"` from `packages/domain/fixtures/doc.i1.json`. The other samples return `422 E_VALIDATION` until [EDT-11](./editor.md#edt-11). The list returns only the caller's scope, ordered by `(updatedAt DESC, projectId DESC)` with keyset paging (`cursor`, `limit`, `next`), and `PATCH /api/projects/:id` renames (errata 2026-12-19). Every save, head move and rename sets `projects.updated_at`.
+    - §5.4 projects: blank, and `sample: "I1"` from `packages/domain/fixtures/doc.i1.json`. The other samples return `422 E_VALIDATION` until [ONB-02](./onboarding.md#onb-02). The list returns only the caller's scope, ordered by `(updatedAt DESC, projectId DESC)` with keyset paging (`cursor`, `limit`, `next`), and `PATCH /api/projects/:id` renames (errata 2026-12-19). Every save, head move and rename sets `projects.updated_at`.
     - §5.5 versions: the save transaction from §3.3 (three states, `clientRev` echo, `inputOrigins`, preview spans with gap markers), list, get (state resolved through the input hash), diff and head (with the requirement pointer).
     - §5.6 engine runs and derivations.
   - **Tooling.**

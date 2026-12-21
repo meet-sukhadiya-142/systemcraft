@@ -8,9 +8,9 @@
 
 | | |
 |---|---|
-| **Owns** | The SPA shell and routes, the shared UI kit (`ui/`), the API client, the store (document, selection, view, sync and job pins), canvas, palette, inspector and workload bar; projects, versions, history, diff and head; requirement revisions through the project routes; exports and import; seeded samples and the start-screen hints |
-| **Paths** | `apps/web/src/{app/, api/, store/, canvas/, palette/, inspector/, workload/, export/, ui/}`, `apps/web/src/samples/`; `apps/server/src/{services/versions.ts, services/projects.ts, services/project-rows.ts, services/diff.ts, services/apply.ts, http/routes/projects.ts, http/routes/versions.ts, http/routes/import.ts}`, `apps/server/src/services/samples.ts`, `apps/server/seed/` |
-| **Not here** | Health colours, panels and the run inspector ([Results](./results.md)); scenario and compare screens ([Scenarios](./scenarios.md)); AI panels ([AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md)) |
+| **Owns** | The SPA shell and routes, the shared UI kit (`ui/`), the API client, the store (document, selection, view, sync and job pins), canvas, palette, inspector and workload bar; projects, versions, history, diff and head; requirement revisions through the project routes; exports and import |
+| **Paths** | `apps/web/src/{app/, api/, store/, canvas/, palette/, inspector/, workload/, export/, ui/}`; `apps/server/src/{services/versions.ts, services/projects.ts, services/project-rows.ts, services/diff.ts, services/apply.ts, http/routes/projects.ts, http/routes/versions.ts, http/routes/import.ts}` |
+| **Not here** | Health colours, panels and the run inspector ([Results](./results.md)); scenario and compare screens ([Scenarios](./scenarios.md)); AI panels ([AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md)); live co-editing and presence ([Collaboration](./collaboration.md)); the start screen, samples and first-run guidance ([Onboarding](./onboarding.md)); sign-in and workspaces ([Identity](./identity.md)) |
 | **Design authority** | A§6.1–§6.5, A§6.10–§6.11, A§6.14, A§7.3, A§7.6; CONTRACTS §3.1, §5.4, §5.5, §5.11 |
 
 ## 2. Interfaces
@@ -20,7 +20,7 @@
 | What | Contract | Used by |
 |---|---|---|
 | The app shell, routes and shared UI components (`MoneyLink`, `HealthBadge`, `MetricChip`, `OriginLabel`) | [web app structure](#web-app-structure) | Every web module |
-| The store and its edit cycle: edit → preview → autosave → acknowledge → rebase; flush; apply pins; leave sequence | [state and data flow](#state-and-data-flow) | Results (preview), Scenarios, AI panels |
+| The store and its edit cycle: edit → preview → autosave → acknowledge → rebase; flush; apply pins; leave sequence | [state and data flow](#state-and-data-flow) | Results (preview), Scenarios, AI panels, Collaboration (binds the document slice) |
 | Projects, versions (three save states), history, diff, head; import | CONTRACTS §5.4, §5.5, §5.11 | Every module that pins a version, Jobs (apply), Evaluation (round trip) |
 | `ArchitectureExport` (PNG, SVG, PDF, JSON) | CONTRACTS §3.1 | Users; Evaluation (check 7) |
 
@@ -35,7 +35,7 @@
 ## 3. Working independently
 
 - Every UI slice runs against `fixtures/api/*.json` through the API client's fixture mode, so no slice waits for a server route.
-- The store's public actions are the seam: other modules call actions, never mutate slices directly.
+- The store's public actions are the seam: other modules call actions, never mutate slices directly; [Collaboration](./collaboration.md) swaps the document writer behind the same actions.
 - Server routes here change together with their CONTRACTS §5 section and `docs/openapi.json` in one PR.
 
 ## 4. Slices
@@ -52,9 +52,6 @@
 | [EDT-08](#edt-08) | Project menu | E2 | 0.5 h | D3 | planned | part of E2-D3-05 |
 | [EDT-09](#edt-09) | Import route | E4 | 0.25 h | D4 | planned | part of E4-D4-03 |
 | [EDT-10](#edt-10) | Exports and import | E2 | 2.5 h | D5 12:30 | planned | E2-D5A-01 |
-| [EDT-11](#edt-11) | Seeded samples | E4 | 0.5 h | D3 | planned | part of E4-D3-04 |
-| [EDT-12](#edt-12) | Sized seeds | E4 | 0.25 h | D4 | planned | part of E4-D4-03 |
-| [EDT-13](#edt-13) | Start screen onboarding | E2 | 0.25 h | D5 12:30 | planned | part of E2-D5A-02 |
 
 ## 5. Tests and thresholds
 
@@ -339,7 +336,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
   - "New project" calls `POST /api/projects {name: "Untitled architecture", sample: null}`. "Rename" calls `PATCH /api/projects/:id`: optimistic, rolled back on error, with `E_TEXT_LIMIT` shown inline.
   - "Load a sample ▸" lists the seeded samples (I1, B3, B4, B5, B6, B10-01; CONTRACTS §5.4) and calls `POST /api/projects {name, sample}`; samples appear as E4 seeds them.
   - The `/` route shows every project, 50 per page, with "Load more" following `next` until it is `null`, de-duplicated by `projectId`, plus Open and Rename (CONTRACTS §5.4).
-  - Every switch goes through [state and data flow](#state-and-data-flow) step 8. It needs C3.5; the full onboarding screen comes in [EDT-13](#edt-13).
+  - Every switch goes through [state and data flow](#state-and-data-flow) step 8. It needs C3.5; the full onboarding screen comes in [ONB-04](./onboarding.md#onb-04).
 - **Acceptance.**
   - C3.5 in [ROADMAP.md](../ROADMAP.md).
   - Create projects A and B from the menu, edit A, switch to B and back: A shows its last edit. Renaming A moves it to the top of the list, and a 61-code-point name is refused inline.
@@ -347,7 +344,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 <a id="edt-09"></a>
 ### EDT-09 · Import route (0.25 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [EDT-12](#edt-12), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [ONB-03](./onboarding.md#onb-03), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
 
 - **What.**
   - **Import.** `POST /api/import` per [CONTRACTS.md](../CONTRACTS.md) §5.11:
@@ -388,27 +385,3 @@ Engine runs are untouched, because the requirement is not part of the engine inp
   - an assumed 2 KB and a user-confirmed 2 KB keep their origins through the round trip;
   - every PDF price link opens the official page, and every PDF metric link opens the run inspector with the same value;
   - a saving in the report links to both original values in the UI and in the PDF.
-
-<a id="edt-11"></a>
-### EDT-11 · Seeded samples (0.5 h)
-
-*Split from E4-D3-04 (the rest: [SCN-02](./scenarios.md#scn-02), [KNW-04](./knowledge.md#knw-04)) · assignee E4 · due D3*
-
-- **Samples.** `pnpm samples:build` ([Knowledge: knowledge artefacts](./knowledge.md#knowledge-artefacts), as-built documents with failed checks where sizing finds nothing) and the startup seed upsert. Enable `sample` for I1, B3, B4, B5, B6 and B10-01 in `POST /api/projects`. Today the B.3–B.6 seeds are the **declared fixtures** of §4.1 (labelled in the menu); the sized seeds replace them on D4.
-- **Acceptance.**
-  - C3.5: copies of I1, B.3, B.5 and B10-01 compute without validation errors (B.3 and B.5 from their declared fixtures); B.3 shows its gateway-throughput failure.
-  - The clean-database sample test ([Knowledge: knowledge artefacts](./knowledge.md#knowledge-artefacts)) passes.
-
-<a id="edt-12"></a>
-### EDT-12 · Sized seeds (0.25 h)
-
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [EDT-09](#edt-09), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
-
-- **Sized seeds.** E1's `sizeAll` merged at D3 18:00: run `pnpm samples:build` and commit the as-built B.3–B.6 seeds with their synthetic sink limits ([Knowledge: knowledge artefacts](./knowledge.md#knowledge-artefacts)), replacing the declared fixtures. From today CI regenerates them and fails if they are stale or fail full validation.
-
-<a id="edt-13"></a>
-### EDT-13 · Start screen onboarding (0.25 h)
-
-*Split from E2-D5A-02 (the rest: [JOB-08](./jobs.md#job-08)) · assignee E2 · due D5 12:30*
-
-- **Onboarding.** The start screen (`/`) lists your projects (Open, Rename; the D3 list) above "Describe it" (the start-screen draft sequence in [AIA-09](./ai-assistant.md#e2-d3-05)), "Load a sample" (the D3 menu) and "Blank canvas", plus an empty-canvas hint, the legend and the shortcut sheet (`?`).

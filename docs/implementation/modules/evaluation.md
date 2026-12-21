@@ -55,7 +55,7 @@
 ## 5. Tests and thresholds
 
 - **Owns:** T-01 (as oracle author), T-06, T-17 (B5 P0 slice), the release status in the eval report.
-- **Coordinates:** every hard threshold's evidence (T-01–T-10, T-12–T-17, T-22–T-24) in the eval report; a blocked threshold is reported as blocked, never as passed.
+- **Coordinates:** every hard threshold's evidence (T-01–T-10, T-12–T-17, T-22–T-24, and T-25 and T-26 for the new scope) in the eval report; a blocked threshold is reported as blocked, never as passed.
 
 ## 6. Reference
 
@@ -375,7 +375,7 @@ A§2.9 and §10.9 (errata 2026-12-19): six planted flaws and five clean referenc
 *Was E4-D6-01 · assignee E4 · due D6*
 
 - **What.** Finalise the D5 draft from the frozen build with `pnpm eval report`, adding the D6 live rechecks and E3's T-15 replay results. The **release status is set only after both rehearsals** (14:15–15:15), because both run on the frozen image (finding 32).
-- **Scorecard.** Every threshold T-01–T-24 with its target, type (hard or soft), measured value, `k/n` with the Wilson interval, and status: pass, fail, blocked or not assessed.
+- **Scorecard.** Every threshold T-01–T-27 with its target, type (hard or soft), measured value, `k/n` with the Wilson interval, and status: pass, fail, blocked or not assessed.
 - **Release status.** The report states exactly one:
   - **Qualified release:** every hard threshold passes, including T-24 on the **final release image** (rerun on `release-1` if its image differs from `rc-1`);
   - **Submitted (unqualified):** at least one hard threshold is failed or blocked. Each one is listed with the reason and who owes it (for example, organiser access). Blocked evidence is never counted as a pass.

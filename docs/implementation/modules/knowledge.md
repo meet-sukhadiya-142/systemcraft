@@ -99,7 +99,7 @@ packages/quality/src/     g5/evaluate.ts (rule predicates; data from knowledge; 
   - the feasible sizing when one exists;
   - otherwise the closest configuration with its failed checks. B.3 at peak (11,180 RPS against the 10,000 RPS gateway quota) and B.5 are seeded as valid, editable, **INFEASIBLE** as-built designs. They are never relabelled feasible, and the structural fix (`apigw_to_alb`) is left for the user to try.
 
-  The sized documents are committed for review; CI recomputes them and fails if they are stale. **Until the sizer merges (D3 18:00) the seeds are declared fixtures:** the reference DSL with catalog-default sizes, committed as `seed/*.fixture.json` and labelled so in the sample menu. Real seed generation runs and is gated from D4 ([EDT-12](./editor.md#edt-12), finding 30).
+  The sized documents are committed for review; CI recomputes them and fails if they are stale. **Until the sizer merges (D3 18:00) the seeds are declared fixtures:** the reference DSL with catalog-default sizes, committed as `seed/*.fixture.json` and labelled so in the sample menu. Real seed generation runs and is gated from D4 ([ONB-03](./onboarding.md#onb-03), finding 30).
 - **Sink limits on the seeds** [GD-25]. Appendix B's DSL lines state a rate only for B.4 `hotel` (20 RPS), but its "Fixture assumptions [A]" paragraph pins synthetic provider limits for the others. The seeds write those values onto the sink nodes, stored with input origin `assumed` and the rationale "synthetic fixture assumption (Appendix B), not a provider contract", so they appear as "Assumed" chips the user can replace (finding 18):
 
   | Seed | Node | Field | Value (Appendix B fixture assumptions [A]) |
@@ -187,7 +187,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 <a id="e4-d3-04"></a>
 ### KNW-04 · Reference systems (0.5 h)
 
-*Split from E4-D3-04 (the rest: [SCN-02](./scenarios.md#scn-02), [EDT-11](./editor.md#edt-11)) · assignee E4 · due D3*
+*Split from E4-D3-04 (the rest: [SCN-02](./scenarios.md#scn-02), [ONB-02](./onboarding.md#onb-02)) · assignee E4 · due D3*
 
 - **Reference systems.** The five as DSL plus JSON (rationale and expected insights in your own words), parsed by E3's DSL parser.
 
@@ -275,7 +275,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 <a id="knw-09"></a>
 ### KNW-09 · Policy checks and findings storage (0.5 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [EDT-12](./editor.md#edt-12)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [ONB-03](./onboarding.md#onb-03)) · assignee E4 · due D4*
 
 - **Policy checks.** Return G4 coverage on the existing project view and G5 findings through the scoped findings route. Keep both tied to the same head and requirement revision. A policy-only edit refreshes checks without rewriting an engine run.
 - **What.**

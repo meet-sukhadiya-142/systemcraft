@@ -512,12 +512,12 @@
     <section id="guide" class="chapter" aria-labelledby="guide-heading">
       <p class="eyebrow">Implementation plan</p>
       <h2 id="guide-heading">Modules, not hand-offs</h2>
-      <p class="lead">The work is split into twelve modules, each with one owner and a backlog of small slices. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
+      <p class="lead">The work is split into fifteen modules, each with one owner and a backlog of small slices. They include team workspaces, live co-editing of one diagram and a guided first run. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
       <div class="owners">
         <a href="./implementation/modules/engine.md"><span>ENG · SCN · CAT ↗</span><strong>Modelling</strong>Engine, scenarios, search, catalog and prices</a>
-        <a href="./implementation/modules/editor.md"><span>EDT · RES ↗</span><strong>Workspace</strong>Editor, projects, results and exports</a>
+        <a href="./implementation/modules/editor.md"><span>EDT · RES · COL · ONB ↗</span><strong>Workspace</strong>Editor, results, live co-editing and onboarding</a>
         <a href="./implementation/modules/ai-assistant.md"><span>AIA · AID · LLM · KNW ↗</span><strong>Intelligence</strong>Draft, Advisor, decisions, gateway and knowledge</a>
-        <a href="./implementation/modules/platform.md"><span>PLT · JOB · EVR ↗</span><strong>Foundation and quality</strong>Platform, jobs and traces, evaluation and release</a>
+        <a href="./implementation/modules/platform.md"><span>PLT · IAM · JOB · EVR ↗</span><strong>Foundation and quality</strong>Platform, accounts and workspaces, jobs and traces, evaluation and release</a>
       </div>
       <div class="guide-grid">
         <div>
@@ -525,8 +525,8 @@
           <ol class="days">
             <li><strong>Contracts first.</strong> Freeze the graph schema, fixtures and module boundaries before parallel development.</li>
             <li><strong>Model traffic.</strong> Wire preview to the engine, price data and independent oracle cases.</li>
-            <li><strong>Verify edits.</strong> Integrate costs, versioned runs, jobs, AI drafts and grounded answers.</li>
-            <li><strong>Compare designs.</strong> Connect surge, scaling, swaps and the Architect. Test five failures and the N+1 sweep on copies. A certificate is still pending.</li>
+            <li><strong>Verify edits.</strong> Integrate costs, versioned runs, jobs, AI drafts and grounded answers. Add accounts, invitations and live sync.</li>
+            <li><strong>Compare designs.</strong> Connect surge, scaling, swaps and the Architect. Test five failures and the N+1 sweep on copies. Add presence, shared versions and the first-run tour. A certificate is still pending.</li>
             <li><strong>Check the proof.</strong> Compare search with brute force, verify import/export and qualify live AI on Crest.</li>
             <li><strong>Freeze and rehearse.</strong> Recheck the final build, publish approved replays and rehearse twice.</li>
           </ol>
@@ -545,7 +545,7 @@
           </div>
         </div>
       </div>
-      <p class="callout"><strong>112 planned tasks, now 122 module slices.</strong> Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
+      <p class="callout"><strong>144 planned slices in 15 modules.</strong> The original 112 tasks became 121 slices; identity, collaboration and onboarding add 23 more, plus 3 kept for later. Those 33 engineer-hours need a capacity decision at the Day 2 stand-up (<a href="./implementation/ROADMAP.md#new-scope">new scope ↗</a>). Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
     </section>
 
     <section id="setup" class="chapter" aria-labelledby="setup-heading">

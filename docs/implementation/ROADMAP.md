@@ -46,6 +46,8 @@ A gate is **fixture** (runs against committed fixtures and route contracts) unti
 | B4 and B10 runners (T-12–T-14) | — | — | — | real, without G9 (C4.5 provisional) | real, with G9 certificates | real |
 | B6 adversarial (fixture) | — | — | real | real | real | real |
 | T-22/T-23 checks | — | — | — | real (written with the pipelines) | real | real |
+| Tenant isolation (T-25) | — | partial: `requireProject` route tests (C2.6) | partial: + accounts, roles and invitations | real: the isolation suite (C4.10) | real | real |
+| Collaboration convergence (T-26) | — | real: three-replica properties | real: + sync-server tests | real | real: + two-browser journeys (C5A.6) | real |
 | E2E judge path (grows daily) | login, drag, connect, save, reload, undo | + five controls, "Verified", rebase after 409 | + cost/latency, scenario bar, fixture draft with clarification and apply, project menu (switch, rename) and samples | + compare, scale and swap at a basis, report, Architect (no apply, verdict pending), basic trace list, fixture replay picker | **full**: + exports and re-import with origins, PDF metric links, Architect apply, a published recording replayed in a fresh judge sample copy | full, on T1 |
 | Image smoke test | real: check-config, migrate, health, static, engine run | real | + fixture job | + `rc-0` save/load dry run (overnight) | real (required) | real |
 | `--suite all` gate summary | — | — | — | overnight on `rc-0` | required green on the exact 12:30 candidate commit (T-06, a scripted chart check plus a manual calculator reconciliation, runs on D5 PM and gates the release status, not `rc-1`) | required |
@@ -57,19 +59,20 @@ Slices are timeboxed at **10 h per day** per person (GD-14). The Day 5 morning w
 | Day | E1 | E2 | E3 | E4 |
 |---|---|---|---|---|
 | D1 (landed) | 12.5 | 10 | 10 | 10 |
-| D2 | 8 | 10 | 10 | 10 |
-| D3 | 10 | 10 | 10 | 10 |
-| D4 | 10 | 10 | 10 | 10 |
-| D5 AM | 5 | 5 | 5 | 5 |
+| D2 | 8 + **2** | 10 + **0.5** | 10 | 10 + **2.5** |
+| D3 | 10 | 10 + **4.5** | 10 | 10 + **6.5** |
+| D4 | 10 | 10 + **8.25** | 10 | 10 + **6.75** |
+| D5 AM | 5 | 4.75 + **2** | 5 | 5 |
 | D5 PM | 5 | 5 | 5 | 5 |
 | D6 | 8 | 7 | 5 | 6 |
 | Any day | — | — | LLM-04 ≤ 1 h inside a booked slot | — |
-| **Slice hours** | **58.5** | **57** | **55** | **56** |
+| **Slice hours** | **58.5** + **2** | **56.75** + **15.25** | **55** | **56** + **15.75** |
 
-Cells show existing-scope hours. D6 includes the fix buffers as their ceilings.
+Cells show existing-scope hours + **new-scope hours**. D6 includes the fix buffers as their ceilings.
 
-- **Day 1** is above 10 h for E1 because [ENG-07](./modules/engine.md#eng-07) (latency) was pulled forward from D2. E1 uses the freed D2 time for [PLT-08](./modules/platform.md#plt-08), the module seams that let modules add tables and routes without sharing files.
+- **Day 1** is above 10 h for E1 because [ENG-07](./modules/engine.md#eng-07) (latency) was pulled forward from D2. E1 uses the freed D2 time for [PLT-08](./modules/platform.md#plt-08), the module seams that let modules add tables and routes without sharing files and for [COL-01](./modules/collaboration.md#col-01), the shared document model.
 - **Fix buffers** on D6 ([ENG-19](./modules/engine.md#eng-19) ≤ 4 h, [EVR-15](./modules/evaluation.md#evr-15) ≤ 3 h) are ceilings, not bookings.
+- **New scope.** The identity, collaboration and onboarding modules add the hours in the second figure of each cell. They do not fit into the existing ten-hour days; see [New scope: capacity and the decision it needs](#new-scope).
 
 - **Probe slot.** Reserve 60 of [KNW-11](./modules/knowledge.md#knw-11)'s 90 minutes for [LLM-04](./modules/llm.md#llm-04) or the work it displaces. Use 16:00–17:00 on the first eligible day with a working client, approved VPN host, input bound, attribution and spending authority ([LLM: client specification](./modules/llm.md#llm-client-specification)). Protect the D1 freeze, mocks and daily gates. If access arrives only on D5, use the [LLM-05](./modules/llm.md#llm-05) fallback before cutover step 5. Do not book a second probe hour. Score the rubric and decide routes on D5 morning under the existing late-access rules.
 - **Review slots.** Reserve the durations in the table below within the leads' D2–D4 task estimates, beginning at 18:30. E3's longest review ends at 19:25; it does not consume the probe slot.
@@ -90,6 +93,21 @@ Cells show existing-scope hours. D6 includes the fix buffers as their ceilings.
 - **T1 pre-staging.** Confirm access as soon as possible. Use up to one hour of [PLT-09](./modules/platform.md#e4-d5a-03) after the `rc-0` dry run. No extra “any day” platform hour. Missing access follows the escalation and late-access rules.
 - **Day 4 evening.** E4 tags `rc-0` at 18:30. CI runs `--suite all` overnight, plus the image job as the packaging dry run (`docker save`/`load`, smoke test). Results are ready at 09:00 on D5, so D5 morning is for fixes and one repeat, not for first runs.
 - **Day 5 afternoon.** Promotion is pre-staged, so it takes about 1 h (14:00–15:00, at most 15:30). The five hours of dependent AI work start at 15:00 (§Day 5 afternoon), and checkpoint C5P runs at 19:00, when the draft report it checks is due.
+
+<a id="new-scope"></a>
+### New scope: capacity and the decision it needs
+
+At the team's direction (2026-12-21) the plan adds three modules: [Identity and tenancy](./modules/identity.md), [Real-time collaboration](./modules/collaboration.md) and [Onboarding](./modules/onboarding.md) (A§14.5, D-31–D-33). Their 23 P0 slices add **33 hours**: E1 2 h (in the D2 time freed by ENG-07), E2 15.25 h and E4 15.75 h, due D2 to D5 morning so that they are in `rc-1`. The days in the table above are already full, so this needs a decision at the D2 stand-up.
+
+| Option | What it means | Effect |
+|---|---|---|
+| **A. Add a contributor (recommended)** | A fifth person takes the server-side slices of the new modules: IAM-01 to IAM-06, IAM-08, COL-02, COL-04, COL-06 and ONB-07 (about 15.75 h), and, if possible, IAM-07 | The new modules are independent by design, so a newcomer needs only their three guides and the contracts. The existing plan and every existing estimate stay as they are |
+| B. Longer days for E2 and E4 | About 4 extra hours a day for E2 and E4 on D2–D4 | Puts review quality and the D4 overnight run at risk; not recommended beyond D4 |
+| C. The new-scope cut order | Cut in this order until it fits: (1) IAM-06 row-level security → P1, keeping API-level isolation and the T-25 suite; (2) IAM-08 limits → P1, keeping the per-session limits; (3) COL-05 live cursors → P1, keeping avatars and selections; (4) ONB-09 and ONB-10 → P1; (5) COL-06 restore and repair → P1, keeping collaborative apply; (6) ONB-06 tour → P1, keeping the checklist | Keeps every hard gate and the demo, and identity and collaboration stay demonstrable |
+
+**Until the decision is made,** an assignee starts new-scope slices only after their critical-path slices for the day. None of them may take time from a hard gate, the D5 proof window, live qualification or the rehearsals, and the existing cut order in [RISKS-AND-DELIVERY.md](./RISKS-AND-DELIVERY.md) §3 still governs the existing scope.
+
+**Demo.** The 2:45 script is unchanged. Presence is visible when a second browser is open, but no live collaboration beat is added that could cost the demo its timing; collaboration and workspaces are shown in questions, or in the recorded backup.
 
 <a id="product-integration"></a>
 ### Allocated work and trade-offs
@@ -193,14 +211,19 @@ Log in to the preview → open a blank project → drag API gateway, load balanc
 | Module | Slices due on `main` by the checkpoint (assignee, estimate) |
 |---|---|
 | [Platform and delivery](./modules/platform.md) | [PLT-08](./modules/platform.md#plt-08) Module seams: schema files, route registration and migration order (E1, 0.5 h) |
+| [Identity and tenancy](./modules/identity.md) | [IAM-01](./modules/identity.md#iam-01) ◆ Contracts: identity, workspaces and invitations (E4, 1 h) · [IAM-02](./modules/identity.md#iam-02) ◆ Request context and workspace scoping (E4, 1.5 h) |
 | [Jobs, events and traces](./modules/jobs.md) | [JOB-04](./modules/jobs.md#job-04) SSE client and job state (E2, 1.5 h) |
 | [Catalog and pricing](./modules/catalog.md) | [CAT-02](./modules/catalog.md#cat-02) Pricing snapshot v1 (E4, 3 h) · [CAT-03](./modules/catalog.md#cat-03) Registries verified against sources (E4, 1.5 h) |
 | [Engine](./modules/engine.md) | [ENG-08](./modules/engine.md#eng-08) Queue and stream fluid model (E1, 3 h) · [ENG-09](./modules/engine.md#eng-09) Batch sources, file units and schedules (E1, 1.5 h) · [ENG-10](./modules/engine.md#eng-10) DynamoDB, Lambda, replicas, connections, sinks, fan-out and limiter wait mode (E1, 2 h) |
 | [Editor and projects](./modules/editor.md) | [EDT-06](./modules/editor.md#edt-06) Workload bar with peaks and "Assumed" chips (E2, 2 h) · [EDT-07](./modules/editor.md#edt-07) Verdict banner, status bar, autosave, verification states and history (E2, 2 h) |
 | [Results and explanations](./modules/results.md) | [RES-01](./modules/results.md#res-01) Preview worker (E2, 2.5 h) · [RES-02](./modules/results.md#res-02) Health visuals (E2, 2 h) |
+| [Real-time collaboration](./modules/collaboration.md) | [COL-01](./modules/collaboration.md#col-01) ◆ Contracts and the shared document model (E1, 2 h) |
+| [Onboarding](./modules/onboarding.md) | [ONB-01](./modules/onboarding.md#onb-01) ◆ Contracts: onboarding state and templates (E2, 0.5 h) |
 | [Knowledge and policy](./modules/knowledge.md) | [KNW-01](./modules/knowledge.md#knw-01) Knowledge v1 and frozen B8 labels (E4, 2.5 h) · [KNW-02](./modules/knowledge.md#knw-02) P0 component cards, batch A (E1, 1 h) · [KNW-03](./modules/knowledge.md#knw-03) Pattern cards batch A and dimension sets (E3, 2.5 h) |
 | [AI draft and Advisor](./modules/ai-assistant.md) | [AIA-02](./modules/ai-assistant.md#aia-02) Graph DSL printer and parser (E3, 1.5 h) · [AIA-03](./modules/ai-assistant.md#aia-03) Topology task and proposal mapping (E3, 2.5 h) · [AIA-04](./modules/ai-assistant.md#aia-04) G1/G2 repair loop and template fallback (E3, 2 h) · [AIA-05](./modules/ai-assistant.md#aia-05) Deterministic layout and the checked proposal (E3, 1.5 h) |
 | [Evaluation and release](./modules/evaluation.md) | [EVR-01](./modules/evaluation.md#evr-01) Oracle golden cases 1–10 (E4, 3 h) |
+
+◆ New scope (identity, collaboration, onboarding); its capacity is in [§2](#new-scope).
 
 **Any day:** [LLM-04](./modules/llm.md#llm-04) Build and run the isolated O-2/O-8 probe and route qualification (E3, 1 h, inside a booked slot; see "Probe slot" in §2).
 
@@ -213,6 +236,7 @@ Log in to the preview → open a blank project → drag API gateway, load balanc
 | C2.3 | Catalog (snapshot) → Engine (cost inputs) | `PricingProvider.price("chart.apigw")` returns origin `organiser_chart`, chart IDs `apigw.tier1` and `apigw.tier2`, the two tiers ($1.00 per million from 0, $0.90 per million from 300, in millions of requests) and the official URL; `price("aws.vpc.publicIPv4")` returns its offer and SKU. The AWS HTTP API offer stays only as T-06's cross-check |
 | C2.4 | Evaluation (oracle) → Engine (CI) | Golden cases B9-01–B9-10 run in CI against the engine; all pass, or each failure is triaged as code or spec at the checkpoint |
 | C2.5 | AI assistant (fixture draft) → Engine (validate) | Fixture requirement "flash-sale checkout…" produces a `TopologyProposal` that maps to an `ArchitectureDoc` passing G1/G2 with zero errors and a deterministic layout |
+| C2.6 | Identity (request context) → every module | After IAM-02 every route resolves projects through the active workspace: a Team session cannot list, open or stream a Judges project (404), templates copy into the caller's workspace, and the Day 1 checkpoints still pass |
 
 ### Acceptance criteria
 
@@ -241,14 +265,19 @@ On the preview: open I1, drag the cache hit ratio and watch PostgreSQL turn red 
 
 | Module | Slices due on `main` by the checkpoint (assignee, estimate) |
 |---|---|
+| [Identity and tenancy](./modules/identity.md) | [IAM-03](./modules/identity.md#iam-03) ◆ Accounts and sessions (E4, 2 h) · [IAM-04](./modules/identity.md#iam-04) ◆ Workspaces, memberships and roles (E4, 1.5 h) · [IAM-05](./modules/identity.md#iam-05) ◆ Invitations (E4, 1 h) |
 | [Jobs, events and traces](./modules/jobs.md) | [JOB-01](./modules/jobs.md#job-01) Job runner and requirement route (E4, 3 h) · [JOB-02](./modules/jobs.md#job-02) SSE and the event bus (E4, 1.5 h) · [JOB-03](./modules/jobs.md#job-03) Tracing, budget ledger, prompt records and `GET /api/budget` (E4, 1.5 h) |
 | [Catalog and pricing](./modules/catalog.md) | [CAT-04](./modules/catalog.md#cat-04) P0-lite catalog entries and their cards (E4, 2.5 h) |
 | [Engine](./modules/engine.md) | [ENG-11](./modules/engine.md#eng-11) Cost model and line items (E1, 3 h) · [ENG-12](./modules/engine.md#eng-12) Ceilings and "Breaks at" (E1, 1.5 h) · [ENG-13](./modules/engine.md#eng-13) Verdict and derivations (E1, 1.5 h) |
 | [Scenarios and optimisation](./modules/scenarios.md) | [SCN-01](./modules/scenarios.md#scn-01) Sizer `sizeAll` (E1, 3 h) · [SCN-02](./modules/scenarios.md#scn-02) Scenario routes (E4, 0.5 h) · [SCN-03](./modules/scenarios.md#scn-03) Scenario bar, bottleneck banner and "Breaks at" (E2, 2 h) |
-| [Editor and projects](./modules/editor.md) | [EDT-08](./modules/editor.md#edt-08) Project menu (E2, 0.5 h) · [EDT-11](./modules/editor.md#edt-11) Seeded samples (E4, 0.5 h) |
+| [Editor and projects](./modules/editor.md) | [EDT-08](./modules/editor.md#edt-08) Project menu (E2, 0.5 h) |
 | [Results and explanations](./modules/results.md) | [RES-03](./modules/results.md#res-03) Cost and latency panels (E2, 2.5 h) · [RES-04](./modules/results.md#res-04) Run inspector (E2, 2 h) · [RES-05](./modules/results.md#res-05) Peak timeline (E2, 1 h) |
+| [Real-time collaboration](./modules/collaboration.md) | [COL-02](./modules/collaboration.md#col-02) ◆ Sync server (E4, 2 h) · [COL-03](./modules/collaboration.md#col-03) ◆ Store binding and per-user undo (E2, 3 h) |
+| [Onboarding](./modules/onboarding.md) | [ONB-02](./modules/onboarding.md#onb-02) Seeded samples (E4, 0.5 h) · [ONB-04](./modules/onboarding.md#onb-04) ◆ Start screen and template gallery (E2, 1.5 h) |
 | [Knowledge and policy](./modules/knowledge.md) | [KNW-04](./modules/knowledge.md#knw-04) Reference systems (E4, 0.5 h) · [KNW-05](./modules/knowledge.md#knw-05) G5 checklist evaluator and cards batch B (E1, 1 h) · [KNW-06](./modules/knowledge.md#knw-06) Pattern cards batch B and the B6 adversarial set (E3, 2 h) |
 | [AI draft and Advisor](./modules/ai-assistant.md) | [AIA-06](./modules/ai-assistant.md#aia-06) Issued claims, bindings, renderer, G6 and G7 (E3, 3 h) · [AIA-07](./modules/ai-assistant.md#aia-07) Draft pipeline end to end (E3, 2.5 h) · [AIA-08](./modules/ai-assistant.md#aia-08) Advisor v1 (E3, 2.5 h) · [AIA-09](./modules/ai-assistant.md#aia-09) Draft dialog, clarification form, requirements checklist and Advisor chat v1 (E2, 2 h) |
+
+◆ New scope (identity, collaboration, onboarding); its capacity is in [§2](#new-scope).
 
 ### Integration checkpoints (18:00)
 
@@ -258,7 +287,9 @@ On the preview: open I1, drag the cache hit ratio and watch PostgreSQL turn red 
 | C3.2 | Engine (derivations, route) → Results (run inspector) | Clicking PostgreSQL utilisation opens `λr/μr + λw/μw = 200/500 + 200/500` with clickable inputs and the capacity source (organiser chart, `sql.small`) |
 | C3.3 | AI assistant (draft dialog and pipeline) → Jobs (jobs, SSE) → Scenarios (sizer) | Submit the flash-sale requirement. Stages stream over SSE, and the **checked proposal** appears with Apply enabled before the explanation finishes. Its graph is the sizer's as-built design: at 10× peaks the gateway sees 11,180 RPS against the 10,000 RPS quota, so it is labelled INFEASIBLE with that failure, never feasible. Apply creates exactly one version with origin `ai_draft` as one undo step. The explanation renders with linked numbers, and the job shows `origin: fixture`. A two-budget requirement returns the clarification form instead of a graph |
 | C3.4 | AI assistant (Advisor) → Engine | Advisor question "Why is the database amber?" (fixture plan `explain_metric` naming a catalogued claim) returns an answer whose number chip opens the same derivation |
-| C3.5 | Editor (samples) → Editor (project menu) | The project menu ([EDT-08](./modules/editor.md#edt-08)) lists the session's projects, opens and renames them, and saves a pending edit before switching. Its "Load a sample" entry creates copies of I1, B.3, B.5 and B10-01 in the caller's scope; all compute without validation errors, and B.3 shows its gateway-throughput failure. B.3 and B.5 come from their **declared seed fixtures** today (labelled in the menu); the sized seeds replace them on D4 (finding 30). The full onboarding screen is D5 |
+| C3.5 | Onboarding (samples) → Editor (project menu) | The project menu ([EDT-08](./modules/editor.md#edt-08)) lists the session's projects, opens and renames them, and saves a pending edit before switching. Its "Load a sample" entry creates copies of I1, B.3, B.5 and B10-01 in the caller's scope; all compute without validation errors, and B.3 shows its gateway-throughput failure. B.3 and B.5 come from their **declared seed fixtures** today (labelled in the menu); the sized seeds replace them on D4 (finding 30). The full onboarding screen is D5 |
+| C3.6 | Identity (accounts, invitations) → Identity screens | Through the API, because the screens land on D4: sign up with the team code on the preview, sign out and in again; create an invitation and accept it as a second user; a viewer's write returns `403 E_FORBIDDEN_ROLE` |
+| C3.7 | Collaboration (sync server) → Editor (store) | Two browsers on one project: edits to different nodes, and to different fields of one node, merge within 500 ms; a viewer cannot change the document; a reload keeps the shared state |
 
 ### Acceptance criteria
 
@@ -288,13 +319,18 @@ Exit criterion of A§14.3 Day 3: on the preview, generate a draft from the flash
 
 | Module | Slices due on `main` by the checkpoint (assignee, estimate) |
 |---|---|
+| [Identity and tenancy](./modules/identity.md) | [IAM-06](./modules/identity.md#iam-06) ◆ Row-level security and the isolation suite (E4, 1.5 h) · [IAM-07](./modules/identity.md#iam-07) ◆ Identity screens (E2, 2.5 h) · [IAM-08](./modules/identity.md#iam-08) ◆ Per-user and per-workspace limits (E4, 1 h) |
 | [Jobs, events and traces](./modules/jobs.md) | [JOB-05](./modules/jobs.md#job-05) Trace and report read models (E4, 0.5 h) · [JOB-06](./modules/jobs.md#job-06) Fixture-backed replay picker and basic trace list (E2, 0.6 h) |
 | [Scenarios and optimisation](./modules/scenarios.md) | [SCN-04](./modules/scenarios.md#scn-04) Surge scenario with survival sizing (E1, 2 h) · [SCN-05](./modules/scenarios.md#scn-05) Scaling and four manual swaps, including `apigw_to_alb` (E1, 2 h) · [SCN-06](./modules/scenarios.md#scn-06) Compare, ranking and no-fit action (E1, 1.5 h) · [SCN-07](./modules/scenarios.md#scn-07) Enumerator with branch and bound; G10 (E1, 2.5 h) · [SCN-08](./modules/scenarios.md#scn-08) Five failure tests and N+1 (E1, 1.5 h) · [SCN-09](./modules/scenarios.md#scn-09) Search records, `alternatives` jobs and Architect `continue` (E4, 0.5 h) · [SCN-10](./modules/scenarios.md#scn-10) Compare view (E2, 2 h) · [SCN-11](./modules/scenarios.md#scn-11) Scale and swap dialogs (E2, 2 h) · [SCN-12](./modules/scenarios.md#scn-12) Failure controls and N+1 (E2, 1 h) |
-| [Editor and projects](./modules/editor.md) | [EDT-09](./modules/editor.md#edt-09) Import route (E4, 0.25 h) · [EDT-12](./modules/editor.md#edt-12) Sized seeds (E4, 0.25 h) |
+| [Editor and projects](./modules/editor.md) | [EDT-09](./modules/editor.md#edt-09) Import route (E4, 0.25 h) |
 | [Results and explanations](./modules/results.md) | [RES-06](./modules/results.md#res-06) Engine reference page (E2, 0.4 h) |
+| [Real-time collaboration](./modules/collaboration.md) | [COL-04](./modules/collaboration.md#col-04) ◆ Versions from the shared document (E4, 2 h) · [COL-05](./modules/collaboration.md#col-05) ◆ Presence (E2, 2 h) · [COL-06](./modules/collaboration.md#col-06) ◆ Collaborative apply, restore and repair (E4, 1.5 h) |
+| [Onboarding](./modules/onboarding.md) | [ONB-03](./modules/onboarding.md#onb-03) Sized seeds (E4, 0.25 h) · [ONB-05](./modules/onboarding.md#onb-05) ◆ Welcome and workspace set-up (E2, 1 h) · [ONB-06](./modules/onboarding.md#onb-06) ◆ Guided tour (E2, 2 h) · [ONB-07](./modules/onboarding.md#onb-07) ◆ Onboarding progress API (E4, 0.75 h) · [ONB-08](./modules/onboarding.md#onb-08) ◆ Getting-started checklist (E2, 0.75 h) |
 | [Knowledge and policy](./modules/knowledge.md) | [KNW-07](./modules/knowledge.md#knw-07) Requirement predicates, `PolicyContext` and G4 coverage (E4, 2 h) · [KNW-08](./modules/knowledge.md#knw-08) G5 rule catalogue data (E4, 1 h) · [KNW-09](./modules/knowledge.md#knw-09) Policy checks and findings storage (E4, 0.5 h) · [KNW-10](./modules/knowledge.md#knw-10) P0 component cards, batch C (E1, 0.5 h) · [KNW-11](./modules/knowledge.md#knw-11) Pattern cards batch C (E3, 1.5 h) |
 | [AI decisions: report, Architect and reviewer](./modules/ai-decisions.md) | [AID-01](./modules/ai-decisions.md#aid-01) Decision report pipeline with G8 (E3, 2.5 h) · [AID-02](./modules/ai-decisions.md#aid-02) Architect agent rounds, modes, merge and explanation (E3, 4 h) · [AID-03](./modules/ai-decisions.md#aid-03) Reviewer R1 (E3, 2 h) · [AID-04](./modules/ai-decisions.md#aid-04) Decision report view (E2, 1.5 h) · [AID-05](./modules/ai-decisions.md#aid-05) Architect timeline, apply flow and reviewer findings (E2, 2.5 h) |
 | [Evaluation and release](./modules/evaluation.md) | [EVR-02](./modules/evaluation.md#evr-02) Oracle golden cases 11–25, B4 and B10 fixtures (E4, 4 h) · [EVR-03](./modules/evaluation.md#evr-03) Eval harness skeleton and `rc-0` (E4, 1 h) |
+
+◆ New scope (identity, collaboration, onboarding); its capacity is in [§2](#new-scope).
 
 ### Integration checkpoints (18:00)
 
@@ -307,6 +343,9 @@ Exit criterion of A§14.3 Day 3: on the preview, generate a draft from the flash
 | C4.5 (**provisional**) | AI decisions (Architect) + Scenarios (enumerator) → Jobs → AI decisions (timeline) | S-B1001: candidates stream (kept/rejected with reasons) and the view shows the best verified candidate, horizontal at 216,240,000 micro-USD, with coverage counts and **"verdict pending certificate"**. Without G9 there is no `OPTIMAL` or `INFEASIBLE` label, because the result type requires a certificate for both (finding 30); there is no Apply. The $200-budget variant shows no feasible candidate, its limiting checks and the same pending verdict. A forced interruption returns `INCOMPLETE` with its continuation and no certificate, and "Continue search" reaches the same best candidate with zero model calls. Verdicts, certificates and Apply are verified at C5A.1 |
 | C4.6 | Jobs (trace API → basic trace list) | `GET /api/traces/:id` for the Architect job lists spans for each candidate, gate and fixture LLM call with `origin: fixture` and `costMicroUsd: 0`, opened from [JOB-06](./modules/jobs.md#job-06)'s basic list (the D5 timeline view is not needed); scope and coverage open from the timeline |
 | C4.7 | Scenarios (failure inputs → failure controls) | Run instance loss, cold cache, primary failure, dependency slowdown and zone loss. Sweep eligible tiers independently. Verify reset restores the initial hash and no fault changes paid capacity, project state or ranking. Cases 48–49; use the existing worker and run route. |
+| C4.8 | Collaboration (versions, presence, apply) → Editor, Results, Jobs | Shared edits make one version per idle period with both authors; the Verified badge matches in both browsers; cursors and avatars show; an Architect apply lands once while another user edits, and its Undo leaves the colleague's change |
+| C4.9 | Onboarding → Identity, Editor | A new account goes welcome → template → verified result → tour → checklist without help, in under three minutes on the preview |
+| C4.10 | Identity (row-level security) → every module | The T-25 isolation suite is green in CI |
 
 ### Acceptance criteria
 
@@ -337,7 +376,7 @@ On the preview: run I1 through 1×/3×/5×; open the scale dialog for PostgreSQL
 | 09:00 | Overnight `--suite all` results on `rc-0` triaged; every failure gets an owner at the 09:15 stand-up | E4 ([EVR-05](./modules/evaluation.md#evr-05)), all |
 | 09:15–11:00 | Fixes; G9 certificates; B4/B10 against the oracle; exports; T-22/T-23 | E1, E2, E3 |
 | 11:00 | Fixes are merged to `main`; the repeat `--suite all` starts on it | E4 |
-| 11:00–12:30 | Replay recordings, judge publishing and the evidence-checking runner ([JOB-07](./modules/jobs.md#job-07)); trace timeline and the live replay picker ([JOB-08](./modules/jobs.md#job-08)); start-screen onboarding ([EDT-13](./modules/editor.md#edt-13)) | E4, E2 |
+| 11:00–12:30 | Replay recordings, judge publishing and the evidence-checking runner ([JOB-07](./modules/jobs.md#job-07)); trace timeline and the live replay picker ([JOB-08](./modules/jobs.md#job-08)) | E4, E2 |
 | 12:30 | **Candidate cutoff.** The last D5A merges to `main` (G9, exports, replay) form the `rc-1` candidate commit. The final `--suite all` and the image job start on **that exact commit**, and nothing else merges to `main` before 14:00 | All; E4 runs |
 | 12:30–14:00 | T1 pre-staged (if not done earlier) and readiness checklist ([PLT-09](./modules/platform.md#plt-09)); performance and accessibility measured on the candidate ([EVR-06](./modules/evaluation.md#evr-06)) | E4, E2 |
 | 14:00 | **Checkpoint C5A**, then tag `rc-1` on the candidate commit only if green | All |
@@ -350,9 +389,13 @@ On the preview: run I1 through 1×/3×/5×; open the scale dialog for PostgreSQL
 | [Jobs, events and traces](./modules/jobs.md) | [JOB-07](./modules/jobs.md#job-07) Replay recordings, judge publishing and the replay runner (E4, 1.5 h) · [JOB-08](./modules/jobs.md#job-08) Trace timeline, prompt inspector and the live replay picker (E2, 0.75 h) |
 | [Engine](./modules/engine.md) | [ENG-14](./modules/engine.md#eng-14) Property tests, cross-runtime hashes and fuzzing (E1, 2.5 h) |
 | [Scenarios and optimisation](./modules/scenarios.md) | [SCN-13](./modules/scenarios.md#scn-13) G9 certificates; B4 and B10 against the oracle (E1, 2.5 h) |
-| [Editor and projects](./modules/editor.md) | [EDT-10](./modules/editor.md#edt-10) Exports and import (E2, 2.5 h) · [EDT-13](./modules/editor.md#edt-13) Start screen onboarding (E2, 0.25 h) |
+| [Editor and projects](./modules/editor.md) | [EDT-10](./modules/editor.md#edt-10) Exports and import (E2, 2.5 h) |
+| [Real-time collaboration](./modules/collaboration.md) | [COL-07](./modules/collaboration.md#col-07) ◆ Two-browser journey tests (E2, 1 h) |
+| [Onboarding](./modules/onboarding.md) | [ONB-09](./modules/onboarding.md#onb-09) ◆ Judge quick start (E2, 0.5 h) · [ONB-10](./modules/onboarding.md#onb-10) ◆ Journey test and time to first result (E2, 0.5 h) |
 | [LLM gateway and live AI](./modules/llm.md) | [LLM-05](./modules/llm.md#llm-05) Probe findings and route decision (E3, 2 h) |
 | [Evaluation and release](./modules/evaluation.md) | [EVR-04](./modules/evaluation.md#evr-04) Retrieval (T-22) and tool-use (T-23) checks (E3, 3 h) · [EVR-05](./modules/evaluation.md#evr-05) Overnight results, fixes and the repeat run (E4, 2 h) · [EVR-06](./modules/evaluation.md#evr-06) Performance and accessibility measurement on the candidate (E2, 1.5 h) |
+
+◆ New scope (identity, collaboration, onboarding); its capacity is in [§2](#new-scope).
 
 ### Integration checkpoint (14:00, replaces the evening checkpoint)
 
@@ -363,10 +406,11 @@ On the preview: run I1 through 1×/3×/5×; open the scale dialog for PostgreSQL
 | C5A.3 | PNG, SVG and PDF open; PDF price **and** metric links resolve, and a saving links to both values; the JSON `ArchitectureExport` → import reproduces `inputHash`, `resultHash` and the input origins |
 | C5A.4 | T-22 and T-23 pass in CI with fixtures (retrieval coverage and abstention; zero disallowed dispatches; `E_PROOF_STALE` on a drifted Architect apply, including a surge-only drift). A **published** fixture recording replays in a fresh judge sample copy with "Replayed" and zero ledger rows, and its delta links and certificate resolve in that project |
 | C5A.5 | The 12:30 candidate commit passes `--suite all`, run on **that exact commit**, with **zero missing, empty or quarantined CI hard gates**, including the image smoke test. The image ID and bundle hashes are recorded in `evidence/release/RC-1.md`. I1 ingress totals (3,341,340,879 / 946,140,879 micro-USD) and B10-01 (216,240,000) are verified on the release build |
+| C5A.6 | The T-26 two-browser scripts converge, and the onboarding journey reports T-27, on the candidate commit |
 
 ### Definition of done
 
-The release candidate is tagged `rc-1` at 14:00 on the 12:30 candidate commit. Every CI hard threshold (T-01–T-05, T-07, T-12–T-14, T-22, T-23) is green on the preview. T-06, the scripted chart check plus the manual calculator reconciliation, follows on D5 PM and gates the release status, not `rc-1` (finding 30). The T1 readiness checklist ([PLT-09](./modules/platform.md#e4-d5a-03)) has no open item except access the organisers still owe. T1 is pre-staged, or the reason it is not is recorded.
+The release candidate is tagged `rc-1` at 14:00 on the 12:30 candidate commit. Every CI hard threshold (T-01–T-05, T-07, T-12–T-14, T-22, T-23, T-25, T-26) is green on the preview. T-06, the scripted chart check plus the manual calculator reconciliation, follows on D5 PM and gates the release status, not `rc-1` (finding 30). The T1 readiness checklist ([PLT-09](./modules/platform.md#e4-d5a-03)) has no open item except access the organisers still owe. T1 is pre-staged, or the reason it is not is recorded.
 
 ---
 
@@ -513,7 +557,7 @@ The timed script exports only the PDF, so there are no image or JSON export clic
 
 1. T1 slow or a job stuck → switch to the pre-opened replayed result tab for that beat and continue.
 2. Gateway down → engine and scenarios still run, and AI beats use their published recordings through the explicit replay action, labelled "Replayed". There is never a cache hit or a live retry.
-3. A replay into a fresh sample copy fails → the judge-scoped demo project, where every beat's recording has already been replayed ([Platform: access, sessions and scopes](./modules/platform.md#access-sessions-and-scopes)).
+3. A replay into a fresh sample copy fails → the judge-scoped demo project, where every beat's recording has already been replayed ([Identity: access, sessions and scopes](./modules/identity.md#access-sessions-and-scopes)).
 4. T1 unreachable → the approved VPN backup host with the same image and the latest dump.
 5. Everything down → the recording of the verified deployment.
 

@@ -16,8 +16,8 @@ Every consumer starts against the named mock and switches to the real producer w
 | 6 | Oracle goldens (Evaluation) | Engine CI (Engine) | `tools/eval/golden` | D2 (1–10), D4 (11–25) | E1's unit tests | C2.4, D4 acceptance |
 | 7 | `LLMClient` + fixture transport (LLM) | Pipelines (AI assistant, AI decisions), job runner (Jobs), probe (LLM) | §8, GD-8 | D1 18:00 | — | C1.6 |
 | 8 | Knowledge v1 + `retrieve` + `deriveTraits` (Knowledge) | Draft pipeline (AI assistant), eligibility (Scenarios), worker (Results) | §3.6, §8 | D2 18:00 | Fixture facts for the five reference systems | C2.5, C3.3 |
-| 9 | DSL parser (AI assistant) | Reference systems (Knowledge) and seeds (Editor) | DSL (Appendix B) | D2 18:00 | Hand-written JSON | C3.5 |
-| 10 | Sizer `sizeAll` with `asBuilt` (Scenarios) | Draft (AI assistant), scenarios (Scenarios), seeds (Editor) | §8 | D3 | Stub returning catalog defaults as `asBuilt` | C3.3 |
+| 9 | DSL parser (AI assistant) | Reference systems (Knowledge) and seeds (Onboarding) | DSL (Appendix B) | D2 18:00 | Hand-written JSON | C3.5 |
+| 10 | Sizer `sizeAll` with `asBuilt` (Scenarios) | Draft (AI assistant), scenarios (Scenarios), seeds (Onboarding) | §8 | D3 | Stub returning catalog defaults as `asBuilt` | C3.3 |
 | 11 | Cost (meters, exclusions, egress), ceilings, verdict, derivations (Engine) | Cost and latency panels, run inspector (Results), claims (AI assistant) | §3.3, §5.6 | D3 | I1 fixture lines (all eight) | C3.1, C3.2 |
 | 12 | Job runner (outbox, fencing, deadlines), SSE, requirement route (Jobs) | AI panels and pipelines (AI assistant, AI decisions) | §5.8, §6, §5.4 | D3 | Scripted SSE stream (10 events) | C3.3 |
 | 13 | Tracing, ledger (job, attempt), prompt records, LLM cache ports (Jobs) | `LLMClient` (LLM); trace view (Jobs, D4–D5A) | §3.8, §5.10 | D3; endpoints D4 | In-memory ports | C3.3, C4.6 |
@@ -33,6 +33,9 @@ Every consumer starts against the named mock and switches to the real producer w
 | 23 | Approved gateway access; confirmed rates with a confirmed billing bound, or organiser-enforced hard caps; attribution evidence and the attempt-header behaviour (organisers) | `LLMClient` direct transport (LLM) | A§10.2, [LLM: client specification](./modules/llm.md#llm-client-specification) | Probe any day; T1 D5 PM | Fixtures; paid calls held | C5P.3 |
 | 24 | Replay recordings and runner (Jobs) | Replay picker (Jobs), demo (all) | §5.13 | D5A | Fixture recordings in preview | C5A.4, C5P.5 |
 | 25 | Five failure overrides and independent N+1 inputs ([SCN-08](./modules/scenarios.md#scn-08)) | Scenario selector and results dock ([SCN-12](./modules/scenarios.md#scn-12)) | §3.4, §5.6, §7 | D4 10:10 | Existing I1 run shape | C4.7 |
+| 26 | Request context, `requireProject`, workspaces and roles (Identity) | Every server module; Editor, Collaboration and Onboarding screens | CONTRACTS §11.1–§11.2 | D2 (context), D3 (accounts, roles, invitations) | Access-code sessions mapped to the Team and Judges workspaces; `fixtures/api/me.*.json` | C2.6, C3.6, C4.10 |
+| 27 | Shared document, sync server, versions from the shared document and collaborative apply (Collaboration) | Editor (store), Results (Verified badge), Jobs (apply) | CONTRACTS §11.3 | D3 (sync), D4 (versions, presence, apply) | The single-user store and REST autosave of Day 1 | C3.7, C4.8, C5A.6 |
+| 28 | Onboarding state, templates and progress events (Onboarding) | Editor (start screen), Identity (screens) | CONTRACTS §11.5 | D3 (templates), D4 (welcome, tour, checklist) | `fixtures/api/onboarding.*.json`, `templates.list.json` | C4.9, C5A.6 |
 
 **Critical path** (A§14.4): domain → engine core → cost and sizer → scenarios and enumerator → certificates and eval → demo. A slip on rows 2, 5, 10, 11, 15 or 17 is escalated at the next stand-up with the cut order ([RISKS-AND-DELIVERY.md](./RISKS-AND-DELIVERY.md) §3).
 
@@ -54,6 +57,9 @@ Every consumer starts against the named mock and switches to the real producer w
 | End to end | The judge path (§4.3), **growing daily** as in ROADMAP §1.1 and complete from D5A; all eight basic components; five workload controls; exports with origins and PDF metric links; re-import; replay; CSP clean console | `e2e/` | Playwright | E2 | Before each preview deploy from D1 (the day's subset); full on T1 at D5 PM |
 | Image smoke test | The runtime image: `docker save`/`load`, `--check-config`, migrate, health, static app, engine run in a worker thread, fixture job, CLI entry points | `infra/smoke.sh` | Docker | E4 | CI from D1; required for `rc-1` |
 | Performance | Preview p95 at 100 nodes, fps, API p95, scenario and enumerator times, draft time to canvas (A§12.3 protocol) | `e2e/perf/`, `tools/eval/suites/perf.ts` | Playwright, benchmarks | E2 (UI), E1 (engine), E4 (API) | Reported (D5 PM) |
+| Tenant isolation | Every route with an ID, every SSE stream, the live document, job results, findings, traces, the LLM cache and replay across two workspaces; row-level security under the application role (T-25) | `apps/server/test/isolation/` | Vitest + `app.inject()` + PostgreSQL | Identity (E4) | CI hard from D4 |
+| Collaboration | Round-trip and convergence properties of the shared document; sync-server authentication, read-only viewers and persistence; two-browser journeys with propagation times (T-26) | `packages/collab/test/property/`, `apps/server/test/collab/`, `e2e/collab/` | fast-check, Vitest, Playwright | Collaboration (E2; E1 the properties, E4 the server) | CI from D2 (properties), D3 (server), D5A (journeys) |
+| Onboarding | The journey from sign-up to a verified result; tour accessibility; idempotent progress (T-27) | `e2e/onboarding/`, `apps/server/test/onboarding/` | Playwright, Vitest | Onboarding (E2) | Reported from D5A |
 | AI evaluation | Fixture contracts (CI), live trials on T1, replay | `tools/eval` | Custom CLI | E3 + E4 | §5; live gate T-24 |
 | Pricing audit | Three configurations: chart lines recomputed as price × quantity by script, AWS-reference lines rebuilt in the AWS Pricing Calculator (A§5.15) | `evidence/release/T06-calculator.md` | Script and manual | E4 | Eval (T-06), D5 PM |
 
@@ -91,6 +97,9 @@ Every consumer starts against the named mock and switches to the real producer w
 | T-22 | Retrieval: all available mandatory facts supplied; zero unsupported answers on no-evidence controls | Hard (CI) | E3 (checks), E4 (labels) | D5A | `pnpm eval run --suite t22` | Eval §4 |
 | T-23 | Zero disallowed dispatches; every applied Architect change has current G3/G4/G9 evidence and a matching base | Hard (CI and runtime) | E3 (+ E4 apply checks) | D5A | `pnpm eval run --suite t23`; apply route tests | Eval §4 |
 | T-24 | Uncached live draft, Advisor answer, complete decision report and Architect proposal on Crest, trace IDs retained | Hard (live) | E3 (+ E4 T1) | D5 PM | `evidence/release/LIVE-TRIALS.md` | Eval §4 |
+| T-25 | Cross-tenant reads or writes in the isolation suite = 0 | Hard (CI) | E4 (Identity) | D4 | `pnpm test` (isolation suite, [IAM-06](./modules/identity.md#iam-06)) | Eval §3 |
+| T-26 | Concurrent-edit scripts on two and three replicas converge to one `docHash` 100%; median propagation under 300 ms on the preview | Hard (CI) for convergence; propagation reported | E2 (Collaboration) | D2 (properties), D5A (journeys) | `pnpm test`, `pnpm test:e2e` ([COL-01](./modules/collaboration.md#col-01), [COL-07](./modules/collaboration.md#col-07)) | Eval §3, §7 |
+| T-27 | Time from sign-up to the first verified result: median under 3 minutes in three hallway tests, under 60 s on the scripted template path | Soft | E2 (Onboarding) | D5A | Journey test and onboarding timestamps ([ONB-10](./modules/onboarding.md#onb-10)) | Eval §7 |
 
 A hard threshold that cannot be measured because access is missing is reported as **blocked**, with what is owed and by whom. It is never reported as passed, and a fixture or probe result never stands in for it. A release with any failed or blocked hard threshold is submitted as **Submitted (unqualified)**, never as a qualified release (README §1).
 
@@ -157,7 +166,7 @@ A hard threshold that cannot be measured because access is missing is reported a
 <a id="product-cases"></a>
 ### 4.2.1 Product cases (A§3.11, planned acceptance criteria)
 
-These are planned checks, **not test results**. Cases 46–50 use the [allocated tasks](./ROADMAP.md#product-integration), the same engine fixtures and the original release gates.
+These are planned checks, **not test results**. Cases 51–53 cover the new identity, collaboration and onboarding scope (A§14.5). Cases 46–50 use the [allocated tasks](./ROADMAP.md#product-integration), the same engine fixtures and the original release gates.
 
 | # | Area | Exercise | Expected outcome | Owner / dependency |
 |---|---|---|---|---|
@@ -166,10 +175,13 @@ These are planned checks, **not test results**. Cases 46–50 use the [allocated
 | 48 | Five failure tests | On fresh copies at 1×: lose one of four I1 tasks; cool Redis to 20%; fail the primary with and without a Multi-AZ standby; slow a 50 ms dependency; lose one of two zones. | Three tasks serve 1,500 RPS at 66.67% load but four remain billed. PostgreSQL sees 840 operations/s (168%) on cold cache. Primary loss: single-AZ fails; an equal standby preserves writer capacity. Dependency delay becomes 250 ms. Zone loss leaves two I1 tasks (100% load), and loses the single-AZ primary. No automatic resizing. | E1, E2 · C4.7 |
 | 49 | Independent N+1 | Sweep I1 at 1× and 3×. Select a row for server verification. Try an idle graph, an incompatible target and a version change before completion. Reset. | At 1× the task-loss row passes operational checks despite the existing budget failure; the database-loss row fails. At 3×, 3,000 RPS, never 9,000. No cumulative losses. Worker and server hashes match for a row, not the baseline. No eligible tiers is not a pass. Bad target → 422; drop stale replies. Original hash, bill, graph and history unchanged on reset. | E1, E2 · C4.7 |
 | 50 | Policy checks, documentation and sharing | Show a G4 mandatory gap and a G5 warning, inspect the highlighted I1 path, filter logs, copy a checked report and export JSON/PDF. Change the revision and retry. | Only the G4 gap blocks eligibility. Explain this number opens the stored derivation. No invented request errors. Copy preserves citations and origin or reports a clipboard error. PDF omits stale reports; JSON import re-verifies in a new project without access to the source. | E2, E3, E4 · D4–D5A |
+| 51 | Workspaces and roles | Sign up with the team code, create an invitation, accept it as a second user with the viewer role, then try to edit, run a job and open the other workspace's project by ID. | The viewer reads but cannot change anything (403); the foreign ID gives 404; removing the member ends their session at once. | Identity |
+| 52 | Live co-editing | Two users edit one project: different nodes, then different fields of one node, then one deletes a node the other is connecting. Run an Architect apply while the second user edits. | Both browsers converge within a second; the dangling edge is removed with a named notice; the apply lands once, and its Undo leaves the colleague's edit. | Collaboration |
+| 53 | First run | A new account follows welcome → template → verified result → tour → checklist without help. | A verified I1 result within three minutes; the tour can be skipped and restarted; the checklist completes from real actions. | Onboarding |
 
 ### 4.3 End-to-end judge path (E2, Playwright; the day's subset on the preview before each deploy, complete from D5A, on T1 at D5 PM)
 
-1. Log in with the access code (judge code on T1); the "Simulated AI" label is shown on the preview only.
+1. Sign in: an account on the preview (signed up with the team code), the judge code on T1; the "Simulated AI" label is shown on the preview only.
 2. Blank project: drag all eight brief components from the palette, wire sync and async edges (slug edge IDs), set a tier on one node.
 3. Switch and return: create a second project from the project menu within 2 s of an edit, then reopen the first; its last edit is at the head. Rename the first project.
 4. Edit each of the five workload controls; each changes at least one displayed output. Confirm an "Assumed" value without changing the hash.
@@ -177,8 +189,9 @@ These are planned checks, **not test results**. Cases 46–50 use the [allocated
 6. Surge 3× and 5× → scale dialog at the 3× basis → swap dialog → compare view → decision report with linked numbers (a saving links to both runs).
 7. Architect on B10-01 → certificate → apply → undo.
 8. Export PNG, SVG, PDF (price and metric links resolve) and JSON → re-import → identical `inputHash`, `resultHash` and input origins.
-9. Open the trace of the draft job; budget panel visible; replay one published recording in a fresh judge sample copy with the "Replayed" label, and open one of its links.
-10. Console has no errors and no CSP violations.
+9. Open a second browser on the same project (a teammate through an invitation on the preview; a second judge session on T1): both cursors show, an edit appears in the other browser within a second, and the version history names both authors.
+10. Open the trace of the draft job; budget panel visible; replay one published recording in a fresh judge sample copy with the "Replayed" label, and open one of its links.
+11. Console has no errors and no CSP violations.
 
 ## 5. AI evaluation strategy
 

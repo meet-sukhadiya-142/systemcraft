@@ -14,9 +14,10 @@ Everything committed is public, including history and the Pages site. Never comm
 systemcraft/
 ├─ apps/
 │  ├─ web/                     React SPA (E2): src/{app, api, sse, store, workers, canvas, palette, inspector, workload, results,
-│  │                           scenarios, compare, ai, run-inspector, trace, export, ui}; vite.config.ts; index.html
+│  │                           scenarios, compare, ai, run-inspector, trace, export, ui, identity, collab, onboarding};
+│  │                           vite.config.ts; index.html
 │  └─ server/                  Fastify API + job runner (E4): src/{config, http, security, services, jobs, sse, events, tracing,
-│                              compute, db, tools}; seed/; bundles.manifest.json; tsup.config.ts
+│                              compute, db, tools, identity, collab, onboarding}; seed/; bundles.manifest.json; tsup.config.ts
 ├─ packages/                   (npm scope @systemcraft/*)
 │  ├─ domain/                  Zod schemas and types, error codes, edgeId(), LLM task schemas, JSON Pointer and text helpers; fixtures/ (E4 steward)
 │  ├─ catalog/                 schemas, loaders (selectable check), PricingProvider, resolveEdgeRule (E1); data/ variants (meters,
@@ -30,7 +31,8 @@ systemcraft/
 │  ├─ optimizer/               sizer (asBuilt), moves, enumerator (policy-aware, resumable), bounds, certificates G9/G10 (E1)
 │  ├─ scenarios/               analytic comparisons, eligibility, ranking and independent failure inputs (E1)
 │  ├─ llm/                     LLMClient, decorators, upper-bound reservations, fixture and direct transports, config/rates.json (E3)
-│  └─ ai/                      pipelines, prompts/<task>@vN.md, context, claims (catalog, bindings), proposal, layout, templates (E3)
+│  ├─ ai/                      pipelines, prompts/<task>@vN.md, context, claims (catalog, bindings), proposal, layout, templates (E3)
+│  └─ collab/                  shared-document schema (Yjs), toArchitectureDoc, applyDocToY, repair (E2; E1 the property tests)
 ├─ tools/
 │  ├─ pricing-snapshot/        offline price snapshot: organiser chart first, AWS reference gaps (E4 runs; E1 accountable)
 │  ├─ docs-gen/                reference pages from bundles, including the reference price chart (E4)
@@ -108,13 +110,14 @@ systemcraft/
 | `scenarios` | `domain`, `catalog`, `engine`, `optimizer`, `knowledge` (predicates) | `llm`, `ai`, I/O |
 | `llm` | `domain` | Deterministic packages, apps |
 | `ai` | All packages above | Apps |
-| `apps/web` | `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios` | `ai`, `llm` |
+| `collab` | `domain`, `yjs` | Every other internal package, apps, I/O |
+| `apps/web` | `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`, `collab` | `ai`, `llm` |
 | `apps/server` | Everything | — |
 | `tools/*` | Everything | Being bundled into `apps/*` |
 
 `catalog` is a pure dependency of the deterministic packages (A§4.4, errata 2026-12-18). There is one `PricingProvider` and one edge-rule resolver, and bundles still arrive as parameters, never through imports of data files.
 
-**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^packages/engine' }, to: { path: '^packages/(knowledge|llm|ai)|^apps/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable` and `llm-only-gateway` (only `packages/llm` may import `openai`, A§4.4 rule 3). `pnpm lint:layers` fails on any violation.
+**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^packages/engine' }, to: { path: '^packages/(knowledge|llm|ai)|^apps/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable`, `llm-only-gateway` (only `packages/llm` may import `openai`, A§4.4 rule 3) and `collab-only-yjs` (only `packages/collab`, `apps/web/src/collab` and `apps/server/src/collab` may import `yjs` or `@hocuspocus/*`; D-32). `pnpm lint:layers` fails on any violation.
 
 **ESLint restrictions for the deterministic packages** (`domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`), in `eslint.config.js`:
 
@@ -194,7 +197,7 @@ Work is organised by module; the full rules, with examples, are in [modules/READ
 | Branches | `<module>/<slice-id>-<slug>` from `main`, for example `engine/eng-08-queue-fluid` or `jobs/job-01-runner`; live < 1 day. Keep a branch current with `git rebase origin/main` and push a rebased branch with `git push --force-with-lease`, never `--force`. Stack pull requests only inside one module; across modules, use the contract and its fixture |
 | Pull requests | One slice, one module: < 400 changed lines where possible, not counting generated artefacts, fixtures and the lockfile; one approving review from the module owner; engine and scenario slices also need E4 (oracle author). A **contract PR** carries only `packages/domain`, its fixtures and CONTRACTS.md, is labelled `contract-change` and needs every affected module owner. The PR template asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and screenshots for UI |
 | Merging | **Squash and merge** when CI is green; there are no merge windows. `main` stays deployable: a red `main` is fixed first, by reverting the pull request that broke it. The Day 1 shared line lands once with **Create a merge commit**, so its commits and `contracts-v1` stay reachable ([modules/README.md §7](./modules/README.md#7-moving-from-the-day-1-line)). On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag ([ROADMAP.md](./ROADMAP.md) §1) |
-| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module file names: `platform`, `jobs`, `catalog`, `engine`, `scenarios`, `editor`, `results`, `knowledge`, `llm`, `ai-assistant`, `ai-decisions`, `evaluation` · a title and an optional body, with no `Co-authored-by` or other trailers |
+| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module file names: `platform`, `identity`, `jobs`, `catalog`, `engine`, `scenarios`, `editor`, `results`, `collaboration`, `onboarding`, `knowledge`, `llm`, `ai-assistant`, `ai-decisions`, `evaluation` · a title and an optional body, with no `Co-authored-by` or other trailers |
 | Engine versions | A formula change bumps the engine semver and, in the same PR, updates recorded result hashes; golden **expected values** change only through the oracle log with E4's approval |
 | Prompt and schema versions | A prompt or LLM-schema change bumps `prompts@vN` / the schema version and reruns fixture contracts; after D5 PM it also needs fresh affected live cases before promotion (A§14.6) |
 | Tags | `contracts-v1` (D1, on the commit that froze `packages/domain` 1.0.0; it reaches `main` with the Day 1 merge), `day-1` … `day-5` (on the `main` commit each day's 18:00 checkpoint passed on), `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |
@@ -241,12 +244,12 @@ Each stage blocks merges from its **Starts** day. Before that it runs against fi
 | 2 | Lint and format | `pnpm lint` | Yes | D1 |
 | 3 | Types | `pnpm typecheck` | Yes | D1 |
 | 4 | Layers | `pnpm lint:layers` | Yes | D1 |
-| 5 | Unit and integration | `pnpm test` (PostgreSQL 16 service container for server tests) | Yes | D1 |
+| 5 | Unit and integration | `pnpm test` (PostgreSQL 16 service container for server tests; the T-25 tenant-isolation suite from D4) | Yes | D1 |
 | 6 | Golden (T-01) | `pnpm test:golden` (B9-01–10 from D2, 11–25 from D4) | Yes | D2 |
 | 7 | Data checks (T-04, T-05), knowledge coverage and the selectable-variant check | `pnpm data:check`, the thin runner from E4-D2-02 (wrapped by `pnpm eval run --suite data` from D4): entries marked delivered from D2, **all** P0 and P0-lite entries from D4. The D1 palette is labelled fixture data | Yes | D2 |
 | 8 | Contracts | `pnpm contracts` (each check enabled with its producer, CONTRACTS §10; check 11, the pipeline adapters, from D3; check 12, the preview bundle, from D2) | Yes | D1 |
 | 9 | Generated artefacts fresh | regenerate, then `git diff --exit-code` | Yes | D1 |
-| 10 | Property and fuzz (T-03, T-07) | `pnpm test:property` (generators added per archetype; ≥ 1,000 cases with the seed printed from D5A) | Yes | D2 (partial), full D5A |
+| 10 | Property and fuzz (T-03, T-07, T-26) | `pnpm test:property` (generators added per archetype; the shared-document convergence properties from D2; ≥ 1,000 cases with the seed printed from D5A) | Yes | D2 (partial), full D5A |
 | 11 | Cross-runtime hashes (T-02) | `pnpm eval run --suite crossruntime`: Playwright Chromium vs Node; a 200-input smoke from D3, then **the same 1,000 seeded inputs, twice in each runtime**, from D5A | Yes | D3 (smoke), D5A (full) |
 | 12 | Optimiser proofs (T-12–T-14) | `pnpm eval run --suite b4,b10` (B4's 6 proved cases with the controls reported separately; B10 winner and proof coverage) | Yes | D4 (no G9), D5A (with G9) |
 | 13 | AI checks (T-22, T-23) and B6 | `pnpm eval run --suite t22,t23,b6` (fixture transport) | Yes | D3 (b6), D4 (t22, t23) |
@@ -260,9 +263,9 @@ Target: stages 1–9 under 10 minutes on a pull request (ROADMAP D1 acceptance);
 
 ## 9. Logging, redaction and debugging (A§12.4)
 
-**Log line** (pino JSON): `time`, `level`, `msg`, `reqId`, `traceId`, `projectId`, `jobId`, `route`, `status`, `durationMs`, plus event-specific fields. The session `sid` is logged only as a short hash.
+**Log line** (pino JSON): `time`, `level`, `msg`, `reqId`, `traceId`, `workspaceId`, `userId`, `projectId`, `jobId`, `route`, `status`, `durationMs`, plus event-specific fields. The session `sid` is logged only as a short hash.
 
-**Redaction list** (`apps/server/src/http/app.ts` pino `redact.paths`, censor `[REDACTED]`): `req.headers.cookie`, `req.headers.authorization`, `res.headers["set-cookie"]`, `*.accessCode`, `*.apiKey`, `*.LLM_API_KEY`, `*.LLM_API_KEY_DEMO`, `*.SESSION_SECRET`, `*.DATABASE_URL`, `*.password`, `*.messages`, `*.prompt`, `*.rawResponse`, `*.requirement`, `*.question`. User text (requirements, questions, labels) is logged only as length and SHA-256 prefix. Never logged anywhere: access codes, cookies, the gateway URL and key, prompts, raw model output, book text.
+**Redaction list** (`apps/server/src/http/app.ts` pino `redact.paths`, censor `[REDACTED]`): `req.headers.cookie`, `req.headers.authorization`, `res.headers["set-cookie"]`, `*.accessCode`, `*.apiKey`, `*.LLM_API_KEY`, `*.LLM_API_KEY_DEMO`, `*.SESSION_SECRET`, `*.DATABASE_URL`, `*.password`, `*.token`, `*.invitationToken`, `*.messages`, `*.prompt`, `*.rawResponse`, `*.requirement`, `*.question`. User text (requirements, questions, labels) is logged only as length and SHA-256 prefix, and an email address only as a SHA-256 prefix. Never logged anywhere: access codes, passwords and their hashes, invitation tokens, cookies, the gateway URL and key, prompts, raw model output, book text.
 
 **Debugging recipes**
 

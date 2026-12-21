@@ -30,7 +30,7 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 On a conflict, the earlier item wins. Flag the conflict and fix both documents in the same change.
 
 1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table.
-2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR.
+2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR. §11 (identity, tenancy, collaboration and onboarding) is planned and lands the same way.
 3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map).
 4. [ROADMAP.md](docs/implementation/ROADMAP.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
 
@@ -51,6 +51,7 @@ Each path belongs to one module and its owner; the full table is [ownership by p
 | `packages/knowledge` | Knowledge (E4, with E1 and E3 as card authors) | Traits, rules, predicates and reviewed knowledge cards |
 | `packages/quality` | Knowledge (G4, G5), AI assistant (G0, G6, G7), AI decisions (G8) | Checks G0 and G4–G8 |
 | `packages/llm`, `packages/ai` | LLM; AI assistant and AI decisions (E3) | `LLMClient`, budget guard and transports; AI pipelines and versioned prompts |
+| `packages/collab` | Collaboration (E2) | The shared Yjs document, its projection to `ArchitectureDoc` and invariant repair |
 | `tools/`, `infra/`, `fixtures/api/` | Platform, Catalog and Evaluation (E4); `tools/probe` and `fixtures/llm/`: LLM (E3) | Price snapshot, docs generation, evaluation; Docker, Compose and Caddy |
 | `e2e/` | Each module's journeys; the judge path: Evaluation | Playwright suites |
 | `docs/` | The module whose behaviour it describes | Documentation only, published to GitHub Pages |
@@ -62,6 +63,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 - **Web:** React 19, React Flow (`@xyflow/react`), elkjs, Zustand + Immer + zundo, TanStack Query, Tailwind + shadcn/ui, Recharts, Comlink.
 - **Server:** Node.js Active LTS (pinned in `.nvmrc` on Day 1), Fastify with SSE, PostgreSQL 16 with Drizzle, pg-boss, Piscina, pino.
 - **Shared:** Zod (major version fixed at the Day 1 freeze, GD-23), `@noble/hashes`, and the `openai` npm SDK behind `LLMClient`.
+- **Collaboration:** Yjs with Hocuspocus (the server inside the API process on `@fastify/websocket`, the provider in the web app); passwords use Node's built-in `crypto.scrypt` (D-31, D-32).
 - **Tests:** Vitest, fast-check and Playwright.
 - **Ports:** server 3000, Vite 5173, PostgreSQL 5432.
 
@@ -82,11 +84,17 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 - Prompts are versioned files (`packages/ai/prompts/<task>@vN.md`). A prompt, schema, model or knowledge change reruns the fixture contracts and needs fresh live cases before promotion.
 - Knowledge cards are written in the team's own words from official documentation, and a second person reviews each one. Never copy, commit or paste text from the system design books into any AI tool (D-25).
 
+**Workspaces and live editing**
+
+- Every project belongs to a workspace (the tenant). Resolve each ID through `requireProject`, which returns 404 for another workspace, and query inside `withTenant`; only the dispatcher, sweeper and boot reclaim use `withSystem`. Keep the T-25 isolation suite green (D-31).
+- The shared Yjs document is a project's live state: the editor store writes through it, and only the server creates versions and applies AI results. Only `packages/collab` and the `collab` folders of the apps import `yjs` or `@hocuspocus/*` (D-32).
+
 **Scope**
 
 - [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope list. Do not build its Won't items, including:
   - a second simulation engine, live fault injection or SLO and error-budget tooling;
-  - grading, community posts or collaboration;
+  - grading, community posts, a public gallery or public share links;
+  - comments, offline editing, SSO or OAuth sign-in, email delivery or billing;
   - multi-cloud, live pricing or infrastructure provisioning.
 
 ## Commands
@@ -151,7 +159,7 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
   - `.env` files (only `.env.example` with placeholders);
   - `evidence/`, logs, recordings or database dumps.
 - **Where real secrets live:** the team password manager, host env files (mode 600) and CI secrets managed by E4 ([REPO §5](docs/implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration)). Local and preview environments never hold an LLM key.
-- **Printing:** never print, log or echo a secret value. The server validates its environment at startup, and pino redacts keys, cookies, prompts and raw responses.
+- **Printing:** never print, log or echo a secret value. The server validates its environment at startup, and pino redacts keys, cookies, passwords, tokens, prompts and raw responses.
 - **Leaks:** if a secret is committed or pushed, stop and tell the owner. Revoke or rotate it first, then remove it.
 
 ## Git Guidelines

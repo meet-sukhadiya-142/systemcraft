@@ -33,6 +33,7 @@
 | **Access** | Public repository [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft). GitHub Pages serves `docs/` from `main` unchanged (`docs/.nojekyll`). Never commit keys, the gateway origin or host mapping, the signing CA bundle, invitation details, the original organiser SOP or operational evidence; revoke any pushed secret before removing it. Protected application preview (§4.7) is not documentation hosting. |
 | **Diagram and note** | [HTML system flow, components and F1–F10](./index.html#architecture) are the single diagram source. [One-page PDF](./systemcraft-architecture-note.pdf) is a print output, not another drawing (§15.4). |
 | **Delivery · 2026-12-21 (module-wise plan)** | At the team's direction the implementation plan is organised by **module** instead of by developer, with no change to any design decision. Each module has one owner, a scope, its interfaces and a backlog of slices; a slice is one pull request against `main`, squash-merged when green. Modules depend on each other only through the frozen contracts and their committed fixtures, which replaces the per-developer guides, the shared line of day branches and the daily merge (§14.1, §14.6). The 112 tasks are unchanged and keep their IDs as aliases. Details: [implementation/modules/README.md](./implementation/modules/README.md) and [implementation/ROADMAP.md](./implementation/ROADMAP.md) |
+| **Scope decision · 2026-12-21 (tenancy, collaboration and onboarding)** | At the team's direction three capabilities join the Must scope (§14.5). **Multi-tenancy** (D-31): accounts, workspaces as tenants, roles, invitations and tenant isolation. **Real-time collaboration** (D-32): several people editing one diagram live, with presence and per-user undo. **Guided onboarding** (D-33): templates, a tour and a checklist leading to a first verified result within minutes. Collaboration leaves the Won't list; public links, SSO, email delivery and billing stay out. No engine, pricing or AI behaviour changes: every number still comes from the same engine, and versions stay immutable. Access codes become the judges' guest path and the sign-up gate, superseding GD-4, GD-5 and O-5. Design: §6.15, §7.9, §11.6, §12.1. Contracts: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §11. Modules: [identity](./implementation/modules/identity.md), [collaboration](./implementation/modules/collaboration.md), [onboarding](./implementation/modules/onboarding.md). Capacity: [ROADMAP §2](./implementation/ROADMAP.md#new-scope) |
 
 **Legend.** **[F]** verified fact, with its source · **[A]** engineering assumption · **[R]** recommendation or decision · **[Q]** open question.
 
@@ -106,6 +107,9 @@ The register starts from the consolidation decisions. "Origin" shows where each 
 | D-28 | Failure tests change one assumption on a copy and call the same analytic engine. The N+1 sweep repeats the loss test independently for each eligible tier. No infrastructure changes (§§9.4–9.5). | Scope decision |
 | D-29 | Improve an imported, copied or saved design in place only after explicit approval. The original and its constraints remain the comparison baseline; never substitute a draft (§10.8.1). | Product review |
 | D-30 | Share via explicit export; a file never grants access to the source project. The existing AI decision report documents the comparison. | Scope decision |
+| D-31 | **Multi-tenancy.** A workspace is the tenant: every project belongs to one workspace, and users join through memberships with one role (owner, admin, editor or viewer). Isolation has three layers: a server-side request context, `requireProject` on every project-scoped route (another workspace's ID gives 404) and PostgreSQL row-level security as defence in depth. Accounts use email and password (`node:crypto` scrypt) with revocable server-side sessions; invitations are single-use links, with no email delivery. The team access code gates sign-up on the preview and T1, and the judge code opens a guest session in the Judges workspace. Supersedes GD-4, GD-5 and O-5's shared codes (§7.9, §12.1) | N (2026-12-21) |
+| D-32 | **Real-time collaboration.** One Yjs document per project, synced over WebSocket by Hocuspocus inside the API process and persisted in PostgreSQL, so no stateful service is added (D-02 holds). Presence uses awareness, and undo tracks only your own changes. The server, not the browser, turns the shared document into immutable versions and runs the canonical engine. AI apply and restore write into the live document as one checked transaction (D-22 holds). Viewers connect read-only (§7.9) | N (2026-12-21) |
+| D-33 | **Onboarding.** A new user reaches a verified result on a real template within three minutes: a welcome step that names the workspace, a template-first start screen, a skippable five-step tour and a checklist completed from real events. There is no demo mode and no third-party analytics; progress is stored per user and workspace. Judges get a quick start that follows the demo script (§6.15) | N (2026-12-21) |
 
 ### 1.4 What has and hasn't been validated
 
@@ -140,7 +144,7 @@ The register starts from the consolidation decisions. "Origin" shows where each 
       |
  6 REVIEW       R1 critic: blind inputs, preferably another family, advisory only      → judgement, never approval       §10.9
       |
- 7 EVALUATION   Frozen datasets B1–B10, thresholds T-01–T-24, human review             → how well stages 1–6 work        §2.9, §13
+ 7 EVALUATION   Frozen datasets B1–B10, thresholds T-01–T-27, human review             → how well stages 1–6 work        §2.9, §13
 ```
 
 | Label in the UI and reports | Meaning | Established by |
@@ -402,6 +406,9 @@ Thresholds are fixed before anything is measured. A number can change later, but
 | T-22 | Retrieval on labelled P0 fixtures, including empty graph and missing evidence | All available mandatory facts supplied; zero unsupported answers on missing-evidence controls | Hard (CI) | P0 |
 | T-23 | Authorised tool use and verified changes | Zero disallowed dispatches; every applied Architect change has current G3/G4/G9 evidence and a matching base revision | Hard (CI and runtime) | P0 |
 | T-24 | Live AI qualification on Crest | At least one uncached, non-template draft, Advisor answer, complete decision report and Architect proposal evaluated by the engine; retain trace IDs for each | Hard (live) | P0 |
+| T-25 | Tenant isolation (D-31): every route with an ID, every SSE stream, the live document, job results, findings, traces, cache hits and replay, across two workspaces | Zero cross-tenant reads or writes | Hard (CI) | P0 |
+| T-26 | Live collaboration (D-32): concurrent-edit scripts on two and three replicas | 100% converge to one `docHash`; median propagation under 300 ms on the preview, reported | Hard (CI) for convergence | P0 |
+| T-27 | Onboarding (D-33): time from sign-up to the first verified result | Median under 3 minutes in three hallway tests; under 60 s on the scripted template path | Soft | P0 |
 
 ### 2.10 What this strategy can and cannot establish
 
@@ -619,7 +626,7 @@ The brief's four pillars trace to §3.2. Apply these criteria through the existi
 - **Failure testing:** F3 reuses `evaluate` for the [five changes and N+1 sweep](#failure-tests). Use the normal throughput and timing checks, with the budget shown separately. F8 highlights the critical path and opens **Explain this number**.
 - **Compliance:** **Policy checks** show G4 against confirmed requirements and G5 checklist findings by severity. A mandatory G4 gap blocks a recommendation or Architect winner. Advisory findings do not. No confirmed requirement means no G4 assessment, not a pass.
 - **AI documentation:** F5's decision report explains a comparison, including assumptions, pros, cons, evidence and the recommendation or limiting reason. Include the checked report for the matching version in the PDF; mark missing AI text explicitly.
-- **Sharing:** F9 exports an image or PDF to read and versioned JSON to edit. Review the content before sharing. Import creates an independent project; protected links still require access.
+- **Sharing:** F9 exports an image or PDF to read and versioned JSON to edit. Review the content before sharing. Import creates an independent project; protected links still require access. Within a team, people share a workspace: its members see its projects and can edit one diagram together live, and an invitation link grants membership, never a file (D-31, D-32).
 - **Scoring:** the engine verdict names the binding check, and Policy checks count findings by severity. There is no synthetic weighted score or grade (D-23).
 - **Not provided:** chaos engineering as live fault injection (the failure tests are analytic what-ifs on a copy), a discrete-event simulator (the brief requires formula-based numbers) and community posts or a blog (share by export). These are §14.5 **Won't** items.
 
@@ -863,6 +870,9 @@ Model names in F4–F7 describe **live** execution. In local and public preview,
 | Tests | Vitest, fast-check, Playwright | Unit, property, end-to-end and cross-runtime hash tests | Jest |
 | Logs | pino (JSON) | Structured and fast | — |
 | Reverse proxy | Caddy | TLS with an internal certificate | nginx |
+| Real-time collaboration | Yjs (CRDT) with Hocuspocus 4 (server and provider) and `@fastify/websocket` | Conflict-free co-editing, presence and per-user undo inside the existing API process (D-32) | y-websocket server utilities |
+| Passwords and sessions | `node:crypto` scrypt; `@fastify/secure-session` carrying a session ID | No new dependency; revocable server-side sessions (D-31) | argon2id (`@node-rs/argon2`) |
+| Onboarding tour | Radix popovers (already in shadcn/ui) | No tour library; accessible, non-modal coach marks (D-33) | driver.js |
 
 ---
 
@@ -1369,7 +1379,7 @@ Every AI panel and export identifies the response origin (simulated, live or rep
   - "Describe it" on the start screen creates a blank project, then drafts into it; drafting inside a project replaces its graph as one undoable version.
   - Reopening a project loads its head version. Undo history belongs to the open session, so older states come from the version history.
   - Duplicate (P1) exports the head and imports it as a new project.
-- **Onboarding:** empty-canvas hint; legend; shortcut sheet (`?`).
+- **Onboarding:** empty-canvas hint; legend; shortcut sheet (`?`). The first-run journey, templates, tour and checklist are in §6.15 (D-33).
 - **Shortcuts:** ⌘K search, ⌘Z / ⇧⌘Z undo and redo, ⌘D duplicate, Delete, `S`/`A` sync/async, `L` tidy, `F` fit, `1`/`3`/`5` surge, `?` help; `[` and `]` for replicas at P1.
 - **Accessibility:** keyboard navigation (Tab between nodes, arrow keys nudge, Enter inspects), ARIA labels on nodes and edges, colour never used alone, WCAG AA contrast, reduced motion respected.
 
@@ -1418,6 +1428,14 @@ Follow [§14.5](#delivery-scope) and the workspace [module guides](./implementat
 - **Log filters.** Filter the existing issues, bottleneck notices and operation statuses locally by Info, Bottleneck, Error or Success. Keep units, source links and the result origin visible. Filtering must not start work or conceal the verdict.
 - **Actions.** Export JSON for editing or Copy report for checked, readable text with citations. Show copy success only after clipboard confirmation. Use a labelled drawer, restore keyboard focus on close and stack Original/Proposed on small screens.
 
+### 6.15 Onboarding and presence
+
+- **First run (D-33).** Sign-up or an invitation link → a welcome step (name the workspace, optionally copy an invitation link) → a start screen led by templates (I1 web app, flash-sale checkout, booking marketplace, data pipeline, SaaS multitenancy, B10-01 sizing), with Describe it, Import and Blank canvas beside them → a five-step tour on the first project (palette, connect, workload, results with Explain this number, scenarios and the Advisor) → a getting-started checklist completed from real events. Every step can be skipped, coach marks are non-modal, and the target is a verified result within three minutes (T-27).
+- **Judges.** The judge code lands in the Judges workspace on a quick-start panel that follows the demo script (§15.1).
+- **Presence (D-32).** The header shows who is in the project (avatars and "N editing") and a connection chip (Live, Reconnecting, Offline). The canvas shows other people's cursors and coloured selection outlines, and the inspector notes who else is editing a field. Colour never carries meaning alone, and reduced motion is respected.
+- **Workspaces (D-31).** A header switcher lists the user's workspaces; settings list members, roles and invitation links. Viewers see the same canvas read-only.
+- Details: the [onboarding](./implementation/modules/onboarding.md), [collaboration](./implementation/modules/collaboration.md) and [identity](./implementation/modules/identity.md) module guides.
+
 ---
 
 ## 7. Backend architecture
@@ -1426,7 +1444,9 @@ Follow [§14.5](#delivery-scope) and the workspace [module guides](./implementat
 
 | Module | Role | Responsibilities | Main endpoints (§11.3) |
 |---|---|---|---|
-| Access | API | Access-code session cookie; rate limits per session and IP; body-size limits | `POST /api/session` |
+| Access and identity | API | A request context on every request (user or guest, active workspace, role); accounts, sessions, workspaces, memberships and invitations; access codes as the judges' guest path and the sign-up gate; rate limits per user, workspace and IP; body-size limits (§7.9) | `POST /api/session`, `/api/auth/*`, `/api/me`, `/api/workspaces/*`, `/api/invitations/*` |
+| Collaboration | API | WebSocket sync of each project's shared document, presence, persistence, and versions made from the shared document (§7.9) | `GET /api/collab` (WebSocket), `POST /api/projects/:id/restore` |
+| Onboarding | API | Onboarding progress per user and workspace; templates | `/api/me/onboarding`, `/api/templates` |
 | Projects and versions | API | Projects (create, list, rename); immutable versions with optimistic concurrency; head pointer; diffs | `/api/projects`, `/api/versions` |
 | Engine | API | Canonical runs (content-addressed); run lookup and derivations by JSON Pointer | `/api/engine/runs` |
 | Scenarios | API | Surge, scaling, swap and compare sets (deterministic, synchronous); diagnostic runs use the existing engine route | `/api/scenarios/*`, `/api/engine/runs` |
@@ -1494,6 +1514,26 @@ The server loads the bundle manifest from the image, verifies each bundle's SHA-
 ### 7.8 Tracing and budget
 
 A span helper wraps HTTP requests, engine runs, scenarios, gates, retrieval, LLM calls, Architect candidates and rendering, and writes batched rows to `trace_spans` with OpenTelemetry-compatible fields. The `LLMClient` budget decorator writes every call's cost to `budget_ledger`; `GET /api/budget` reports spend against the $10 limit and the 60% and 85% thresholds.
+
+### 7.9 Identity, tenancy and collaboration
+
+**Tenancy (D-31).** A workspace is the tenant. The access plugin resolves the session cookie to a request context (user or guest, active workspace, role) before validation, and no route takes a workspace from the client. Every project-scoped route calls `requireProject(ctx, projectId, action)`, which finds the project only inside the active workspace (otherwise 404) and checks the role. PostgreSQL row-level security on tenant and project tables is the second line: each request's transaction sets `app.workspace_id`, and only the job dispatcher, sweeper and boot reclaim run in system mode, each job then running under its own workspace. Sessions are server-side rows behind the Day 1 encrypted cookie, so sign-out and removal take effect at once. The judge code opens a guest session in the Judges workspace, and the team code gates sign-up on the preview and T1.
+
+**Collaboration (D-32).**
+
+```text
+Browser A ─┐   WebSocket /api/collab                 API process (ROLE=all or api)
+Browser B ─┼─ (session cookie, Origin check) ─▶  Hocuspocus room project:<id> ── store, debounced ─▶ collab_documents
+Browser C ─┘                                      │  onAuthenticate: request context + role → viewers read-only
+                                                  └─ snapshotter: project → validate → save transaction → canonical run ─▶ "head" to every browser
+```
+
+- Each project is one Yjs document: nodes and edges as maps keyed by ID, positions apart from configuration. Concurrent edits to different fields merge; the same field is last-writer-wins; a delete wins over an edit, and dangling edges are repaired once by the server.
+- **Versions stay immutable and server-made.** The server projects the shared document, validates it and saves a version through the existing save transaction, so the canonical engine run, the three save states and the Verified badge are unchanged. Browsers stop autosaving and keep previewing their own copy in the worker.
+- **AI apply and restore** write into the live document as one checked transaction against the pinned base (§7.6, D-22). Undo tracks only the user's own changes.
+- Every room lives in one API process at P0. Several API processes need sticky routing by project or a PostgreSQL `NOTIFY` relay (P1). PostgreSQL stays the only stateful service (D-02).
+
+Details: [identity](./implementation/modules/identity.md) and [collaboration](./implementation/modules/collaboration.md) module guides.
 
 ---
 
@@ -2917,6 +2957,10 @@ runDraft(job, deps), runAdvise(job, deps), runReport(job, deps), runArchitect(jo
   // assigns event sequence numbers and writes the result and terminal events (implementation/CONTRACTS.md §8)
 ```
 
+### 11.6 Identity, tenancy, collaboration and onboarding (planned)
+
+These contracts are planned with D-31–D-33 and move into §11.1–§11.4 as their slices land: the identity and tenancy types (`RequestContext`, `User`, `Workspace`, `Membership`, `Invitation`, `Me`), the auth, workspace, invitation, onboarding, template and restore routes, the collaboration protocol on `GET /api/collab` (document `project:<projectId>`, server messages and presence), the new tables (`workspaces`, `users`, `memberships`, `sessions`, `invitations`, `audit_events`, `collab_documents`, `onboarding_progress`), `projects.workspace_id`, `graph_versions.author_ids` and the row-level-security policies. Details: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §11.
+
 ---
 
 ## 12. Security, reliability, scalability and observability
@@ -2926,11 +2970,15 @@ runDraft(job, deps), runAdvise(job, deps), runReport(job, deps), runArchitect(jo
 | Threat | Control |
 |---|---|
 | Gateway key leakage | Only the approved Crest probe and T1 server receive the key at runtime. Never send it to the browser, preview or build, or commit it. Redact logs and traces |
-| LLM budget abuse | Access codes (decision O-5): one judge code and one team code, held server-side and rotated before the demo; HttpOnly, Secure, SameSite=Strict session cookie; AI jobs rate-limited per session and per IP [A: 10 per 10 minutes]; at most 2 concurrent AI jobs; idempotency keys; budget guard (warn at 60%, block non-demo calls at 85%) |
+| LLM budget abuse | Accounts and roles (D-31), plus two access codes held server-side and rotated before the demo: the team code gates sign-up on the preview and T1, and the judge code opens a guest session in the Judges workspace; HttpOnly, Secure, SameSite=Strict session cookie; AI jobs rate-limited per user and per IP [A: 10 per 10 minutes], with 30 per 10 minutes per workspace and a per-workspace budget share; at most 2 concurrent AI jobs; idempotency keys; budget guard (warn at 60%, block non-demo calls at 85%) |
+| Cross-tenant access (D-31) | A request context resolved server-side before validation; `requireProject` on every project-scoped route, with 404 for another workspace's IDs; PostgreSQL row-level security on tenant and project tables (the application role owns no table and has no `BYPASSRLS`); the T-25 isolation suite covers every route, stream, live document, job result, cache hit and replay |
+| Account takeover | scrypt password hashes compared in constant time, with one hash run for unknown emails; one generic error for a wrong email or password; sign-in limits per IP and per email; the session ID rotates at sign-in; sessions are revoked at sign-out, removal or a role change |
+| Cross-site requests | SameSite=Strict session cookie, an Origin check on every state-changing request and on the WebSocket upgrade, and JSON-only bodies |
+| Real-time channel abuse (D-32) | The WebSocket upgrade is authenticated and checked against the workspace and role; viewers are read-only; messages are capped at 1 MB and unauthenticated buffering at Hocuspocus's limits; presence is capped at 2 KB and its names sanitised |
 | Untrusted instructions or model output | Separate instructions from data, validate arguments and evidence, constrain tools and enforce project permissions outside the model (§10.10) |
 | Cross-site scripting through AI text, labels or imports | AI text rendered by the renderer as plain text (no raw HTML); React escaping; strict Content Security Policy (`default-src 'self'`, no inline scripts); imports validated by schema; labels sanitised |
 | Oversized or malicious input | 1 MB body limit; 100 nodes and 300 edges per graph; engine work in worker threads with timeouts; Zod validation at every boundary |
-| Data exposure | Synthetic data only in preview. Check the session's project grant on reads, writes, job events, tools, traces, cache hits and exports. Do not rely on opaque IDs. Use HTTPS, distinct credentials and private databases for preview and Crest |
+| Data exposure | Synthetic data only in preview. Check the workspace's project grant (D-31) on reads, writes, job events, tools, traces, cache hits and exports. Do not rely on opaque IDs. Use HTTPS, distinct credentials and private databases for preview and Crest |
 | Secrets in the public repository | The repository and its Pages site are public. Keys, the gateway origin and host mapping, the signing CA bundle and operational evidence never enter Git. Review staged files before each push and enable GitHub secret scanning and push protection. Revoke an exposed key before removing it; history keeps it. Review exported content before sharing it. |
 | Gateway TLS | The custom CA bundle is trusted explicitly (`NODE_EXTRA_CA_CERTS`); certificate verification is never disabled |
 | Database | Reachable only inside the Compose network; least-privilege database user; dumps kept on the host with restricted permissions |
@@ -2971,11 +3019,12 @@ runDraft(job, deps), runAdvise(job, deps), runReport(job, deps), runArchitect(jo
 | Advisor answer; decision report | Under 15 s; under 20 s |
 | AI Architect | First verified result about 3 s; complete under 60 s |
 | Graph limits (P0) | 100 nodes, 300 edges |
+| Live collaboration (D-32) | Median propagation under 300 ms between two browsers on the preview (T-26); up to 50 people in one project at P0 |
 | Concurrency | 2 AI jobs and 4 `alternatives` jobs per process; others queue with a visible position |
 
 **Performance protocol:** pin build, device, browser, graph and workload. On the demo host measure cold start separately, then at least 100 committed edits and 30 runs of each scenario, including cache misses and an active Architect job. Measure input-to-paint, frame times, API time, worker queue time, distinct evaluations, cache hits and time to first result vs proof. Report p50/p95 and failures, not just engine function time. Keep interactive work ahead of background searches; batch trace writes and SSE progress, not engine checks.
 
-**Scaling path** (not needed for the hackathon): split `ROLE=api` and `ROLE=worker` only if queue and service timings justify it. Keep gateway concurrency and spend limits shared, not multiplied by worker count.
+**Scaling path** (not needed for the hackathon): split `ROLE=api` and `ROLE=worker` only if queue and service timings justify it. Keep gateway concurrency and spend limits shared, not multiplied by worker count. Collaboration rooms live in one API process; running several API processes needs sticky routing by project or a PostgreSQL `NOTIFY` relay (P1, D-32).
 
 ### 12.4 Observability
 
@@ -3110,10 +3159,10 @@ The work is organised by module ([implementation/modules](./implementation/modul
 
 | Person | Role | Owns modules |
 |---|---|---|
-| E1 | Engine lead | Engine (`engine`, G1, G2, capacity and latency registries with E4), Scenarios and optimisation (`scenarios`, `optimizer`: sizer, enumerator, certificates, G9, G10); builds the G5 evaluator and the 13 P0 component cards in Knowledge |
-| E2 | Frontend lead | Editor and projects (`apps/web` shell, canvas, palette, inspector, store, workload bar, exports), Results and explanations (preview worker, results, peak timeline, run inspector); builds the screens of the other modules |
+| E1 | Engine lead | Engine (`engine`, G1, G2, capacity and latency registries with E4), Scenarios and optimisation (`scenarios`, `optimizer`: sizer, enumerator, certificates, G9, G10); builds the G5 evaluator and the 13 P0 component cards in Knowledge, and the shared document model in Collaboration |
+| E2 | Frontend lead | Editor and projects (`apps/web` shell, canvas, palette, inspector, store, workload bar, exports), Results and explanations (preview worker, results, peak timeline, run inspector), Real-time collaboration (shared document in the store, presence), Onboarding (start screen, templates, tour, checklist); builds the screens of the other modules |
 | E3 | AI lead | LLM gateway and live AI (`llm`, O-2/O-8 evidence, T-24 live trials), AI draft and Advisor (`ai` pipelines, prompts, context, renderer, G0, G6, G7), AI decisions (report with G8, Architect agent and merge, reviewer) |
-| E4 | Platform and knowledge lead | Platform and delivery (`apps/server` kernel, CI and layer rules, preview and T1 deployment), Jobs, events and traces, Catalog and pricing (`tools/pricing-snapshot`, data verification), Knowledge and policy (`knowledge`, G4, G5 data), Evaluation and release (`tools/eval`, **the independent engine oracle**, docs and the architecture note) |
+| E4 | Platform and knowledge lead | Platform and delivery (`apps/server` kernel, CI and layer rules, preview and T1 deployment), Identity and tenancy (accounts, workspaces, roles, row-level security), Jobs, events and traces, Catalog and pricing (`tools/pricing-snapshot`, data verification), Knowledge and policy (`knowledge`, G4, G5 data), Evaluation and release (`tools/eval`, **the independent engine oracle**, docs and the architecture note) |
 
 Knowledge authoring is shared: E1 writes component profile cards, E3 pattern cards and dimension sets, E4 rules, capabilities and reference systems; every card has a second reviewer. E2, who authors no knowledge, reviews the pattern cards and 4 of the P0-lite cards, so no reviewer is pushed below the standard of §10.4.3 (errata 2026-12-19).
 
@@ -3138,6 +3187,8 @@ Knowledge authoring is shared: E1 writes component profile cards, E3 pattern car
 | 5 PM | Re-run goldens and B10; compare hashes on T1 | Test judge path, exports, SSE and undo | Uncached gateway trials (T-24), B8 review, prompt fixes and published demo recordings | Start final Crest integration by Day 5 afternoon; reconcile spend, promote the tested build, migrate and verify | Preserve live traces, resolve blockers, check remaining spend. If access is missing, escalate and mark live qualification blocked |
 | 6 | Confirm final parity after fixes | Rehearse timed demo and fallback | Recheck affected live cases and verify T-15 replay | Final report, note, recording, backup and submission | T-24 on the final build, separate live and replay results, two rehearsals. A fixture or early probe never qualifies the release |
 
+**New scope (2026-12-21).** The identity, collaboration and onboarding slices run from D2 to D5 morning ([ROADMAP §2](./implementation/ROADMAP.md#new-scope)), with the capacity decision taken at the D2 stand-up. They never take time from the hard gates, the D5 proof window, live qualification or the rehearsals.
+
 ### 14.4 Critical path
 
 ```text
@@ -3146,6 +3197,9 @@ canvas + worker (D1–D2) ──────────────────
 Fixture AI (D1) ─▶ draft (D2–D3) ─▶ advisor, report, Architect agent (D3–D4) ─▶ contracts (D5 AM)
 First approved VPN host ─▶ O-2/O-8 probe ─▶ adjust prompts and schemas ─▶ T1 live eval (D5 PM) ─▶ replay + rehearsals (D6)
 pricing snapshot + registries (D2) ─▶ cost (D3);   knowledge P0 (D2–D3) ─▶ gates G4, G5, G8 (D3–D4)
+identity context (D2) ─▶ accounts, roles, invitations (D3) ─▶ row-level security, identity screens (D4)
+shared document model (D2) ─▶ sync server, store binding (D3) ─▶ server versions, presence, apply (D4) ─▶ two-browser tests (D5 AM)
+templates, start screen (D3) ─▶ welcome, tour, checklist (D4) ─▶ judge quick start, journey test (D5 AM)
 ```
 
 Keep protected staging available for regression checks. If the T1 host is the first approved VPN machine, run the isolated probe there before starting the app. Do not wait for a deferred probe to start T1 preparation. If a fix changes the build, prompts or bundles, repeat affected preview and live checks and refresh the demo cache.
@@ -3153,16 +3207,16 @@ Keep protected staging available for regression checks. If the T1 host is the fi
 <a id="delivery-scope"></a>
 ### 14.5 Six-day scope and cut order
 
-This is the **only delivery scope table**. P0/P0-lite in the catalog describe component fidelity; P1/P2 ideas elsewhere do not create scheduled work. Protect the brief and the 19 hard gates. If a scheduled item misses its checkpoint, report it explicitly; never take time from independent verification or live qualification.
+This is the **only delivery scope table**. P0/P0-lite in the catalog describe component fidelity; P1/P2 ideas elsewhere do not create scheduled work. Protect the brief and the 19 hard gates, plus T-25 and T-26 for the new scope (D-31, D-32). If a scheduled item misses its checkpoint, report it explicitly; never take time from independent verification or live qualification.
 
 | Priority | Decision |
 |---|---|
-| **Must** | Interactive canvas, 13 core and 11 simplified families, five reference designs, workload controls, versioning, critical-path highlight and Explain this number. One deterministic analytic engine for capacity, latency, queues, utilisation and priced AWS estimates. Surge, scaling and the three brief swaps plus guarded gateway → ALB. AI draft, Advisor, decision report, review on demand, verified Architect search and import → improve. Policy checks, export/import, basic traces, evaluation, demo and one-page note. |
+| **Must** | Interactive canvas, 13 core and 11 simplified families, five reference designs, workload controls, versioning, critical-path highlight and Explain this number. One deterministic analytic engine for capacity, latency, queues, utilisation and priced AWS estimates. Surge, scaling and the three brief swaps plus guarded gateway → ALB. AI draft, Advisor, decision report, review on demand, verified Architect search and import → improve. Policy checks, export/import, basic traces, evaluation, demo and one-page note. Accounts, workspaces with roles and invitations, and tenant isolation (D-31); real-time co-editing of a project with presence and per-user undo (D-32); guided onboarding from templates to a first verified result (D-33). |
 | **Should** | Scheduled D4: five analytic failures and the N+1 sweep, with named engine and UI timeboxes. Retain the closed-form peak chart, basic result dock, readable configuration and edge labels, log filters and Copy report. Automatic review only while the T-18 rule allows it. |
 | **Could** | Only after the above passes, with actual spare time: richer trace graphics, custom dock positioning, extra manual swap shortcuts, cost crossover search, additional evaluation and jury work. Cut first; no assumed hours. |
-| **Won't** | A second simulation engine, live fault injection, SLO/error-budget tooling, assertion or incident libraries, guided practice flows, gallery, grading, certification workflows, community publishing, separate design-notes mode, public links, collaboration, YAML, multi-cloud, live pricing or infrastructure provisioning. |
+| **Won't** | A second simulation engine, live fault injection, SLO/error-budget tooling, assertion or incident libraries, guided practice flows, public design gallery, grading, certification workflows, community publishing, separate design-notes mode, public links, comments and offline editing (P1 of D-32), SSO and OAuth, email delivery, billing, YAML, multi-cloud, live pricing or infrastructure provisioning. |
 
-The engine and AI carry 60% of the score. Do not trade a priced line, a mandatory gate, a checked claim or the search proof for a stretch feature. The [risk playbook](./implementation/RISKS-AND-DELIVERY.md) explains how to record a cut.
+The engine and AI carry 60% of the score. Do not trade a priced line, a mandatory gate, a checked claim or the search proof for a stretch feature. The new scope (D-31–D-33) follows the same rule, with its own cut order in the [roadmap](./implementation/ROADMAP.md#new-scope). The [risk playbook](./implementation/RISKS-AND-DELIVERY.md) explains how to record a cut.
 
 ### 14.6 Definition of done and working agreements
 
@@ -3234,7 +3288,7 @@ The platform, catalog bundles, evaluation harness and demo are not implemented h
 | O-2 | Gateway capabilities: structured output, refusal/finish signals, usage, limits, optional tools and `seed` | Open: probe on first approved VPN access (§10.2). Record unsupported and unknown features; confirm release routes on T1 |
 | O-3 | Hosting | Preview-first plan confirmed. Open: organiser's VM or approved alternative, runtime capacity, VPN timing and ingress details |
 | O-4 | Peak inputs and budget semantics | **Closed:** D-13, D-14 |
-| O-5 | Access control | **Closed:** shared judge and team codes, per-session rate limits, budget guard |
+| O-5 | Access control | **Superseded 2026-12-21 (D-31):** accounts, workspaces and roles; the judge code stays as a guest path and the team code as the sign-up gate; per-user and per-workspace limits inside the budget guard |
 | O-6 | Queue sizing separability | **Closed:** drain hint only; recheck coupled choices and recovery (§8.6, §9.8) |
 | O-7 | Latency percentile | **Closed:** slowest sync path with mean per-hop latency at P0 (D-15), P99 at P1 |
 | O-8 | Measured LLM latency and cost per call | Open: collect early uncached samples with O-2; report release measurements separately on T1 |

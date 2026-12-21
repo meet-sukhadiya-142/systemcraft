@@ -260,7 +260,7 @@ Check the option names against the pinned pg-boss version.
 <a id="e4-d4-03"></a>
 ### JOB-05 · Trace and report read models (0.5 h)
 
-*Split from E4-D4-03 (the rest: [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [EDT-12](./editor.md#edt-12), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [ONB-03](./onboarding.md#onb-03), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
 
 - **What.**
   - **Traces.** `GET /api/traces/:traceId`, with abandoned spans and preview gaps marked, and `GET /api/projects/:id/traces`, aggregated per job: LLM calls, tokens, cost from the **ledger** (`null` if any row is unknown), engine runs, and origin derived from the spans (`mixed` when more than one origin). Also `GET /api/traces/:t/spans/:s/prompt` ([tracing and budget ledger](#tracing-and-budget-ledger), project-restricted).
@@ -306,7 +306,7 @@ Moved from Day 5 so that the Day 5 morning fits before the 12:30 candidate cutof
 <a id="e2-d5a-02"></a>
 ### JOB-08 · Trace timeline, prompt inspector and the live replay picker (0.75 h)
 
-*Split from E2-D5A-02 (the rest: [EDT-13](./editor.md#edt-13)) · assignee E2 · due D5 12:30*
+*Split from E2-D5A-02 · assignee E2 · due D5 12:30*
 
 The basic trace list, the fixture-backed replay picker and the reference page landed on D4 ([JOB-06](#job-06) and [RES-06](./results.md#res-06)); this task finishes them before the 12:30 candidate cutoff.
 

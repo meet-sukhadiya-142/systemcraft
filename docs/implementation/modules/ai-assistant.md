@@ -21,7 +21,7 @@
 |---|---|---|
 | `runDraft`, `runAdvise` as `AsyncGenerator<PipelineEvent, JobOutcome>` | CONTRACTS §8 | Jobs |
 | Claims, bindings and `RenderedAnswer` (G6, G7), the context builder | CONTRACTS §3.7 | AI decisions; every AI panel |
-| DSL printer and parser (`edgeId()` everywhere) | Appendix B DSL | Knowledge (reference systems) |
+| DSL printer and parser (`edgeId()` everywhere) | Appendix B DSL | Knowledge (reference systems), Onboarding (templates) |
 | Checked proposals and clarifications | CONTRACTS §3.7, §5.8 | Jobs (apply), Editor (apply pins) |
 
 **Consumes**

@@ -50,6 +50,11 @@
 | IR-19 | Card second reviews fall behind authoring, tempting reviewers to skim | Medium · high | E1, E2, E3 | Reviews spilling past 09:00 the next day; cards unapproved at the D4 checkpoint | Explicit review plan with E2 as reviewer (ROADMAP §2, [GD-30]); deep-linked sources; cards beyond the P0 minimum are P1 | A card not approved by the D5 12:30 candidate is excluded and reported as a gap, never shipped unreviewed |
 | IR-20 | A confirmed bound proves wrong: a settled cost exceeds its reservation (hidden formatting, proxy retries or fallbacks) | Low · medium | E3, E4 | `boundExceeded: true` in `GET /api/budget` | Paid dispatch only under a confirmed billing bound or hard caps (A§10.2, O-14); proxy attempts counted in the reservation; deployment and attempt headers recorded per call | Paid calls hold at the first overrun (`E_BOUND_EXCEEDED`); with hard caps the proxy still refuses spend beyond the class cap. Re-confirm with the organisers before clearing |
 | IR-21 | No attribution evidence: our key can't read `GET /v1/model/info` and the organisers give no deployment-to-model mapping, or responses omit the attempt-count or deployment headers without the organisers confirming that omitted counts mean 0 (errata 2026-12-19) | Medium · high | E4, E3 | `/v1/model/info` returns 401/403 at discovery and request 5's mapping is unanswered; the probe's first bounded call lacks `x-litellm-attempted-*` or `x-litellm-model-id` | Requests 3 and 5 on D1 ask for the header behaviour and the mapping (E4-D1-07); the probe reads `/v1/model/info` before any paid call and checks the headers on its first call before spending more | Route qualification is **blocked**. Missing attribution evidence is found before any paid call, so nothing is spent; missing headers are found on the probe's single bounded first call, so that one call is the only spend. With no qualified primary every AI profile stays blocked (A§2.2); the engine, scenarios and replays stay available; submit as unqualified with the reason |
+| IR-22 | A query skips the workspace filter and leaks another tenant's project, job, trace or cache entry | Medium · critical | E4 | An isolation-suite failure; a route test that needs no session | `requireProject` on every ID route; row-level security under a non-owner role; the isolation suite (T-25) over every route, stream and the live document | Keep API-level isolation and the T-25 suite if row-level security slips (the first new-scope cut, §3 step 6) |
+| IR-23 | Collaborative edits diverge, lose an edit or break an invariant (a dangling edge, a duplicate slug ID) | Medium · high | E2 | A convergence property failure; a `repair` notice in a journey | Yjs CRDT types with typed transactions; server-side `repair` after every merge; convergence properties (T-26) from D2 | Read-only followers (one editor at a time) for the demo, keeping presence |
+| IR-24 | Live sync competes with recompute in the browser, or with jobs in the API process | Medium · medium | E2 | fps under the T-08 target with two users; event-loop lag over 50 ms | Debounced persistence (2 s, at most 10 s); awareness at 10 Hz; recompute on the merged state only; per-project and per-user connection limits | Throttle remote updates to 5 Hz; hide cursors above five users |
+| IR-25 | Accounts and sessions add a security hole (credential stuffing, session fixation, invitation reuse) | Low · high | E4 | A security-review finding; an auth test that passes without a cookie | scrypt hashes, rate limits, rotation on sign-in, hashed single-use invitation tokens, an audit log; no third-party sign-in in the hackathon | Keep access codes as the only sign-in for T1 |
+| IR-26 | The new scope (33 engineer-hours) does not fit the existing ten-hour days | High · high | E4 | The D2 stand-up has no capacity decision; new-scope slices still open at their due checkpoint | Decide option A, B or C in [the roadmap](./ROADMAP.md#new-scope) at the D2 stand-up | The new-scope cut order (§3 step 6) |
 
 ### Failure tests and documentation access
 
@@ -91,7 +96,8 @@ Follow the [single priority table](../ARCHITECTURE.md#delivery-scope). At 18:00 
 3. **Optional engine work:** additional swap shortcuts, crossover search, P99 latency, inter-AZ and NAT costs, tenancy skew modelling, gateway response-cache effect.
 4. **P1 platform:** `api`/`worker` role split, Prometheus `/metrics`, BM25 retrieval.
 5. **Scheduled work:** switch automatic review to on demand if required by the T-18 slice rule (A§10.9). If C4.7 cannot finish in its allocated 2.5 engineer-hours, record the affected failure cases as not delivered. Never move unfinished features into proof, qualification or rehearsal slots.
-6. **Demo, if rehearsal exceeds 2:45.** Cut only items that are in the timed script, in this order:
+6. **New scope, if the D2 capacity decision (ROADMAP [New scope](./ROADMAP.md#new-scope)) leaves a gap:** cut in the order of option C there. The first cut moves IAM-06 row-level security to P1 and keeps API-level isolation and the T-25 suite; collaboration and onboarding stay demonstrable until the last step.
+7. **Demo, if rehearsal exceeds 2:45.** Cut only items that are in the timed script, in this order:
    1. the 5× surge step (keep 1× → 3×);
    2. trace-timeline detail (keep the scorecard).
 
@@ -104,7 +110,8 @@ Follow the [single priority table](../ARCHITECTURE.md#delivery-scope). At 18:00 
 - engine propagation, cache and queue maths, capacity, health, Erlang C, cost with official links, determinism, verdict, "Breaks at";
 - surge, scaling and swap;
 - the validated, sized, verified draft; the Advisor; the decision report; the Architect with certificates; claim tokens with G6/G7; basic traces;
-- the eval report, the demo and the one-page note.
+- the eval report, the demo and the one-page note;
+- tenant isolation (T-25) and convergence (T-26) for whatever part of the new scope ships.
 
 **Allowed simplifications** (they do not violate the brief) are in [README.md](./README.md) §3.3.
 
@@ -116,6 +123,8 @@ Follow the [single priority table](../ARCHITECTURE.md#delivery-scope). At 18:00 
 |---|---|---|---|
 | Cost model with tiers and elasticity | Many billing units, decimal arithmetic, account-level tier aggregation | P0 services only; aggregate per price ID once per month; goldens B9-11–B9-14 | E1 · D3 |
 | Queue and stream fluid model | Interval splitting, recovery, unbounded states | Piecewise-constant regimes only; B9-08/09 from the oracle | E1 · D2 |
+| Live collaboration (shared document, sync, versions, collaborative apply) | Two state models (CRDT and store), version semantics, apply while others edit, reconnect edge cases | One Yjs document per project; the server owns versions and apply; no offline editing or comments in P0 | E2 · D3–D4 |
+| Accounts, workspaces and invitations | Password storage, sessions, role checks on every route, invitation links | No email, no SSO; scrypt from Node; one `requireProject` helper; the isolation suite | E4 · D2–D4 |
 | Enumerator, bounds and certificates | Proof rules and missing-price handling | ≤ 8 switches and ≤ 256 topologies declared up front; brute-force oracle (B10) | E1 · D4–D5A |
 | Architect agent and merge | Runs alongside the enumerator; checkpoints | Agent proposals go through the same sizing and engine path; model failure never stops the search | E3 · D4 |
 | Chart transcription and reference mapping | Typos in transcribed chart rows; SKU filters for the gap offers | Two-person check against the original chart; pinned offers; exactly one SKU per reference price ID; fail loudly | E4, E1 · D2 |
