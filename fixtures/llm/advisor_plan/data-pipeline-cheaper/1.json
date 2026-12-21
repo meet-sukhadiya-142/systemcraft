@@ -1,0 +1,23 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "data-pipeline-cheaper",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "recommend_fix",
+    "steps": [
+      {
+        "tool": "getArchitecture"
+      },
+      {
+        "tool": "findCheaper"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

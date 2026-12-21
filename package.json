@@ -21,7 +21,8 @@
     "db:migrate": "pnpm --filter @systemcraft/server db:migrate",
     "openapi:gen": "pnpm --filter @systemcraft/server openapi:gen",
     "bundles:manifest": "pnpm --filter @systemcraft/server bundles:manifest",
-    "fixtures:api": "pnpm --filter @systemcraft/server fixtures:api"
+    "fixtures:api": "pnpm --filter @systemcraft/server fixtures:api",
+    "fixtures:new": "tsx packages/llm/src/fixtures/new-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -31,6 +32,7 @@
     "globals": "17.15.0",
     "prettier": "3.10.3",
     "tsup": "9.0.0",
+    "tsx": "4.23.16",
     "turbo": "2.11.17",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",

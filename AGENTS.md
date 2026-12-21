@@ -106,7 +106,8 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 - **Available scripts:**
   - `pnpm build`, `dev`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format`, `test` and `contracts`;
   - `db:up`, `db:down` and `db:migrate` (PostgreSQL 16 in Docker), and `db:generate`;
-  - the generators `openapi:gen`, `fixtures:api` and `bundles:manifest`, each with `--check`.
+  - the generators `openapi:gen`, `fixtures:api` and `bundles:manifest`, each with `--check`;
+  - `fixtures:new <task> <scenarioId>` (E3-D1-03): writes a validated `fixtures/llm/<task>/<scenarioId>/1.json` skeleton and never overwrites a file.
 - **Not yet available,** planned with their tasks: `test:property`, `test:golden`, `test:e2e`, `data:check`, `samples:build`, `docs:gen` and the other tools.
 - **Before every commit,** run what CI's Checks job runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, the generators with `--check`, and `pnpm build`.
   - Database tests need `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without it they skip locally, visibly, and fail in CI.

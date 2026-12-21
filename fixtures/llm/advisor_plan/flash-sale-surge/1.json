@@ -1,0 +1,25 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "flash-sale-surge",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "what_if",
+    "steps": [
+      {
+        "tool": "runSurge",
+        "multiplier": {
+          "kind": "input",
+          "id": "in-2"
+        },
+        "mode": "burst"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

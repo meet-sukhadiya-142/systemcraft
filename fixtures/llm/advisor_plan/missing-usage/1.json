@@ -1,0 +1,17 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "missing-usage",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "explain_metric",
+    "steps": [
+      {
+        "tool": "getArchitecture"
+      }
+    ]
+  },
+  "usage": null
+}

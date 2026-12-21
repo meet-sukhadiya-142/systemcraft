@@ -1,0 +1,174 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "data-pipeline",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "devices",
+        "type": "client",
+        "variant": "client.partner",
+        "label": "Devices",
+        "rationale": {
+          "text": "Event producers.",
+          "patternIds": [],
+          "factIds": ["fact-client-entry"]
+        }
+      },
+      {
+        "id": "ingest",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "Ingest API",
+        "rationale": {
+          "text": "Accepts device events.",
+          "patternIds": [],
+          "factIds": ["fact-apigw-http-entry"]
+        }
+      },
+      {
+        "id": "stream",
+        "type": "stream",
+        "variant": "stream.kinesis",
+        "label": "Event stream",
+        "rationale": {
+          "text": "Buffers events with retention for replay.",
+          "patternIds": ["pattern-stream-buffering"],
+          "factIds": ["fact-kinesis-retention"]
+        }
+      },
+      {
+        "id": "enrich",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Enricher",
+        "rationale": {
+          "text": "Looks up reference data for each event.",
+          "patternIds": [],
+          "factIds": ["fact-lambda-stream-consumer"]
+        }
+      },
+      {
+        "id": "ref",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Reference data",
+        "qualitative": {
+          "readConsistency": "eventual"
+        },
+        "rationale": {
+          "text": "Key lookups for enrichment.",
+          "patternIds": [],
+          "factIds": ["fact-dynamodb-key-lookups"]
+        }
+      },
+      {
+        "id": "files",
+        "type": "source",
+        "variant": "source.batch",
+        "label": "Batch files",
+        "rationale": {
+          "text": "Nightly partner files.",
+          "patternIds": [],
+          "factIds": ["fact-batch-files"]
+        }
+      },
+      {
+        "id": "landing",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Landing bucket",
+        "rationale": {
+          "text": "Stores incoming files.",
+          "patternIds": [],
+          "factIds": ["fact-s3-durability"]
+        }
+      },
+      {
+        "id": "etl",
+        "type": "batch",
+        "variant": "batch.glue",
+        "label": "Nightly ETL",
+        "rationale": {
+          "text": "Transforms the night’s files once.",
+          "patternIds": [],
+          "factIds": ["fact-glue-jobs"]
+        }
+      },
+      {
+        "id": "dw",
+        "type": "warehouse",
+        "variant": "warehouse.redshiftServerless",
+        "label": "Warehouse",
+        "rationale": {
+          "text": "Analytical store for loaded records.",
+          "patternIds": [],
+          "factIds": ["fact-redshift-loads"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "devices",
+        "target": "ingest",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Send events"
+      },
+      {
+        "source": "ingest",
+        "target": "stream",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Append events"
+      },
+      {
+        "source": "stream",
+        "target": "enrich",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Consume events"
+      },
+      {
+        "source": "enrich",
+        "target": "ref",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Reference lookups",
+        "classMap": "w_to_r"
+      },
+      {
+        "source": "files",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Upload files",
+        "batchUnit": "file"
+      },
+      {
+        "source": "etl",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Read the night’s files",
+        "batchUnit": "file",
+        "classMap": "w_to_r"
+      },
+      {
+        "source": "etl",
+        "target": "dw",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Load records",
+        "batchUnit": "record"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

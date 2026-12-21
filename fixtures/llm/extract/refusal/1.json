@@ -1,0 +1,13 @@
+{
+  "match": {
+    "task": "extract",
+    "scenarioId": "refusal",
+    "promptVersion": "extract@v1"
+  },
+  "status": "refused",
+  "response": "I can’t help design a system for scraping other companies’ prices.",
+  "usage": {
+    "inputTokens": 900,
+    "outputTokens": 24
+  }
+}

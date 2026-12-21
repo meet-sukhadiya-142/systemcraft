@@ -1,0 +1,44 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "missing-usage",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Clients",
+        "rationale": {
+          "text": "Callers.",
+          "patternIds": [],
+          "factIds": ["fact-client-entry"]
+        }
+      },
+      {
+        "id": "app",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "App",
+        "rationale": {
+          "text": "Stateless containers.",
+          "patternIds": [],
+          "factIds": ["fact-fargate-scaling"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "client",
+        "target": "app",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Requests"
+      }
+    ]
+  },
+  "usage": null
+}

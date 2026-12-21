@@ -1,0 +1,29 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "schema-invalid",
+    "promptVersion": "topology@v1"
+  },
+  "status": "invalid",
+  "response": {
+    "nodes": [
+      {
+        "id": "app",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "App",
+        "replicas": 4,
+        "rationale": {
+          "text": "Four tasks.",
+          "patternIds": [],
+          "factIds": ["fact-fargate-scaling"]
+        }
+      }
+    ],
+    "edges": []
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

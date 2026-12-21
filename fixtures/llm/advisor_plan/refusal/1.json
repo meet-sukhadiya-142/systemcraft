@@ -1,0 +1,13 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "refusal",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "refused",
+  "response": "I can’t help with that request.",
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

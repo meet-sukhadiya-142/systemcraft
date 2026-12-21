@@ -1,0 +1,16 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "out-of-scope",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "out_of_scope",
+    "steps": []
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

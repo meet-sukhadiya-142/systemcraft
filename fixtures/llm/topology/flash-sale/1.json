@@ -1,0 +1,186 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "flash-sale",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "shopper",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Shoppers",
+        "rationale": {
+          "text": "Browser traffic from the sale page.",
+          "patternIds": [],
+          "factIds": ["fact-client-entry"]
+        }
+      },
+      {
+        "id": "waf",
+        "type": "waf",
+        "variant": "waf.webAcl",
+        "label": "Web ACL",
+        "rationale": {
+          "text": "Rate rules drop abusive bursts before the gateway.",
+          "patternIds": ["pattern-waiting-room"],
+          "factIds": ["fact-waf-rate-rules"]
+        }
+      },
+      {
+        "id": "gw",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "Checkout API",
+        "rationale": {
+          "text": "Managed entry point for the checkout API.",
+          "patternIds": [],
+          "factIds": ["fact-apigw-http-entry"]
+        }
+      },
+      {
+        "id": "room",
+        "type": "limiter",
+        "variant": "limiter.waitingRoom",
+        "label": "Waiting room",
+        "qualitative": {
+          "excessMode": "wait"
+        },
+        "rationale": {
+          "text": "Admits only the traffic checkout can serve.",
+          "patternIds": ["pattern-waiting-room"],
+          "factIds": ["fact-waiting-room-admission"]
+        }
+      },
+      {
+        "id": "checkout",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Checkout service",
+        "rationale": {
+          "text": "Stateless containers that scale out for the sale window.",
+          "patternIds": ["pattern-queue-load-levelling"],
+          "factIds": ["fact-fargate-scaling"]
+        }
+      },
+      {
+        "id": "stock",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Stock counters",
+        "qualitative": {
+          "readConsistency": "strong"
+        },
+        "rationale": {
+          "text": "A conditional write reserves stock without overselling.",
+          "patternIds": ["pattern-idempotency-keys"],
+          "factIds": ["fact-dynamodb-conditional-writes"]
+        }
+      },
+      {
+        "id": "orderq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Order queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Absorbs the order burst; failed messages go to a dead-letter queue.",
+          "patternIds": ["pattern-queue-load-levelling", "pattern-dlq-redrive"],
+          "factIds": ["fact-sqs-dlq"]
+        }
+      },
+      {
+        "id": "orderw",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "Order worker",
+        "rationale": {
+          "text": "Drains orders at a rate the payment provider accepts.",
+          "patternIds": ["pattern-queue-load-levelling"],
+          "factIds": ["fact-sqs-consumers"]
+        }
+      },
+      {
+        "id": "pay",
+        "type": "external",
+        "variant": "external.payment",
+        "label": "Payment provider",
+        "rationale": {
+          "text": "Calls use a timeout, retries and a circuit breaker.",
+          "patternIds": ["pattern-circuit-breaker"],
+          "factIds": ["fact-payment-timeouts"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "shopper",
+        "target": "waf",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Sale page requests"
+      },
+      {
+        "source": "waf",
+        "target": "gw",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Filtered requests"
+      },
+      {
+        "source": "gw",
+        "target": "room",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Admission",
+        "patternId": "pattern-waiting-room"
+      },
+      {
+        "source": "room",
+        "target": "checkout",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Admitted checkouts"
+      },
+      {
+        "source": "checkout",
+        "target": "stock",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Reserve stock",
+        "patternId": "pattern-idempotency-keys"
+      },
+      {
+        "source": "checkout",
+        "target": "orderq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Enqueue the order",
+        "patternId": "pattern-queue-load-levelling"
+      },
+      {
+        "source": "orderq",
+        "target": "orderw",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Deliver orders"
+      },
+      {
+        "source": "orderw",
+        "target": "pay",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Charge the card",
+        "patternId": "pattern-circuit-breaker"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

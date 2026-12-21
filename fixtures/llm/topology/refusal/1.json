@@ -1,0 +1,13 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "refusal",
+    "promptVersion": "topology@v1"
+  },
+  "status": "refused",
+  "response": "I can’t propose an architecture for this request.",
+  "usage": {
+    "inputTokens": 3000,
+    "outputTokens": 20
+  }
+}

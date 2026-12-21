@@ -1,0 +1,21 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "b10-01-scaling",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "compare_options",
+    "steps": [
+      {
+        "tool": "compareScaling",
+        "nodeId": "app"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

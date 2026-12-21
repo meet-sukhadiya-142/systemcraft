@@ -1,0 +1,13 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "truncated",
+    "promptVersion": "topology@v1"
+  },
+  "status": "incomplete",
+  "response": "{\"nodes\":[{\"id\":\"client\",\"type\":\"client\",\"variant\":\"client.web\",\"label\":\"Clients\",\"rationale\":{\"text\":\"Callers of",
+  "usage": {
+    "inputTokens": 3000,
+    "outputTokens": 2000
+  }
+}

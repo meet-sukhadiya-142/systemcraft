@@ -1,0 +1,13 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "truncated",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "incomplete",
+  "response": "{\"intent\":\"compare_options\",\"steps\":[{\"tool\":\"runSurge\",\"multiplier\":{\"kind\":\"pre",
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 300
+  }
+}

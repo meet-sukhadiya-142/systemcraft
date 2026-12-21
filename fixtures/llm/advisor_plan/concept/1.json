@@ -1,0 +1,21 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "concept",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "concept",
+    "steps": [
+      {
+        "tool": "getCards",
+        "cardIds": ["pattern-cache-aside"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}
