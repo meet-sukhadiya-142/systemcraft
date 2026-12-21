@@ -219,27 +219,29 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2))
 
-  apps/server: {}
+  ai/llm: {}
 
-  apps/web: {}
+  ai/pipelines: {}
 
-  packages/ai: {}
+  backend: {}
 
-  packages/catalog: {}
+  core/catalog: {}
 
-  packages/domain: {}
+  core/domain: {}
 
-  packages/engine: {}
+  core/engine: {}
 
-  packages/knowledge: {}
+  core/knowledge: {}
 
-  packages/llm: {}
+  core/optimizer: {}
 
-  packages/optimizer: {}
+  core/quality: {}
 
-  packages/quality: {}
+  core/scenarios: {}
 
-  packages/scenarios: {}
+  database: {}
+
+  frontend: {}
 
   tools/docs-gen: {}
 

@@ -12,7 +12,7 @@ const deterministicFiles = [
   'quality',
   'optimizer',
   'scenarios',
-].map((name) => `packages/${name}/**/*.ts`);
+].map((name) => `core/${name}/**/*.ts`);
 
 const restrictedMath = [
   'random',
@@ -69,7 +69,7 @@ export default defineConfig([
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['apps/server/**/*.ts', 'tools/**/*.ts'],
+    files: ['backend/**/*.ts', 'database/**/*.ts', 'tools/**/*.ts'],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },

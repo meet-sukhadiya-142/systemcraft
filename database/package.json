@@ -1,5 +1,5 @@
 {
-  "name": "@systemcraft/web",
+  "name": "@systemcraft/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,6 +8,6 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project @systemcraft/web --passWithNoTests"
+    "test": "vitest run --root .. --project @systemcraft/db --passWithNoTests"
   }
 }

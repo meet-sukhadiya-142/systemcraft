@@ -347,8 +347,8 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 
 *New in the module-wise plan · assignee E1 · due D2*
 
-- **Why.** From D2 every slice writes its code directly into its module's folders in the layer-first layout ([REPO §1](../REPO-AND-STANDARDS.md#1-monorepo-layout)), and module PRs must not collide on shared files. Today the scaffold and the Day 1 code still use the old top-level folders, one schema file holds all 20 tables, and one app factory registers every route.
-- **What.** One pull request, merged right after the Day 1 line lands on `main` and before any D2 branch starts. Move files with `git mv`, so each keeps its history:
+- **Why.** From D2 every slice writes its code directly into its module's folders in the layer-first layout ([REPO §1](../REPO-AND-STANDARDS.md#1-monorepo-layout)), and module PRs must not collide on shared files. The scaffold already uses that layout, but the Day 1 code still uses the old top-level folders, one schema file holds all 20 tables, and one app factory registers every route.
+- **What.** Part of the Day 1 landing pull request, after `main` is merged in with rename detection off ([modules §7](./README.md#7-moving-from-the-day-1-line)), so it merges before any D2 branch starts. Move the Day 1 files with `git mv`, so each keeps its history:
 
   <!-- paths:keep -->
   | Today | Moves to |
@@ -375,7 +375,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 
   - **Route registration.** `backend/src/modules/index.ts` registers one Fastify plugin per module, each exported by `backend/src/modules/<module>/index.ts`, in the order of the [request pipeline](#request-pipeline). Adding a route touches the module's own folder only; a new module adds one line.
   - **Web routes.** `frontend/src/app/routes.tsx` composes the route arrays that each `frontend/src/features/<module>/index.ts` exports, one line per module.
-  - **Configuration.** `pnpm-workspace.yaml`, `vitest.config.ts` (one project per package, named after the package), `.dependency-cruiser.cjs` (the layer and boundary rules of [REPO §3](../REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)), `eslint.config.js` (the deterministic globs), `tsconfig` files, the Dockerfile and Compose mounts, the `tsup` and `drizzle-kit` configs, root scripts, CI and the tests that name paths.
+  - **Configuration.** The workspace list, the Vitest projects (named after the packages), the layer and boundary rules of [REPO §3](../REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1) and the ESLint globs already follow the layout on `main`. Update what the Day 1 line added: the Dockerfile and Compose mounts, the `tsup` and `drizzle-kit` configs, `vite.config.ts`, `playwright.config.ts`, root scripts, CI and the tests that name paths. Delete the scaffold placeholders `frontend/src/index.ts` and `backend/src/index.ts`, which the Day 1 entry points replace.
   - **Migration order.** One migration per PR in `database/migrations/`. Rebase on `main` just before merging; if `database/migrations/meta/_journal.json` conflicts, drop the local migration, regenerate it with `pnpm db:generate`, update the CONTRACTS §9 DDL in the same PR and rerun contract check 13.
   - **Code owners.** `.github/CODEOWNERS` already follows this layout ([REPO §6](../REPO-AND-STANDARDS.md#6-git-workflow-and-commit-conventions)). E4 replaces the username placeholders before enabling branch protection.
 - **Who.** E1 takes this slice in the D2 hours freed when [ENG-07](./03-engine.md#eng-07) (latency) was pulled into Day 1; E4 reviews it as the module owner, and E2 reviews the `frontend/` part.

@@ -1,18 +1,34 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
-// One Vitest project per workspace package, so `pnpm --filter @systemcraft/<name> test` runs one.
-const projects = ['apps', 'packages', 'tools'].flatMap((group) =>
-  readdirSync(new URL(`./${group}`, import.meta.url), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => ({
-      test: {
-        name: `@systemcraft/${entry.name}`,
-        root: `./${group}/${entry.name}`,
-        include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
-      },
-    })),
-);
+// One Vitest project per workspace package (pnpm-workspace.yaml), named after the package rather than
+// its folder (`frontend/` is `@systemcraft/web`), so `pnpm --filter @systemcraft/<name> test` runs one.
+const root = new URL('./', import.meta.url);
+const children = (group: string): string[] =>
+  existsSync(new URL(group, root))
+    ? readdirSync(new URL(group, root), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => `${group}/${entry.name}`)
+    : [];
+
+const projects = [
+  'frontend',
+  'backend',
+  'database',
+  ...children('ai'),
+  ...children('core'),
+  ...children('tools'),
+]
+  .filter((dir) => existsSync(new URL(`${dir}/package.json`, root)))
+  .map((dir) => ({
+    test: {
+      name: (
+        JSON.parse(readFileSync(new URL(`${dir}/package.json`, root), 'utf8')) as { name: string }
+      ).name,
+      root: `./${dir}`,
+      include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
+    },
+  }));
 
 export default defineConfig({
   test: {

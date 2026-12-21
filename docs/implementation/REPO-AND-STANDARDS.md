@@ -105,7 +105,7 @@ systemcraft/
 - **Tests.** Unit tests sit beside the code (`*.test.ts`). Server integration tests are in `backend/test/`, database checks in `database/test/`, browser journeys in `tests/e2e/`, load phases in `tests/load/` and goldens in `tools/eval/golden/`.
 - **Names.** Folders and files use `kebab-case`, React components `PascalCase.tsx`. A module keeps the same folder name in every layer (`frontend/src/features/scenarios/`, `backend/src/modules/scenarios/`, `database/src/schema/scenarios.ts`), as listed in each module guide's **Paths** row.
 
-**Moving today's code.** The scaffold on `main` and the Day 1 line still use the earlier layout. [PLT-08](./modules/01-platform.md#plt-08) moves them on D2, before any D2 branch starts; from then on every slice writes directly into the folders above.
+**Moving today's code.** The scaffold already uses this layout. The Day 1 line was built on the earlier one: its landing pull request merges `main` in with rename detection off and then moves its files with [PLT-08](./modules/01-platform.md#plt-08), on D2 before any D2 branch starts ([modules §7](./modules/README.md#7-moving-from-the-day-1-line)). From then on every slice writes directly into the folders above.
 
 <!-- paths:keep -->
 | Today | Moves to |
@@ -194,7 +194,7 @@ The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, 
 
 `catalog` is a pure dependency of the deterministic packages (A§4.4, errata 2026-12-18). There is one `PricingProvider` and one edge-rule resolver, and bundles still arrive as parameters, never through imports of data files.
 
-**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^core/engine' }, to: { path: '^core/(knowledge|collab)|^ai/|^(frontend|backend|database)/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable`, `llm-only-gateway` (only `ai/llm` may import `openai`, A§4.4 rule 3), `database-only-backend` (only `backend` and `tools` may import `database`), `module-boundaries` (no import of a file inside another module's folder, only its `index.ts`) and `collab-only-yjs` (only `core/collab`, `frontend/src/features/collab` and `backend/src/modules/collab` may import `yjs` or `@hocuspocus/*`; D-32). `pnpm lint:layers` fails on any violation.
+**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^core/engine' }, to: { path: '^core/(knowledge|collab)|^ai/|^(frontend|backend|database)/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable`, `llm-only-gateway` (only `ai/llm` may import `openai`, A§4.4 rule 3), `database-only-backend` (only `backend` and `tools` may import `database`), `module-boundaries` (no import of a file inside another module's folder, only its `index.ts`), `kernel-not-modules` and `shared-not-features` (the other two limits above) and `collab-only-yjs` (only `core/collab`, `frontend/src/features/collab` and `backend/src/modules/collab` may import `yjs` or `@hocuspocus/*`; D-32). `pnpm lint:layers` fails on any violation.
 
 **ESLint restrictions for the deterministic packages** (`core/{domain, catalog, knowledge, engine, quality, optimizer, scenarios}`), in `eslint.config.js`:
 
