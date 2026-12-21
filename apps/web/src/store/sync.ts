@@ -104,6 +104,7 @@ function acknowledge(saved: SavedVersion, sentRev: number): void {
     ackedRev: acked,
     pending,
     lastSaved: saved,
+    issues: saved.issues,
     saveError: null,
     badge: sync.clientRev > acked ? 'unsaved' : badgeFor(saved.state),
   });
@@ -130,6 +131,7 @@ async function rebaseOnto(headVersionId: string, editorSessionId: string): Promi
   history.resume();
   setSync({
     headVersionId,
+    issues: head.issues,
     inputOrigins: { ...head.inputOrigins, ...state.sync.inputOrigins },
     conflicts: [...state.sync.conflicts, ...conflicts],
     badge: 'unsaved',
@@ -373,6 +375,7 @@ export async function openProject(projectId: string): Promise<void> {
       projectName: project.project.name,
       headVersionId: version.versionId,
       inputOrigins: version.inputOrigins,
+      issues: version.issues,
       badge: badgeFor(project.head.state),
     });
     await adoptRequirement(project.requirement);
@@ -418,6 +421,7 @@ export async function adoptAppliedVersion(step: {
     ackedRev: Math.max(state.sync.ackedRev, step.sentClientRev),
     pending: remaining,
     inputOrigins: applied.inputOrigins,
+    issues: applied.issues,
     conflicts: [...state.sync.conflicts, ...conflicts],
     badge: remaining.length > 0 ? 'unsaved' : badgeFor(applied.state),
   });
@@ -456,6 +460,7 @@ export async function moveHead(versionId: string): Promise<boolean> {
     setSync({
       headVersionId: moved.headVersionId,
       inputOrigins: head.inputOrigins,
+      issues: head.issues,
       ackedRev: sync.clientRev,
       pending: [],
       badge: badgeFor(head.state),

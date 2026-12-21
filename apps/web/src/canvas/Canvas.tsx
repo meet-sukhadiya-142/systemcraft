@@ -1,5 +1,6 @@
 import {
   Background,
+  ControlButton,
   Controls,
   MarkerType,
   MiniMap,
@@ -16,6 +17,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { Network } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { errorMessage } from '../api/client';
 import { useCatalog } from '../api/queries';
@@ -30,9 +32,16 @@ import { edgeIssues, indexCatalog, replicaControl, type CatalogIndex } from './c
 import { CanvasCatalogContext } from './context';
 import { PALETTE_DRAG_TYPE } from './dnd';
 import { FlowEdge, type FlowEdgeType } from './edges/FlowEdge';
-import { ComponentNode, nodeAccessibleName, type ComponentFlowNode } from './nodes/ComponentNode';
+import {
+  ComponentNode,
+  issuesByNode,
+  nodeAccessibleName,
+  type ComponentFlowNode,
+  type NodeIssues,
+} from './nodes/ComponentNode';
 import { addNode, connectNodes, moveNodes } from './operations';
 import { ShortcutHelp, useCanvasShortcuts } from './shortcuts';
+import { tidyLayout } from './tidy';
 
 // E2-D1-03: React Flow controlled by the store's doc. Positions move locally while dragging and are committed once,
 // on drag end; selection lives in the store; connecting goes through edgeId() and resolveEdgeRule.
@@ -44,6 +53,7 @@ function buildNodes(
   doc: DocMaps,
   selection: Selection,
   catalog: CatalogIndex | null,
+  issues: ReadonlyMap<string, NodeIssues>,
   frozen: boolean,
   previous: readonly ComponentFlowNode[],
 ): ComponentFlowNode[] {
@@ -60,12 +70,14 @@ function buildNodes(
       y: 80 + Math.floor(index / 4) * 170,
     };
     const variant = catalog?.variants.get(spec.variant);
+    const nodeIssues = issues.get(id) ?? null;
     const old = previousById.get(id);
     const isSelected = selected.has(id);
     if (
       old !== undefined &&
       old.data.spec === spec &&
       old.data.variant === variant &&
+      old.data.issues?.lines === nodeIssues?.lines &&
       old.data.frozen === frozen &&
       old.selected === isSelected &&
       old.position.x === position.x &&
@@ -74,7 +86,13 @@ function buildNodes(
       nodes.push(old);
       return;
     }
-    const data = { spec, variant, replicas: replicaControl(spec, variant), frozen };
+    const data = {
+      spec,
+      variant,
+      replicas: replicaControl(spec, variant),
+      issues: nodeIssues,
+      frozen,
+    };
     nodes.push({
       id,
       type: 'component',
@@ -137,14 +155,16 @@ function CanvasView({ catalog }: { catalog: CatalogIndex | null }) {
   const doc = useProjectStore((state) => state.doc);
   const selection = useProjectStore((state) => state.selection);
   const frozen = useProjectStore((state) => state.sync.frozen);
+  const savedIssues = useProjectStore((state) => state.sync.issues);
+  const issues = useMemo(() => issuesByNode(savedIssues), [savedIssues]);
   const flow = useReactFlow<ComponentFlowNode, FlowEdgeType>();
   const [nodes, setNodes] = useState<ComponentFlowNode[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
-    setNodes((previous) => buildNodes(doc, selection, catalog, frozen, previous));
-  }, [doc, selection, catalog, frozen]);
+    setNodes((previous) => buildNodes(doc, selection, catalog, issues, frozen, previous));
+  }, [doc, selection, catalog, issues, frozen]);
   const edges = useMemo(() => buildEdges(doc, selection, catalog), [doc, selection, catalog]);
 
   const onNodesChange: OnNodesChange<ComponentFlowNode> = useCallback((changeset) => {
@@ -217,8 +237,19 @@ function CanvasView({ catalog }: { catalog: CatalogIndex | null }) {
     [catalog, flow],
   );
 
+  const tidy = useCallback(() => {
+    tidyLayout().then(
+      (moved) => {
+        // Frame the result once React Flow has the new positions.
+        if (moved) setTimeout(() => void flow.fitView({ padding: 0.2 }), 0);
+      },
+      (error: unknown) => setNotice(`Tidy failed: ${errorMessage(error)}`),
+    );
+  }, [flow]);
+
   useCanvasShortcuts({
     catalog,
+    tidy,
     fitView: () => void flow.fitView({ padding: 0.2 }),
     toggleHelp: () => setHelpOpen((open) => !open),
     closeHelp: () => setHelpOpen(false),
@@ -251,7 +282,16 @@ function CanvasView({ catalog }: { catalog: CatalogIndex | null }) {
       >
         <Background gap={16} />
         <MiniMap pannable zoomable position="top-right" ariaLabel="Minimap" />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false}>
+          <ControlButton
+            onClick={tidy}
+            disabled={frozen}
+            title="Tidy layout (L)"
+            aria-label="Tidy layout"
+          >
+            <Network aria-hidden />
+          </ControlButton>
+        </Controls>
       </ReactFlow>
       {notice !== null ? (
         <p

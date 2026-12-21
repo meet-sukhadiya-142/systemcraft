@@ -135,8 +135,6 @@ describe('canvas edits', () => {
     expect(toDoc(state().doc)).toEqual(before);
   });
 
-  it.todo('E2-D1-03: L tidies the layout deterministically with elkjs (canvas/tidy.ts)');
-
   it('never sends a position-only change to the preview worker', () => {
     loadDoc();
     const submit = vi.fn();

@@ -8,6 +8,7 @@ import type {
   CoverageReport,
   EngineResult,
   InputOrigins,
+  Issue,
   Regime,
   SavedVersion,
 } from '@systemcraft/domain';
@@ -47,6 +48,12 @@ export type SyncSlice = {
   previewSeq: number;
   saving: boolean;
   lastSaved?: SavedVersion;
+  /**
+   * The server's issues for the head version: VersionDetail.issues on open and after a head move or rebase, then
+   * SavedVersion.issues after every save (CONTRACTS §5.5). The node findings badge counts them until the worker and
+   * G5 findings arrive (E2-D2-01).
+   */
+  issues: Issue[];
   badge: Badge;
   conflicts: Conflict[];
   saveError: string | null;
@@ -129,6 +136,7 @@ export function initialProjectState(): ProjectState {
       editorSessionId: newEditorSessionId(),
       previewSeq: 0,
       saving: false,
+      issues: [],
       badge: 'unsaved',
       conflicts: [],
       saveError: null,
