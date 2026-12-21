@@ -220,6 +220,7 @@ CI and the Dockerfile install the same pinned pnpm the same way (`npm install -g
 | Task | Command |
 |---|---|
 | One package's tests | `pnpm --filter @systemcraft/engine test` |
+| Try the AI code on a model | `pnpm llm:try "<requirement>"`: one extraction through `LLMClient`, on fixtures by default; with `LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai` and your own `OPENAI_API_KEY` and `OPENAI_MODEL_ROUTES` in `.env`, on the OpenAI API (your spend, never the team's). It refuses `LLM_PROVIDER=crest`: gateway calls reserve in the shared ledger (E4-D3-03) |
 | Goldens, properties, layers | `pnpm test:golden`, `pnpm test:property`, `pnpm lint:layers` |
 | E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3000 with `APP_ENV=local` and `LLM_TRANSPORT=fixture`; it reads `APP_ACCESS_CODE`, `SESSION_SECRET` and the migrated `DATABASE_URL` from the environment or `.env`; install Chromium once with `pnpm exec playwright install chromium`) |
 | The whole stack in containers | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build` |

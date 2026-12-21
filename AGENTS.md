@@ -108,7 +108,8 @@ cp .env.example .env                       # fill local placeholders only (REPO 
   - `test:e2e` (Playwright, E2-D1): run `pnpm build` first; it starts the built server itself (`node apps/server/dist/main.js` with `APP_ENV=local`, `LLM_TRANSPORT=fixture`) and needs `APP_ACCESS_CODE`, `SESSION_SECRET` and a migrated `DATABASE_URL` from the environment or `.env`. Install Chromium once with `pnpm exec playwright install chromium` (REPO §7);
   - `db:up`, `db:down` and `db:migrate` (PostgreSQL 16 in Docker), and `db:generate`;
   - the generators `openapi:gen`, `fixtures:api` and `bundles:manifest`, each with `--check`;
-  - `fixtures:new <task> <scenarioId>` (E3-D1-03): writes a validated `fixtures/llm/<task>/<scenarioId>/1.json` skeleton and never overwrites a file.
+  - `fixtures:new <task> <scenarioId>` (E3-D1-03): writes a validated `fixtures/llm/<task>/<scenarioId>/1.json` skeleton and never overwrites a file;
+  - `llm:try "<requirement>"`: one extraction through `LLMClient` with the transport and provider in `.env`: fixtures, or the OpenAI API with your own key (`LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai`). It refuses the gateway, whose calls must reserve in the shared ledger.
 - **Not yet available,** planned with their tasks: `test:property`, `test:golden`, `data:check`, `samples:build`, `docs:gen` and the other tools.
 - **Before every commit,** run what CI's Checks job runs: `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test`, `pnpm contracts`, the generators with `--check`, and `pnpm build`.
   - Database tests need `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without it they skip locally, visibly, and fail in CI.
