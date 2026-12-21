@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./test-support": "./src/test-support/index.ts",
+    "./config/rates.json": "./config/rates.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/llm --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/domain": "workspace:*",
+    "openai": "7.80.0",
+    "zod": "4.6.7"
   }
 }

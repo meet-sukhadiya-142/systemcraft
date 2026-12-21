@@ -1,0 +1,11 @@
+{
+  "version": "rates-v0",
+  "estimateOverheadTokens": 2048,
+  "models": {
+    "Hack-C-haiku-5-5": { "rate": null, "billingBound": null },
+    "Hack-C-sonnet-5-5": { "rate": null, "billingBound": null },
+    "Hack-C-opus-5-5": { "rate": null, "billingBound": null }
+  },
+  "hardCaps": null,
+  "proxyHeaders": null
+}
