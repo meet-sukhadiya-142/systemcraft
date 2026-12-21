@@ -23,7 +23,8 @@
     "openapi:gen": "pnpm --filter @systemcraft/server openapi:gen",
     "bundles:manifest": "pnpm --filter @systemcraft/server bundles:manifest",
     "fixtures:api": "pnpm --filter @systemcraft/server fixtures:api",
-    "fixtures:new": "tsx packages/llm/src/fixtures/new-cli.ts"
+    "fixtures:new": "tsx packages/llm/src/fixtures/new-cli.ts",
+    "llm:try": "tsx --env-file-if-exists=.env packages/ai/src/cli/try-main.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
