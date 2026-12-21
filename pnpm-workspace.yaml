@@ -1,6 +1,10 @@
 packages:
-  - apps/*
-  - packages/*
+  - frontend
+  - backend
+  - database
+  - ai/llm
+  - ai/pipelines
+  - core/*
   - tools/*
 
 # Public npm registry only. Windows, CI and Docker cannot reach the corporate mirror.

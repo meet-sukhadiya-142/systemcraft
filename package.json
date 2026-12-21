@@ -10,7 +10,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "eslint . && prettier --check .",
-    "lint:layers": "depcruise apps packages tools --config .dependency-cruiser.cjs",
+    "lint:layers": "depcruise frontend backend database ai core tools --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
     "test": "vitest run"
   },

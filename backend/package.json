@@ -6,6 +6,6 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project @systemcraft/server --passWithNoTests"
+    "test": "vitest run --root .. --project @systemcraft/server --passWithNoTests"
   }
 }

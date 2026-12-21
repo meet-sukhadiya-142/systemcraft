@@ -53,7 +53,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs   # then open http
 
 The published copy on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/) is built from `main` only.
 
-**Folder layout** (*Planned (hackathon)*). This guide uses the layer-first layout of [REPO §1](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout): `frontend/`, `backend/`, `database/`, `ai/`, `core/`, `tests/`, `tools/` and `infra/`, with one folder per module inside each. The scaffold on `main` and the Day 1 line still use the old `apps` and `packages` folders until [PLT-08](./implementation/modules/01-platform.md#plt-08) moves them on D2. Until then, read a path in this guide through the map in REPO §1.
+**Folder layout** (*Supported on `main`*). The repository uses the layer-first layout of [REPO §1](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout): `frontend/`, `backend/`, `database/`, `ai/`, `core/`, `tests/`, `tools/` and `infra/`, with one folder per module inside each. The Day 1 line still uses the old `apps` and `packages` folders until [PLT-08](./implementation/modules/01-platform.md#plt-08) moves its code as it lands; until then, read a Day 1 path through the map in REPO §1.
 
 **Get the Day 1 line** (*Supported on the Day 1 line*). The server, database, web app and end-to-end tests stay on `e4/e4-d1-platform` until the Day 1 merge. To run them before then:
 
