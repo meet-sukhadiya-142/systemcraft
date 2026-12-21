@@ -1,4 +1,4 @@
-# LLM gateway and live AI (LLM)
+# 09 · LLM gateway and live AI (LLM)
 
 > **Module guide** · owner **E3** · area: Intelligence · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | `packages/llm` (port, decorator chain, routes and task profiles, rates cards, cache key, upper-bound reservations, token bounds, fixture and direct transports, the `LLM_PROVIDER` switch), `fixtures/llm/` and `pnpm fixtures:new`, `pnpm llm:try`, `tools/probe` and route qualification, the T-24 live trials, B8 live runs and scoring, the prompt freeze and the published demo recordings |
 | **Paths** | `packages/llm/**`, `fixtures/llm/**`, `tools/probe/**` |
-| **Not here** | Prompts and pipelines ([AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md)); the ledger, span and cache storage ([Jobs](./jobs.md)); the gateway key and host details (never in Git) |
+| **Not here** | Prompts and pipelines ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); the ledger, span and cache storage ([Jobs](./08-jobs.md)); the gateway key and host details (never in Git) |
 | **Design authority** | A§10.2, A§2.2, A§10.11–§10.12, D-04, D-05; CONTRACTS §3.7 (`LLMResult`), §3.8 (`RatesCard`), §8; [hackathon2_api_sop.md](../../hackathon2_api_sop.md) |
 
 ## 2. Interfaces
@@ -27,9 +27,9 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| Ledger, span, prompt-store and cache ports | [Jobs](./jobs.md) | CONTRACTS §8 | The in-memory ports from LLM-02 |
+| Ledger, span, prompt-store and cache ports | [Jobs](./08-jobs.md) | CONTRACTS §8 | The in-memory ports from LLM-02 |
 | Confirmed rates with a billing bound, or organiser hard caps; attribution evidence | Organisers, through E4 | [client specification](#llm-client-specification) | Paid calls held (`E_RATES_UNCONFIRMED`); fixtures only |
-| Approved VPN machine, then T1 | Organisers, through [Platform](./platform.md) | A§4.7 | Fixtures only; live results marked blocked |
+| Approved VPN machine, then T1 | Organisers, through [Platform](./01-platform.md) | A§4.7 | Fixtures only; live results marked blocked |
 
 ## 3. Working independently
 
@@ -53,7 +53,7 @@
 ## 5. Tests and thresholds
 
 - **Owns:** T-15 (replay reproduces validated content and links), T-24 (uncached live draft, Advisor answer, decision report and Architect proposal on Crest).
-- **Shares:** T-16 (spend ≤ $10 with ≥ $1.50 kept for the demo, with [Jobs](./jobs.md)).
+- **Shares:** T-16 (spend ≤ $10 with ≥ $1.50 kept for the demo, with [Jobs](./08-jobs.md)).
 - Pipeline-contract tests through the fixture transport; reservation tests (unknown rates, concurrent calls, a retry at the last reservation).
 
 ## 6. Reference
@@ -111,7 +111,7 @@ fixtures/llm/         versioned synthetic responses (GD-8)
 
 **Fixture transport [GD-8].** `fixtures/llm/<task>/<scenarioId>/<attempt>.json` = `{ "match": { "task": "…", "scenarioId": "…", "promptVersion": "…" }, "status": "ok" | "refused" | "incomplete" | "invalid" | "error", "response": <task output JSON or raw text>, "usage": {"inputTokens": n, "outputTokens": n} | null }`.
 
-- **Routing a job to a fixture.** The pipeline passes `scenarioId` through job tags (`fixture:<id>`), which the server sets at submission from `fixtures/llm/index.json`. You maintain the index; E4 implements the lookup ([Jobs: job system](./jobs.md#job-system)).
+- **Routing a job to a fixture.** The pipeline passes `scenarioId` through job tags (`fixture:<id>`), which the server sets at submission from `fixtures/llm/index.json`. You maintain the index; E4 implements the lookup ([Jobs: job system](./08-jobs.md#job-system)).
   - Text inputs map by `text:<SHA-256 of the normalised text>`.
   - Jobs without text map by `<kind>:<inputHash of the pinned version>`, then `<kind>:default`.
   - Anything else becomes `fixture:unknown`.
@@ -199,7 +199,7 @@ Write synthetic fixtures for `extract`, `topology` and `advisor_plan` covering t
     - Run the defaults on all twenty prompts first; they are also the O-2/O-8 check.
     - Then per profile run the A§2.2 candidates (at most two, in their listed order) on that profile's five prompts. Profiles go in the order critic, design, explain, fast, until the next reservation would exceed the cap. Record untested candidates as "not qualified (budget)", and candidates without a sourced rate as "not qualified (rates)".
     - Decide each candidate's family from `GET /v1/model/info` (underlying provider and model) or the organisers' deployment-to-model mapping, never from the name or `owned_by`, which is the same for all 14 listed models. If neither states it, record family independence as unverified (A RK-10).
-    - **Attribution** (errata 2026-12-19). An attempt counts for the requested model only if `x-litellm-attempted-fallbacks` is 0 and `x-litellm-model-id` resolves to the requested model, through `/v1/model/info?litellm_model_id=` or, if the key can't read it, an organiser-confirmed deployment-to-model mapping recorded in `evidence/release/ACCESS.md` ([PLT-07](./platform.md#plt-07) request 5). Otherwise record it as served by another model; it never qualifies the requested one.
+    - **Attribution** (errata 2026-12-19). An attempt counts for the requested model only if `x-litellm-attempted-fallbacks` is 0 and `x-litellm-model-id` resolves to the requested model, through `/v1/model/info?litellm_model_id=` or, if the key can't read it, an organiser-confirmed deployment-to-model mapping recorded in `evidence/release/ACCESS.md` ([PLT-07](./01-platform.md#plt-07) request 5). Otherwise record it as served by another model; it never qualifies the requested one.
     - **Without either source** no attempt could qualify, so qualification is **blocked** before any paid call. Send nothing, record every profile as "not qualified (attribution)" and O-2/O-8 as "blocked: attribution unavailable", and E4 escalates request 5. With no qualified primary every AI profile stays blocked (A§2.2) until the evidence arrives and the probe runs.
     - **On the access day,** score the deterministic bars: schema and gate results, the critic's planted-issue count, latency and the proxy's cost per call. Commit every shortlisted candidate's sourced rate and bound to `rates.json` at once, so the 12:30 candidate commit on D5 has them.
     - **On D5 morning** ([LLM-05](#llm-05)), give blind rubric scores on two fixed prompts per profile (design, explain, critic), only for candidates that passed. Then write `MODEL_ROUTES`: a primary per task (`null` if none qualified) and a fallback (`null` if none qualified).
@@ -210,7 +210,7 @@ Write synthetic fixtures for `extract`, `topology` and `advisor_plan` covering t
   - **Stop** the probe before T1 calls begin.
   - **Records:** keep the raw report and spend record on the Crest machine. Save a capability matrix (supported / unsupported / unknown per feature), route scores, aggregate latency and spend in `evidence/release/O2-capabilities.md`, with no prompts, responses, keys or identifiers. Do not publish it on Pages.
   - **Spend:** E4 reconciles the probe's settled and reserved charges into T1's opening balance.
-- **Slot.** Follow [ROADMAP §2](../ROADMAP.md). Use 16:00–17:00 on the first eligible day; [KNW-11](./knowledge.md#knw-11) explicitly reserves this hour or the work it displaces. [LLM-05](#llm-05) handles rubric scoring, route selection and the D5 fallback if access arrives late. Apply §4's input and spending checks even on the first call.
+- **Slot.** Follow [ROADMAP §2](../ROADMAP.md). Use 16:00–17:00 on the first eligible day; [KNW-11](./06-knowledge.md#knw-11) explicitly reserves this hour or the work it displaces. [LLM-05](#llm-05) handles rubric scoring, route selection and the D5 fallback if access arrives late. Apply §4's input and spending checks even on the first call.
 
 <a id="llm-05"></a>
 <a id="e3-d5a-02"></a>
@@ -233,9 +233,9 @@ Write synthetic fixtures for `extract`, `topology` and `advisor_plan` covering t
 
 *Was E3-D5P-01 · assignee E3 · due D5 19:00*
 
-On the promoted release build, with a clean cache, run the T-24 cases, the three B1 drafts (T-10/T-11) and the B8 questions live. **Stagger the submissions** to the job limit of 10 LLM jobs per 10 minutes per session and IP (CONTRACTS §5.8; errata 2026-12-19): the B5 live part first at 15:00 (8 jobs), then T-24 and the B1 drafts at 15:11 (7 jobs), then B8 at 15:22 (6 jobs). The runner also treats a `429` as back-pressure ([Evaluation: evaluation harness](./evaluation.md#evaluation-harness)). Record trace IDs, tokens, latency and charged cost in `evidence/release/LIVE-TRIALS.md`. Probe outputs, fixtures and replays never count.
+On the promoted release build, with a clean cache, run the T-24 cases, the three B1 drafts (T-10/T-11) and the B8 questions live. **Stagger the submissions** to the job limit of 10 LLM jobs per 10 minutes per session and IP (CONTRACTS §5.8; errata 2026-12-19): the B5 live part first at 15:00 (8 jobs), then T-24 and the B1 drafts at 15:11 (7 jobs), then B8 at 15:22 (6 jobs). The runner also treats a `429` as back-pressure ([Evaluation: evaluation harness](./15-evaluation.md#evaluation-harness)). Record trace IDs, tokens, latency and charged cost in `evidence/release/LIVE-TRIALS.md`. Probe outputs, fixtures and replays never count.
 
-At 15:00, start with the live part of the B5 P0 slice, so its adjudication can begin at 16:00: `pnpm eval run --suite b5 --origin live --env t1`. It runs 8 review jobs (3 judgement-targeted flaws and 5 clean references), estimated at **$0.40** on Opus 5.5 from the evaluation bucket ([planning assumptions](../INTEGRATION-AND-TESTING.md#live-budget)). The runner scores recall; E1 adjudicates false positives at 16:00 ([EVR-09](./evaluation.md#evr-09)).
+At 15:00, start with the live part of the B5 P0 slice, so its adjudication can begin at 16:00: `pnpm eval run --suite b5 --origin live --env t1`. It runs 8 review jobs (3 judgement-targeted flaws and 5 clean references), estimated at **$0.40** on Opus 5.5 from the evaluation bucket ([planning assumptions](../INTEGRATION-AND-TESTING.md#live-budget)). The runner scores recall; E1 adjudicates false positives at 16:00 ([EVR-09](./15-evaluation.md#evr-09)).
 
 <a id="llm-07"></a>
 <a id="e3-d5p-02"></a>
@@ -259,7 +259,7 @@ At 15:00, start with the live part of the B5 P0 slice, so its adjudication can b
   - rerun **all** T-24 cases on `release-1`, so the live qualification evidence is on the final image;
   - **re-record and republish every** demo recording, because a recording binds to the release image ID, bundle digests and prompt version, and a stale one fails with `E_REPLAY_MISMATCH`.
 
-  Any later image, prompt or bundle change repeats both and needs two fresh rehearsals ([EVR-13](./evaluation.md#e4-d6-03) rebuild rule).
+  Any later image, prompt or bundle change repeats both and needs two fresh rehearsals ([EVR-13](./15-evaluation.md#e4-d6-03) rebuild rule).
 - **Late-access variant** (errata 2026-12-19). If the confirmed bound reached only `release-1`, nothing was recorded on D5, and the priority table in [ROADMAP.md](../ROADMAP.md) Day 6 replaces the rerun above. Run T-24's draft, report and Architect cases first (11:15–11:45), recording and publishing each passing job before rehearsal 1. Then run the Advisor answer, the three B1 drafts and T-15's two mismatch controls at 12:30, the B5 live part at 12:45 and B8 at 12:56, so no 10-minute window holds more than 10 LLM jobs. T-15's replays are rehearsal 1's.
 - **T-15.** Replay each published recording in a fresh judge session on a fresh sample copy. The validated content and evidence links must equal the recording, excluding trace IDs, timings and the rewritten local IDs, with zero new ledger rows and no `live` spans. Also run two mismatch controls, an edited requirement and changed compare options, each of which must end `E_REPLAY_MISMATCH` without any live call.
 - **Spend.** Reconcile with E4: T-16, with a demo reserve of at least $1.50.

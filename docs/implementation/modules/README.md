@@ -16,23 +16,27 @@ E1–E4 are still the people. Each module has one **owner**, accountable for its
 
 ## 2. Module map
 
-| Area | Module | Code | Owner | What it covers |
-|---|---|---|---|---|
-| Foundation | [Platform and delivery](./platform.md) | PLT | E4 | Monorepo, CI, server kernel, database plumbing, compute pool, environments, promotion to T1 |
-| Foundation | [Identity and tenancy](./identity.md) | IAM | E4 | Accounts, sessions, workspaces (tenants), roles, invitations, tenant isolation, per-tenant limits |
-| Foundation | [Jobs, events and traces](./jobs.md) | JOB | E4 | Job runner, SSE, tracing, budget ledger storage, read models, replay recordings, trace views |
-| Modelling | [Catalog and pricing](./catalog.md) | CAT | E4 | Components, tiers, registries, price snapshot, `PricingProvider`, edge rules, reference pages |
-| Modelling | [Engine](./engine.md) | ENG | E1 | `evaluate`, validation, propagation, capacity, latency, cost, verdict, derivations, canonical runs |
-| Modelling | [Scenarios and optimisation](./scenarios.md) | SCN | E1 | Surge, scaling, swaps, compare and rank, failure tests, sizer, enumerator, certificates, their screens |
-| Workspace | [Editor and projects](./editor.md) | EDT | E2 | Shell, canvas, palette, inspector, store and undo, workload bar, projects, versions, export and import |
-| Workspace | [Results and explanations](./results.md) | RES | E2 | Preview worker, health visuals, cost and latency panels, peak timeline, run inspector, reference page |
-| Workspace | [Real-time collaboration](./collaboration.md) | COL | E2 | Several people editing one diagram live: shared document, sync server, presence, per-user undo |
-| Workspace | [Onboarding](./onboarding.md) | ONB | E2 | Welcome and workspace set-up, start screen and templates, guided tour, checklist, judge quick start |
-| Intelligence | [Knowledge and policy](./knowledge.md) | KNW | E4 | Cards, traits, rules, predicates, `PolicyContext`, retrieval, G4 coverage, G5 checklist, reference systems |
-| Intelligence | [LLM gateway and live AI](./llm.md) | LLM | E3 | `LLMClient`, budget reservations, transports, rates and routes, probe, live trials, recordings |
-| Intelligence | [AI draft and Advisor](./ai-assistant.md) | AIA | E3 | Extraction (G0), topology, repair, layout, claims and renderer (G6, G7), draft and Advisor with panels |
-| Intelligence | [AI decisions](./ai-decisions.md) | AID | E3 | Decision report (G8), AI Architect with the enumerator, reviewer R1, with panels |
-| Quality | [Evaluation and release](./evaluation.md) | EVR | E4 | Oracle and goldens, B-sets, eval harness and release gates, judge path, rehearsals, report, submission |
+Modules are numbered in **implementation order**: foundation first, then each module after the modules it builds on. Each owner's modules are also numbered in the order that owner works on them in the [roadmap](../ROADMAP.md). The guides use the same numbers (`01-platform.md` … `15-evaluation.md`).
+
+| # | Module | Code | Owner | Area | Builds on | What it covers |
+|---|---|---|---|---|---|---|
+| 01 | [Platform and delivery](./01-platform.md) | PLT | E4 | Foundation | — | Monorepo, CI, server kernel, database plumbing, compute pool, environments, promotion to T1 |
+| 02 | [Catalog and pricing](./02-catalog.md) | CAT | E4 | Modelling | 01 | Components, tiers, registries, price snapshot, `PricingProvider`, edge rules, reference pages |
+| 03 | [Engine](./03-engine.md) | ENG | E1 | Modelling | 02 | `evaluate`, validation, propagation, capacity, latency, cost, verdict, derivations, canonical runs |
+| 04 | [Editor and projects](./04-editor.md) | EDT | E2 | Workspace | 01, 02 | Shell, canvas, palette, inspector, store and undo, workload bar, projects, versions, export and import |
+| 05 | [Results and explanations](./05-results.md) | RES | E2 | Workspace | 03, 04 | Preview worker, health visuals, cost and latency panels, peak timeline, run inspector, reference page |
+| 06 | [Knowledge and policy](./06-knowledge.md) | KNW | E4 | Intelligence | 02, 03 | Cards, traits, rules, predicates, `PolicyContext`, retrieval, G4 coverage, G5 checklist, reference systems |
+| 07 | [Identity and tenancy](./07-identity.md) | IAM | E4 | Foundation | 01, 04 | Accounts, sessions, workspaces (tenants), roles, invitations, tenant isolation, per-tenant limits |
+| 08 | [Jobs, events and traces](./08-jobs.md) | JOB | E4 | Foundation | 01 | Job runner, SSE, tracing, budget ledger storage, read models, replay recordings, trace views |
+| 09 | [LLM gateway and live AI](./09-llm.md) | LLM | E3 | Intelligence | 01, 08 | `LLMClient`, budget reservations, transports, rates and routes, probe, live trials, recordings |
+| 10 | [AI draft and Advisor](./10-ai-assistant.md) | AIA | E3 | Intelligence | 03, 06, 08, 09; 11's sizer through a stub | Extraction (G0), topology, repair, layout, claims and renderer (G6, G7), draft and Advisor with panels |
+| 11 | [Scenarios and optimisation](./11-scenarios.md) | SCN | E1 | Modelling | 03, 06 | Surge, scaling, swaps, compare and rank, failure tests, sizer, enumerator, certificates, their screens |
+| 12 | [Real-time collaboration](./12-collaboration.md) | COL | E2 | Workspace | 04, 07 | Several people editing one diagram live: shared document, sync server, presence, per-user undo |
+| 13 | [AI decisions](./13-ai-decisions.md) | AID | E3 | Intelligence | 08, 10, 11 | Decision report (G8), AI Architect with the enumerator, reviewer R1, with panels |
+| 14 | [Onboarding](./14-onboarding.md) | ONB | E2 | Workspace | 04, 07, 10, 11 | Welcome and workspace set-up, start screen and templates, guided tour, checklist, judge quick start |
+| 15 | [Evaluation and release](./15-evaluation.md) | EVR | E4 | Quality | All of them | Oracle and goldens, B-sets, eval harness and release gates, judge path, rehearsals, report, submission |
+
+The numbers set the reading and build order, **not a waiting order**. Every module starts on its roadmap day against contracts and fixtures ([§3](#3-how-modules-depend-on-each-other)). Branches, commit scopes and code folders use the module name without the number, for example `engine/eng-08-queue-fluid` and `feat(engine): …`.
 
 ## 3. How modules depend on each other
 
@@ -62,7 +66,7 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 
 - **A slice is the unit of work and review:** one module, one outcome, with its tests and the documentation it changes. Slice IDs are `<CODE>-<nn>`, for example `ENG-08`. The old task IDs (`E1-D2-01`) stay valid as aliases ([§6](#6-id-index)) and as anchors in the guides.
 - **One pull request per slice.** Aim for under 400 changed lines, not counting generated artefacts, fixtures and the lockfile. Split anything larger into a stack inside the module: contract, then service, then screen.
-- **Title** (it becomes the squash commit): `type(<module>): <slice ID> <outcome>`, for example `feat(engine): ENG-08 queue and stream fluid model`. The scope is the module's file name (`engine`, `scenarios`, `editor`, …). A title and an optional body, with no `Co-authored-by` or other trailers.
+- **Title** (it becomes the squash commit): `type(<module>): <slice ID> <outcome>`, for example `feat(engine): ENG-08 queue and stream fluid model`. The scope is the module name, which is the guide's file name without its number (`engine`, `scenarios`, `editor`, …). A title and an optional body, with no `Co-authored-by` or other trailers.
 - **Stay inside the module.** A pull request changes only its module's paths ([§5](#ownership-by-path)), plus generated artefacts, the module's documentation and at most one registration line in a composition root ([§4.5](#45-shared-files-and-composition-roots)). Anything else is a slice for the other module, or a contract PR.
 - **Status.** The slice's row in its module guide moves from `planned` to `done` in the pull request that completes it.
 
@@ -88,7 +92,7 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 
 ### 4.5 Shared files and composition roots
 
-- **Server:** one route plugin per module, registered in `apps/server/src/http/routes/index.ts`; one schema file per module in `apps/server/src/db/schema/`, re-exported by its `index.ts`; one migration per pull request, rebased just before merging ([PLT-08](./platform.md#plt-08)).
+- **Server:** one route plugin per module, registered in `apps/server/src/http/routes/index.ts`; one schema file per module in `apps/server/src/db/schema/`, re-exported by its `index.ts`; one migration per pull request, rebased just before merging ([PLT-08](./01-platform.md#plt-08)).
 - **Web:** feature routes composed in `apps/web/src/app/routes.tsx`, one line per module. Shared primitives live in `apps/web/src/ui/`, owned by Editor; any module may add one, with E2 reviewing.
 - `packages/domain/src/index.ts`, `errors.ts` and `ids.ts` change only in contract PRs.
 - `AGENTS.md`, the module guide and any affected document change in the pull request whose behaviour they describe.
@@ -134,130 +138,130 @@ Every task from the former per-developer guides is now a slice. Its old anchor s
 
 | Legacy task | Slice | Module |
 |---|---|---|
-| E1-D1-01 | [ENG-01](./engine.md#eng-01) | Engine |
-| E1-D1-02 | [CAT-01](./catalog.md#cat-01) | Catalog and pricing |
-| E1-D1-03 | [ENG-03](./engine.md#eng-03) | Engine |
-| E1-D1-04 | [ENG-04](./engine.md#eng-04) | Engine |
-| E1-D1-05 | [ENG-05](./engine.md#eng-05) | Engine |
-| E1-D1-06 | [ENG-06](./engine.md#eng-06) | Engine |
-| E1-D2-01 | [ENG-08](./engine.md#eng-08) | Engine |
-| E1-D2-02 | [ENG-09](./engine.md#eng-09) | Engine |
-| E1-D2-03 | [ENG-10](./engine.md#eng-10) | Engine |
-| E1-D2-04 | [ENG-07](./engine.md#eng-07) | Engine |
-| E1-D2-05 | [KNW-02](./knowledge.md#knw-02) | Knowledge and policy |
-| E1-D3-01 | [ENG-11](./engine.md#eng-11) | Engine |
-| E1-D3-02 | [ENG-12](./engine.md#eng-12) | Engine |
-| E1-D3-03 | [ENG-13](./engine.md#eng-13) | Engine |
-| E1-D3-04 | [SCN-01](./scenarios.md#scn-01) | Scenarios and optimisation |
-| E1-D3-05 | [KNW-05](./knowledge.md#knw-05) | Knowledge and policy |
-| E1-D4-01 | [SCN-04](./scenarios.md#scn-04) | Scenarios and optimisation |
-| E1-D4-02 | [SCN-05](./scenarios.md#scn-05) | Scenarios and optimisation |
-| E1-D4-03 | [SCN-06](./scenarios.md#scn-06) | Scenarios and optimisation |
-| E1-D4-04 | [SCN-07](./scenarios.md#scn-07) | Scenarios and optimisation |
-| E1-D4-05 | [KNW-10](./knowledge.md#knw-10) | Knowledge and policy |
-| E1-D4-06 | [SCN-08](./scenarios.md#scn-08) | Scenarios and optimisation |
-| E1-D5A-01 | [SCN-13](./scenarios.md#scn-13) | Scenarios and optimisation |
-| E1-D5A-02 | [ENG-14](./engine.md#eng-14) | Engine |
-| E1-D5P-01 | [ENG-15](./engine.md#eng-15) | Engine |
-| E1-D5P-02 | [ENG-16](./engine.md#eng-16) | Engine |
-| E1-D5P-03 | [EVR-09](./evaluation.md#evr-09) | Evaluation and release |
-| E1-D6-01 | [ENG-17](./engine.md#eng-17) | Engine |
-| E1-D6-02 | [ENG-18](./engine.md#eng-18) | Engine |
-| E1-D6-03 | [ENG-19](./engine.md#eng-19) | Engine |
-| E2-D1-01 | [EDT-01](./editor.md#edt-01) | Editor and projects |
-| E2-D1-02 | [EDT-02](./editor.md#edt-02) | Editor and projects |
-| E2-D1-03 | [EDT-03](./editor.md#edt-03) | Editor and projects |
-| E2-D1-04 | [EDT-04](./editor.md#edt-04) | Editor and projects |
-| E2-D1-05 | [EDT-05](./editor.md#edt-05) | Editor and projects |
-| E2-D2-01 | [RES-01](./results.md#res-01) | Results and explanations |
-| E2-D2-02 | [RES-02](./results.md#res-02) | Results and explanations |
-| E2-D2-03 | [EDT-06](./editor.md#edt-06) | Editor and projects |
-| E2-D2-04 | [EDT-07](./editor.md#edt-07) | Editor and projects |
-| E2-D2-05 | [JOB-04](./jobs.md#job-04) | Jobs, events and traces |
-| E2-D3-01 | [RES-03](./results.md#res-03) | Results and explanations |
-| E2-D3-02 | [RES-04](./results.md#res-04) | Results and explanations |
-| E2-D3-03 | [SCN-03](./scenarios.md#scn-03) | Scenarios and optimisation |
-| E2-D3-04 | [RES-05](./results.md#res-05) | Results and explanations |
-| E2-D3-05 | [EDT-08](./editor.md#edt-08) (part) | Editor and projects |
-| E2-D3-05 | [AIA-09](./ai-assistant.md#aia-09) (part) | AI draft and Advisor |
-| E2-D4-01 | [SCN-10](./scenarios.md#scn-10) | Scenarios and optimisation |
-| E2-D4-02 | [SCN-11](./scenarios.md#scn-11) | Scenarios and optimisation |
-| E2-D4-03 | [AID-04](./ai-decisions.md#aid-04) | AI decisions: report, Architect and reviewer |
-| E2-D4-04 | [AID-05](./ai-decisions.md#aid-05) | AI decisions: report, Architect and reviewer |
-| E2-D4-05 | [JOB-06](./jobs.md#job-06) (part) | Jobs, events and traces |
-| E2-D4-05 | [RES-06](./results.md#res-06) (part) | Results and explanations |
-| E2-D4-06 | [SCN-12](./scenarios.md#scn-12) | Scenarios and optimisation |
-| E2-D5A-01 | [EDT-10](./editor.md#edt-10) | Editor and projects |
-| E2-D5A-02 | [JOB-08](./jobs.md#job-08) (part) | Jobs, events and traces |
-| E2-D5A-03 | [EVR-06](./evaluation.md#evr-06) | Evaluation and release |
-| E2-D5P-01 | [EVR-07](./evaluation.md#evr-07) | Evaluation and release |
-| E2-D5P-02 | [EVR-08](./evaluation.md#evr-08) | Evaluation and release |
-| E2-D6-01 | [EVR-14](./evaluation.md#evr-14) | Evaluation and release |
-| E2-D6-02 | [EVR-15](./evaluation.md#evr-15) | Evaluation and release |
-| E3-D1-01 | [LLM-01](./llm.md#llm-01) | LLM gateway and live AI |
-| E3-D1-02 | [LLM-02](./llm.md#llm-02) | LLM gateway and live AI |
-| E3-D1-03 | [LLM-03](./llm.md#llm-03) | LLM gateway and live AI |
-| E3-D1-04 | [AIA-01](./ai-assistant.md#aia-01) | AI draft and Advisor |
-| E3-D1-05 | [ENG-02](./engine.md#eng-02) | Engine |
-| E3-D2-01 | [AIA-02](./ai-assistant.md#aia-02) | AI draft and Advisor |
-| E3-D2-02 | [AIA-03](./ai-assistant.md#aia-03) | AI draft and Advisor |
-| E3-D2-03 | [AIA-04](./ai-assistant.md#aia-04) | AI draft and Advisor |
-| E3-D2-04 | [AIA-05](./ai-assistant.md#aia-05) | AI draft and Advisor |
-| E3-D2-05 | [KNW-03](./knowledge.md#knw-03) | Knowledge and policy |
-| E3-D3-01 | [AIA-06](./ai-assistant.md#aia-06) | AI draft and Advisor |
-| E3-D3-02 | [AIA-07](./ai-assistant.md#aia-07) | AI draft and Advisor |
-| E3-D3-03 | [AIA-08](./ai-assistant.md#aia-08) | AI draft and Advisor |
-| E3-D3-04 | [KNW-06](./knowledge.md#knw-06) | Knowledge and policy |
-| E3-D4-01 | [AID-01](./ai-decisions.md#aid-01) | AI decisions: report, Architect and reviewer |
-| E3-D4-02 | [AID-02](./ai-decisions.md#aid-02) | AI decisions: report, Architect and reviewer |
-| E3-D4-03 | [AID-03](./ai-decisions.md#aid-03) | AI decisions: report, Architect and reviewer |
-| E3-D4-04 | [KNW-11](./knowledge.md#knw-11) | Knowledge and policy |
-| E3-D5A-01 | [EVR-04](./evaluation.md#evr-04) | Evaluation and release |
-| E3-D5A-02 | [LLM-05](./llm.md#llm-05) | LLM gateway and live AI |
-| E3-D5P-01 | [LLM-06](./llm.md#llm-06) | LLM gateway and live AI |
-| E3-D5P-02 | [LLM-07](./llm.md#llm-07) | LLM gateway and live AI |
-| E3-D6-01 | [LLM-08](./llm.md#llm-08) | LLM gateway and live AI |
-| E3-D6-02 | [EVR-16](./evaluation.md#evr-16) | Evaluation and release |
-| E3-PROBE-01 | [LLM-04](./llm.md#llm-04) | LLM gateway and live AI |
-| E4-D1-01 | [PLT-01](./platform.md#plt-01) | Platform and delivery |
-| E4-D1-02 | [PLT-02](./platform.md#plt-02) | Platform and delivery |
-| E4-D1-03 | [PLT-03](./platform.md#plt-03) | Platform and delivery |
-| E4-D1-04 | [PLT-04](./platform.md#plt-04) | Platform and delivery |
-| E4-D1-05 | [PLT-05](./platform.md#plt-05) | Platform and delivery |
-| E4-D1-06 | [PLT-06](./platform.md#plt-06) | Platform and delivery |
-| E4-D1-07 | [PLT-07](./platform.md#plt-07) | Platform and delivery |
-| E4-D2-01 | [CAT-02](./catalog.md#cat-02) | Catalog and pricing |
-| E4-D2-02 | [CAT-03](./catalog.md#cat-03) | Catalog and pricing |
-| E4-D2-03 | [EVR-01](./evaluation.md#evr-01) | Evaluation and release |
-| E4-D2-04 | [KNW-01](./knowledge.md#knw-01) | Knowledge and policy |
-| E4-D3-01 | [JOB-01](./jobs.md#job-01) | Jobs, events and traces |
-| E4-D3-02 | [JOB-02](./jobs.md#job-02) | Jobs, events and traces |
-| E4-D3-03 | [JOB-03](./jobs.md#job-03) | Jobs, events and traces |
-| E4-D3-04 | [SCN-02](./scenarios.md#scn-02) (part) | Scenarios and optimisation |
-| E4-D3-04 | [ONB-02](./onboarding.md#onb-02) (part) | Onboarding |
-| E4-D3-04 | [KNW-04](./knowledge.md#knw-04) (part) | Knowledge and policy |
-| E4-D3-05 | [CAT-04](./catalog.md#cat-04) | Catalog and pricing |
-| E4-D4-01 | [KNW-07](./knowledge.md#knw-07) | Knowledge and policy |
-| E4-D4-02 | [KNW-08](./knowledge.md#knw-08) | Knowledge and policy |
-| E4-D4-03 | [JOB-05](./jobs.md#job-05) (part) | Jobs, events and traces |
-| E4-D4-03 | [SCN-09](./scenarios.md#scn-09) (part) | Scenarios and optimisation |
-| E4-D4-03 | [EDT-09](./editor.md#edt-09) (part) | Editor and projects |
-| E4-D4-03 | [ONB-03](./onboarding.md#onb-03) (part) | Onboarding |
-| E4-D4-03 | [KNW-09](./knowledge.md#knw-09) (part) | Knowledge and policy |
-| E4-D4-04 | [EVR-02](./evaluation.md#evr-02) | Evaluation and release |
-| E4-D4-05 | [EVR-03](./evaluation.md#evr-03) | Evaluation and release |
-| E4-D5A-01 | [EVR-05](./evaluation.md#evr-05) | Evaluation and release |
-| E4-D5A-02 | [JOB-07](./jobs.md#job-07) | Jobs, events and traces |
-| E4-D5A-03 | [PLT-09](./platform.md#plt-09) | Platform and delivery |
-| E4-D5P-01 | [PLT-10](./platform.md#plt-10) | Platform and delivery |
-| E4-D5P-02 | [EVR-10](./evaluation.md#evr-10) | Evaluation and release |
-| E4-D6-01 | [EVR-11](./evaluation.md#evr-11) | Evaluation and release |
-| E4-D6-02 | [EVR-12](./evaluation.md#evr-12) | Evaluation and release |
-| E4-D6-03 | [EVR-13](./evaluation.md#evr-13) | Evaluation and release |
+| E1-D1-01 | [ENG-01](./03-engine.md#eng-01) | Engine |
+| E1-D1-02 | [CAT-01](./02-catalog.md#cat-01) | Catalog and pricing |
+| E1-D1-03 | [ENG-03](./03-engine.md#eng-03) | Engine |
+| E1-D1-04 | [ENG-04](./03-engine.md#eng-04) | Engine |
+| E1-D1-05 | [ENG-05](./03-engine.md#eng-05) | Engine |
+| E1-D1-06 | [ENG-06](./03-engine.md#eng-06) | Engine |
+| E1-D2-01 | [ENG-08](./03-engine.md#eng-08) | Engine |
+| E1-D2-02 | [ENG-09](./03-engine.md#eng-09) | Engine |
+| E1-D2-03 | [ENG-10](./03-engine.md#eng-10) | Engine |
+| E1-D2-04 | [ENG-07](./03-engine.md#eng-07) | Engine |
+| E1-D2-05 | [KNW-02](./06-knowledge.md#knw-02) | Knowledge and policy |
+| E1-D3-01 | [ENG-11](./03-engine.md#eng-11) | Engine |
+| E1-D3-02 | [ENG-12](./03-engine.md#eng-12) | Engine |
+| E1-D3-03 | [ENG-13](./03-engine.md#eng-13) | Engine |
+| E1-D3-04 | [SCN-01](./11-scenarios.md#scn-01) | Scenarios and optimisation |
+| E1-D3-05 | [KNW-05](./06-knowledge.md#knw-05) | Knowledge and policy |
+| E1-D4-01 | [SCN-04](./11-scenarios.md#scn-04) | Scenarios and optimisation |
+| E1-D4-02 | [SCN-05](./11-scenarios.md#scn-05) | Scenarios and optimisation |
+| E1-D4-03 | [SCN-06](./11-scenarios.md#scn-06) | Scenarios and optimisation |
+| E1-D4-04 | [SCN-07](./11-scenarios.md#scn-07) | Scenarios and optimisation |
+| E1-D4-05 | [KNW-10](./06-knowledge.md#knw-10) | Knowledge and policy |
+| E1-D4-06 | [SCN-08](./11-scenarios.md#scn-08) | Scenarios and optimisation |
+| E1-D5A-01 | [SCN-13](./11-scenarios.md#scn-13) | Scenarios and optimisation |
+| E1-D5A-02 | [ENG-14](./03-engine.md#eng-14) | Engine |
+| E1-D5P-01 | [ENG-15](./03-engine.md#eng-15) | Engine |
+| E1-D5P-02 | [ENG-16](./03-engine.md#eng-16) | Engine |
+| E1-D5P-03 | [EVR-09](./15-evaluation.md#evr-09) | Evaluation and release |
+| E1-D6-01 | [ENG-17](./03-engine.md#eng-17) | Engine |
+| E1-D6-02 | [ENG-18](./03-engine.md#eng-18) | Engine |
+| E1-D6-03 | [ENG-19](./03-engine.md#eng-19) | Engine |
+| E2-D1-01 | [EDT-01](./04-editor.md#edt-01) | Editor and projects |
+| E2-D1-02 | [EDT-02](./04-editor.md#edt-02) | Editor and projects |
+| E2-D1-03 | [EDT-03](./04-editor.md#edt-03) | Editor and projects |
+| E2-D1-04 | [EDT-04](./04-editor.md#edt-04) | Editor and projects |
+| E2-D1-05 | [EDT-05](./04-editor.md#edt-05) | Editor and projects |
+| E2-D2-01 | [RES-01](./05-results.md#res-01) | Results and explanations |
+| E2-D2-02 | [RES-02](./05-results.md#res-02) | Results and explanations |
+| E2-D2-03 | [EDT-06](./04-editor.md#edt-06) | Editor and projects |
+| E2-D2-04 | [EDT-07](./04-editor.md#edt-07) | Editor and projects |
+| E2-D2-05 | [JOB-04](./08-jobs.md#job-04) | Jobs, events and traces |
+| E2-D3-01 | [RES-03](./05-results.md#res-03) | Results and explanations |
+| E2-D3-02 | [RES-04](./05-results.md#res-04) | Results and explanations |
+| E2-D3-03 | [SCN-03](./11-scenarios.md#scn-03) | Scenarios and optimisation |
+| E2-D3-04 | [RES-05](./05-results.md#res-05) | Results and explanations |
+| E2-D3-05 | [EDT-08](./04-editor.md#edt-08) (part) | Editor and projects |
+| E2-D3-05 | [AIA-09](./10-ai-assistant.md#aia-09) (part) | AI draft and Advisor |
+| E2-D4-01 | [SCN-10](./11-scenarios.md#scn-10) | Scenarios and optimisation |
+| E2-D4-02 | [SCN-11](./11-scenarios.md#scn-11) | Scenarios and optimisation |
+| E2-D4-03 | [AID-04](./13-ai-decisions.md#aid-04) | AI decisions: report, Architect and reviewer |
+| E2-D4-04 | [AID-05](./13-ai-decisions.md#aid-05) | AI decisions: report, Architect and reviewer |
+| E2-D4-05 | [JOB-06](./08-jobs.md#job-06) (part) | Jobs, events and traces |
+| E2-D4-05 | [RES-06](./05-results.md#res-06) (part) | Results and explanations |
+| E2-D4-06 | [SCN-12](./11-scenarios.md#scn-12) | Scenarios and optimisation |
+| E2-D5A-01 | [EDT-10](./04-editor.md#edt-10) | Editor and projects |
+| E2-D5A-02 | [JOB-08](./08-jobs.md#job-08) (part) | Jobs, events and traces |
+| E2-D5A-03 | [EVR-06](./15-evaluation.md#evr-06) | Evaluation and release |
+| E2-D5P-01 | [EVR-07](./15-evaluation.md#evr-07) | Evaluation and release |
+| E2-D5P-02 | [EVR-08](./15-evaluation.md#evr-08) | Evaluation and release |
+| E2-D6-01 | [EVR-14](./15-evaluation.md#evr-14) | Evaluation and release |
+| E2-D6-02 | [EVR-15](./15-evaluation.md#evr-15) | Evaluation and release |
+| E3-D1-01 | [LLM-01](./09-llm.md#llm-01) | LLM gateway and live AI |
+| E3-D1-02 | [LLM-02](./09-llm.md#llm-02) | LLM gateway and live AI |
+| E3-D1-03 | [LLM-03](./09-llm.md#llm-03) | LLM gateway and live AI |
+| E3-D1-04 | [AIA-01](./10-ai-assistant.md#aia-01) | AI draft and Advisor |
+| E3-D1-05 | [ENG-02](./03-engine.md#eng-02) | Engine |
+| E3-D2-01 | [AIA-02](./10-ai-assistant.md#aia-02) | AI draft and Advisor |
+| E3-D2-02 | [AIA-03](./10-ai-assistant.md#aia-03) | AI draft and Advisor |
+| E3-D2-03 | [AIA-04](./10-ai-assistant.md#aia-04) | AI draft and Advisor |
+| E3-D2-04 | [AIA-05](./10-ai-assistant.md#aia-05) | AI draft and Advisor |
+| E3-D2-05 | [KNW-03](./06-knowledge.md#knw-03) | Knowledge and policy |
+| E3-D3-01 | [AIA-06](./10-ai-assistant.md#aia-06) | AI draft and Advisor |
+| E3-D3-02 | [AIA-07](./10-ai-assistant.md#aia-07) | AI draft and Advisor |
+| E3-D3-03 | [AIA-08](./10-ai-assistant.md#aia-08) | AI draft and Advisor |
+| E3-D3-04 | [KNW-06](./06-knowledge.md#knw-06) | Knowledge and policy |
+| E3-D4-01 | [AID-01](./13-ai-decisions.md#aid-01) | AI decisions: report, Architect and reviewer |
+| E3-D4-02 | [AID-02](./13-ai-decisions.md#aid-02) | AI decisions: report, Architect and reviewer |
+| E3-D4-03 | [AID-03](./13-ai-decisions.md#aid-03) | AI decisions: report, Architect and reviewer |
+| E3-D4-04 | [KNW-11](./06-knowledge.md#knw-11) | Knowledge and policy |
+| E3-D5A-01 | [EVR-04](./15-evaluation.md#evr-04) | Evaluation and release |
+| E3-D5A-02 | [LLM-05](./09-llm.md#llm-05) | LLM gateway and live AI |
+| E3-D5P-01 | [LLM-06](./09-llm.md#llm-06) | LLM gateway and live AI |
+| E3-D5P-02 | [LLM-07](./09-llm.md#llm-07) | LLM gateway and live AI |
+| E3-D6-01 | [LLM-08](./09-llm.md#llm-08) | LLM gateway and live AI |
+| E3-D6-02 | [EVR-16](./15-evaluation.md#evr-16) | Evaluation and release |
+| E3-PROBE-01 | [LLM-04](./09-llm.md#llm-04) | LLM gateway and live AI |
+| E4-D1-01 | [PLT-01](./01-platform.md#plt-01) | Platform and delivery |
+| E4-D1-02 | [PLT-02](./01-platform.md#plt-02) | Platform and delivery |
+| E4-D1-03 | [PLT-03](./01-platform.md#plt-03) | Platform and delivery |
+| E4-D1-04 | [PLT-04](./01-platform.md#plt-04) | Platform and delivery |
+| E4-D1-05 | [PLT-05](./01-platform.md#plt-05) | Platform and delivery |
+| E4-D1-06 | [PLT-06](./01-platform.md#plt-06) | Platform and delivery |
+| E4-D1-07 | [PLT-07](./01-platform.md#plt-07) | Platform and delivery |
+| E4-D2-01 | [CAT-02](./02-catalog.md#cat-02) | Catalog and pricing |
+| E4-D2-02 | [CAT-03](./02-catalog.md#cat-03) | Catalog and pricing |
+| E4-D2-03 | [EVR-01](./15-evaluation.md#evr-01) | Evaluation and release |
+| E4-D2-04 | [KNW-01](./06-knowledge.md#knw-01) | Knowledge and policy |
+| E4-D3-01 | [JOB-01](./08-jobs.md#job-01) | Jobs, events and traces |
+| E4-D3-02 | [JOB-02](./08-jobs.md#job-02) | Jobs, events and traces |
+| E4-D3-03 | [JOB-03](./08-jobs.md#job-03) | Jobs, events and traces |
+| E4-D3-04 | [SCN-02](./11-scenarios.md#scn-02) (part) | Scenarios and optimisation |
+| E4-D3-04 | [ONB-02](./14-onboarding.md#onb-02) (part) | Onboarding |
+| E4-D3-04 | [KNW-04](./06-knowledge.md#knw-04) (part) | Knowledge and policy |
+| E4-D3-05 | [CAT-04](./02-catalog.md#cat-04) | Catalog and pricing |
+| E4-D4-01 | [KNW-07](./06-knowledge.md#knw-07) | Knowledge and policy |
+| E4-D4-02 | [KNW-08](./06-knowledge.md#knw-08) | Knowledge and policy |
+| E4-D4-03 | [JOB-05](./08-jobs.md#job-05) (part) | Jobs, events and traces |
+| E4-D4-03 | [SCN-09](./11-scenarios.md#scn-09) (part) | Scenarios and optimisation |
+| E4-D4-03 | [EDT-09](./04-editor.md#edt-09) (part) | Editor and projects |
+| E4-D4-03 | [ONB-03](./14-onboarding.md#onb-03) (part) | Onboarding |
+| E4-D4-03 | [KNW-09](./06-knowledge.md#knw-09) (part) | Knowledge and policy |
+| E4-D4-04 | [EVR-02](./15-evaluation.md#evr-02) | Evaluation and release |
+| E4-D4-05 | [EVR-03](./15-evaluation.md#evr-03) | Evaluation and release |
+| E4-D5A-01 | [EVR-05](./15-evaluation.md#evr-05) | Evaluation and release |
+| E4-D5A-02 | [JOB-07](./08-jobs.md#job-07) | Jobs, events and traces |
+| E4-D5A-03 | [PLT-09](./01-platform.md#plt-09) | Platform and delivery |
+| E4-D5P-01 | [PLT-10](./01-platform.md#plt-10) | Platform and delivery |
+| E4-D5P-02 | [EVR-10](./15-evaluation.md#evr-10) | Evaluation and release |
+| E4-D6-01 | [EVR-11](./15-evaluation.md#evr-11) | Evaluation and release |
+| E4-D6-02 | [EVR-12](./15-evaluation.md#evr-12) | Evaluation and release |
+| E4-D6-03 | [EVR-13](./15-evaluation.md#evr-13) | Evaluation and release |
 
 ## 7. Moving from the Day 1 line
 
 1. **Land Day 1 once, as it is.** Open one pull request from the top of the shared line (`e4/e4-d1-platform`) into `main` and merge it with **Create a merge commit**, so its reviewed commits and the `contracts-v1` tag stay reachable. This is the last shared-line merge.
 2. **Resolve the documents.** If this module plan is already on `main`, the Day 1 pull request conflicts on the plan's documents. Keep the module guides and the [roadmap](../ROADMAP.md), and accept the deletion of the four developer guides and `DAILY-PLAN.md`: their Day 1 text is already carried into the module guides. In `AGENTS.md` and [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md), keep the module workflow and ownership sections and take the Day 1 line's state and command updates.
-3. **Start from `main`.** Delete the day branches once merged. Every new slice starts from `main` ([§4.2](#42-branches-and-merging)), and [PLT-08](./platform.md#plt-08) lands first on D2 so that modules stop sharing schema and route files.
+3. **Start from `main`.** Delete the day branches once merged. Every new slice starts from `main` ([§4.2](#42-branches-and-merging)), and [PLT-08](./01-platform.md#plt-08) lands first on D2 so that modules stop sharing schema and route files.
 4. Slices marked "landed (Day 1 line)" become `done` once that merge is on `main`.

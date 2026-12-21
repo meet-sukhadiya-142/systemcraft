@@ -1,4 +1,4 @@
-# Identity and tenancy (IAM)
+# 07 · Identity and tenancy (IAM)
 
 > **Module guide** · owner **E4**; **E2** builds the screens · area: Foundation · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | Users and password sign-in, server-side sessions, workspaces (tenants), memberships and roles, invitations, the request context every route uses, tenant scoping and PostgreSQL row-level security, per-user and per-workspace limits, the audit trail; the sign-in, sign-up, invitation, workspace-switcher and members screens. The Day 1 access-code session moves here: the judge code becomes a guest session, the team code a sign-up gate |
 | **Paths** | `apps/server/src/identity/` (routes, services, password hashing, session store, `requireProject`, `withTenant`), `apps/server/src/security/access.ts`, `apps/server/src/http/routes/session.ts`, `apps/server/src/db/schema/identity.ts`, `apps/web/src/identity/`, `packages/domain/src/schemas/identity.ts` (through contract PRs) |
-| **Not here** | The first-run journey ([Onboarding](./onboarding.md)); live co-editing ([Collaboration](./collaboration.md)); LLM spend accounting itself ([Jobs](./jobs.md), [LLM](./llm.md)), to which this module only adds the workspace |
+| **Not here** | The first-run journey ([Onboarding](./14-onboarding.md)); live co-editing ([Collaboration](./12-collaboration.md)); LLM spend accounting itself ([Jobs](./08-jobs.md), [LLM](./09-llm.md)), to which this module only adds the workspace |
 | **Design authority** | D-31 in [A§1.3](../../ARCHITECTURE.md#13-decision-register), [A§7.9](../../ARCHITECTURE.md#79-identity-tenancy-and-collaboration), A§12.1; [CONTRACTS §11](../CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) |
 
 ## 2. Interfaces
@@ -21,15 +21,15 @@
 |---|---|---|
 | `req.ctx`: `{ actor: { kind: 'user' \| 'guest', userId, sessionId }, workspace: { id, kind, role } }`, set before validation on every request | CONTRACTS §11.1 | Every server module |
 | `requireProject(ctx, projectId, action)` and `requireWorkspace(ctx, action)`; `withTenant(ctx, fn)` for row-level security | CONTRACTS §11.1 | Every module with project-scoped routes or tables |
-| Auth, `me`, workspace, member and invitation routes | CONTRACTS §11.2 | Identity screens, [Onboarding](./onboarding.md) |
-| Membership events (removed, role changed) | CONTRACTS §11.1 | [Collaboration](./collaboration.md) closes live connections |
+| Auth, `me`, workspace, member and invitation routes | CONTRACTS §11.2 | Identity screens, [Onboarding](./14-onboarding.md) |
+| Membership events (removed, role changed) | CONTRACTS §11.1 | [Collaboration](./12-collaboration.md) closes live connections |
 
 **Consumes**
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `projects` and every project-scoped table | [Editor](./editor.md) and the other modules | CONTRACTS §9 | IAM-02 adds `projects.workspace_id` itself, backfilled from `access_scope` |
-| Ledger reservations | [Jobs](./jobs.md) | CONTRACTS §8 | IAM-08 adds the workspace column; the global $10 guard is unchanged |
+| `projects` and every project-scoped table | [Editor](./04-editor.md) and the other modules | CONTRACTS §9 | IAM-02 adds `projects.workspace_id` itself, backfilled from `access_scope` |
+| Ledger reservations | [Jobs](./08-jobs.md) | CONTRACTS §8 | IAM-08 adds the workspace column; the global $10 guard is unchanged |
 
 ## 3. Working independently
 
@@ -65,7 +65,7 @@
 **Tenancy model.**
 
 - A **workspace** is the tenant. Every project belongs to exactly one workspace. Users join workspaces through memberships, with one role each. A session has one active workspace, switched in the header.
-- **Templates** are the seeded samples (I1, B3, B4, B5, B6, B10-01): global, read-only, and copied into a workspace by "Use template" ([Onboarding](./onboarding.md)).
+- **Templates** are the seeded samples (I1, B3, B4, B5, B6, B10-01): global, read-only, and copied into a workspace by "Use template" ([Onboarding](./14-onboarding.md)).
 - **Day 1 data.** Projects with `access_scope='team'` move to a system workspace "Team" (`standard`), `'judge'` to "Judges" (`demo`), and `'sample'` rows become templates. Access-code sessions stay valid as guest sessions in those two workspaces.
 
 **Roles.** A workspace always keeps at least one owner (`409 E_LAST_OWNER`).
@@ -128,7 +128,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
   - Error codes `E_INVALID_CREDENTIALS` (401), `E_EMAIL_TAKEN` (409), `E_WEAK_PASSWORD` (422), `E_INVITE_INVALID` (404), `E_FORBIDDEN_ROLE` (403), `E_LAST_OWNER` (409) and `E_WORKSPACE_QUOTA` (429); ID prefixes `usr_`, `wsp_`, `mbr_`, `inv_`, `ses_` and `aud_` added to GD-11.
   - Fixtures: `fixtures/api/me.user.json`, `me.guest.json`, `workspaces.list.json`, `workspace.members.json`, `invitation.preview.json` and one sample per new error code.
   - Move the identity types from CONTRACTS §11 into §2–§4 as they become real; routes and DDL move with IAM-02 to IAM-05.
-- **Acceptance.** Contract checks 1–3 pass with the new fixtures, and [IAM-07](#iam-07) and [ONB-05](./onboarding.md#onb-05) can be built from these fixtures alone.
+- **Acceptance.** Contract checks 1–3 pass with the new fixtures, and [IAM-07](#iam-07) and [ONB-05](./14-onboarding.md#onb-05) can be built from these fixtures alone.
 
 <a id="iam-02"></a>
 ### IAM-02 · Request context and workspace scoping (1.5 h)
@@ -149,7 +149,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 
 - **What.**
   - `users`, `sessions` and `audit_events` tables (migration and CONTRACTS §9 DDL in this PR); failed sign-ins are the first audit events.
-  - `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/me` ([CONTRACTS §11.2](../CONTRACTS.md#112-planned-routes)). Sign-up without an invitation creates a workspace "<name>'s workspace" with the user as owner; [ONB-05](./onboarding.md#onb-05) lets them rename it.
+  - `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/me` ([CONTRACTS §11.2](../CONTRACTS.md#112-planned-routes)). Sign-up without an invitation creates a workspace "<name>'s workspace" with the user as owner; [ONB-05](./14-onboarding.md#onb-05) lets them rename it.
   - Hashing, comparison, the sign-up gate and the cookie as in the [design](#tenancy-model); the session ID rotates on sign-in.
   - An Origin check on every state-changing request; pino redacts `*.password`, `*.token` and `*.invitationToken`, and logs an email only as a hash prefix.
 - **Tests.**
@@ -169,7 +169,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
   - A `memberships` table (migration and CONTRACTS §9 DDL in this PR).
   - `GET /api/workspaces`, `POST /api/workspaces`, `PATCH /api/workspaces/:id`, `PUT /api/me/active-workspace`, `GET /api/workspaces/:id/members`, `PATCH /api/workspaces/:id/members/:userId` and `DELETE /api/workspaces/:id/members/:userId`.
   - The role table in the [design](#tenancy-model), enforced by `requireProject` and `requireWorkspace`.
-  - Removing a member or changing a role revokes that member's sessions in the workspace and emits a membership event, which [Collaboration](./collaboration.md) uses to close live connections.
+  - Removing a member or changing a role revokes that member's sessions in the workspace and emits a membership event, which [Collaboration](./12-collaboration.md) uses to close live connections.
 - **Tests.** A viewer gets 200 on read routes and `403 E_FORBIDDEN_ROLE` on every write and job. An admin cannot change an owner. Removing or demoting the last owner → `409 E_LAST_OWNER`. A removed member's next request → 401, or 404 on the workspace's projects.
 - **Acceptance.** Switching workspace in the header lists only that workspace's projects.
 

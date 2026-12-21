@@ -1,4 +1,4 @@
-# Editor and projects (EDT)
+# 04 · Editor and projects (EDT)
 
 > **Module guide** · owner **E2**; **E4** builds the server routes listed here · area: Workspace · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | The SPA shell and routes, the shared UI kit (`ui/`), the API client, the store (document, selection, view, sync and job pins), canvas, palette, inspector and workload bar; projects, versions, history, diff and head; requirement revisions through the project routes; exports and import |
 | **Paths** | `apps/web/src/{app/, api/, store/, canvas/, palette/, inspector/, workload/, export/, ui/}`; `apps/server/src/{services/versions.ts, services/projects.ts, services/project-rows.ts, services/diff.ts, services/apply.ts, http/routes/projects.ts, http/routes/versions.ts, http/routes/import.ts}` |
-| **Not here** | Health colours, panels and the run inspector ([Results](./results.md)); scenario and compare screens ([Scenarios](./scenarios.md)); AI panels ([AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md)); live co-editing and presence ([Collaboration](./collaboration.md)); the start screen, samples and first-run guidance ([Onboarding](./onboarding.md)); sign-in and workspaces ([Identity](./identity.md)) |
+| **Not here** | Health colours, panels and the run inspector ([Results](./05-results.md)); scenario and compare screens ([Scenarios](./11-scenarios.md)); AI panels ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); live co-editing and presence ([Collaboration](./12-collaboration.md)); the start screen, samples and first-run guidance ([Onboarding](./14-onboarding.md)); sign-in and workspaces ([Identity](./07-identity.md)) |
 | **Design authority** | A§6.1–§6.5, A§6.10–§6.11, A§6.14, A§7.3, A§7.6; CONTRACTS §3.1, §5.4, §5.5, §5.11 |
 
 ## 2. Interfaces
@@ -28,14 +28,14 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| Catalog, preview bundle | [Catalog](./catalog.md) | CONTRACTS §5.3 | `fixtures/api/catalog.json`, `fixtures/api/preview-bundle.json` |
-| Preview results and verification hashes | [Results](./results.md), [Engine](./engine.md) | CONTRACTS §5.6, §7 | The I1 result fixture |
-| Job state and apply | [Jobs](./jobs.md) | CONTRACTS §5.8 | The scripted SSE fixture stream |
+| Catalog, preview bundle | [Catalog](./02-catalog.md) | CONTRACTS §5.3 | `fixtures/api/catalog.json`, `fixtures/api/preview-bundle.json` |
+| Preview results and verification hashes | [Results](./05-results.md), [Engine](./03-engine.md) | CONTRACTS §5.6, §7 | The I1 result fixture |
+| Job state and apply | [Jobs](./08-jobs.md) | CONTRACTS §5.8 | The scripted SSE fixture stream |
 
 ## 3. Working independently
 
 - Every UI slice runs against `fixtures/api/*.json` through the API client's fixture mode, so no slice waits for a server route.
-- The store's public actions are the seam: other modules call actions, never mutate slices directly; [Collaboration](./collaboration.md) swaps the document writer behind the same actions.
+- The store's public actions are the seam: other modules call actions, never mutate slices directly; [Collaboration](./12-collaboration.md) swaps the document writer behind the same actions.
 - Server routes here change together with their CONTRACTS §5 section and `docs/openapi.json` in one PR.
 
 ## 4. Slices
@@ -57,7 +57,7 @@
 
 - Web units: ID-keyed store and undo grouping, the edit-cycle race (delayed 201, 409 after a remote delete or reorder), schema forms.
 - Server integration: three-state saves, head moves, requirement revisions, import.
-- Contract checks 5 (save round trip) and 7 (export and import round trip, with [Evaluation](./evaluation.md)).
+- Contract checks 5 (save round trip) and 7 (export and import round trip, with [Evaluation](./15-evaluation.md)).
 - End-to-end: the judge path's editing steps (drag all eight basic components, connect, save, reload, undo).
 
 ## 6. Reference
@@ -259,7 +259,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 
 *Was E2-D1-04 · assignee E2 · landed on the Day 1 line*
 
-- **What.** `Palette` from `GET /api/catalog`, which serves E1's catalog through `loadBundles` ([CAT-01](./catalog.md#cat-01), wired by [PLT-05](./platform.md#plt-05)); component tests use `fixtures/api/catalog.json`, generated from the same data: the 13 P0 stub variants labelled `fixture: true`.
+- **What.** `Palette` from `GET /api/catalog`, which serves E1's catalog through `loadBundles` ([CAT-01](./02-catalog.md#cat-01), wired by [PLT-05](./01-platform.md#plt-05)); component tests use `fixtures/api/catalog.json`, generated from the same data: the 13 P0 stub variants labelled `fixture: true`.
   - Groups by family in A§5.2 order; each family expands into its capability levels (e.g. Load balancer ▸ DNS · L4 NLB · L7 ALB · Global).
   - A filter box and ⌘K search over label, family and variant ID.
   - Dragging to the canvas creates a node with `defaults` and `defaultTier`.
@@ -329,14 +329,14 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 <a id="edt-08"></a>
 ### EDT-08 · Project menu (0.5 h)
 
-*Split from E2-D3-05 (the rest: [AIA-09](./ai-assistant.md#aia-09)) · assignee E2 · due D3*
+*Split from E2-D3-05 (the rest: [AIA-09](./10-ai-assistant.md#aia-09)) · assignee E2 · due D3*
 
 - **Project menu (minimal)** (errata 2026-12-19). It replaces the planned sample-only menu and reuses its project-creation call.
   - The header "Project ▾" shows the current name, the 8 most recent projects, "All projects", "New project" and "Rename". The recent projects are the first 8 rows of the `['projects', 'list']` infinite query's first page, with no separate request or cache (CONTRACTS §5).
   - "New project" calls `POST /api/projects {name: "Untitled architecture", sample: null}`. "Rename" calls `PATCH /api/projects/:id`: optimistic, rolled back on error, with `E_TEXT_LIMIT` shown inline.
   - "Load a sample ▸" lists the seeded samples (I1, B3, B4, B5, B6, B10-01; CONTRACTS §5.4) and calls `POST /api/projects {name, sample}`; samples appear as E4 seeds them.
   - The `/` route shows every project, 50 per page, with "Load more" following `next` until it is `null`, de-duplicated by `projectId`, plus Open and Rename (CONTRACTS §5.4).
-  - Every switch goes through [state and data flow](#state-and-data-flow) step 8. It needs C3.5; the full onboarding screen comes in [ONB-04](./onboarding.md#onb-04).
+  - Every switch goes through [state and data flow](#state-and-data-flow) step 8. It needs C3.5; the full onboarding screen comes in [ONB-04](./14-onboarding.md#onb-04).
 - **Acceptance.**
   - C3.5 in [ROADMAP.md](../ROADMAP.md).
   - Create projects A and B from the menu, edit A, switch to B and back: A shows its last edit. Renaming A moves it to the top of the list, and a 61-code-point name is refused inline.
@@ -344,7 +344,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 <a id="edt-09"></a>
 ### EDT-09 · Import route (0.25 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [ONB-03](./onboarding.md#onb-03), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./08-jobs.md#job-05), [SCN-09](./11-scenarios.md#scn-09), [ONB-03](./14-onboarding.md#onb-03), [KNW-09](./06-knowledge.md#knw-09)) · assignee E4 · due D4*
 
 - **What.**
   - **Import.** `POST /api/import` per [CONTRACTS.md](../CONTRACTS.md) §5.11:

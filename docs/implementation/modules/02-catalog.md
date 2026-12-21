@@ -1,4 +1,4 @@
-# Catalog and pricing (CAT)
+# 02 · Catalog and pricing (CAT)
 
 > **Module guide** · owner **E4** (data), with **E1** reviewing the loader and pricing semantics · area: Modelling · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | `packages/catalog` code and data, the price-ID map, the pricing snapshots and the organiser-chart transcription, `tools/pricing-snapshot`, the catalog, preview-bundle, pricing and reference routes, `tools/docs-gen` (capacity, latency, pricing and assumptions pages, including the reference price chart) |
 | **Paths** | `packages/catalog/**`, `tools/pricing-snapshot/**`, `tools/docs-gen/**`, `apps/server/src/http/routes/catalog.ts`, `apps/server/src/config/bundles.ts` (with Platform) |
-| **Not here** | Formulas that use the data ([Engine](./engine.md)); knowledge cards ([Knowledge](./knowledge.md)); the palette UI ([Editor](./editor.md)) |
+| **Not here** | Formulas that use the data ([Engine](./03-engine.md)); knowledge cards ([Knowledge](./06-knowledge.md)); the palette UI ([Editor](./04-editor.md)) |
 | **Design authority** | A§5 (taxonomy, capacity and latency registries, swap matrix, A§5.15 base price chart), A§8.9; CONTRACTS §3.2, §5.3; [COMPONENT-TAXONOMY.md](../COMPONENT-TAXONOMY.md) |
 
 ## 2. Interfaces
@@ -27,7 +27,7 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| Price-ID mapping (`price-map.json`) | [Engine](./engine.md) (E1) | CONTRACTS §3.2 | Map only I1's entries from A§8.12.1: six chart rows and the two reference lines |
+| Price-ID mapping (`price-map.json`) | [Engine](./03-engine.md) (E1) | CONTRACTS §3.2 | Map only I1's entries from A§8.12.1: six chart rows and the two reference lines |
 
 ## 3. Working independently
 
@@ -47,7 +47,7 @@
 ## 5. Tests and thresholds
 
 - **Owns:** T-04 (prices with URL, date, region, unit and model), T-05 (capacities and latencies with source).
-- **Shares:** T-06 with [Evaluation](./evaluation.md) (chart lines exactly price × quantity; reference lines against the calculator).
+- **Shares:** T-06 with [Evaluation](./15-evaluation.md) (chart lines exactly price × quantity; reference lines against the calculator).
 - Contract check 8 (registries) and the selectable-variant check.
 
 ## 6. Reference
@@ -128,7 +128,7 @@ tools/docs-gen/          renders the capacity, latency, pricing and assumptions 
   - `retrievedAt`.
 
   Fix what you can; open an issue for E1 on anything that changes a number.
-- **Thin data runner** (finding 30). Write `tools/eval/suites/data.ts` (T-04/T-05: 100% of capacity figures carry a source type and a URL or rationale; the selectable-variant check) and expose it now as `pnpm data:check`, without waiting for the D4 eval CLI. From D2 it validates every entry marked **delivered** in `catalog/data/delivery.json`; from D4 it requires **all** P0 and P0-lite entries. [EVR-03](./evaluation.md#evr-03) later wraps the same runner as `pnpm eval run --suite data`.
+- **Thin data runner** (finding 30). Write `tools/eval/suites/data.ts` (T-04/T-05: 100% of capacity figures carry a source type and a URL or rationale; the selectable-variant check) and expose it now as `pnpm data:check`, without waiting for the D4 eval CLI. From D2 it validates every entry marked **delivered** in `catalog/data/delivery.json`; from D4 it requires **all** P0 and P0-lite entries. [EVR-03](./15-evaluation.md#evr-03) later wraps the same runner as `pnpm eval run --suite data`.
 - **Edge cases.** An elastic service with no modelled ceiling must say so explicitly. It is never an empty value.
 - **Acceptance.** T-05 is green; E1 has approved the data PR.
 

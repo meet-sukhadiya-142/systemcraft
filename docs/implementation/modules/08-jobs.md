@@ -1,4 +1,4 @@
-# Jobs, events and traces (JOB)
+# 08 · Jobs, events and traces (JOB)
 
 > **Module guide** · owner **E4** · area: Foundation · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | The job runner (outbox, attempt fencing, leases, deadlines, finalisation, idempotency), the event bus and SSE, tracing spans, the budget-ledger adapter and the prompt and LLM-cache stores, the trace, read-model, budget and recording routes, replay; in the web app, the SSE client and job state, the trace views and the replay picker |
 | **Paths** | `apps/server/src/{jobs/, sse/, events/, tracing/, tools/ledger-opening.ts, services/recordings.ts, http/routes/{jobs, sse, readmodels, traces, budget, recordings}.ts}`; `apps/web/src/{sse/, trace/}`, `apps/web/src/ai/{ReplayPicker.tsx, JobStateChip.tsx}` |
-| **Not here** | What a pipeline does ([AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md)); how a proposal becomes a version ([Editor: versions, canonical runs and apply](./editor.md#versions-runs-and-apply)); the `LLMClient` itself ([LLM](./llm.md)); search proofs ([Scenarios](./scenarios.md)) |
+| **Not here** | What a pipeline does ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); how a proposal becomes a version ([Editor: versions, canonical runs and apply](./04-editor.md#versions-runs-and-apply)); the `LLMClient` itself ([LLM](./09-llm.md)); search proofs ([Scenarios](./11-scenarios.md)) |
 | **Design authority** | A§7.4, A§7.8, A§10.2 (ledger), A§12.4; CONTRACTS §3.8, §5.8–§5.10, §5.13, §6, §8 (`PipelineDeps`, ledger and span ports) |
 
 ## 2. Interfaces
@@ -29,9 +29,9 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `runDraft`, `runAdvise`, `runReport`, `runArchitect`, `runReview` | [AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md) | CONTRACTS §8 | A scripted test job; `fixture:unknown` fails visibly |
-| `LLMClient` with the fixture transport | [LLM](./llm.md) | CONTRACTS §8 | Landed on the Day 1 line |
-| Engine, sizer, scenarios and enumerator as pool tasks | [Engine](./engine.md), [Scenarios](./scenarios.md) | CONTRACTS §8 | Pool tasks returning the committed fixtures |
+| `runDraft`, `runAdvise`, `runReport`, `runArchitect`, `runReview` | [AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md) | CONTRACTS §8 | A scripted test job; `fixture:unknown` fails visibly |
+| `LLMClient` with the fixture transport | [LLM](./09-llm.md) | CONTRACTS §8 | Landed on the Day 1 line |
+| Engine, sizer, scenarios and enumerator as pool tasks | [Engine](./03-engine.md), [Scenarios](./11-scenarios.md) | CONTRACTS §8 | Pool tasks returning the committed fixtures |
 
 ## 3. Working independently
 
@@ -56,7 +56,7 @@
 
 - Contract checks 6 (SSE replay) and 11 (pipeline adapters, no casts).
 - Server integration: outbox crash between commit and send, attempt fencing, boot reclaim, deadlines with a kept frontier, idempotency with the requirement revision, cancel and apply.
-- Shared thresholds: T-15 replay (with [LLM](./llm.md)), T-16 budget (with [LLM](./llm.md)).
+- Shared thresholds: T-15 replay (with [LLM](./09-llm.md)), T-16 budget (with [LLM](./09-llm.md)).
 
 ## 6. Reference
 
@@ -150,7 +150,7 @@ Check the option names against the pinned pg-boss version.
 - **LLM and job-stage spans** are inserted with `status 'open'` **before** the work starts: `start` resolves only after the insert. They are updated when the work ends. A crash therefore always leaves a visible open span.
 - **Engine, gate, candidate and render spans** are buffered and flushed every 1 s or 100 spans with one multi-row insert, and on shutdown. A crash can lose at most the last unflushed second of these. The job's events and ledger rows, both durable, still explain its decisions and spend.
 - **Abandoned spans.** The trace route shows an `open` span whose attempt is no longer current, or whose job has finished, as `abandoned`.
-- **Coverage.** Every engine invocation gets a span, including cache hits, failed validations, scenario options and rejected candidates. Preview evaluations arrive with saves, and their gaps are recorded ([Editor: versions, canonical runs and apply](./editor.md#versions-runs-and-apply)).
+- **Coverage.** Every engine invocation gets a span, including cache hits, failed validations, scenario options and rejected candidates. Preview evaluations arrive with saves, and their gaps are recorded ([Editor: versions, canonical runs and apply](./04-editor.md#versions-runs-and-apply)).
 - **LLM span fields:** origin, model, prompt version and hash, `prompt_ref`, `ledger_id`, tokens, cost (`null` = unknown, never 0 for a live call), cache hit, the attempt within the call (`llm_attempt`; the span's `attempt` is the job's), the served model and deployment (`served_model`, `served_deployment_id`), the proxy's attempted retries and fallbacks (`null` when the header is absent) and the cost source (CONTRACTS §3.8 `TraceSpan.llm`, errata 2026-12-21).
 
 **Prompt records** (`tracing/prompts.ts`, A§12.4).
@@ -163,11 +163,11 @@ Check the option names against the pinned pg-boss version.
 
 | Operation | SQL behaviour |
 |---|---|
-| `reserve({jobId, attempt, task, model, microUsd, tag, keyClass, keySpendBeforeMicroUsd})` (CONTRACTS §8 `LedgerReservation`; the per-job adapter binds the attempt's owner) | Inside `withOwnership` ([job system](#job-system)): `SELECT pg_advisory_xact_lock(42001)`. On `crest` without the opening row → `blocked` (`E_LEDGER_UNRECONCILED`). With an uncleared `exceeded` row → `blocked` (`E_BOUND_EXCEEDED`; errata 2026-12-19). Otherwise `committed = Σ cost_micro_usd of settled rows + Σ GREATEST(COALESCE(cost_micro_usd, 0), reserved_micro_usd) of exceeded rows + Σ reserved_micro_usd of reserved and unknown rows`. The opening row is one of those rows, so it is counted **once** (finding 25): an unknown $0.50 opening plus $8.00 settled is $8.50, not $9.00. If committed + μUSD > L → `blocked`. If `tag ≠ 'demo'` and committed + μUSD > 0.85 L → `blocked` (demo reserve). Otherwise decrement the job's allowance ([job system](#job-system)), insert `reserved` with `job_id`, `attempt`, `task`, `key_class` and, in serialised mode, `key_spend_before_micro_usd` (the caller already holds the key's lock, [LLM: client specification](./llm.md#llm-client-specification)), return the ID and commit. The amount is E3's true upper bound, already rounded up to the micro-USD ([LLM: client specification](./llm.md#llm-client-specification)) |
-| `settle(id, cost, meta)` | Always by reservation ID, including the late settlement of a dead attempt's call. Known cost → `settled` with `cost_micro_usd` and its `cost_source` (`proxy` when the proxy's `x-litellm-response-cost` was present). **Every billable proxy attempt counts** ([LLM: client specification](./llm.md#llm-client-specification), errata 2026-12-19): unless `meta.attemptedRetries` and `meta.attemptedFallbacks` are both 0 (an omitted header is `null`, never 0, unless the card's `proxyHeaders` confirmation exists), the row becomes `unknown` at its reservation, with `proxy_call_id`, `proxy_retries`, `proxy_fallbacks` and the final attempt's cost stored for comparison. A known cost **above** `reserved_micro_usd`, or more proxy attempts than `meta.maxAttempts` when it is set (source 1), → `exceeded` instead: it counts at the larger of its cost and its reservation, `GET /api/budget` shows `boundExceeded: true`, and every paid reservation is held until you set `cleared_reason` after E3's reviewed `rates.json` change (A§10.2, O-14). `null` → `unknown`, which keeps counting at the reserved amount. The proxy's key spend is stored with the row; `GET /api/budget` shows the latest as `gatewayKeySpendMicroUsd` next to the ledger total, for reconciliation only. Without a call ID, the key enters serialised mode (`gateway_keys`, shared by every process): each call holds the key's advisory lock, and its row's starting and ending spend give its change. A positive change within the reservation settles the row only while every earlier row on that key is resolved. A zero, negative or larger change stays `unknown` until the organisers' per-key log resolves it, and so does every later row on that key, whatever its own change, because a delayed charge lands in a later window ([LLM: client specification](./llm.md#llm-client-specification)) |
+| `reserve({jobId, attempt, task, model, microUsd, tag, keyClass, keySpendBeforeMicroUsd})` (CONTRACTS §8 `LedgerReservation`; the per-job adapter binds the attempt's owner) | Inside `withOwnership` ([job system](#job-system)): `SELECT pg_advisory_xact_lock(42001)`. On `crest` without the opening row → `blocked` (`E_LEDGER_UNRECONCILED`). With an uncleared `exceeded` row → `blocked` (`E_BOUND_EXCEEDED`; errata 2026-12-19). Otherwise `committed = Σ cost_micro_usd of settled rows + Σ GREATEST(COALESCE(cost_micro_usd, 0), reserved_micro_usd) of exceeded rows + Σ reserved_micro_usd of reserved and unknown rows`. The opening row is one of those rows, so it is counted **once** (finding 25): an unknown $0.50 opening plus $8.00 settled is $8.50, not $9.00. If committed + μUSD > L → `blocked`. If `tag ≠ 'demo'` and committed + μUSD > 0.85 L → `blocked` (demo reserve). Otherwise decrement the job's allowance ([job system](#job-system)), insert `reserved` with `job_id`, `attempt`, `task`, `key_class` and, in serialised mode, `key_spend_before_micro_usd` (the caller already holds the key's lock, [LLM: client specification](./09-llm.md#llm-client-specification)), return the ID and commit. The amount is E3's true upper bound, already rounded up to the micro-USD ([LLM: client specification](./09-llm.md#llm-client-specification)) |
+| `settle(id, cost, meta)` | Always by reservation ID, including the late settlement of a dead attempt's call. Known cost → `settled` with `cost_micro_usd` and its `cost_source` (`proxy` when the proxy's `x-litellm-response-cost` was present). **Every billable proxy attempt counts** ([LLM: client specification](./09-llm.md#llm-client-specification), errata 2026-12-19): unless `meta.attemptedRetries` and `meta.attemptedFallbacks` are both 0 (an omitted header is `null`, never 0, unless the card's `proxyHeaders` confirmation exists), the row becomes `unknown` at its reservation, with `proxy_call_id`, `proxy_retries`, `proxy_fallbacks` and the final attempt's cost stored for comparison. A known cost **above** `reserved_micro_usd`, or more proxy attempts than `meta.maxAttempts` when it is set (source 1), → `exceeded` instead: it counts at the larger of its cost and its reservation, `GET /api/budget` shows `boundExceeded: true`, and every paid reservation is held until you set `cleared_reason` after E3's reviewed `rates.json` change (A§10.2, O-14). `null` → `unknown`, which keeps counting at the reserved amount. The proxy's key spend is stored with the row; `GET /api/budget` shows the latest as `gatewayKeySpendMicroUsd` next to the ledger total, for reconciliation only. Without a call ID, the key enters serialised mode (`gateway_keys`, shared by every process): each call holds the key's advisory lock, and its row's starting and ending spend give its change. A positive change within the reservation settles the row only while every earlier row on that key is resolved. A zero, negative or larger change stays `unknown` until the organisers' per-key log resolves it, and so does every later row on that key, whatever its own change, because a delayed charge lands in a later window ([LLM: client specification](./09-llm.md#llm-client-specification)) |
 | `release(id)` | `released`: the attempt was never sent (budget, context or cache decision); its allowance unit is restored |
 | State | `unreconciled` (`crest` only, until the opening row exists); `ok` below 60% of L; `warn` from 60%; `demo_only` from 85%; `blocked` when even the smallest reservation cannot fit. Replays and deterministic jobs write no rows and work in every state. `GET /api/budget` returns `BudgetSummary` by model and job kind, with `openingMicroUsd` (informational, never added to the sums a second time), `ratesConfirmed` and `unknownUsageCalls` |
-| T1 opening balance (`tools/ledger-opening.ts`) | `node dist/tools/ledger-opening.js --micro-usd <n> --status settled\|unknown --source <probe report reference>` inserts the **one** `tag='opening'` row. The unique partial index makes a second run a no-op that prints the existing row. The amount is the probe's settled charges plus its outstanding reservations; if probe usage is unresolved, use the full $1.00 probe and qualification cap as `unknown` (A§4.7). It is an ordinary settled or unknown row, so the sums count it once. Its columns (CONTRACTS §9, errata 2026-12-21): `key_class = 'probe'`, because the probe spent on its own key and no per-key serialised-mode rule on `main` or `demo` may wait for this row; `job_id`, `attempt`, `task` and `span_id` NULL; `model = 'probe'`; `reserved_micro_usd = <n>`; `cost_micro_usd = <n>` when settled and NULL when unknown; `evidence_ref = <probe report reference>`. It runs as step 5 of the cutover, before the app serves traffic ([PLT-10](./platform.md#plt-10)); no paid call of any kind, including tuning, happens before it exists |
+| T1 opening balance (`tools/ledger-opening.ts`) | `node dist/tools/ledger-opening.js --micro-usd <n> --status settled\|unknown --source <probe report reference>` inserts the **one** `tag='opening'` row. The unique partial index makes a second run a no-op that prints the existing row. The amount is the probe's settled charges plus its outstanding reservations; if probe usage is unresolved, use the full $1.00 probe and qualification cap as `unknown` (A§4.7). It is an ordinary settled or unknown row, so the sums count it once. Its columns (CONTRACTS §9, errata 2026-12-21): `key_class = 'probe'`, because the probe spent on its own key and no per-key serialised-mode rule on `main` or `demo` may wait for this row; `job_id`, `attempt`, `task` and `span_id` NULL; `model = 'probe'`; `reserved_micro_usd = <n>`; `cost_micro_usd = <n>` when settled and NULL when unknown; `evidence_ref = <probe report reference>`. It runs as step 5 of the cutover, before the app serves traffic ([PLT-10](./01-platform.md#plt-10)); no paid call of any kind, including tuning, happens before it exists |
 
 **LLM cache port** (`tracing/llm-cache.ts`):
 
@@ -185,12 +185,12 @@ Check the option names against the pinned pg-boss version.
 *Was E4-D3-01 · assignee E4 · due D3*
 
 - **What.** Everything in §3.5:
-  - routes: `POST /api/jobs` (single insert), `GET /api/jobs/:id` (with `proposal`), cancel and apply ([Editor: versions, canonical runs and apply](./editor.md#versions-runs-and-apply) rules);
+  - routes: `POST /api/jobs` (single insert), `GET /api/jobs/:id` (with `proposal`), cancel and apply ([Editor: versions, canonical runs and apply](./04-editor.md#versions-runs-and-apply) rules);
   - the dispatcher (outbox), claim with attempt fencing, lease renewal, boot reclaim, sweeper, attempt and job deadlines, explicit finalisation, checkpoints with `remaining`, outcomes;
   - fixture tags;
   - the `PipelineDeps` adapter wired to E3's `runDraft` and `runAdvise`, with `saveProposal` writing `proposals`;
   - `GET /api/advisor/threads/:id`, since advise jobs append to threads;
-  - `PUT /api/projects/:id/requirement` and the `requirement` field of `GET /api/projects/:id` ([Editor: versions, canonical runs and apply](./editor.md#versions-runs-and-apply); `coverage` stays `null` until G4 lands on D4);
+  - `PUT /api/projects/:id/requirement` and the `requirement` field of `GET /api/projects/:id` ([Editor: versions, canonical runs and apply](./04-editor.md#versions-runs-and-apply); `coverage` stays `null` until G4 lands on D4);
   - `GET /api/projects/:id/requirements/:rev` → `ConfirmedRequirement` for any revision of a project in a readable scope; an unknown revision → `404 E_NOT_FOUND`. Undo and redo of an applied AI result read it ([CONTRACTS.md](../CONTRACTS.md) §5.5; errata 2026-12-21).
 - **Tests** (written with the code):
   - **Idempotency:** a resubmission with the same input and requirement revision returns the same job; a different input, or the same input after a requirement change, with the same key → 409.
@@ -260,7 +260,7 @@ Check the option names against the pinned pg-boss version.
 <a id="e4-d4-03"></a>
 ### JOB-05 · Trace and report read models (0.5 h)
 
-*Split from E4-D4-03 (the rest: [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [ONB-03](./onboarding.md#onb-03), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [SCN-09](./11-scenarios.md#scn-09), [EDT-09](./04-editor.md#edt-09), [ONB-03](./14-onboarding.md#onb-03), [KNW-09](./06-knowledge.md#knw-09)) · assignee E4 · due D4*
 
 - **What.**
   - **Traces.** `GET /api/traces/:traceId`, with abandoned spans and preview gaps marked, and `GET /api/projects/:id/traces`, aggregated per job: LLM calls, tokens, cost from the **ledger** (`null` if any row is unknown), engine runs, and origin derived from the spans (`mixed` when more than one origin). Also `GET /api/traces/:t/spans/:s/prompt` ([tracing and budget ledger](#tracing-and-budget-ledger), project-restricted).
@@ -274,7 +274,7 @@ Check the option names against the pinned pg-boss version.
 <a id="e2-d4-05"></a>
 ### JOB-06 · Fixture-backed replay picker and basic trace list (0.6 h)
 
-*Split from E2-D4-05 (the rest: [RES-06](./results.md#res-06)) · assignee E2 · due D4*
+*Split from E2-D4-05 (the rest: [RES-06](./05-results.md#res-06)) · assignee E2 · due D4*
 
 Moved from Day 5 so that the Day 5 morning fits before the 12:30 candidate cutoff (finding 31).
 
@@ -308,7 +308,7 @@ Moved from Day 5 so that the Day 5 morning fits before the 12:30 candidate cutof
 
 *Split from E2-D5A-02 · assignee E2 · due D5 12:30*
 
-The basic trace list, the fixture-backed replay picker and the reference page landed on D4 ([JOB-06](#job-06) and [RES-06](./results.md#res-06)); this task finishes them before the 12:30 candidate cutoff.
+The basic trace list, the fixture-backed replay picker and the reference page landed on D4 ([JOB-06](#job-06) and [RES-06](./05-results.md#res-06)); this task finishes them before the 12:30 candidate cutoff.
 
 - **Trace timeline (basic, P0).** `GET /api/traces/:id` as simple time bars, with abandoned spans marked and gaps shown ("12 preview evaluations not recorded"). LLM calls show model, tokens, charge and origin, alongside the Architect decisions and the prompt version and hash. Polish ("Why this recommendation" chain, cost by model) is P1.
 - **Prompt inspector** (project members only): `GET /api/traces/:t/spans/:s/prompt`, showing the redacted messages, retrieval manifest and expiry.

@@ -1,4 +1,4 @@
-# Scenarios and optimisation (SCN)
+# 11 · Scenarios and optimisation (SCN)
 
 > **Module guide** · owner **E1**; **E4** reviews engine-adjacent PRs as the oracle author · area: Modelling · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | `packages/scenarios`, `packages/optimizer` (sizer, moves, enumerator, bounds, G9 certificates, G10 alternatives), the shared `apigw_to_alb` predicate, scenario and search-record routes, `alternatives` and `continue` jobs; in the web app, the scenario bar, bottleneck banner, scale and swap dialogs, compare view and failure controls |
 | **Paths** | `packages/scenarios/**`, `packages/optimizer/**`, `packages/knowledge/src/predicates/apigw-to-alb.ts` (with Knowledge), `apps/server/src/{services/basis.ts, services/scenarios.ts, services/search.ts, http/routes/scenarios.ts, http/routes/search.ts}`, `apps/web/src/{scenarios/, compare/}` |
-| **Not here** | The engine itself ([Engine](./engine.md)); the Architect's LLM agent and its explanation ([AI decisions](./ai-decisions.md)); the job runner ([Jobs](./jobs.md)) |
+| **Not here** | The engine itself ([Engine](./03-engine.md)); the Architect's LLM agent and its explanation ([AI decisions](./13-ai-decisions.md)); the job runner ([Jobs](./08-jobs.md)) |
 | **Design authority** | A§9 (all), A§9.8 sizer, A§10.8 search and certificates, A§2.7; CONTRACTS §3.4, §3.5, §5.7, §5.12, §8 |
 
 ## 2. Interfaces
@@ -27,9 +27,9 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `evaluate` and results | [Engine](./engine.md) | CONTRACTS §8 | I1 surge fixtures (`scenario-computation.surge.i1.json`, `scenario-set.surge.i1.json`) |
-| `evaluatePredicate`, `PolicyContext` | [Knowledge](./knowledge.md) | CONTRACTS §3.6, §8 | A stub `evaluatePredicate` returning `pass` for every predicate except the `apigw_to_alb` one owned here |
-| B4 and B10 fixtures, brute force | [Evaluation](./evaluation.md) | `tools/eval` | Unit tests on the I1 and B10-01 hand checks (A§9.8.1) |
+| `evaluate` and results | [Engine](./03-engine.md) | CONTRACTS §8 | I1 surge fixtures (`scenario-computation.surge.i1.json`, `scenario-set.surge.i1.json`) |
+| `evaluatePredicate`, `PolicyContext` | [Knowledge](./06-knowledge.md) | CONTRACTS §3.6, §8 | A stub `evaluatePredicate` returning `pass` for every predicate except the `apigw_to_alb` one owned here |
+| B4 and B10 fixtures, brute force | [Evaluation](./15-evaluation.md) | `tools/eval` | Unit tests on the I1 and B10-01 hand checks (A§9.8.1) |
 
 ## 3. Working independently
 
@@ -101,7 +101,7 @@ packages/knowledge/src/predicates/apigw-to-alb.ts   the one shared ALB eligibili
 <a id="scn-02"></a>
 ### SCN-02 · Scenario routes (0.5 h)
 
-*Split from E4-D3-04 (the rest: [ONB-02](./onboarding.md#onb-02), [KNW-04](./knowledge.md#knw-04)) · assignee E4 · due D3*
+*Split from E4-D3-04 (the rest: [ONB-02](./14-onboarding.md#onb-02), [KNW-04](./06-knowledge.md#knw-04)) · assignee E4 · due D3*
 
 - **Scenario routes.** [CONTRACTS.md](../CONTRACTS.md) §5.7: surge, scaling, swap, compare and `GET /api/scenarios/:id`. Each route:
   1. resolves the `BasisRequest` into a stored `ScenarioBasis` (`services/basis.ts`);
@@ -125,7 +125,7 @@ packages/knowledge/src/predicates/apigw-to-alb.ts   the one shared ALB eligibili
 - **What.**
   - **`ScenarioBar`:** 1×, 3×, 5× and custom chips plus a sustained/burst toggle.
     - A click runs `surgePreview` in the worker immediately, with the chip's `mode` and, for burst, its `durationSec`, exactly as the surge request sends them.
-    - It then flushes autosave ([Editor: state and data flow](./editor.md#state-and-data-flow) step 6) and calls `POST /api/scenarios/surge` with `basis: {versionId: head}` (1×) for the canonical set.
+    - It then flushes autosave ([Editor: state and data flow](./04-editor.md#state-and-data-flow) step 6) and calls `POST /api/scenarios/surge` with `basis: {versionId: head}` (1×) for the canonical set.
     - It sets `view.basis.{multiplier, mode, durationSec}` to the chosen chip, so every later scale, swap and compare request runs at that load. The bar always shows the current basis, e.g. "Basis: v12 · 3× sustained".
   - **New bottlenecks** pulse.
   - **`SurgeSummary`** card: cost to survive (monthly and window, with the coverage label `found` / `best found` / `not found` / `unavailable`), structural limits and "Breaks at".
@@ -274,7 +274,7 @@ Limit the manual menu to the three brief swaps and gateway → ALB. REST → HTT
 <a id="scn-09"></a>
 ### SCN-09 · Search records, `alternatives` jobs and Architect `continue` (0.5 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [EDT-09](./editor.md#edt-09), [ONB-03](./onboarding.md#onb-03), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./08-jobs.md#job-05), [EDT-09](./04-editor.md#edt-09), [ONB-03](./14-onboarding.md#onb-03), [KNW-09](./06-knowledge.md#knw-09)) · assignee E4 · due D4*
 
 - **What.**
   - **Search records.** `GET /api/search/scopes/:id`, `/coverage/:id` and `/certificates/:id` (CONTRACTS §5.12), project-scoped and immutable.

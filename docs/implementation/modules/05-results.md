@@ -1,4 +1,4 @@
-# Results and explanations (RES)
+# 05 · Results and explanations (RES)
 
 > **Module guide** · owner **E2**; **E1** reviews every number shown · area: Workspace · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | The preview worker and its client, health visuals on nodes and edges, critical-path and miss-path overlays, cost and latency panels, the evidence panel, the peak timeline, the run inspector (derivations, deep links) and the `/reference` page |
 | **Paths** | `apps/web/src/{workers/, results/, run-inspector/}`, `apps/web/src/canvas/overlays/`; node and edge health rendering through hooks the canvas calls |
-| **Not here** | The numbers themselves ([Engine](./engine.md)); the verdict banner, status bar and autosave states ([Editor](./editor.md), `EDT-07`); scenario deltas and compare rows ([Scenarios](./scenarios.md)) |
+| **Not here** | The numbers themselves ([Engine](./03-engine.md)); the verdict banner, status bar and autosave states ([Editor](./04-editor.md), `EDT-07`); scenario deltas and compare rows ([Scenarios](./11-scenarios.md)) |
 | **Design authority** | A§6.3, A§6.6, A§6.9, A§6.11 (preview worker), A§8.11; CONTRACTS §3.3, §5.6, §7 |
 
 ## 2. Interfaces
@@ -20,15 +20,15 @@
 | What | Contract | Used by |
 |---|---|---|
 | Preview worker API (Comlink): `evaluate`, `setPolicy`, `recheckPolicy`, sequence and stale drop | CONTRACTS §7 | Editor (edit cycle), Scenarios (preview at a basis) |
-| Health and overlay hooks for nodes and edges | [web app structure](./editor.md#web-app-structure) | Editor (canvas) |
+| Health and overlay hooks for nodes and edges | [web app structure](./04-editor.md#web-app-structure) | Editor (canvas) |
 | Panels and the run inspector, linkable by run ID and JSON Pointer | CONTRACTS §5.6 | AI panels (metric chips open the inspector) |
 
 **Consumes**
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `evaluate` in the worker; runs and derivations | [Engine](./engine.md) | CONTRACTS §5.6, §8 | The I1 result fixture (all eight cost lines, path witnesses, timeline) |
-| Preview bundle | [Catalog](./catalog.md) | CONTRACTS §7, check 12 | `fixtures/api/preview-bundle.json` |
+| `evaluate` in the worker; runs and derivations | [Engine](./03-engine.md) | CONTRACTS §5.6, §8 | The I1 result fixture (all eight cost lines, path witnesses, timeline) |
+| Preview bundle | [Catalog](./02-catalog.md) | CONTRACTS §7, check 12 | `fixtures/api/preview-bundle.json` |
 
 ## 3. Working independently
 
@@ -49,7 +49,7 @@
 ## 5. Tests and thresholds
 
 - Committed-edit-to-paint p95 under 50 ms at 100 nodes (C2.1); no engine work on the main thread.
-- Contract check 12 (preview bundle); T-02 browser side with [Engine](./engine.md).
+- Contract check 12 (preview bundle); T-02 browser side with [Engine](./03-engine.md).
 - Every displayed number links to its derivation or price source (G7 on the UI side).
 
 ## 6. Reference
@@ -150,6 +150,6 @@
 <a id="res-06"></a>
 ### RES-06 · Engine reference page (0.4 h)
 
-*Split from E2-D4-05 (the rest: [JOB-06](./jobs.md#job-06)) · assignee E2 · due D4*
+*Split from E2-D4-05 (the rest: [JOB-06](./08-jobs.md#job-06)) · assignee E2 · due D4*
 
 - **Engine reference page.** `/reference` renders `GET /api/reference` (formulas with justification, capacity and latency registries with sources, the pricing snapshot summary, the assumptions register) with one generic sortable table component.
