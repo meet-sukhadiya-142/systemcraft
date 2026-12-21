@@ -44,7 +44,7 @@ packages/llm/src/
 packages/ai/src/
   pipelines/          draft.ts, advise.ts, report.ts, architect.ts (improve, from_proposal, from_numbers), review.ts;
                       a continue job has no pipeline: the runner resumes it through the search port (CONTRACTS §8)
-  prompts/            <task>@v<N>.md (system instructions, rules, examples) — versioned files
+  ../prompts/         packages/ai/prompts/<task>@v<N>.md, beside src/ (system instructions, rules, examples) — versioned files
   schemas/            re-exports TASK_OUTPUT_SCHEMA (task → output schema) from @systemcraft/domain; the map and the Zod schemas
                       themselves (RequirementSpec, TopologyProposal, AdvisorPlan, ClaimSet, MovePlan, ReviewFindings) live in
                       packages/domain (A§4.4, CONTRACTS §3.7), where check 9 runs over them; you author them, E4 stewards
