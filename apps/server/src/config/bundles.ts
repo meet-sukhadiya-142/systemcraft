@@ -58,7 +58,8 @@ function day1StandIns(): Pick<LoadedBundles, 'formulas' | 'knowledge' | 'prompts
       subset: { ...empty, digest: sha256Hex(canonicalJson(empty)) },
       cards: [],
     },
-    // E3's versioned prompt files (packages/ai/prompts, the first with E3-D1-04) set the version when they land.
+    // The server runs no prompt yet: E3's versioned prompt files (packages/ai/prompts, extract@v1 from E3-D1-04) enter
+    // the image with the job runner that runs E3's pipelines (E4-D3-01), which sets this version from them.
     prompts: { version: 'prompts-d1-none' },
   };
 }

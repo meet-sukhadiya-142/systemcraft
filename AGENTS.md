@@ -15,7 +15,7 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 ## Current State
 
-- **Scaffold landed (E4-D1-01), no product code yet.** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The monorepo has every package as an empty `src/index.ts` exporting `VERSION`, plus lint, layer, typecheck, build and test tooling. Contracts, the server, the database and CI come with their own tasks.
+- **Day 1 landed.** `packages/domain` 1.1.0 (`contracts-v1` froze 1.0.0; later changes are marked contract-change); `packages/catalog` with the 13 P0 variant stubs labelled fixture data, an empty Day 1 pricing snapshot, the price map, `PricingProvider` and the edge rules; `packages/engine` (validate, propagate, core capacity and latency; cost stays `UNAVAILABLE` until prices and E1-D3-01); `packages/llm` (fixture transport only), G0 in `packages/quality` and the extraction task in `packages/ai`; `apps/server` (session, meta, catalog, projects, versions, engine runs; it needs PostgreSQL) with its Day 1 stand-ins in `apps/server/src/config/bundles.ts`; `apps/web` (canvas, palette, store, inspector); CI, migrations and the image. Knowledge, prices, scenarios, the optimizer, jobs and the browser worker arrive with their tasks. The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/).
 - Only the scripts listed under Commands exist. Confirm a script is in `package.json` before running any other `pnpm` command mentioned in the docs.
 - Code blocks and expected values in the docs are specifications, not results. Never report a check as passing unless it ran.
 
