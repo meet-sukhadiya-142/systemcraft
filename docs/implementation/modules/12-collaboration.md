@@ -1,4 +1,4 @@
-# Real-time collaboration (COL)
+# 12 · Real-time collaboration (COL)
 
 > **Module guide** · owner **E2**; **E4** builds the sync server and **E1** the shared document model · area: Workspace · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -9,8 +9,8 @@
 | | |
 |---|---|
 | **Owns** | The shared document model and its projection to `ArchitectureDoc` (`packages/collab`), the sync server inside the API process, document persistence, versions created from the shared document, presence (avatars, cursors, selections, "editing" markers), per-user undo, collaborative apply, restore and repair, and the connection status in the UI |
-| **Paths** | `packages/collab/**`, `apps/server/src/collab/**`, `apps/server/src/db/schema/collab.ts`, `apps/web/src/collab/**`, and the document-writer seam in `apps/web/src/store/` (with [Editor](./editor.md)) |
-| **Not here** | Canvas, store actions and history UI ([Editor](./editor.md)); accounts and roles ([Identity](./identity.md)); the apply rules themselves ([Editor: versions, canonical runs and apply](./editor.md#versions-runs-and-apply), [Jobs](./jobs.md)) |
+| **Paths** | `packages/collab/**`, `apps/server/src/collab/**`, `apps/server/src/db/schema/collab.ts`, `apps/web/src/collab/**`, and the document-writer seam in `apps/web/src/store/` (with [Editor](./04-editor.md)) |
+| **Not here** | Canvas, store actions and history UI ([Editor](./04-editor.md)); accounts and roles ([Identity](./07-identity.md)); the apply rules themselves ([Editor: versions, canonical runs and apply](./04-editor.md#versions-runs-and-apply), [Jobs](./08-jobs.md)) |
 | **Design authority** | D-32 in [A§1.3](../../ARCHITECTURE.md#13-decision-register), [A§7.9](../../ARCHITECTURE.md#79-identity-tenancy-and-collaboration), A§7.6; [CONTRACTS §11.3](../CONTRACTS.md#113-collaboration-protocol) |
 
 ## 2. Interfaces
@@ -28,9 +28,9 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `req.ctx` and roles | [Identity](./identity.md) | CONTRACTS §11.1 | The Day 1 access-code scope (Team or Judges) through IAM-02's context |
-| Store actions and the edit cycle | [Editor](./editor.md) | [state and data flow](./editor.md#state-and-data-flow) | The Day 1 single-user writer and REST autosave keep working |
-| Save transaction and canonical run | [Editor](./editor.md), [Engine](./engine.md) | CONTRACTS §5.5, §5.6 | Landed on the Day 1 line |
+| `req.ctx` and roles | [Identity](./07-identity.md) | CONTRACTS §11.1 | The Day 1 access-code scope (Team or Judges) through IAM-02's context |
+| Store actions and the edit cycle | [Editor](./04-editor.md) | [state and data flow](./04-editor.md#state-and-data-flow) | The Day 1 single-user writer and REST autosave keep working |
+| Save transaction and canonical run | [Editor](./04-editor.md), [Engine](./03-engine.md) | CONTRACTS §5.5, §5.6 | Landed on the Day 1 line |
 
 ## 3. Working independently
 
@@ -116,7 +116,7 @@ The order arrays are not shared: the projection sorts by ID, as canonical JSON a
 - **Tests** (fast-check, in `packages/collab/test/property/`):
   - for any valid document, `toArchitectureDoc(applyDocToY(empty, doc))` has the same `docHash`;
   - random concurrent operation sequences on three replicas converge to the same projection after sync, and the projection validates or carries the expected issues (T-26 at unit level).
-- **Who.** E1 takes this slice in the rest of the D2 time freed by [ENG-07](./engine.md#eng-07); E2 reviews as the module owner.
+- **Who.** E1 takes this slice in the rest of the D2 time freed by [ENG-07](./03-engine.md#eng-07); E2 reviews as the module owner.
 - **Acceptance.** The property tests run in CI, and the package imports nothing from an app.
 
 <a id="col-02"></a>
@@ -126,7 +126,7 @@ The order arrays are not shared: the projection sorts by ID, as canonical JSON a
 
 - **What.**
   - Add `@fastify/websocket` 11.3.8 and `@hocuspocus/server` 4.11.0 (both MIT, pinned, justified in the commit body).
-  - Register `GET /api/collab` as this module's plugin, with authentication from `req.ctx` ([IAM-02](./identity.md#iam-02)), the role check and read-only viewers.
+  - Register `GET /api/collab` as this module's plugin, with authentication from `req.ctx` ([IAM-02](./07-identity.md#iam-02)), the role check and read-only viewers.
   - A `collab_documents` table (migration and CONTRACTS §9 DDL in this PR); load from the head version on first open; debounced store; the Origin check and limits from the [design](#shared-document); spans for connect, load and store.
 - **Tests.** Two in-process providers on one project converge. A viewer's update is dropped. A session from another workspace is closed with code 4401 before any sync. After a server restart, the stored state reloads.
 - **Acceptance.** Two browsers on the preview see each other's edits through Caddy, whose `reverse_proxy` passes WebSockets through unchanged.

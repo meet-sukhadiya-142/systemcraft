@@ -1,10 +1,11 @@
 # Ownership by module: docs/implementation/modules/README.md ("Ownership by path").
 # A pull request stays inside one module and needs that module's owner; a change inside another module's paths
 # also needs that module's owner. Replace the placeholders with each developer's GitHub username before enabling
-# branch protection. The last matching pattern wins, so general paths come first and specific paths last.
+# branch protection. The last matching pattern wins, so general paths come first and specific paths last; sections carry
+# the module numbers (implementation order) but follow that precedence, not the numbers.
 #   E1 = @E1_USERNAME   E2 = @E2_USERNAME   E3 = @E3_USERNAME   E4 = @E4_USERNAME
 
-# Platform and delivery (PLT): configuration, CI, infrastructure and the server kernel
+# 01 Platform and delivery (PLT): configuration, CI, infrastructure and the server kernel
 /package.json @E4_USERNAME
 /pnpm-workspace.yaml @E4_USERNAME
 /pnpm-lock.yaml @E4_USERNAME
@@ -21,7 +22,7 @@
 # Contracts: a contract PR needs every affected module owner
 /packages/domain/ @E1_USERNAME @E2_USERNAME @E3_USERNAME @E4_USERNAME
 
-# Editor and projects (EDT): the web app by default, and the project and version routes
+# 04 Editor and projects (EDT): the web app by default, and the project and version routes
 /apps/web/ @E2_USERNAME
 /e2e/ @E2_USERNAME @E4_USERNAME
 /apps/server/src/services/versions.ts @E2_USERNAME @E4_USERNAME
@@ -33,38 +34,38 @@
 /apps/server/src/http/routes/versions.ts @E2_USERNAME @E4_USERNAME
 /apps/server/src/http/routes/import.ts @E2_USERNAME @E4_USERNAME
 
-# Results and explanations (RES)
+# 05 Results and explanations (RES)
 /apps/web/src/workers/ @E2_USERNAME
 /apps/web/src/results/ @E2_USERNAME
 /apps/web/src/run-inspector/ @E2_USERNAME
 
-# Identity, workspaces and tenancy (IAM)
+# 07 Identity, workspaces and tenancy (IAM)
 /apps/server/src/identity/ @E4_USERNAME
 /apps/server/src/security/access.ts @E4_USERNAME
 /apps/server/src/http/routes/session.ts @E4_USERNAME
 /apps/server/src/db/schema/identity.ts @E4_USERNAME
 /apps/web/src/identity/ @E4_USERNAME @E2_USERNAME
 
-# Live collaboration (COL)
+# 12 Real-time collaboration (COL)
 /packages/collab/ @E2_USERNAME
 /apps/server/src/collab/ @E2_USERNAME @E4_USERNAME
 /apps/server/src/db/schema/collab.ts @E2_USERNAME @E4_USERNAME
 /apps/web/src/collab/ @E2_USERNAME
 
-# Onboarding, templates and samples (ONB)
+# 14 Onboarding, templates and samples (ONB)
 /apps/web/src/onboarding/ @E2_USERNAME
 /apps/server/src/onboarding/ @E2_USERNAME @E4_USERNAME
 /apps/server/src/services/samples.ts @E2_USERNAME @E4_USERNAME
 /apps/server/src/db/schema/onboarding.ts @E2_USERNAME @E4_USERNAME
 /apps/server/seed/ @E2_USERNAME @E4_USERNAME
 
-# Catalog and pricing (CAT)
+# 02 Catalog and pricing (CAT)
 /packages/catalog/ @E4_USERNAME
 /packages/catalog/src/ @E1_USERNAME @E4_USERNAME
 /tools/pricing-snapshot/ @E4_USERNAME
 /tools/docs-gen/ @E4_USERNAME
 
-# Engine (ENG)
+# 03 Engine (ENG)
 /packages/engine/ @E1_USERNAME
 /e2e/cross-runtime.spec.ts @E1_USERNAME
 /apps/server/src/services/engine-runs.ts @E1_USERNAME @E4_USERNAME
@@ -72,13 +73,13 @@
 /apps/server/src/http/routes/engine.ts @E1_USERNAME @E4_USERNAME
 /apps/server/src/compute/engine.ts @E1_USERNAME @E4_USERNAME
 
-# Scenarios and optimisation (SCN)
+# 11 Scenarios and optimisation (SCN)
 /packages/scenarios/ @E1_USERNAME
 /packages/optimizer/ @E1_USERNAME
 /apps/web/src/scenarios/ @E1_USERNAME @E2_USERNAME
 /apps/web/src/compare/ @E1_USERNAME @E2_USERNAME
 
-# Jobs, events and traces (JOB)
+# 08 Jobs, events and traces (JOB)
 /apps/server/src/jobs/ @E4_USERNAME
 /apps/server/src/sse/ @E4_USERNAME
 /apps/server/src/events/ @E4_USERNAME
@@ -86,7 +87,7 @@
 /apps/web/src/sse/ @E4_USERNAME @E2_USERNAME
 /apps/web/src/trace/ @E4_USERNAME @E2_USERNAME
 
-# Knowledge and policy (KNW); card authors and the shared predicate's author also review
+# 06 Knowledge and policy (KNW); card authors and the shared predicate's author also review
 /packages/knowledge/ @E4_USERNAME
 /packages/knowledge/src/predicates/ @E4_USERNAME @E1_USERNAME
 /packages/knowledge/data/cards/component/ @E4_USERNAME @E1_USERNAME
@@ -95,12 +96,12 @@
 /packages/quality/src/g4/ @E4_USERNAME
 /packages/quality/src/g5/ @E4_USERNAME @E1_USERNAME
 
-# LLM gateway and live AI (LLM)
+# 09 LLM gateway and live AI (LLM)
 /packages/llm/ @E3_USERNAME
 /fixtures/llm/ @E3_USERNAME
 /tools/probe/ @E3_USERNAME
 
-# AI draft and Advisor (AIA) and AI decisions (AID)
+# 10 AI draft and Advisor (AIA) and 13 AI decisions (AID)
 /packages/ai/ @E3_USERNAME
 /packages/quality/src/g0/ @E3_USERNAME
 /packages/quality/src/g6/ @E3_USERNAME
@@ -108,6 +109,6 @@
 /packages/quality/src/g8/ @E3_USERNAME
 /apps/web/src/ai/ @E3_USERNAME @E2_USERNAME
 
-# Evaluation and release (EVR); golden expected values change only through the oracle author
+# 15 Evaluation and release (EVR); golden expected values change only through the oracle author
 /tools/eval/ @E4_USERNAME
 /tools/eval/golden/ @E4_USERNAME

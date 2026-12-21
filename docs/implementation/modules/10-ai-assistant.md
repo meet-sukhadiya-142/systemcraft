@@ -1,4 +1,4 @@
-# AI draft and Advisor (AIA)
+# 10 · AI draft and Advisor (AIA)
 
 > **Module guide** · owner **E3**; **E2** builds the panels listed here · area: Intelligence · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | The extraction task and G0; the graph DSL; topology proposals, the G1/G2 repair loop and the template fallback; deterministic layout; issued claims, bindings, the renderer, G6 and G7; the context builder; the draft and advise pipelines and their prompts; the draft dialog, clarification form, requirements checklist, apply flow and Advisor chat |
 | **Paths** | `packages/ai/src/{pipelines/draft.ts, pipelines/advise.ts, context/, claims/, proposal/, layout/, templates/}`, `packages/ai/prompts/` (extract, topology, advisor, draft explanation), `packages/quality/src/{g0, g6, g7}/`, `apps/web/src/ai/{DraftDialog, ClarificationForm, RequirementsChecklist, AdvisorChat, Rendered}.tsx`, `apps/web/src/ai/ApplyFlow.ts` |
-| **Not here** | `LLMClient` ([LLM](./llm.md)); the job runner ([Jobs](./jobs.md)); decision reports, the Architect and the reviewer ([AI decisions](./ai-decisions.md)); knowledge content ([Knowledge](./knowledge.md)) |
+| **Not here** | `LLMClient` ([LLM](./09-llm.md)); the job runner ([Jobs](./08-jobs.md)); decision reports, the Architect and the reviewer ([AI decisions](./13-ai-decisions.md)); knowledge content ([Knowledge](./06-knowledge.md)) |
 | **Design authority** | A§10.1, A§10.3, A§10.5, A§10.6, A§10.10, A§2.6, D-01, D-09, D-21; CONTRACTS §3.7, §5.8, §5.9, §8 |
 
 ## 2. Interfaces
@@ -28,10 +28,10 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `evaluate`, `sizeAll` with `asBuilt` | [Engine](./engine.md), [Scenarios](./scenarios.md) | CONTRACTS §8 | The I1 fixtures; a stub sizer returning catalog defaults as `asBuilt` |
-| `retrieve`, `deriveTraits`, `PolicyContext`, G4 | [Knowledge](./knowledge.md) | CONTRACTS §3.6, §8 | Fixture facts for the five reference systems |
-| Jobs with `JobContext` and `PipelineDeps`, SSE | [Jobs](./jobs.md) | CONTRACTS §5.8, §6, §8 | In-memory ports; the scripted SSE stream for the panels |
-| `LLMClient` | [LLM](./llm.md) | CONTRACTS §8 | Fixture transport (landed) |
+| `evaluate`, `sizeAll` with `asBuilt` | [Engine](./03-engine.md), [Scenarios](./11-scenarios.md) | CONTRACTS §8 | The I1 fixtures; a stub sizer returning catalog defaults as `asBuilt` |
+| `retrieve`, `deriveTraits`, `PolicyContext`, G4 | [Knowledge](./06-knowledge.md) | CONTRACTS §3.6, §8 | Fixture facts for the five reference systems |
+| Jobs with `JobContext` and `PipelineDeps`, SSE | [Jobs](./08-jobs.md) | CONTRACTS §5.8, §6, §8 | In-memory ports; the scripted SSE stream for the panels |
+| `LLMClient` | [LLM](./09-llm.md) | CONTRACTS §8 | Fixture transport (landed) |
 
 ## 3. Working independently
 
@@ -55,7 +55,7 @@
 ## 5. Tests and thresholds
 
 - **Owns:** T-08 (every displayed AI number traced), T-09 (zero directional contradictions), T-10 (displayed drafts valid).
-- **Shares:** T-11 (coverage, with [Knowledge](./knowledge.md)).
+- **Shares:** T-11 (coverage, with [Knowledge](./06-knowledge.md)).
 - Pipeline contracts: success, refusal, truncation, invalid plan, schema-invalid output, missing usage, `E_FIXTURE_MISSING`, clarification results, checked proposals before explanation.
 
 ## 6. Reference
@@ -63,7 +63,7 @@
 <a id="code-layout"></a>
 ### Code layout
 
-The AI pipelines package. `pipelines/report.ts`, `architect.ts`, `review.ts` and `quality/src/g8` belong to [AI decisions](./ai-decisions.md); the context builder, claims, renderer and proposal mapping here are shared with it.
+The AI pipelines package. `pipelines/report.ts`, `architect.ts`, `review.ts` and `quality/src/g8` belong to [AI decisions](./13-ai-decisions.md); the context builder, claims, renderer and proposal mapping here are shared with it.
 
 ```text
 packages/ai/src/
@@ -298,11 +298,11 @@ On G1/G2 errors, send a repair request containing only error codes, field paths,
 <a id="e2-d3-05"></a>
 ### AIA-09 · Draft dialog, clarification form, requirements checklist and Advisor chat v1 (2 h)
 
-*Split from E2-D3-05 (the rest: [EDT-08](./editor.md#edt-08)) · assignee E2 · due D3*
+*Split from E2-D3-05 (the rest: [EDT-08](./04-editor.md#edt-08)) · assignee E2 · due D3*
 
 - **Draft dialog.**
   - **Two entry points** (errata 2026-12-19).
-    - **Inside a project:** the dialog drafts against the current head. It flushes first ([Editor: state and data flow](./editor.md#state-and-data-flow) step 6), then submits with `projectId` and `versionId` = head. Applying replaces the graph as one new version, undoable as one step.
+    - **Inside a project:** the dialog drafts against the current head. It flushes first ([Editor: state and data flow](./04-editor.md#state-and-data-flow) step 6), then submits with `projectId` and `versionId` = head. Applying replaces the graph as one new version, undoable as one step.
     - **From the start screen ("Describe it"):**
       1. `POST /api/projects {name, sample: null}`, where `name` is the requirement's first line trimmed to 60 code points, else "Untitled architecture". The `201` returns the project and its first version, a blank graph that is usually `invalid`; a draft does not need a valid base (CONTRACTS §5.8).
       2. Navigate to `/p/:projectId`, which opens that version as the head.
@@ -316,7 +316,7 @@ On G1/G2 errors, send a repair request containing only error codes, field paths,
     - `unbound_quantity` and `missing_required` offer the listed options or a typed value within the item's range.
 
     Submitting starts a new draft job with `answers: { clarificationId, sourceJobId, textHash, items: [{ itemId, optionIndex, value? }] }` covering every item. No graph is shown before then.
-  - **Proposal:** when `partial_result {kind: 'proposal'}` arrives, fetch `GET /api/jobs/:id` and show the proposal with its checks. An infeasible as-built proposal shows its failed checks and the label "As built — does not meet the target", never "feasible". A proposal that meets its targets is labelled "Valid and engine-verified", never "best" or "optimal" (A§10.5, §2.10, errata 2026-12-19). Next to it, offer "Find the lowest cost (Architect)" and "Run review" ([AID-05](./ai-decisions.md#aid-05)), and once G10 finishes on this proposal, show its result ("computed on save"). **Apply** is enabled now, while the explanation still runs (`ApplyFlow`, §3 step 7: flush → re-check the pins → `POST /api/jobs/:id/apply {expectedHeadVersionId, requirementRev, clientRev, basis, dirty: false}`).
+  - **Proposal:** when `partial_result {kind: 'proposal'}` arrives, fetch `GET /api/jobs/:id` and show the proposal with its checks. An infeasible as-built proposal shows its failed checks and the label "As built — does not meet the target", never "feasible". A proposal that meets its targets is labelled "Valid and engine-verified", never "best" or "optimal" (A§10.5, §2.10, errata 2026-12-19). Next to it, offer "Find the lowest cost (Architect)" and "Run review" ([AID-05](./13-ai-decisions.md#aid-05)), and once G10 finishes on this proposal, show its result ("computed on save"). **Apply** is enabled now, while the explanation still runs (`ApplyFlow`, §3 step 7: flush → re-check the pins → `POST /api/jobs/:id/apply {expectedHeadVersionId, requirementRev, clientRev, basis, dirty: false}`).
     - `409 E_HEAD_CHANGED` shows the diff and the requirement change, with "Apply anyway" (`confirmChangedHead: true`; the server re-runs G1–G4).
     - `409 E_UNSAVED_EDITS` asks the user to save first.
   - **After apply:** the new version lands as **one** undo step with a toast "AI draft applied · Undo · View diff". Undo goes through `PUT /api/projects/:id/head` and restores the requirement pointer unless the user edited it later; the server's notice is shown. The applied version keeps the proposal's input origins, so an assumed value still shows its "Assumed" chip.

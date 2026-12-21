@@ -1,4 +1,4 @@
-# Knowledge and policy (KNW)
+# 06 · Knowledge and policy (KNW)
 
 > **Module guide** · owner **E4**; cards authored by **E1** (component) and **E3** (pattern), each with a second reviewer who is not the author · area: Intelligence · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -9,8 +9,8 @@
 | | |
 |---|---|
 | **Owns** | `packages/knowledge` code and data (traits, rules, capabilities, profiles, checklist, judgement items, dimension sets, cards, reference systems), `deriveTraits`, `policyFor`, `policyDigest`, `retrieve`, `evaluatePredicate`; G4 coverage and the G5 evaluator in `packages/quality`; the cards route; G5 findings storage and the findings route; the B8 labels |
-| **Paths** | `packages/knowledge/**` (the `apigw-to-alb` predicate with [Scenarios](./scenarios.md)), `packages/quality/src/{g4, g5}/`, `apps/server/src/http/routes/findings.ts`; the cards route is served from `http/routes/catalog.ts` since Day 1 |
-| **Not here** | What the model writes ([AI assistant](./ai-assistant.md), [AI decisions](./ai-decisions.md)); claims and citations rendering (G6–G8) |
+| **Paths** | `packages/knowledge/**` (the `apigw-to-alb` predicate with [Scenarios](./11-scenarios.md)), `packages/quality/src/{g4, g5}/`, `apps/server/src/http/routes/findings.ts`; the cards route is served from `http/routes/catalog.ts` since Day 1 |
+| **Not here** | What the model writes ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); claims and citations rendering (G6–G8) |
 | **Design authority** | A§10.4 (all), A§2.6, D-19, D-23, D-25, D-27; CONTRACTS §3.6, §5.3 (cards), §5.9 (findings), §8 |
 
 ## 2. Interfaces
@@ -27,8 +27,8 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `ValidResult` for predicates | [Engine](./engine.md) | CONTRACTS §3.3 | The I1 result fixture |
-| DSL parser for reference systems | [AI assistant](./ai-assistant.md) | Appendix B DSL | Hand-written JSON seeds |
+| `ValidResult` for predicates | [Engine](./03-engine.md) | CONTRACTS §3.3 | The I1 result fixture |
+| DSL parser for reference systems | [AI assistant](./10-ai-assistant.md) | Appendix B DSL | Hand-written JSON seeds |
 | `checklist()` evaluator code (E1) and rule data (E4) | this module | CONTRACTS §3.6 `ChecklistRule` | Stub rule data |
 
 ## 3. Working independently
@@ -55,7 +55,7 @@
 
 ## 5. Tests and thresholds
 
-- **Shares:** T-11 (must-capability coverage, with [AI assistant](./ai-assistant.md)), T-22 (retrieval; the labels are owned here).
+- **Shares:** T-11 (must-capability coverage, with [AI assistant](./10-ai-assistant.md)), T-22 (retrieval; the labels are owned here).
 - Knowledge data checks: provenance, coverage, family-card coverage of every selectable variant, checklist IDs and contract check 8's `predicateId` registry.
 
 ## 6. Reference
@@ -99,7 +99,7 @@ packages/quality/src/     g5/evaluate.ts (rule predicates; data from knowledge; 
   - the feasible sizing when one exists;
   - otherwise the closest configuration with its failed checks. B.3 at peak (11,180 RPS against the 10,000 RPS gateway quota) and B.5 are seeded as valid, editable, **INFEASIBLE** as-built designs. They are never relabelled feasible, and the structural fix (`apigw_to_alb`) is left for the user to try.
 
-  The sized documents are committed for review; CI recomputes them and fails if they are stale. **Until the sizer merges (D3 18:00) the seeds are declared fixtures:** the reference DSL with catalog-default sizes, committed as `seed/*.fixture.json` and labelled so in the sample menu. Real seed generation runs and is gated from D4 ([ONB-03](./onboarding.md#onb-03), finding 30).
+  The sized documents are committed for review; CI recomputes them and fails if they are stale. **Until the sizer merges (D3 18:00) the seeds are declared fixtures:** the reference DSL with catalog-default sizes, committed as `seed/*.fixture.json` and labelled so in the sample menu. Real seed generation runs and is gated from D4 ([ONB-03](./14-onboarding.md#onb-03), finding 30).
 - **Sink limits on the seeds** [GD-25]. Appendix B's DSL lines state a rate only for B.4 `hotel` (20 RPS), but its "Fixture assumptions [A]" paragraph pins synthetic provider limits for the others. The seeds write those values onto the sink nodes, stored with input origin `assumed` and the rationale "synthetic fixture assumption (Appendix B), not a provider contract", so they appear as "Assumed" chips the user can replace (finding 18):
 
   | Seed | Node | Field | Value (Appendix B fixture assumptions [A]) |
@@ -158,7 +158,7 @@ There is no model memory and no embeddings: every step is a lookup in maps built
     - `retrieve()` follows [knowledge artefacts](#knowledge-artefacts);
     - `conceptCatalog(k)` returns every approved card once as a `ConceptCatalogEntry`, sorted by ID (CONTRACTS §3.6), for E3's `advisor_plan` context.
   - **CI coverage tests (A§10.4.3).** Every capability has a pattern (E3's IDs, stubbed until [KNW-03](#knw-03) merges); every trait has a rule or pattern; every palette item has a card ID.
-  - **B8.** Write and **freeze** the six B8 questions with labels ([Evaluation: B4, B8 and B10 fixtures](./evaluation.md#b4-b8-b10-fixtures)), with E3 as second reviewer and before any prompt tuning. Commit them under `tools/eval/b8/` with a SHA-256 recorded in `ACCESS.md`, so later edits are visible.
+  - **B8.** Write and **freeze** the six B8 questions with labels ([Evaluation: B4, B8 and B10 fixtures](./15-evaluation.md#b4-b8-b10-fixtures)), with E3 as second reviewer and before any prompt tuning. Commit them under `tools/eval/b8/` with a SHA-256 recorded in `ACCESS.md`, so later edits are visible.
 - **Acceptance.** `retrieve()` for the B.3 traits on an empty canvas returns the MUST rules TR-02, TR-04, TR-05, TR-07 and TR-14 and the SHOULD rules TR-03, TR-06 and TR-20, each with its patterns, and the manifest lists the filter reasons. The B8 file hash is recorded.
 
 <a id="knw-02"></a>
@@ -187,7 +187,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 <a id="e4-d3-04"></a>
 ### KNW-04 · Reference systems (0.5 h)
 
-*Split from E4-D3-04 (the rest: [SCN-02](./scenarios.md#scn-02), [ONB-02](./onboarding.md#onb-02)) · assignee E4 · due D3*
+*Split from E4-D3-04 (the rest: [SCN-02](./11-scenarios.md#scn-02), [ONB-02](./14-onboarding.md#onb-02)) · assignee E4 · due D3*
 
 - **Reference systems.** The five as DSL plus JSON (rationale and expected insights in your own words), parsed by E3's DSL parser.
 
@@ -275,7 +275,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 <a id="knw-09"></a>
 ### KNW-09 · Policy checks and findings storage (0.5 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [ONB-03](./onboarding.md#onb-03)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./08-jobs.md#job-05), [SCN-09](./11-scenarios.md#scn-09), [EDT-09](./04-editor.md#edt-09), [ONB-03](./14-onboarding.md#onb-03)) · assignee E4 · due D4*
 
 - **Policy checks.** Return G4 coverage on the existing project view and G5 findings through the scoped findings route. Keep both tied to the same head and requirement revision. A policy-only edit refreshes checks without rewriting an engine run.
 - **What.**
@@ -290,7 +290,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 
 *Was E1-D4-05 · assignee E1 · due D4*
 
-Family cards for client / traffic source, CDN, worker / consumer and object storage. This completes the 13 P0 family cards. Batch A covered relational, NoSQL, API gateway, load balancer and compute; batch B covered cache, queue/broker, serverless and external API. The selectable check ([CAT-01](./catalog.md#cat-01)) now passes for every P0 variant.
+Family cards for client / traffic source, CDN, worker / consumer and object storage. This completes the 13 P0 family cards. Batch A covered relational, NoSQL, API gateway, load balancer and compute; batch B covered cache, queue/broker, serverless and external API. The selectable check ([CAT-01](./02-catalog.md#cat-01)) now passes for every P0 variant.
 
 <a id="knw-11"></a>
 <a id="e3-d4-04"></a>

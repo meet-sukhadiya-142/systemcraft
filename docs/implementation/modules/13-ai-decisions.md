@@ -1,4 +1,4 @@
-# AI decisions: report, Architect and reviewer (AID)
+# 13 · AI decisions: report, Architect and reviewer (AID)
 
 > **Module guide** · owner **E3**; **E2** builds the panels, **E1** owns the enumerator it merges with · area: Intelligence · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | The report, Architect and review pipelines and their prompts, G8 trade-off coverage, the Architect's four modes and the merge with the enumerator, the reviewer R1; the report view, Architect timeline, Architect apply and reviewer findings panels |
 | **Paths** | `packages/ai/src/pipelines/{report, architect, review}.ts`, their prompts in `packages/ai/prompts/`, `packages/quality/src/g8/`, `apps/web/src/ai/{ReportView, ArchitectTimeline, ReviewerFindings}.tsx` |
-| **Not here** | The enumerator, bounds and G9 certificates ([Scenarios](./scenarios.md)); claims and the renderer ([AI assistant](./ai-assistant.md)); search records and jobs ([Scenarios](./scenarios.md), [Jobs](./jobs.md)) |
+| **Not here** | The enumerator, bounds and G9 certificates ([Scenarios](./11-scenarios.md)); claims and the renderer ([AI assistant](./10-ai-assistant.md)); search records and jobs ([Scenarios](./11-scenarios.md), [Jobs](./08-jobs.md)) |
 | **Design authority** | A§10.7, A§10.8, A§10.9, D-07, D-08, D-10, D-29; CONTRACTS §3.4, §3.5, §3.7, §5.8, §5.12, §8 |
 
 ## 2. Interfaces
@@ -26,9 +26,9 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `compare`, ranking and no-fit action; `enumerate` with resume; G9 | [Scenarios](./scenarios.md) | CONTRACTS §3.4, §3.5, §8 | The I1 surge set fixture; a scripted search event stream |
-| Claims, bindings, renderer, context builder | [AI assistant](./ai-assistant.md) | CONTRACTS §3.7 | The renderer from AIA-06; static `RenderedAnswer` fixtures for the panels |
-| Jobs, SSE, search records, recordings | [Jobs](./jobs.md), [Scenarios](./scenarios.md) | CONTRACTS §5.8, §5.12, §6 | In-memory ports; the scripted SSE stream |
+| `compare`, ranking and no-fit action; `enumerate` with resume; G9 | [Scenarios](./11-scenarios.md) | CONTRACTS §3.4, §3.5, §8 | The I1 surge set fixture; a scripted search event stream |
+| Claims, bindings, renderer, context builder | [AI assistant](./10-ai-assistant.md) | CONTRACTS §3.7 | The renderer from AIA-06; static `RenderedAnswer` fixtures for the panels |
+| Jobs, SSE, search records, recordings | [Jobs](./08-jobs.md), [Scenarios](./11-scenarios.md) | CONTRACTS §5.8, §5.12, §6 | In-memory ports; the scripted SSE stream |
 
 ## 3. Working independently
 
@@ -47,7 +47,7 @@
 
 ## 5. Tests and thresholds
 
-- **Shares:** T-12 to T-14 (with [Scenarios](./scenarios.md)), T-18 (R1 on the B5 P0 slice, live), T-21 (P1), T-23 (zero disallowed dispatches; apply evidence).
+- **Shares:** T-12 to T-14 (with [Scenarios](./11-scenarios.md)), T-18 (R1 on the B5 P0 slice, live), T-21 (P1), T-23 (zero disallowed dispatches; apply evidence).
 - Fixture contracts for every pipeline; G8 minimum on every report.
 
 ## 6. Reference
@@ -65,7 +65,7 @@
 `pipelines/report.ts` per A§10.7:
 
 1. **Load** the stored comparison with `await deps.scenarios.get(scenarioSetId)`. A direct report request never re-plans or recomputes, and the report shows the comparison's basis (version and surge).
-2. **Retrieve** option-specific facts, including disqualifying conditions, and build `FactBinding`s per option from the options' actual variants and modes ([AIA-06](./ai-assistant.md#aia-06)).
+2. **Retrieve** option-specific facts, including disqualifying conditions, and build `FactBinding`s per option from the options' actual variants and modes ([AIA-06](./10-ai-assistant.md#aia-06)).
 3. **Model call.** The `report` task returns pros/cons per option, plus notes.
 4. **G8** per option requires ≥ 1 cited advantage and ≥ 1 cited disadvantage **with a binding for that option**, plus evidence for the applicable dimensions. Unassessed dimensions are recorded explicitly.
 5. **Render.** The renderer inserts the deterministic decision (the recommendation, the stored no-fit action, `withheld` or `all_blocked`) and every metric; savings render as delta claims with links to both runs.
@@ -106,7 +106,7 @@
    - For an existing design, explain the verified diff using cited before/after evidence. Name the bottleneck or cost driver, why the move helps, and what is lost. Include no-change, blocked and incomplete outcomes. An unsupported simplification remains an advisory finding, not a proposed edit. See [cases 46–47](../INTEGRATION-AND-TESTING.md#product-cases).
    - A checked **proposal** is stored only for a certified result that is strictly better than the baseline run, eligible and priced. An `INCOMPLETE` search keeps its continuation record (cursor, frontier, covered ranges, incumbent, unresolved prices, remaining limits) and **no** certificate or proposal; the user may "Continue search".
 
-**Attempts and recovery** ([Jobs: job system](./jobs.md#job-system)):
+**Attempts and recovery** ([Jobs: job system](./08-jobs.md#job-system)):
 
 - `job.attempt`, `attemptDeadline` and `remaining` come from the runner; the allowance is charged when a call is dispatched.
 - On a second attempt, the checkpoint lists completed model steps, which are **not** repeated (a completed paid call is never re-sent), and the search resumes from its last persisted checkpoint in the **same** slice.
@@ -138,7 +138,7 @@
 - **Validation:** `ReviewFindings` are checked with G1 (real node IDs, applicable moves) and G6/G7, and stored with `source: 'reviewer'`.
 - **Cache key:** includes confirmed requirements, gate evidence, retrieved facts and the rubric; never reuse by graph hash alone.
 - **"Fix"** is a user action that starts an Architect job (`improve`) with the move pinned. A finding on a proposal can be fixed only after that proposal is applied (`target.appliedVersionId`); the job then improves the applied version. Fixes on an unapplied proposal aren't supported (errata 2026-12-19).
-- **Measured on planted flaws** (errata 2026-12-19). E1 writes the B5 P0 slice on D5 afternoon ([EVR-09](./evaluation.md#e1-d5p-03)), and its judgement-targeted cases aren't shown to you before the live run. Don't tune the reviewer prompt on them. The reviewer prompt is frozen from the 15:00 `b5` run. If it must change afterwards, the 18:00 recordings are made with reviewer auto-runs off, and the `b5` live part is rerun and re-adjudicated on D6 morning, before `release-1`.
+- **Measured on planted flaws** (errata 2026-12-19). E1 writes the B5 P0 slice on D5 afternoon ([EVR-09](./15-evaluation.md#e1-d5p-03)), and its judgement-targeted cases aren't shown to you before the live run. Don't tune the reviewer prompt on them. The reviewer prompt is frozen from the 15:00 `b5` run. If it must change afterwards, the 18:00 recordings are made with reviewer auto-runs off, and the `b5` live part is rerun and re-adjudicated on D6 morning, before `release-1`.
 - **What a review binds to** (errata 2026-12-19). After a draft or Architect result, submit the dependent review with `input.proposalId`: it reviews that stored proposal's document, check run, gate evidence and stored effective policy (`JobContext.proposal`, resolved by E4 at submission), before or after Apply. A user's "Run review" on a saved version sends `versionId`. Pass the validated findings to `deps.store.saveFindings()` as `ComputedFinding[]`; the adapter attaches the job's own target (`proposal_id` or `version_id`, CONTRACTS §9 `findings`), so the pipeline never names one. G10's `alternatives` job binds the same way.
 
 <a id="aid-04"></a>
@@ -147,7 +147,7 @@
 
 *Was E2-D4-03 · assignee E2 · due D4*
 
-- **What.** `ReportView` from `GET /api/reports/:id` is the AI-generated architecture documentation for a comparison. Reuse Compare's outcome and metric components instead of designing a separate sensitivity display, freeing 0.5 h for [SCN-12](./scenarios.md#scn-12). Show the basis and:
+- **What.** `ReportView` from `GET /api/reports/:id` is the AI-generated architecture documentation for a comparison. Reuse Compare's outcome and metric components instead of designing a separate sensitivity display, freeing 0.5 h for [SCN-12](./11-scenarios.md#scn-12). Show the basis and:
   - verdict badges per option and the options table;
   - pros and cons by dimension with citations;
   - the outcome card: recommendation, no-fit, withheld or all-blocked;
@@ -178,7 +178,7 @@
   - The certificate comes from `/certificates/:id` and exists only for `OPTIMAL`/`INFEASIBLE`.
 - **INCOMPLETE.** Offer "Continue search", which submits `{kind: 'architect', input: {kind: 'architect', mode: 'continue', resumeOf: jobId}}`; it makes no model calls. There is never an Apply button.
 - **Apply flow.** Apply appears only when `proposal.state === 'checked'` and a certificate exists.
-  - Flush, re-check the job's pins ([Editor: state and data flow](./editor.md#state-and-data-flow) step 7), then `POST /api/jobs/:id/apply {expectedHeadVersionId, requirementRev, clientRev, basis, dirty: false}`.
+  - Flush, re-check the job's pins ([Editor: state and data flow](./04-editor.md#state-and-data-flow) step 7), then `POST /api/jobs/:id/apply {expectedHeadVersionId, requirementRev, clientRev, basis, dirty: false}`.
   - `409 E_PROOF_STALE` shows the diff with two choices: "Re-run the Architect on the current design" (a new job) or "Save the proposed design as my edit". The second saves through `POST /api/projects/:id/versions` and is labelled "Your edit — not certified, no savings claim".
   - "Applied · Undo · View diff" appears **only** after the apply succeeds.
 - **Day 4 (C4.5 provisional).** G9 lands on D5A. Until then the view shows progress and the best verified candidate with "coverage complete — verdict pending certificate", never an `OPTIMAL` or `INFEASIBLE` label (finding 30), and no Apply.

@@ -1,4 +1,4 @@
-# Onboarding (ONB)
+# 14 · Onboarding (ONB)
 
 > **Module guide** · owner **E2**; **E4** builds the progress API and the seeded templates · area: Workspace · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | The welcome and workspace set-up step, the start screen and template gallery (the seeded samples as templates), the guided tour, the getting-started checklist and its progress API, empty states and the help entry points, the judge quick start, the onboarding journey test and the time-to-first-result measurement |
 | **Paths** | `apps/web/src/onboarding/**` (start screen, welcome, tour, checklist, judge quick start; `app/StartPage.tsx` moves here), `apps/server/src/onboarding/**`, `apps/server/src/services/samples.ts`, `apps/server/seed/`, `apps/server/src/db/schema/onboarding.ts` |
-| **Not here** | Sign-in, sign-up and invitations ([Identity](./identity.md)); the canvas and project menu ([Editor](./editor.md)); "Describe it" drafting ([AI assistant](./ai-assistant.md)) |
+| **Not here** | Sign-in, sign-up and invitations ([Identity](./07-identity.md)); the canvas and project menu ([Editor](./04-editor.md)); "Describe it" drafting ([AI assistant](./10-ai-assistant.md)) |
 | **Design authority** | D-33 in [A§1.3](../../ARCHITECTURE.md#13-decision-register), [A§6.15](../../ARCHITECTURE.md#615-onboarding-and-presence); [CONTRACTS §11.5](../CONTRACTS.md#115-onboarding-types) |
 
 ## 2. Interfaces
@@ -27,14 +27,14 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `GET /api/me`, workspace rename, invitations | [Identity](./identity.md) | CONTRACTS §11.2 | `fixtures/api/me.*.json`; the welcome step is skipped for guest sessions |
-| Project creation from a template | [Editor](./editor.md) | CONTRACTS §5.4 | Landed on the Day 1 line (`sample: "I1"`) |
-| "Describe it" | [AI assistant](./ai-assistant.md) | CONTRACTS §5.8 | The fixture draft |
+| `GET /api/me`, workspace rename, invitations | [Identity](./07-identity.md) | CONTRACTS §11.2 | `fixtures/api/me.*.json`; the welcome step is skipped for guest sessions |
+| Project creation from a template | [Editor](./04-editor.md) | CONTRACTS §5.4 | Landed on the Day 1 line (`sample: "I1"`) |
+| "Describe it" | [AI assistant](./10-ai-assistant.md) | CONTRACTS §5.8 | The fixture draft |
 | Events: first node, first verified result, first scenario set, first AI job, first invitation, first export | Editor, Engine, Scenarios, Jobs, Identity | CONTRACTS §11.5 | Fixture events in the checklist tests |
 
 ## 3. Working independently
 
-- Every screen is built against `fixtures/api/onboarding.*.json`, `templates.list.json` and `me.*.json` from [ONB-01](#onb-01) and [IAM-01](./identity.md#iam-01).
+- Every screen is built against `fixtures/api/onboarding.*.json`, `templates.list.json` and `me.*.json` from [ONB-01](#onb-01) and [IAM-01](./07-identity.md#iam-01).
 - The tour targets stable `data-tour` anchors; a missing anchor skips its step instead of failing, so the tour never blocks another module.
 - Checklist items complete from events the other modules already produce, never by polling.
 
@@ -66,7 +66,7 @@
 
 | Step | What the user sees | Done when |
 |---|---|---|
-| 1. Arrive | An invitation link or the sign-up page ([Identity](./identity.md)); judges enter their code and land in the Judges workspace | Signed in |
+| 1. Arrive | An invitation link or the sign-up page ([Identity](./07-identity.md)); judges enter their code and land in the Judges workspace | Signed in |
 | 2. Welcome | First sign-in only: name the workspace (prefilled "<first name>'s workspace") and, optionally, copy an invitation link for teammates. Skippable | Named, or skipped |
 | 3. Start | "Create your first architecture": templates (I1 web app, flash-sale checkout, booking marketplace, data pipeline, SaaS multitenancy, B10-01 sizing), Describe it (AI draft), Import JSON, Blank canvas. Returning users see their projects first | A project opens |
 | 4. Tour | Five steps on the first project: palette → connect, with sync and async edges → workload bar → results and Explain this number → scenarios and the Advisor; a sixth, on presence, once the workspace has a second member. Skippable, and restartable from Help (`?`) | Finished or dismissed |
@@ -95,19 +95,19 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 <a id="onb-02"></a>
 ### ONB-02 · Seeded samples (0.5 h)
 
-*Split from E4-D3-04 (the rest: [SCN-02](./scenarios.md#scn-02), [KNW-04](./knowledge.md#knw-04)) · assignee E4 · due D3*
+*Split from E4-D3-04 (the rest: [SCN-02](./11-scenarios.md#scn-02), [KNW-04](./06-knowledge.md#knw-04)) · assignee E4 · due D3*
 
-- **Samples.** `pnpm samples:build` ([Knowledge: knowledge artefacts](./knowledge.md#knowledge-artefacts), as-built documents with failed checks where sizing finds nothing) and the startup seed upsert. Enable `sample` for I1, B3, B4, B5, B6 and B10-01 in `POST /api/projects`. Today the B.3–B.6 seeds are the **declared fixtures** of §4.1 (labelled in the menu); the sized seeds replace them on D4.
+- **Samples.** `pnpm samples:build` ([Knowledge: knowledge artefacts](./06-knowledge.md#knowledge-artefacts), as-built documents with failed checks where sizing finds nothing) and the startup seed upsert. Enable `sample` for I1, B3, B4, B5, B6 and B10-01 in `POST /api/projects`. Today the B.3–B.6 seeds are the **declared fixtures** of §4.1 (labelled in the menu); the sized seeds replace them on D4.
 - **Acceptance.**
   - C3.5: copies of I1, B.3, B.5 and B10-01 compute without validation errors (B.3 and B.5 from their declared fixtures); B.3 shows its gateway-throughput failure.
-  - The clean-database sample test ([Knowledge: knowledge artefacts](./knowledge.md#knowledge-artefacts)) passes.
+  - The clean-database sample test ([Knowledge: knowledge artefacts](./06-knowledge.md#knowledge-artefacts)) passes.
 
 <a id="onb-03"></a>
 ### ONB-03 · Sized seeds (0.25 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [SCN-09](./scenarios.md#scn-09), [EDT-09](./editor.md#edt-09), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./08-jobs.md#job-05), [SCN-09](./11-scenarios.md#scn-09), [EDT-09](./04-editor.md#edt-09), [KNW-09](./06-knowledge.md#knw-09)) · assignee E4 · due D4*
 
-- **Sized seeds.** E1's `sizeAll` merged at D3 18:00: run `pnpm samples:build` and commit the as-built B.3–B.6 seeds with their synthetic sink limits ([Knowledge: knowledge artefacts](./knowledge.md#knowledge-artefacts)), replacing the declared fixtures. From today CI regenerates them and fails if they are stale or fail full validation.
+- **Sized seeds.** E1's `sizeAll` merged at D3 18:00: run `pnpm samples:build` and commit the as-built B.3–B.6 seeds with their synthetic sink limits ([Knowledge: knowledge artefacts](./06-knowledge.md#knowledge-artefacts)), replacing the declared fixtures. From today CI regenerates them and fails if they are stale or fail full validation.
 
 <a id="onb-04"></a>
 ### ONB-04 · Start screen and template gallery (1.5 h)
@@ -116,7 +116,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 
 **Baseline, carried over from the Day 1 plan:**
 
-- **Onboarding.** The start screen (`/`) lists your projects (Open, Rename; the D3 list) above "Describe it" (the start-screen draft sequence in [AIA-09](./ai-assistant.md#e2-d3-05)), "Load a sample" (the D3 menu) and "Blank canvas", plus an empty-canvas hint, the legend and the shortcut sheet (`?`).
+- **Onboarding.** The start screen (`/`) lists your projects (Open, Rename; the D3 list) above "Describe it" (the start-screen draft sequence in [AIA-09](./10-ai-assistant.md#e2-d3-05)), "Load a sample" (the D3 menu) and "Blank canvas", plus an empty-canvas hint, the legend and the shortcut sheet (`?`).
 
 **Now:**
 
@@ -130,7 +130,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 
 *New in the module-wise plan · assignee E2 · due D4*
 
-- **What.** On the first sign-in to a workspace the user owns, show the welcome step: rename the workspace (`PATCH /api/workspaces/:id`), optionally copy an invitation link ([IAM-05](./identity.md#iam-05)), or skip. The step records `welcomedAt` and never shows again; guest sessions skip it.
+- **What.** On the first sign-in to a workspace the user owns, show the welcome step: rename the workspace (`PATCH /api/workspaces/:id`), optionally copy an invitation link ([IAM-05](./07-identity.md#iam-05)), or skip. The step records `welcomedAt` and never shows again; guest sessions skip it.
 - **Acceptance.** It shows once; Skip works; the invitation link copies and opens the invitation page in another browser.
 
 <a id="onb-06"></a>
@@ -169,7 +169,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 
 *New in the module-wise plan · assignee E2 · due D5 12:30*
 
-- **What.** The Judges workspace opens on a quick-start panel that follows the demo script: open the pre-loaded demo project, run the 3× surge, replay the published decision report and replay the Architect, through the live replay picker ([JOB-08](./jobs.md#job-08)). It sits beside the "Simulated AI" or "Live" label and never hides it.
+- **What.** The Judges workspace opens on a quick-start panel that follows the demo script: open the pre-loaded demo project, run the 3× surge, replay the published decision report and replay the Architect, through the live replay picker ([JOB-08](./08-jobs.md#job-08)). It sits beside the "Simulated AI" or "Live" label and never hides it.
 - **Acceptance.** A judge session reaches the first demo beat in one click.
 
 <a id="onb-10"></a>

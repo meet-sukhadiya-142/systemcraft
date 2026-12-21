@@ -31,7 +31,7 @@ On a conflict, the earlier item wins. Flag the conflict and fix both documents i
 
 1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table.
 2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR. §11 (identity, tenancy, collaboration and onboarding) is planned and lands the same way.
-3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map).
+3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map), numbered in implementation order (`01-platform.md` … `15-evaluation.md`).
 4. [ROADMAP.md](docs/implementation/ROADMAP.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
 
 ### Layout and Owners
@@ -165,7 +165,7 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
 ## Git Guidelines
 
 - **Permission:** do not commit, push, merge, tag or deploy without explicit permission. Never `--force`; after rebasing your own slice branch, push with `--force-with-lease`.
-- **One slice, one branch, one pull request,** inside one module ([module rules](docs/implementation/modules/README.md#4-working-rules)). Name branches `<module>/<slice-id>-<slug>`, for example `engine/eng-08-queue-fluid`, start them from `main` and keep each under a day.
+- **One slice, one branch, one pull request,** inside one module ([module rules](docs/implementation/modules/README.md#4-working-rules)). Name branches `<module>/<slice-id>-<slug>` with the module name and no number, for example `engine/eng-08-queue-fluid`, start them from `main` and keep each under a day.
 - **Never wait on another module:** build against the contract and its committed fixture. If no fixture covers it, add one in a contract PR (`packages/domain`, fixtures and CONTRACTS.md only), approved by every affected module owner and merged before the implementations.
 - **PR size and reviews:**
   - keep PRs under 400 changed lines where possible, not counting generated files, fixtures and the lockfile;

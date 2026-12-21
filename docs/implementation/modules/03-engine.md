@@ -1,4 +1,4 @@
-# Engine (ENG)
+# 03 · Engine (ENG)
 
 > **Module guide** · owner **E1**; **E4** reviews every engine PR as the independent oracle author · area: Modelling · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | `evaluate`, `canonicalise`, `validate` (G1, G2), `explain` and the engine semver; the canonical run service and its routes; the I1 engine fixtures; property, metamorphic, fuzz and cross-runtime tests; engine parity on T1 and the demo numbers sheet |
 | **Paths** | `packages/engine/**` (with `test/property/` and `test/fuzz/`), `e2e/cross-runtime.spec.ts`, `packages/domain/fixtures/{engine-result,scenario-computation,scenario-set}.*.json` (with Platform as steward), `apps/server/src/{services/engine-runs.ts, services/runs.ts, services/hash.ts, compute/engine.ts, http/routes/engine.ts}` |
-| **Not here** | Data ([Catalog](./catalog.md)); scenarios, sizing and search ([Scenarios](./scenarios.md)); how results are drawn ([Results](./results.md)); golden expected values ([Evaluation](./evaluation.md), oracle author only) |
+| **Not here** | Data ([Catalog](./02-catalog.md)); scenarios, sizing and search ([Scenarios](./11-scenarios.md)); how results are drawn ([Results](./05-results.md)); golden expected values ([Evaluation](./15-evaluation.md), oracle author only) |
 | **Design authority** | A§8 (all), A§2.8, A§11.5; CONTRACTS §3.3, §5.6, §8 |
 
 ## 2. Interfaces
@@ -27,8 +27,8 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `Bundles`, `PricingProvider`, `resolveEdgeRule` | [Catalog](./catalog.md) | CONTRACTS §3.2 | The labelled Day 1 stub catalog; I1 fixture prices (A§8.12.1) |
-| Golden cases B9-01–25 | [Evaluation](./evaluation.md) | `tools/eval/golden` | Your own unit tests; never edit golden expected values |
+| `Bundles`, `PricingProvider`, `resolveEdgeRule` | [Catalog](./02-catalog.md) | CONTRACTS §3.2 | The labelled Day 1 stub catalog; I1 fixture prices (A§8.12.1) |
+| Golden cases B9-01–25 | [Evaluation](./15-evaluation.md) | `tools/eval/golden` | Your own unit tests; never edit golden expected values |
 
 ## 3. Working independently
 
@@ -387,7 +387,7 @@ Run the golden suite and B10 against the T1 deployment through the API; compare 
 
 *Was E1-D5P-02 · assignee E1 · due D5 19:00*
 
-Fix defects found by the eval and judge-path tests. Every formula change bumps the engine version and updates the recorded result hashes in the same commit. Expected golden values change only through E4's oracle log, never in your PR. Each such change triggers the parity check again. Support E3's live trials by checking that issued claims and scenario tools reference the right runs. (Errata 2026-12-19: 1.5 h of this allowance moved to [EVR-09](./evaluation.md#evr-09); the D6 fix buffer is unchanged.)
+Fix defects found by the eval and judge-path tests. Every formula change bumps the engine version and updates the recorded result hashes in the same commit. Expected golden values change only through E4's oracle log, never in your PR. Each such change triggers the parity check again. Support E3's live trials by checking that issued claims and scenario tools reference the right runs. (Errata 2026-12-19: 1.5 h of this allowance moved to [EVR-09](./15-evaluation.md#evr-09); the D6 fix buffer is unchanged.)
 
 <a id="eng-17"></a>
 <a id="e1-d6-01"></a>

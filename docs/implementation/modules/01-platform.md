@@ -1,4 +1,4 @@
-# Platform and delivery (PLT)
+# 01 · Platform and delivery (PLT)
 
 > **Module guide** · owner **E4** · area: Foundation · [all modules](./README.md) · [roadmap](../ROADMAP.md) · [contracts](../CONTRACTS.md)
 >
@@ -10,7 +10,7 @@
 |---|---|
 | **Owns** | Workspace and build configuration, CI and the layer rules; stewardship of `packages/domain` (the contract-PR process, not the content of each module's schemas); the server kernel: entry point, environment validation, bundle verification, plugin order, error mapper, security headers, compute pool, database client and migrator; Docker, Compose and Caddy; the protected preview, T1 pre-staging and promotion |
 | **Paths** | Root configuration files, `.github/`, `infra/`, `apps/server/src/{main.ts, build-info.ts, logger.ts, config/, http/app.ts, http/errors.ts, http/paths.ts, http/static.ts, http/routes/health.ts, security/headers.ts, security/rate-limit.ts, security/text.ts, compute/pool.ts, compute/worker.ts, db/client.ts, db/migrate.ts, db/migrator.ts}`, `apps/server/bundles.manifest.json`, `docs/openapi.json` (generated) |
-| **Not here** | Routes and tables of a feature (each module owns its own), accounts, sessions and tenancy ([Identity](./identity.md)), jobs and SSE ([Jobs](./jobs.md)), release evidence and the eval report ([Evaluation](./evaluation.md)) |
+| **Not here** | Routes and tables of a feature (each module owns its own), accounts, sessions and tenancy ([Identity](./07-identity.md)), jobs and SSE ([Jobs](./08-jobs.md)), release evidence and the eval report ([Evaluation](./15-evaluation.md)) |
 | **Design authority** | [ARCHITECTURE.md](../../ARCHITECTURE.md) A§4.3–§4.7, A§7.1–§7.2, A§7.5, A§7.7, A§12; [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) |
 
 ## 2. Interfaces
@@ -53,7 +53,7 @@
 
 - CI stages 1–9 under 10 minutes on a pull request; the image smoke test on `main` and on tags ([REPO §8](../REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2)).
 - Server integration tests for the kernel: plugin order, error envelope, 1 MB body limit, readiness and migration drift.
-- Release: `rc-1` and `release-1` carry every CI hard gate on the exact tagged commit ([Evaluation](./evaluation.md)).
+- Release: `rc-1` and `release-1` carry every CI hard gate on the exact tagged commit ([Evaluation](./15-evaluation.md)).
 
 ## 6. Reference
 
@@ -102,7 +102,7 @@ evidence/                private, excluded from Git: daily/, release/ (access, c
 Fastify plugins and hooks run in this order:
 
 1. Request ID `req_…` returned as `x-request-id`, plus the trace ID.
-2. Access check ([Identity: access, sessions and scopes](./identity.md#access-sessions-and-scopes)). Routes marked `config.public` are exempt: session, `/api/meta` and the health checks.
+2. Access check ([Identity: access, sessions and scopes](./07-identity.md#access-sessions-and-scopes)). Routes marked `config.public` are exempt: session, `/api/meta` and the health checks.
 3. Rate limit.
 4. Body limit: `bodyLimit: 1_048_576`, otherwise `413 E_PAYLOAD_TOO_LARGE`.
 5. Zod validation through `fastify-type-provider-zod` ([CONTRACTS.md](../CONTRACTS.md) §4, errata 2026-12-21): a body that fails → `422 E_VALIDATION` with JSON-Pointer `details` (`413 E_GRAPH_TOO_LARGE`, `422 E_TEXT_LIMIT` for limits); a query string that fails → `400 E_BAD_REQUEST` with the same field `details`; a path parameter that fails → `404 E_NOT_FOUND`, because a malformed ID is an unknown one. A body that is not `application/json` → `400 E_BAD_REQUEST` (the `text/plain` parser is removed).
@@ -117,7 +117,7 @@ Set `trustProxy: true` only when `APP_ENV` is `preview` or `crest`, where Caddy 
 | Login | 5 failed `POST /api/session` per IP per 10 minutes → `429 E_RATE_LIMITED` with `Retry-After` | Custom failure counter in `security/rate-limit.ts` (successes do not count) |
 | LLM job creation | 10 per 10 minutes per session **and** per IP (A§12.1) | Custom sliding window keyed `s:<sid>` and `ip:<addr>`; both must pass |
 | General API | 300 requests per minute per session, excluding SSE streams and health checks [GD-16] | `@fastify/rate-limit` keyed by `sid` |
-| Concurrency | At most 2 LLM-using jobs and 4 `alternatives` jobs running per process (A§7.4) | Worker concurrency of the two queues ([Jobs: job system](./jobs.md#job-system)) |
+| Concurrency | At most 2 LLM-using jobs and 4 `alternatives` jobs running per process (A§7.4) | Worker concurrency of the two queues ([Jobs: job system](./08-jobs.md#job-system)) |
 
 In-memory counters are acceptable because one process serves the API (`ROLE=all`). If the API role is ever replicated, the limits become per instance; that is a documented limitation, not a P0 concern.
 
@@ -156,10 +156,10 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 | `crest` | `direct` only; `LLM_PROVIDER` absent or `crest`; the OpenAI variables must be absent | All required except `LLM_API_KEY_DEMO`, which is optional; the CA file must be readable | Required | Required, exactly `10` |
 | `spike` | — | — | — | — (the server refuses to start: the probe is a separate process, `tools/probe`) |
 
-- **Other checks.** `ROLE ∈ {all, api, worker}`. `SESSION_SECRET` must decode to 32 bytes. `APP_ACCESS_CODE` must be 8–128 characters; use ≥ 20 random characters on preview and T1. `DATABASE_URL` must be reachable. `HOST_ID`, if set, must be a slug; it defaults to the hostname and forms the lease owner with a per-boot random ID ([Jobs: job system](./jobs.md#job-system)).
+- **Other checks.** `ROLE ∈ {all, api, worker}`. `SESSION_SECRET` must decode to 32 bytes. `APP_ACCESS_CODE` must be 8–128 characters; use ≥ 20 random characters on preview and T1. `DATABASE_URL` must be reachable. `HOST_ID`, if set, must be a slug; it defaults to the hostname and forms the lease owner with a per-boot random ID ([Jobs: job system](./08-jobs.md#job-system)).
 - **CA bundle.** `NODE_EXTRA_CA_CERTS` is read by Node at process start, so it must be in the container environment, not set at runtime. TLS verification is never disabled.
 - **Migrations** run only as an explicit step, `node dist/db/migrate.js` (`pnpm db:migrate` locally) [GD-19]. The server never migrates on start; `/readyz` reports `migrations pending` with a 503, or `migrations drifted` when an applied migration's committed file has changed or gone, which the migrator also refuses to run past (errata 2026-12-21).
-- **Readiness on `crest`.** `/readyz` also reports `ledgerOpening` and stays `503` until the opening row exists. It never depends on the gateway: if model discovery fails, the server stays ready with `routesVerified: false` (`null` only in simulated mode), and only AI jobs are blocked ([LLM: client specification](./llm.md#llm-client-specification), errata 2026-12-19). Caddy is started only after `/readyz` is green ([PLT-10](#plt-10)), so no request can arrive while the balance is understated.
+- **Readiness on `crest`.** `/readyz` also reports `ledgerOpening` and stays `503` until the opening row exists. It never depends on the gateway: if model discovery fails, the server stays ready with `routesVerified: false` (`null` only in simulated mode), and only AI jobs are blocked ([LLM: client specification](./09-llm.md#llm-client-specification), errata 2026-12-19). Caddy is started only after `/readyz` is green ([PLT-10](#plt-10)), so no request can arrive while the balance is understated.
 - **`--check-config`.** `node dist/main.js --check-config` validates the environment, the bundles and `rates.json` (printing each routed model's bound source: `billing_bound`, `hard_caps` or `none`) and exits without listening. It is cutover step 3 and part of the image smoke test.
 
 ## 7. Slice specifications
@@ -265,7 +265,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   - **Routes.**
     - [CONTRACTS.md](../CONTRACTS.md) §5.1 session and §5.2 health and meta.
     - §5.3 catalog (ETag = SHA-256 of its canonical body, CONTRACTS §2, errata 2026-12-21; with the derived `selectable` flag), capacity, latency, pricing, reference (assumptions and registries now, E1's formula list when it lands), cards and `GET /api/preview-bundle`.
-    - §5.4 projects: blank, and `sample: "I1"` from `packages/domain/fixtures/doc.i1.json`. The other samples return `422 E_VALIDATION` until [ONB-02](./onboarding.md#onb-02). The list returns only the caller's scope, ordered by `(updatedAt DESC, projectId DESC)` with keyset paging (`cursor`, `limit`, `next`), and `PATCH /api/projects/:id` renames (errata 2026-12-19). Every save, head move and rename sets `projects.updated_at`.
+    - §5.4 projects: blank, and `sample: "I1"` from `packages/domain/fixtures/doc.i1.json`. The other samples return `422 E_VALIDATION` until [ONB-02](./14-onboarding.md#onb-02). The list returns only the caller's scope, ordered by `(updatedAt DESC, projectId DESC)` with keyset paging (`cursor`, `limit`, `next`), and `PATCH /api/projects/:id` renames (errata 2026-12-19). Every save, head move and rename sets `projects.updated_at`.
     - §5.5 versions: the save transaction from §3.3 (three states, `clientRev` echo, `inputOrigins`, preview spans with gap markers), list, get (state resolved through the input hash), diff and head (with the requirement pointer).
     - §5.6 engine runs and derivations.
   - **Tooling.**
@@ -325,7 +325,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
     2. the T1 host with Docker, approved TLS ingress and a judge route (O-11);
     3. the gateway base URL, key delivery method and CA bundle; confirmation that our key may call every model the LiteLLM proxy lists (`GET /v1/models`), and whether it may read `GET /v1/model/info` and `GET /key/info`; whether every response carries `x-litellm-attempted-retries`, `x-litellm-attempted-fallbacks`, `x-litellm-model-id` and `x-litellm-call-id`, and, if the proxy omits the attempt counts when they are 0, a written confirmation of exactly that (E3 records it as `proxyHeaders` in `rates.json`; errata 2026-12-19);
     4. confirmation of the $10 budget and how spend is reported;
-    5. the **per-model input and output rates** for prompts up to 100,000 input tokens, and how to verify the complete prompt length for each candidate. A dated `GET /v1/model/info` response qualifies only for the fields it confirms. Also request the underlying models and, without authorised model-info access, a **deployment-to-model mapping** covering every returned deployment ID. Missing attribution blocks qualification; without a sourced rate a model is neither probed nor routed. A spending cap does not replace these requirements ([LLM: client specification](./llm.md#llm-client-specification));
+    5. the **per-model input and output rates** for prompts up to 100,000 input tokens, and how to verify the complete prompt length for each candidate. A dated `GET /v1/model/info` response qualifies only for the fields it confirms. Also request the underlying models and, without authorised model-info access, a **deployment-to-model mapping** covering every returned deployment ID. Missing attribution blocks qualification; without a sourced rate a model is neither probed nor routed. A spending cap does not replace these requirements ([LLM: client specification](./09-llm.md#llm-client-specification));
     6. the price-chart questions of A§16.3 O-13: whether chart capacity is per instance, whether chart latency is the unloaded time including the hop, which region the NAT rows apply to, and whether a revised chart is planned. Until they answer, A§5.15's defaults apply.
     7. **a confirmed bound for paid calls** (errata 2026-12-19, A O-14). No paid call is sent until one of these exists, the probe included:
        - (a) **a billing bound:** the most input tokens a request can be billed relative to its size, the proxy's maximum billable attempts per call (its own retries and fallbacks, ideally off for our key), and every model the proxy may answer with for each route. E3 records them per model as `billingBound` in `rates.json` (CONTRACTS `RatesCard`);
@@ -357,7 +357,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   - **Web routes.** `apps/web/src/app/routes.tsx` composes the route arrays that each module's folder exports, one line per module.
   - **Migration order.** One migration per PR. Rebase on `main` just before merging; if `db/migrations/meta/_journal.json` conflicts, drop the local migration, regenerate it with `pnpm db:generate`, update the CONTRACTS §9 DDL in the same PR and rerun contract check 13.
   - **Code owners.** Check that `.github/CODEOWNERS`, already organised by module ([REPO §6](../REPO-AND-STANDARDS.md#6-git-workflow-and-commit-conventions)), matches the new schema and route files. E4 replaces the username placeholders before enabling branch protection.
-- **Who.** E1 takes this slice in the D2 hours freed when [ENG-07](./engine.md#eng-07) (latency) was pulled into Day 1; E4 reviews it as the module owner.
+- **Who.** E1 takes this slice in the D2 hours freed when [ENG-07](./03-engine.md#eng-07) (latency) was pulled into Day 1; E4 reviews it as the module owner.
 - **Acceptance.**
   - `pnpm db:generate` produces no migration after the split, and contract check 13 passes unchanged.
   - `pnpm openapi:gen --check` reports no drift, and every existing route and web test passes unchanged.
@@ -377,7 +377,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
     - the bundle digests;
     - the engine, catalog, snapshot, knowledge and prompt versions.
   - **Verify on the release build** with E1: I1 totals (3,341,340,879 and 946,140,879 micro-USD) and B10-01 (216,240,000).
-  - **Restore test.** It moves to D6 08:30 with the second cutover rehearsal ([EVR-13](./evaluation.md#evr-13)), which keeps this task at 1.5 h.
+  - **Restore test.** It moves to D6 08:30 with the second cutover rehearsal ([EVR-13](./15-evaluation.md#evr-13)), which keeps this task at 1.5 h.
 - **T1 readiness checklist** (`evidence/release/T1-CUTOVER.md`; an item the organisers still owe is marked "owed", never "done"):
 
   | # | Item | Verified by |
@@ -387,7 +387,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   | 3 | Image transfer path: registry reachable from T1, or a `docker save` tarball through an approved channel | Image ID after load equals RC-1 [GD-20] |
   | 4 | TLS ingress approved: organiser hostname and certificate, or an approved alternative; `infra/Caddyfile.t1` prepared | `curl -v` from a team machine over the VPN |
   | 5 | Judge route reachable through the approved path | Test from the route the judges will use, if the organisers allow it |
-  | 6 | Gateway details: base URL, key delivered through the approved channel, CA bundle, and `MODEL_ROUTES` from route qualification ([LLM-04](./llm.md#llm-04)), every routed model present in `GET /v1/models`. `packages/llm/config/rates.json` in rc-1 (CONTRACTS `RatesCard`; errata 2026-12-19): for every routed primary and fallback: **sourced `rate` AND (organiser-confirmed `billingBound` OR confirmed `hardCaps`)**. The billing bound needs `overheadTokens`, `maxAttempts` and `servedBy`, with a rate for every served model; hard caps need `failClosed: true` and a cap that fits the call's class. Confirmed rates alone don't pass; without a bound, paid calls stay held (`E_RATES_UNCONFIRMED`). `--check-config` prints each routed model's bound source (`billing_bound`, `hard_caps` or `none`) | Probe report (E3) and organiser confirmation |
+  | 6 | Gateway details: base URL, key delivered through the approved channel, CA bundle, and `MODEL_ROUTES` from route qualification ([LLM-04](./09-llm.md#llm-04)), every routed model present in `GET /v1/models`. `packages/llm/config/rates.json` in rc-1 (CONTRACTS `RatesCard`; errata 2026-12-19): for every routed primary and fallback: **sourced `rate` AND (organiser-confirmed `billingBound` OR confirmed `hardCaps`)**. The billing bound needs `overheadTokens`, `maxAttempts` and `servedBy`, with a rate for every served model; hard caps need `failClosed: true` and a cap that fits the call's class. Confirmed rates alone don't pass; without a bound, paid calls stay held (`E_RATES_UNCONFIRMED`). `--check-config` prints each routed model's bound source (`billing_bound`, `hard_caps` or `none`) | Probe report (E3) and organiser confirmation |
   | 7 | T1 env files complete, mode 600, outside the repository: `app.env` (`APP_ENV=crest`, `LLM_TRANSPORT=direct`, gateway variables, new T1-only `APP_ACCESS_CODE`, `JUDGE_ACCESS_CODE`, `SESSION_SECRET`, `DATABASE_URL`, `LLM_BUDGET_USD=10`, `HOST_ID`) and `compose.env` (`SITE_ADDRESS`, image tag) | `--check-config` passes on T1; `docker compose --env-file /srv/systemcraft/compose.env … config` shows the interpolated `SITE_ADDRESS` |
   | 8 | Opening balance prepared: the probe's settled charges plus outstanding reservations, or the full $1.00 as `unknown` | The `ledger-opening` command line written in `T1-CUTOVER.md` |
   | 9 | Private PostgreSQL on T1 with a volume and a restricted backup directory | `pg_isready` inside the Compose network only |
@@ -429,7 +429,7 @@ curl -fsS https://<t1-host>/readyz && curl -fsS https://<t1-host>/api/meta   # v
 Then:
 
 1. **Engine parity.** E1 runs `pnpm eval run --suite golden,b10 --env t1`; result hashes must equal the preview's (C5P.2).
-2. **Live smoke.** One uncached live call through a draft job, confirming usage, spend (`GET /api/budget` shows the opening balance, counted once, plus this call), the trace and SSE through the T1 ingress. This needs a confirmed bound ([LLM: client specification](./llm.md#llm-client-specification): confirmed rates with a confirmed billing bound, or organiser-enforced hard caps); otherwise the call is held, and live qualification is marked blocked.
+2. **Live smoke.** One uncached live call through a draft job, confirming usage, spend (`GET /api/budget` shows the opening balance, counted once, plus this call), the trace and SSE through the T1 ingress. This needs a confirmed bound ([LLM: client specification](./09-llm.md#llm-client-specification): confirmed rates with a confirmed billing bound, or organiser-enforced hard caps); otherwise the call is held, and live qualification is marked blocked.
 3. **Judge path.** Exports and the judge access code on the judge URL (C5P.1).
 
 **Rehearse a second cutover** (on T1, D5 evening or D6 08:30, with the same `rc-1`). Repeat steps 1–7: the image ID must match, the opening balance must still be a single row with the same amount, and a probe-usage figure that is still unknown stays reserved at $1.00.
