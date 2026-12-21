@@ -31,17 +31,17 @@ SystemCraft should feel like a **collaborative engineering workspace**, not an i
 
 | Requirement | Before this document | What M1 adds | Decision | Modules | Section |
 |---|---|---|---|---|---|
-| A · Authentication and user management | Planned: accounts, sessions, workspace roles, invitations (D-31) | A platform administrator; self-service password recovery; profile and account management; an evaluation of tokens versus sessions | D-35, D-36 | [07](./implementation/modules/07-identity.md), [16](./implementation/modules/16-administration.md), [17](./implementation/modules/17-accounts.md) | [§3](#3-authentication-and-authorisation) |
-| B · Multi-tenancy | Planned: workspace = tenant, row-level security (D-31) | Workspace lifecycle run by platform administrators, workspace settings and usage limits, the storage-model evaluation | D-37, D-41 | [07](./implementation/modules/07-identity.md), [16](./implementation/modules/16-administration.md) | [§4](#4-multi-tenancy) |
-| C · Shared requirements and approach requests | Existing and planned: per-project requirement revisions, AI clarification, the Advisor | Requirement documents with owners, questions any member can answer, review requests, discussion threads and approvals | D-38 | [19](./implementation/modules/19-requirements.md) | [§6](#6-requirements-and-design-review-workflow) |
-| D · AI generation and optimisation | Planned: draft, Advisor, decision report, Architect, checks G0–G10 | Approach sets (up to three verified approaches), a deterministic trade-off matrix, optimisation of shared architectures, lineage | D-39 | [20](./implementation/modules/20-approaches.md) | [§7](#7-ai-architecture-generation), [§8](#8-architecture-optimisation) |
-| E · Community post | Won't in the hackathon (share by export) | Published, immutable snapshots that signed-in users can view, copy and report; moderation | D-40 | [21](./implementation/modules/21-community.md) | [§11](#11-community-posts) |
-| F · Configurable application | Environment variables and committed configuration files | Platform and workspace settings, feature availability, model routing in settings, bounded limits | D-41 | [16](./implementation/modules/16-administration.md) | [§13](#13-configuration) |
-| G · Scalability and bursts | One process, a PostgreSQL queue, worker threads, per-process limits | A worker role, fair scheduling, admission control, a shared provider limiter, capacity targets and load tests | D-42 | [18](./implementation/modules/18-operations.md) | [§12](#12-background-jobs-and-burst-handling), [§17](#17-deployment-scaling-and-capacity) |
-| H · Production readiness | The hackathon baseline ([A§12](./ARCHITECTURE.md#121-security)) | An M1 baseline and an M2+ list | D-43 | [18](./implementation/modules/18-operations.md) | [§18](#18-production-readiness) |
-| I · Real-time collaborative editing | **Planned and decided** (D-32) | Nothing; summarised and linked | D-32 | [12](./implementation/modules/12-collaboration.md) | [§9](#9-real-time-collaborative-editing-decided) |
-| J · Onboarding | **Planned and decided** (D-33) | Nothing; the journeys are summarised and linked | D-33 | [14](./implementation/modules/14-onboarding.md) | [§10](#10-onboarding-decided) |
-| K · AI provider keys (added 2026-12-21) | Environment only: the team key on approved Crest hosts, or a developer's own OpenAI key on `local` (Day 1 line) | Owners and admins configure their workspace's own provider in the UI: the type (Crest gateway or OpenAI), the API endpoint and the API key, with no model data. Keys are checked, encrypted, write-only, bound to their endpoint and used only for that workspace's AI jobs | D-44 | [22](./implementation/modules/22-provider-keys.md) | [§13.5](#135-workspace-ai-provider-keys-d-44) |
+| A · Authentication and user management | Planned: accounts, sessions, workspace roles, invitations (D-31) | A platform administrator; self-service password recovery; profile and account management; an evaluation of tokens versus sessions | D-35, D-36 | [07](./implementation/modules/06-accounts-workspaces-and-access.md), [16](./implementation/modules/07-settings-and-administration.md), [17](./implementation/modules/06-accounts-workspaces-and-access.md) | [§3](#3-authentication-and-authorisation) |
+| B · Multi-tenancy | Planned: workspace = tenant, row-level security (D-31) | Workspace lifecycle run by platform administrators, workspace settings and usage limits, the storage-model evaluation | D-37, D-41 | [07](./implementation/modules/06-accounts-workspaces-and-access.md), [16](./implementation/modules/07-settings-and-administration.md) | [§4](#4-multi-tenancy) |
+| C · Shared requirements and approach requests | Existing and planned: per-project requirement revisions, AI clarification, the Advisor | Requirement documents with owners, questions any member can answer, review requests, discussion threads and approvals | D-38 | [19](./implementation/modules/14-requirements-and-design-review.md) | [§6](#6-requirements-and-design-review-workflow) |
+| D · AI generation and optimisation | Planned: draft, Advisor, decision report, Architect, checks G0–G10 | Approach sets (up to three verified approaches), a deterministic trade-off matrix, optimisation of shared architectures, lineage | D-39 | [20](./implementation/modules/13-ai-decisions-and-approaches.md) | [§7](#7-ai-architecture-generation), [§8](#8-architecture-optimisation) |
+| E · Community post | Won't in the hackathon (share by export) | Published, immutable snapshots that signed-in users can view, copy and report; moderation | D-40 | [21](./implementation/modules/17-community-sharing.md) | [§11](#11-community-posts) |
+| F · Configurable application | Environment variables and committed configuration files | Platform and workspace settings, feature availability, model routing in settings, bounded limits | D-41 | [16](./implementation/modules/07-settings-and-administration.md) | [§13](#13-configuration) |
+| G · Scalability and bursts | One process, a PostgreSQL queue, worker threads, per-process limits | A worker role, fair scheduling, admission control, a shared provider limiter, capacity targets and load tests | D-42 | [18](./implementation/modules/01-platform-and-operations.md) | [§12](#12-background-jobs-and-burst-handling), [§17](#17-deployment-scaling-and-capacity) |
+| H · Production readiness | The hackathon baseline ([A§12](./ARCHITECTURE.md#121-security)) | An M1 baseline and an M2+ list | D-43 | [18](./implementation/modules/01-platform-and-operations.md) | [§18](#18-production-readiness) |
+| I · Real-time collaborative editing | **Planned and decided** (D-32) | Nothing; summarised and linked | D-32 | [12](./implementation/modules/16-real-time-collaboration.md) | [§9](#9-real-time-collaborative-editing-decided) |
+| J · Onboarding | **Planned and decided** (D-33) | Nothing; the journeys are summarised and linked | D-33 | [14](./implementation/modules/15-onboarding-and-templates.md) | [§10](#10-onboarding-decided) |
+| K · AI provider keys (added 2026-12-21) | Environment only: the team key on approved Crest hosts, or a developer's own OpenAI key on `local` (Day 1 line) | Owners and admins configure their workspace's own provider in the UI: the type (Crest gateway or OpenAI), the API endpoint and the API key, with no model data. Keys are checked, encrypted, write-only, bound to their endpoint and used only for that workspace's AI jobs | D-44 | [22](./implementation/modules/09-ai-gateway-and-providers.md) | [§13.5](#135-workspace-ai-provider-keys-d-44) |
 
 ---
 
@@ -267,7 +267,7 @@ A **workspace is the tenant** (D-31). Every project, and everything inside a pro
 
 ### 4.2 Membership, invitations and switching
 
-These are decided and unchanged (D-31, [IAM](./implementation/modules/07-identity.md)):
+These are decided and unchanged (D-31, [IAM](./implementation/modules/06-accounts-workspaces-and-access.md)):
 
 - **Invitations.** Links that the inviter copies: single use, valid for 7 days, stored only as a hash, optionally naming a project.
 - **Roles.** Owner, admin, editor and viewer. The last owner cannot leave.
@@ -546,7 +546,7 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 
 ## 9. Real-time collaborative editing (decided)
 
-**Decided in D-32 and unchanged by this document.** The design is in the [collaboration module](./implementation/modules/12-collaboration.md#shared-document), [A§7.9](./ARCHITECTURE.md#79-identity-tenancy-and-collaboration) and [CONTRACTS §11.3](./implementation/CONTRACTS.md#113-collaboration-protocol). It is a CRDT document per project (Yjs), served by Hocuspocus inside the API process over WebSocket, with server-made versions.
+**Decided in D-32 and unchanged by this document.** The design is in the [collaboration module](./implementation/modules/16-real-time-collaboration.md#shared-document), [A§7.9](./ARCHITECTURE.md#79-identity-tenancy-and-collaboration) and [CONTRACTS §11.3](./implementation/CONTRACTS.md#113-collaboration-protocol). It is a CRDT document per project (Yjs), served by Hocuspocus inside the API process over WebSocket, with server-made versions.
 
 The collaboration module records the alternatives that were rejected: a hosted collaboration service, operational transforms, and last-writer-wins saves. This table maps the requested workflow onto the decided design:
 
@@ -572,7 +572,7 @@ The test scenarios are RTE-01–RTE-12 in [TEST-SCENARIOS](./implementation/TEST
 
 ## 10. Onboarding (decided)
 
-**Decided in D-33 and unchanged by this document.** The design is in the [onboarding module](./implementation/modules/14-onboarding.md#first-run-journey) and [A§6.15](./ARCHITECTURE.md#615-onboarding-and-presence). The journey is: arrive → welcome (only in a workspace the user owns) → start (templates first) → a five-step tour → an eight-item checklist. The target is a verified result in under three minutes (T-27).
+**Decided in D-33 and unchanged by this document.** The design is in the [onboarding module](./implementation/modules/15-onboarding-and-templates.md#first-run-journey) and [A§6.15](./ARCHITECTURE.md#615-onboarding-and-presence). The journey is: arrive → welcome (only in a workspace the user owns) → start (templates first) → a five-step tour → an eight-item checklist. The target is a verified result in under three minutes (T-27).
 
 ```text
  first visit ─▶ sign up ──────────────┐                   invitation link ─▶ sign up or sign in
@@ -793,7 +793,7 @@ A setting is added only when a real operator or tenant decision needs it.
   - **Model selection moves to platform settings.** `ai.routes` maps each task to a primary and a fallback model, per provider type (`crest`, `openai`). It replaces the `MODEL_ROUTES` and `OPENAI_MODEL_ROUTES` variables. The `openai` defaults are the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment) (errata 2026-12-21): `gpt-6-luna`, `gpt-6.2-sol` and `gpt-6.3-astra` in place of the gateway's haiku, sonnet and opus routes. A route may carry a reasoning effort (`low`, `medium`, `high`), used only by OpenAI routes.
   - A route is accepted only for a model in that provider's model list with a confirmed rate in its rates card (existing rule, A§10.2).
   - Tenants never choose or see models. They can turn AI features off, and owners and admins can configure their own endpoint and key.
-  - Further providers are Later ([KEY-05](./implementation/modules/22-provider-keys.md#key-05)).
+  - Further providers are Later ([KEY-05](./implementation/modules/09-ai-gateway-and-providers.md#key-05)).
 
 ### 13.4 Settings catalogue
 
@@ -863,7 +863,7 @@ The design extends the Day 1 provider split (`ai/llm/src/provider.ts`), which al
 
 **Why the server stores the key, not the browser.** AI jobs run in workers, survive restarts and resume from checkpoints, often after the browser has closed. A key that lived only in the browser would not reach them, and browser storage would expose it to any injected script. The key is entered once, over HTTPS, into a password field that the browser does not keep, and it exists only encrypted on the server.
 
-**Later (M2+).** Personal keys for one user, more provider types (for example Anthropic or Azure OpenAI), model choice by tenants, an egress proxy for workspace endpoints, a key-encryption-key rotation command, and spend caps set by the workspace ([KEY-05](./implementation/modules/22-provider-keys.md#key-05)).
+**Later (M2+).** Personal keys for one user, more provider types (for example Anthropic or Azure OpenAI), model choice by tenants, an egress proxy for workspace endpoints, a key-encryption-key rotation command, and spend caps set by the workspace ([KEY-05](./implementation/modules/09-ai-gateway-and-providers.md#key-05)).
 
 ---
 
@@ -1067,13 +1067,13 @@ Modules 16–22 come after the hackathon's modules 01–15, in this order ([modu
 
 | # | Module | Builds on | First increment others need |
 |---|---|---|---|
-| 16 | [Administration and configuration](./implementation/modules/16-administration.md) | 01, 07, 08 | The settings resolver and `req.ctx.config` (ADM-02) |
-| 17 | [Accounts and recovery](./implementation/modules/17-accounts.md) | 07, 16 | The email port (ACC-01) |
-| 18 | [Scale and operations](./implementation/modules/18-operations.md) | 01, 08, 16 | The worker role and fair dispatch (OPS-01, OPS-02), before approach sets open to all workspaces |
-| 19 | [Requirements and design review](./implementation/modules/19-requirements.md) | 04, 07, 10, 16 | Requirement documents and questions (REQ-02, REQ-03) |
-| 20 | [Architecture approaches and optimisation](./implementation/modules/20-approaches.md) | 03, 06, 08, 10, 11, 13, 18, 19 | Approach sets (APR-03) |
-| 21 | [Community posts](./implementation/modules/21-community.md) | 04, 16, 17, 20 | — |
-| 22 | [AI provider keys](./implementation/modules/22-provider-keys.md) | 07, 08, 09, 16, 18 | Per-job key selection (KEY-03) |
+| 16 | [Administration and configuration](./implementation/modules/07-settings-and-administration.md) | 01, 07, 08 | The settings resolver and `req.ctx.config` (ADM-02) |
+| 17 | [Accounts and recovery](./implementation/modules/06-accounts-workspaces-and-access.md) | 07, 16 | The email port (ACC-01) |
+| 18 | [Scale and operations](./implementation/modules/01-platform-and-operations.md) | 01, 08, 16 | The worker role and fair dispatch (OPS-01, OPS-02), before approach sets open to all workspaces |
+| 19 | [Requirements and design review](./implementation/modules/14-requirements-and-design-review.md) | 04, 07, 10, 16 | Requirement documents and questions (REQ-02, REQ-03) |
+| 20 | [Architecture approaches and optimisation](./implementation/modules/13-ai-decisions-and-approaches.md) | 03, 06, 08, 10, 11, 13, 18, 19 | Approach sets (APR-03) |
+| 21 | [Community posts](./implementation/modules/17-community-sharing.md) | 04, 16, 17, 20 | — |
+| 22 | [AI provider keys](./implementation/modules/09-ai-gateway-and-providers.md) | 07, 08, 09, 16, 18 | Per-job key selection (KEY-03) |
 
 **Entry criteria.** The hackathon's `release-1` is tagged. The Day 1 line and modules 01–15 are on `main`. The P1 slices M1 relies on are scheduled: IAM-09 (session list, admin reset links) and COL-08's relay part (before a second API process).
 
@@ -1132,10 +1132,10 @@ Reviewing the planned (hackathon) documents for this work found these mismatches
 
 | # | Mismatch | Where | Settle in |
 |---|---|---|---|
-| IN-1 | Who renames a workspace: owner and admin, or owner only. This document follows the identity guide (owner only) | [CONTRACTS §11.2](./implementation/CONTRACTS.md#112-planned-routes) `PATCH /api/workspaces/:id` versus the [identity guide](./implementation/modules/07-identity.md)'s permission matrix | IAM-04 |
-| IN-2 | Sign-up names the new workspace "<name>'s workspace", but the welcome step pre-fills "<first name>'s workspace" | [CONTRACTS §11.2](./implementation/CONTRACTS.md#112-planned-routes) `POST /api/auth/signup` versus the [onboarding guide](./implementation/modules/14-onboarding.md)'s first-run journey | IAM-03 or the onboarding welcome slice |
-| IN-3 | The Day 1 Vite dev proxy forwards `/api` without WebSocket support, so live editing at `/api/collab` will not pass through `pnpm dev` | `frontend/vite.config.ts` on the Day 1 line versus [COL-02](./implementation/modules/12-collaboration.md#col-02) | COL-02 |
+| IN-1 | Who renames a workspace: owner and admin, or owner only. This document follows the identity guide (owner only) | [CONTRACTS §11.2](./implementation/CONTRACTS.md#112-planned-routes) `PATCH /api/workspaces/:id` versus the [identity guide](./implementation/modules/06-accounts-workspaces-and-access.md)'s permission matrix | IAM-04 |
+| IN-2 | Sign-up names the new workspace "<name>'s workspace", but the welcome step pre-fills "<first name>'s workspace" | [CONTRACTS §11.2](./implementation/CONTRACTS.md#112-planned-routes) `POST /api/auth/signup` versus the [onboarding guide](./implementation/modules/15-onboarding-and-templates.md)'s first-run journey | IAM-03 or the onboarding welcome slice |
+| IN-3 | The Day 1 Vite dev proxy forwards `/api` without WebSocket support, so live editing at `/api/collab` will not pass through `pnpm dev` | `frontend/vite.config.ts` on the Day 1 line versus [COL-02](./implementation/modules/16-real-time-collaboration.md#col-02) | COL-02 |
 | IN-4 | `pnpm fixtures:api` and `pnpm llm:try` exist on the Day 1 line but are missing from the script list | [REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration) | The next REPO update |
 | IN-5 | [AGENTS.md](../AGENTS.md) says local environments never hold an LLM key, while the Day 1 `.env.example` allows a developer's own OpenAI key locally (never the team key) | AGENTS.md versus `.env.example` on the Day 1 line | The owner's decision |
 | IN-6 | Which close code a removed member's live connection gets. CONTRACTS §11.3 defines `4401` (not authenticated or another workspace) and `4403` (role lost) but not which one a removal uses. Recommended: `4403` | [CONTRACTS §11.3](./implementation/CONTRACTS.md#113-collaboration-protocol) | COL-02 |
-| IN-7 | How a failed store of the live document is handled while the database is unavailable. Recommended: keep the room's state in memory, retry the store with backoff, and show editors "Not saved" after 30 s | [Collaboration guide](./implementation/modules/12-collaboration.md), sync and persistence | COL-02 |
+| IN-7 | How a failed store of the live document is handled while the database is unavailable. Recommended: keep the room's state in memory, retry the store with backoff, and show editors "Not saved" after 30 s | [Collaboration guide](./implementation/modules/16-real-time-collaboration.md), sync and persistence | COL-02 |

@@ -1,16 +1,16 @@
 # Contracts · shared models, API, events, interfaces and database
 
-> **Planned freeze: Day 1 by 12:00.** This document specifies `core/domain` v1.0.0 (Zod schemas + inferred TypeScript types); it is not an implemented API. Types marked **[A§11.1]** are copied from ARCHITECTURE.md §11.1; **[GD]** fills in guide-level details. [A§14.5](../ARCHITECTURE.md#delivery-scope) sets delivery scope. A change to any contract follows §1.
+> **Planned freeze: [Stage 1](./ROADMAP.md#stage-1), tag `contracts-v1`.** This document specifies `core/domain` v1.0.0 (Zod schemas + inferred TypeScript types); it is not an implemented API. Types marked **[A§11.1]** are copied from ARCHITECTURE.md §11.1; **[GD]** fills in guide-level details. [A§14.5](../ARCHITECTURE.md#delivery-scope) sets delivery scope. A change to any contract follows §1.
 
 ## 1. Freeze and change process
 
 | Step | Rule |
 |---|---|
-| Freeze (D1 09:30–12:00) | E4 opens the `domain` PR from this file. E1 reviews engine/scenario/optimizer types, E2 reviews API and worker shapes, E3 reviews AI and job types, E4 reviews DB and errors. Merge = `domain@1.0.0`, tag `contracts-v1` |
-| Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, ROADMAP §2), three engine fixtures: `core/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `ai/fixtures/**` happy-path files; E4 commits `core/domain/fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
+| Freeze (Stage 1) | Module 01 Platform and operations (`core/domain` steward) opens the `domain` PR from this file ([PLT-02](./modules/01-platform-and-operations.md#plt-02)). Modules 03 Calculation engine and 12 Scenarios and optimisation review engine, scenario and optimizer types; 04 Canvas editor and projects and 05 Results and explanations review API and worker shapes; 09 AI gateway and providers and 11 AI draft and Advisor review AI types; 08 Jobs, events and tracing reviews job types; 01 reviews DB and errors. Merge = `domain@1.0.0`, tag `contracts-v1` |
+| Mocks (Stage 1, right after the freeze) | Module 03 Calculation engine commits three engine fixtures ([ENG-02](./modules/03-calculation-engine.md#eng-02)), and a second person reviews them for engine correctness (capacity rebalancing): `core/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). Module 09 AI gateway and providers commits the `ai/fixtures/**` happy-path files; module 01 Platform and operations commits `core/domain/fixtures/api/*.json` request/response samples ([PLT-05](./modules/01-platform-and-operations.md#plt-05)). Every fixture validates against its Zod schema in CI |
 | Change after freeze | A contract PR of its own, labelled `contract-change`: `core/domain`, its fixtures and this file only, approved by the owner of every affected module (CODEOWNERS) and merged before the implementations that need it ([module rules](./modules/README.md#43-contracts-and-contract-prs)). It bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
-| Breaking changes | Not allowed after D4 18:00 except to fix a P0 defect; then announced at stand-up with a migration note |
-| Verification | CI job `contracts` (owner E4): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
+| Breaking changes | Not allowed after the [Stage 4](./ROADMAP.md#stage-4) checkpoint except to fix a P0 defect; then announced to every affected module with a migration note |
+| Verification | CI job `contracts` (module 01 Platform and operations): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
 ## 2. Conventions
 
@@ -176,7 +176,7 @@ type VariantDef = {
 // (a Multi-AZ instance has two physical instances and one readable instance). An AWS-reference Multi-AZ SKU that already
 // includes its standby has factor 1.
 type DeploymentDef = { deployment: string;          // e.g. 'singleAz', 'multiAzInstance', 'multiAzCluster'
-                       priceSelector: string;       // which price IDs the deployment's meters resolve to (verified on D2)
+                       priceSelector: string;       // which price IDs the deployment's meters resolve to (verified in Stage 2)
                        physicalInstancesPerNode: number; readableInstancesPerNode: number; writeLatencyExtraMs: number;
                        billingFactor: { instance: number; storage: number; rationale: string } };
                        // chart lines × factor (A§5.15): singleAz 1/1; multiAzInstance 2/2; multiAzCluster 3/1 [A]
@@ -243,7 +243,7 @@ type BundleManifest = { engine: string; catalog: string; pricingSnapshot: string
 
 **Price arithmetic and selectability.**
 
-- **Chart units (A§5.15, A§8.9).** A chart entry's `unit` is the chart's "Per" column (`instance-month`, `instance-hour`, `1M requests`, `GB-month`, …), and its `basis` says how a meter converts usage into that unit before `walkTiers`. **Only `resourceMonth` divides resource-hours by 730.** `resourceHour` (`batch`, `pooler`, `etl`, `warehouse`) bills hours as they are. `perCount` divides counts by its size. `gb` and `gbMonth` bill GB as they are. CI checks every chart entry's `basis` against a fixed table of chart units. A reference entry takes its `basis` from E1's price map, checked against its AWS unit; for example, CloudFront HTTPS requests are `perCount` with size 10,000. A deployment's `billingFactor` multiplies the instance and storage quantities. A chart line therefore equals price × quantity exactly, which T-06 checks.
+- **Chart units (A§5.15, A§8.9).** A chart entry's `unit` is the chart's "Per" column (`instance-month`, `instance-hour`, `1M requests`, `GB-month`, …), and its `basis` says how a meter converts usage into that unit before `walkTiers`. **Only `resourceMonth` divides resource-hours by 730.** `resourceHour` (`batch`, `pooler`, `etl`, `warehouse`) bills hours as they are. `perCount` divides counts by its size. `gb` and `gbMonth` bill GB as they are. CI checks every chart entry's `basis` against a fixed table of chart units. A reference entry takes its `basis` from the catalog's price map (`data/price-map.json`, module 02), checked against its AWS unit; for example, CloudFront HTTPS requests are `perCount` with size 10,000. A deployment's `billingFactor` multiplies the instance and storage quantities. A chart line therefore equals price × quantity exactly, which T-06 checks.
 - **Free allowances.** Only `chart.scheduler` (first 14 million runs) and `chart.auth` (first 10,000 monthly active users) have one, written as a zero-priced first tier: `[{ from: 0, unitPriceUsd: "0" }, { from: 14, unitPriceUsd: "1.00" }]` in millions of runs and `[{ from: 0, unitPriceUsd: "0" }, { from: 10000, unitPriceUsd: "0.02" }]` in users. Usage is aggregated per project before the walk, so the allowance applies once.
 - **One `PricingProvider`.** `PricingProvider` (`price`, `walkTiers`, `extendLine`, all `bigint` micro-USD) lives in `core/catalog`. It is the single implementation used by the engine, optimizer, scenarios, quality (G7) and the server's palette prices. A§4.4 (errata 2026-12-18) lets those pure packages import `catalog`; bundles still arrive as parameters.
 - **Selectable variants.** A variant is selectable in the palette only if the catalog data check passes for it:
@@ -619,7 +619,7 @@ type SearchSummary = {
 
 **Retry versus continuation** (finding 15):
 
-- **Retry** is attempt 2 of the same job ([Jobs: job system](./modules/08-jobs.md#job-system)). It resumes from the last persisted `checkpoint` record with the **same** `slice` and the **stored** `remaining`, never refilled, so a crash cannot buy extra work. A position re-evaluated after that checkpoint is recognised by `(job, branch, position)` and is neither stored nor streamed twice.
+- **Retry** is attempt 2 of the same job ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)). It resumes from the last persisted `checkpoint` record with the **same** `slice` and the **stored** `remaining`, never refilled, so a crash cannot buy extra work. A position re-evaluated after that checkpoint is recognised by `(job, branch, position)` and is neither stored nor streamed twice.
 - **Continuation** is a new `continue` job. It inherits every pin of the job it resumes (`resumeOf`): the requirement revision, proposal, basis, baseline run, destination head and scope. It runs under the scope's stored `policy`, never a policy rebuilt from the project, so a search started from an unapplied draft keeps the draft's policy (errata 2026-12-19). It loads `CoverageRecord.continuation` and rejects with `409 E_PROOF_STALE` only if the stored policy no longer hashes to `policyDigest`, `scopeId` or `spaceDigest` differ, `versions` differ (a new engine, catalog, pricing, assumptions or knowledge version), or the running `build.sha` differs from the scope's `buildSha` (a new release). A change to the project's head or requirement since then is caught at apply, as for any Architect result. It runs slice + 1 with fresh `remaining = limits.maxEvaluations`, never revisits a covered position and makes no model call.
 - **G9** accepts a certificate only if the `covered` ranges of all slices tile every branch's positions exactly once and every position has exactly one evidence row.
 - **`stopReason: 'unpriced'`** offers no continuation: the same snapshot cannot price the unresolved candidates.
@@ -668,7 +668,7 @@ type PresetNumber = { value: number; rationale: string } | { input: PatternInput
 type EdgePreset = { share?: { read?: PresetNumber; write?: PresetNumber }; callsPerRequest?: PresetNumber;
                     retry?: { maxRetries: number; failureRate: PresetNumber } };
 type SinkPreset = { rateLimitRps?: PresetNumber; sendRatePerSec?: PresetNumber; baseLatencyMs?: PresetNumber };
-// [GD] Knowledge links (errata 2026-12-19), the only paths retrieve() follows (A§10.4.2, modules/06-knowledge.md, knowledge artefacts):
+// [GD] Knowledge links (errata 2026-12-19), the only paths retrieve() follows (A§10.4.2, modules/10-knowledge-and-policy-checks.md, knowledge artefacts):
 //   active traits → rules whose `when` traits are all active; confirmed capability → its `ruleIds` (even without the trait)
 //   rule (MUST/SHOULD) → `patternIds` that satisfy it; rule (MUST_NOT) → `patternIds` it excludes; capability → `patternIds`
 //   rule → `factIds`; pattern → its own `facts` + `requiredFactIds` → applicability filter (`variants`, `conditions`)
@@ -923,12 +923,12 @@ type Job = {
   basisId: string | null; requirementRev: number | null;            // pinned at submission [GD-22]
   basis: BasisRequest | null;   // the wire basis the job was submitted with (input.basis), so a reopened editor can compare it with its view
   baselineRunId: string | null; destinationHeadVersionId: string | null;   // Architect baseline and apply target (JobContext)
-  attempt: number;                                                  // current attempt (part of the ownership check, modules/08-jobs.md, job system)
+  attempt: number;                                                  // current attempt (part of the ownership check, modules/08-jobs-events-and-tracing.md, job system)
   search?: SearchResult;
   error: { code: string; message: string } | null;
   createdAt: string; startedAt: string | null; finishedAt: string | null;
 };
-// [GD] what the runner hands to a pipeline, and what the pipeline must return (§8, modules/08-jobs.md, job system)
+// [GD] what the runner hands to a pipeline, and what the pipeline must return (§8, modules/08-jobs-events-and-tracing.md, job system)
 type JobContext = {
   jobId: string; projectId: string; kind: JobKind; input: JobInput; tags: string[];
   baseVersionId: string | null; basis: ScenarioBasis | null;
@@ -942,7 +942,7 @@ type JobContext = {
   // run; from_proposal → the draft proposal's run; from_numbers → the generic B.1 doc with the given numbers. Never a version.
   baseline: { input: EngineInput; inputHash: string; runId: string; source: 'basis' | 'proposal' | 'generic_b1' } | null;
   destinationHeadVersionId: string | null;                          // the project head pinned at submission (apply target)
-  attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/08-jobs.md, job system for the recovery rule
+  attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/08-jobs-events-and-tracing.md, job system for the recovery rule
   remaining: { llmCalls: number; repairs: number; searchEvaluations: number };   // charged at dispatch, kept across attempts
   checkpoint: Record<string, unknown>;                              // completed step IDs and their stored results
   signal: AbortSignal;                                              // aborted on cancel, lost ownership or deadline
@@ -950,7 +950,7 @@ type JobContext = {
 type JobOutcome = { status: 'succeeded' | 'degraded' | 'failed' | 'blocked';
                     result: Job['result']; search?: SearchResult; error?: { code: string; message: string } };
 // [GD] What a pipeline may yield (finding N3). The runner assigns `seq`, appends inside the job's ownership check and writes
-// `result` and `done` with the terminal status in one transaction (finalise, modules/08-jobs.md, job system). `llm_call`, `engine_run` and
+// `result` and `done` with the terminal status in one transaction (finalise, modules/08-jobs-events-and-tracing.md, job system). `llm_call`, `engine_run` and
 // `candidate` are appended by the adapter that stores the underlying row, in the same transaction (§8).
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type PipelineEvent = DistributiveOmit<Extract<JobEvent, { type: 'stage' | 'progress' | 'gate' | 'partial_result' | 'error' }>, 'seq'>;
@@ -986,8 +986,8 @@ type TraceSpan = { spanId: string; traceId: string; parentId: string | null; job
                            attemptedRetries: number | null; attemptedFallbacks: number | null;   // x-litellm-attempted-retries / -fallbacks
                            costSource: 'proxy' | 'usage_rates' | null } };   // proxy = x-litellm-response-cost; null = unknown
 // [GD, errata 2026-12-19] ai/llm/config/rates.json, the rate and bound card. It is built into the image, so rc-1 carries the
-// D5 12:30 commit and later confirmations reach release-1 (LLM-05, was E3-D5A-02). Every probed or routed model needs a sourced rate,
-// even under hard caps, but rates alone never authorise a paid call (modules/09-llm.md, client specification): the model also needs its billingBound (source 1),
+// confirmations in the rc-1 candidate commit and later confirmations reach release-1 (LLM-05). Every probed or routed model
+// (each model named in LLM_MODEL_ROUTES) needs a sourced rate, even under hard caps, but rates alone never authorise a paid call (modules/09-ai-gateway-and-providers.md, LLM client specification): the model also needs its billingBound (source 1),
 // or the card needs hardCaps (source 2). Values are organiser-confirmed or read from the proxy's GET /v1/model/info, each with its
 // source and date; null until then.
 type RatesCard = {
@@ -1004,7 +1004,7 @@ type RatesCard = {
           | { mode: 'single_key'; capUsd: number; failClosed: true; source: string; confirmedAt: string }
           | null;                                       // failClosed: LiteLLM's reservation plus fail_closed_budget_enforcement
   // [GD, errata 2026-12-19] The organisers' written confirmation that the proxy omits x-litellm-attempted-retries and
-  // x-litellm-attempted-fallbacks only when they are 0. Without it an omitted header is unknown, never 0 (modules/09-llm.md, client specification).
+  // x-litellm-attempted-fallbacks only when they are 0. Without it an omitted header is unknown, never 0 (modules/09-ai-gateway-and-providers.md, LLM client specification).
   proxyHeaders: { omittedAttemptCountsMeanZero: true; source: string; confirmedAt: string } | null;
 };
 type BudgetSummary = { limitMicroUsd: 10000000; spentMicroUsd: number; reservedMicroUsd: number;
@@ -1051,7 +1051,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
                          evidence: ReplayEvidence; traceId: string; createdAt: string };
 ```
 
-**Input ceiling (A§10.2).** A single confirmed, finite, nonnegative USD-per-million input/output pair per model must cover the entire permitted range. Before each dispatch, including probe, retry, repair and fallback, enforce **≤ 100,000 prompt tokens** on the complete request. Over-limit → `E_CONTEXT_LIMIT` before reservation or transport. Do not use an estimate as proof of the ceiling. [LLM: client specification](./modules/09-llm.md#llm-client-specification) defines the separate billing and input checks.
+**Input ceiling (A§10.2).** A single confirmed, finite, nonnegative USD-per-million input/output pair per model must cover the entire permitted range. Before each dispatch, including probe, retry, repair and fallback, enforce **≤ 100,000 prompt tokens** on the complete request. Over-limit → `E_CONTEXT_LIMIT` before reservation or transport. Do not use an estimate as proof of the ceiling. [LLM: client specification](./modules/09-ai-gateway-and-providers.md#llm-client-specification) defines the separate billing and input checks.
 
 ## 4. Error model
 
@@ -1100,33 +1100,33 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `E_GRAPH_TOO_LARGE`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_ENGINE_TIMEOUT`, `E_ACCESS_DENIED`, `E_UNAUTHENTICATED`, `E_NOT_FOUND`, `E_RATE_LIMITED`, `E_VALIDATION`, `E_GRAPH_INVALID`, `E_BAD_REQUEST`, `E_PAYLOAD_TOO_LARGE`, `E_UNAVAILABLE`, `E_INTERNAL` [GD] | HTTP | server | See the table above |
 | `E_PLAN_INVALID`, `E_SCHEMA_INVALID`, `E_CLAIMS_WITHHELD`, `E_BUDGET_BLOCKED`, `E_GATEWAY_UNAVAILABLE`, `E_REFUSED`, `E_INCOMPLETE_RESPONSE` [GD] | Job error / gate detail | `ai`, `llm`, `quality` | Invalid plan (nothing executes); invalid model output after repairs; withheld claims; budget block; gateway down; refusal; truncation |
 | `E_MOVE_PRECONDITION`, `E_MOVE_BLOCKED`, `E_MOVE_UNKNOWN` [GD] | Candidate reason | `optimizer` | Move not applicable, blocked by a requirement, or unknown |
-| `E_LEASE_EXPIRED`, `E_DEADLINE` [GD] | Job error | server job runner | The lease expired, or an attempt overran its deadline, on the last allowed attempt. The job is finalised explicitly; checked proposals and a search's `INCOMPLETE` frontier are kept ([Jobs: job system](./modules/08-jobs.md#job-system)) |
-| `E_STALE_ATTEMPT` [GD] | Internal (logged) | server job runner | A write, renewal or new unit of work refused because its attempt no longer owns the job (status, owner, lease or deadline, [Jobs: job system](./modules/08-jobs.md#job-system)) |
+| `E_LEASE_EXPIRED`, `E_DEADLINE` [GD] | Job error | server job runner | The lease expired, or an attempt overran its deadline, on the last allowed attempt. The job is finalised explicitly; checked proposals and a search's `INCOMPLETE` frontier are kept ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
+| `E_STALE_ATTEMPT` [GD] | Internal (logged) | server job runner | A write, renewal or new unit of work refused because its attempt no longer owns the job (status, owner, lease or deadline, [Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
 | `E_UNSAVED_EDITS`, `E_PROOF_STALE` [GD] | HTTP 409 | server apply | Apply needs a saved, current editor state; an Architect proof cannot be reused after its base, requirement or scope changed |
 | `E_RATES_UNCONFIRMED`, `E_LEDGER_UNRECONCILED`, `E_BOUND_EXCEEDED`, `E_ROUTE_UNAVAILABLE` [GD] | Job error (`blocked`) | `llm` budget, ledger, routes | No confirmed bound for a paid call: neither confirmed rates with a confirmed billing bound nor a hard cap that fits (A§10.2); T1 opening balance not reconciled yet; an earlier call cost more than its reservation, so paid calls are held until reviewed; the task's profile has no qualified, listed model, or discovery hasn't succeeded (A§2.2, errata 2026-12-19) |
 | `E_REPLAY_MISMATCH` [GD] | Job error (`failed`); HTTP 409 on publish | server replay | Recorded evidence no longer matches (release, bundles, prompts, the question's digest, or a re-evaluated evidence hash), or a recording of another release is published; never falls back to a live call |
 
 ## 5. REST API (`/api`)
 
-**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/session`, `/api/meta` and the health checks requires a valid session cookie. Every project-scoped route checks the session's scope against `projects.access_scope` and answers `404 E_NOT_FOUND` for foreign IDs [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). **Route owner: E4** for every endpoint; the service column names the package that does the work. TanStack Query keys used by `frontend` are given per endpoint.
+**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/session`, `/api/meta` and the health checks requires a valid session cookie. Every project-scoped route checks the session's scope against `projects.access_scope` and answers `404 E_NOT_FOUND` for foreign IDs [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
 
 **Examples are illustrative, not fixtures** (errata 2026-12-19). In the JSON blocks below, `//` lines annotate, one block may hold several examples, and an unquoted `…` marks abridged fields or values, so some examples don't parse as written. The planned executable samples belong in `core/domain/fixtures/api/*.json`, parsed with their Zod schemas by the contracts job (§10 check 1).
 
-| # | Method and path | Service (owner) | Query key (web) |
+| # | Method and path | Service (module) | Query key (web) |
 |---|---|---|---|
-| 5.1 | `POST /api/session`, `GET /api/session`, `DELETE /api/session` | server access (E4) | `['session']` |
-| 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta` | server (E4) | `['meta']` |
-| 5.3 | `GET /api/catalog`, `/api/catalog/capacity`, `/api/catalog/latency`, `/api/pricing/:snapshotId`, `/api/reference`, `/api/knowledge/cards/:id`, `/api/preview-bundle` | catalog, knowledge (E1, E4) | `['catalog']`, `['reference']`, `['card', id]`, `['previewBundle']` |
-| 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (E4) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
-| 5.5 | `POST /api/projects/:id/versions`, `GET /api/projects/:id/versions`, `GET /api/versions/:vid`, `GET /api/versions/:a/diff/:b`, `PUT /api/projects/:id/head` | server + engine (E4, E1) | `['versions', projectId]`, `['version', vid]` |
-| 5.6 | `POST /api/engine/runs`, `GET /api/engine/runs/:runId`, `GET /api/engine/runs/:runId/derivations` | engine (E1) via server (E4) | `['run', runId]`, `['derivation', runId, pointer]` |
-| 5.7 | `POST /api/scenarios/surge`, `/scaling`, `/swap`, `/compare`, `GET /api/scenarios/:id` | scenarios (E1) via server (E4) | `['scenario', id]` |
-| 5.8 | `POST /api/jobs`, `GET /api/jobs/:id`, `GET /api/jobs/:id/events` (SSE), `POST /api/jobs/:id/cancel`, `POST /api/jobs/:id/apply` | jobs (E4) + ai (E3) | `['job', id]` |
-| 5.9 | `GET /api/advisor/threads/:id`, `GET /api/reports/:id`, `GET /api/findings` | server read models (E4) | `['thread', id]`, `['report', id]`, `['findings', projectId, target]` |
-| 5.10 | `GET /api/traces/:traceId`, `GET /api/traces/:traceId/spans/:spanId/prompt`, `GET /api/projects/:id/traces`, `GET /api/budget` | tracing (E4) | `['trace', id]`, `['prompt', spanId]`, `['traces', projectId]`, `['budget']` |
-| 5.11 | `POST /api/import` (export is client-side, `ArchitectureExport` §3.1) | server + engine (E4, E1) | — |
-| 5.12 | `GET /api/search/scopes/:scopeId`, `GET /api/search/coverage/:coverageId`, `GET /api/search/certificates/:certificateId` | optimizer records (E1) via server (E4) | `['scope', id]`, `['coverage', id]`, `['certificate', id]` |
-| 5.13 | `GET /api/recordings`, `POST /api/recordings`, `POST /api/recordings/:id/publish` | server replay (E4) | `['recordings']` |
+| 5.1 | `POST /api/session`, `GET /api/session`, `DELETE /api/session` | server access (06) | `['session']` |
+| 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta` | server (01) | `['meta']` |
+| 5.3 | `GET /api/catalog`, `/api/catalog/capacity`, `/api/catalog/latency`, `/api/pricing/:snapshotId`, `/api/reference`, `/api/knowledge/cards/:id`, `/api/preview-bundle` | catalog, knowledge (02, 10) | `['catalog']`, `['reference']`, `['card', id]`, `['previewBundle']` |
+| 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
+| 5.5 | `POST /api/projects/:id/versions`, `GET /api/projects/:id/versions`, `GET /api/versions/:vid`, `GET /api/versions/:a/diff/:b`, `PUT /api/projects/:id/head` | server + engine (04, 03) | `['versions', projectId]`, `['version', vid]` |
+| 5.6 | `POST /api/engine/runs`, `GET /api/engine/runs/:runId`, `GET /api/engine/runs/:runId/derivations` | engine (03) via server (01) | `['run', runId]`, `['derivation', runId, pointer]` |
+| 5.7 | `POST /api/scenarios/surge`, `/scaling`, `/swap`, `/compare`, `GET /api/scenarios/:id` | scenarios (12) via server (01) | `['scenario', id]` |
+| 5.8 | `POST /api/jobs`, `GET /api/jobs/:id`, `GET /api/jobs/:id/events` (SSE), `POST /api/jobs/:id/cancel`, `POST /api/jobs/:id/apply` | jobs (08) + ai (11, 13) | `['job', id]` |
+| 5.9 | `GET /api/advisor/threads/:id`, `GET /api/reports/:id`, `GET /api/findings` | server read models (08; findings 10) | `['thread', id]`, `['report', id]`, `['findings', projectId, target]` |
+| 5.10 | `GET /api/traces/:traceId`, `GET /api/traces/:traceId/spans/:spanId/prompt`, `GET /api/projects/:id/traces`, `GET /api/budget` | tracing (08) | `['trace', id]`, `['prompt', spanId]`, `['traces', projectId]`, `['budget']` |
+| 5.11 | `POST /api/import` (export is client-side, `ArchitectureExport` §3.1) | server + engine (04, 03) | — |
+| 5.12 | `GET /api/search/scopes/:scopeId`, `GET /api/search/coverage/:coverageId`, `GET /api/search/certificates/:certificateId` | optimizer records (12) via server (01) | `['scope', id]`, `['coverage', id]`, `['certificate', id]` |
+| 5.13 | `GET /api/recordings`, `POST /api/recordings`, `POST /api/recordings/:id/publish` | server replay (08) | `['recordings']` |
 
 ### 5.1 Session
 
@@ -1152,7 +1152,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
 |---|---|
 | `GET /healthz` | `200 {"status":"ok"}` while the process is alive |
 | `GET /readyz` | `200 {"status":"ready","checks":{"db":"ok","migrations":"ok","bundles":"ok","jobRunner":"ok","ledgerOpening":"ok"}}`; `503` with the failing check named (bundle digest mismatch, migrations pending, pg-boss not started when `ROLE` includes worker, and on `crest` the T1 opening balance not yet recorded — paid calls stay disabled until it is, §5.10) |
-| `GET /api/meta` | See below. Never returns gateway URLs, keys, CA paths or model routes |
+| `GET /api/meta` | See below. Never returns gateway URLs, keys, CA paths or model routes (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `LLM_CA_BUNDLE`, `LLM_MODEL_ROUTES`) |
 
 ```json
 { "appEnv": "preview", "role": "all", "aiMode": "simulated", "reviewAutoRun": true, "routesVerified": null,
@@ -1190,11 +1190,11 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
   "moves": [ { "moveId": "apigw_to_alb", "precondition": "…", "addresses": ["cost", "quota"], "searchedBy": ["enumerator", "checklist"], "inProof": true, "params": {} } ] }
 ```
 
-- `palettePrices` are computed server-side at startup from the default tier and default deployment for one 730-hour month (chart line × `billingFactor`) with `PricingProvider` (E1 code); a variant whose default tier lacks a price shows `monthlyMicroUsd: null` and the missing price ID, never zero (G7).
+- `palettePrices` are computed server-side at startup from the default tier and default deployment for one 730-hour month (chart line × `billingFactor`) with `PricingProvider` (module 02 code); a variant whose default tier lacks a price shows `monthlyMicroUsd: null` and the missing price ID, never zero (G7).
 - `selectable` is computed by `loadBundles` from the §3.2 completeness check. It is derived, not authored data, and not part of any digest. The palette makes only selectable `P0`/`P0-lite` variants draggable.
 - **`GET /api/catalog/capacity`** → `{ "version": "…", "entries": CapacityEntry[] }`; **`GET /api/catalog/latency`** → `{ "version": "…", "entries": LatencyEntry[] }`.
 - **`GET /api/pricing/:snapshotId`** → `PricingSnapshot & { digest }`; unknown ID → `404 E_NOT_FOUND`.
-- **`GET /api/reference`** → `{ "formulas": [{ "formulaId": "util.primaryReplica", "title": "Primary utilisation", "expression": "λw/μw + λr/μr", "section": "A§8.7" }], "assumptions": AssumptionEntry[], "capacity": CapacityEntry[], "latency": LatencyEntry[], "pricing": { "snapshotId": "…", "retrievedAt": "…", "entries": 312 } }` (generated by `tools/docs-gen` data, E4).
+- **`GET /api/reference`** → `{ "formulas": [{ "formulaId": "util.primaryReplica", "title": "Primary utilisation", "expression": "λw/μw + λr/μr", "section": "A§8.7" }], "assumptions": AssumptionEntry[], "capacity": CapacityEntry[], "latency": LatencyEntry[], "pricing": { "snapshotId": "…", "retrievedAt": "…", "entries": 312 } }` (generated by `tools/docs-gen` data, module 02).
 - **`GET /api/knowledge/cards/:id`** → `ComponentCard | PatternCard` (facts include `sourceUrl`); unknown → 404.
 - **`GET /api/preview-bundle`** (ETag = combined digest) → exactly the worker's `PreviewBundle` (§7), versioned as one unit: `{ "version": "pb-…", "digest": "…", "bundles": { "catalog": CatalogBundle, "pricing": PricingSnapshot & { digest }, "assumptions": AssumptionsBundle }, "knowledge": KnowledgeSubset }`. The route's Zod schema **is** `PreviewBundle`, so the committed `core/domain/fixtures/api/preview-bundle.json` passes `init()` unchanged (finding 14). The worker checks the digests against `/api/meta`. Server-only and never in the bundle: COST-04/06 counterfactuals, G10 search, reviewer R1, scenario persistence and anything that needs another run (§7).
 
@@ -1227,7 +1227,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
   - **Validation:** `name` is trimmed and control characters are stripped. Empty → `422 E_VALIDATION`; over 60 code points → `422 E_TEXT_LIMIT`.
   - **Scope:** only a project in the caller's own scope. A seeded sample (read-only, [GD-5]) or another scope's project → `404 E_NOT_FOUND`.
   - **No version.** A rename creates no version and changes no hash. The document's `name` follows the project name on the next save and on export.
-- **Duplicate (P1)** has no route of its own. The client runs the leave sequence's drain ([Editor: state and data flow](./modules/04-editor.md#state-and-data-flow) step 8) to save pending edits, builds the head's `ArchitectureExport` (§3.1) and calls `POST /api/import` with `projectId: null` and the new name (§5.11).
+- **Duplicate (P1)** has no route of its own. The client runs the leave sequence's drain ([Editor: state and data flow](./modules/04-canvas-editor-and-projects.md#state-and-data-flow) step 8) to save pending edits, builds the head's `ArchitectureExport` (§3.1) and calls `POST /api/import` with `projectId: null` and the new name (§5.11).
   - **Name:** the original truncated to 53 code points plus " (copy)", so it stays within 60.
   - **State after the drain:** the menu item is already disabled while the diagram is invalid, and the client reads the saved head's state again as the final guard. `invalid` stops with "Fix the graph issues before duplicating", because imports reject invalid graphs. `pending` duplicates with `verification: null`, and the import evaluates the graph itself. `verified` duplicates with its hashes.
   - The copy starts with one version (origin `import`), the head's input origins and the requirement with its confirmed state.
@@ -1256,7 +1256,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
                     "dropped": 0 } }
 ```
 
-- **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision ([Editor: state and data flow](./modules/04-editor.md#state-and-data-flow)).
+- **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision ([Editor: state and data flow](./modules/04-canvas-editor-and-projects.md#state-and-data-flow)).
 - **`inputOrigins`** are stored with the version (`graph_versions.input_origins`). They are excluded from the engine hash.
 - **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4).
   - **Durable before acknowledged** (finding 24). The spans are inserted as `trace_spans` (kind `engine`, `attrs.site = "browser"`) **in the same transaction** as the version, so a `201` always means they are stored. A crash before the commit loses the whole save, and the client resends it.
@@ -1455,7 +1455,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 - **Editor generation** (finding 16). Jobs started from the editor send `clientRev` after flushing autosave. The server stores it with the job and its proposal, and the client keeps `{jobId → clientRev, basis}` for the apply checks below.
 - **Rate limits.** LLM-using kinds (not `alternatives`, `continue` or replays): 10 per 10 minutes per session and per IP; at most 2 concurrent LLM jobs per process (A§12.1). The check runs before the insert, so after `429 E_RATE_LIMITED` a client waits for `Retry-After` and resubmits with the same idempotency key (errata 2026-12-19).
 - **Idempotency.** Unique `(projectId, kind, idempotencyKey)`. The same key with the same pinned base, input digest and confirmed-requirement revision → `200` with the existing job. Anything different → `409 E_IDEMPOTENCY_CONFLICT`.
-- **Single insert, durable dispatch.** The job row is inserted once, as `queued`, in the same transaction that pins `basisId` and `requirementRev` [GD-22]. That row is the transactional outbox: a dispatcher sends it to the queue, so a crash between commit and send loses nothing ([Jobs: job system](./modules/08-jobs.md#job-system)).
+- **Single insert, durable dispatch.** The job row is inserted once, as `queued`, in the same transaction that pins `basisId` and `requirementRev` [GD-22]. That row is the transactional outbox: a dispatcher sends it to the queue, so a crash between commit and send loses nothing ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)).
 - **Budget at paid dispatch only.** Submission is never budget-gated. The budget is checked when a paid model attempt is reserved (A§10.2): a reservation that cannot fit moves the job to `blocked` with `E_BUDGET_BLOCKED`, after delivering any deterministic results already produced.
   - `alternatives`, `continue` and replays make no paid calls and never touch the ledger.
   - Jobs created by a `judge` session are tagged `demo` by the server; clients cannot set tags [GD-21].
@@ -1493,7 +1493,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
    - Mark the proposal `applied`.
 5. Undo moves the head back and restores the requirement pointer as in §5.5.
 
-**Client checks around apply** ([Editor: state and data flow](./modules/04-editor.md#state-and-data-flow), finding 16). The client records `clientRev` and the effective basis when it starts a job. Before calling apply it flushes autosave and checks again: a changed head, requirement or basis shows the diff instead of calling. On the `201` it compares the echoed `clientRev` with its current one. Edits typed during the call (`rev > clientRev`) are rebased by entity ID onto the new version and stay pending; they are never overwritten. A proof or a scale option computed at another basis is never reused.
+**Client checks around apply** ([Editor: state and data flow](./modules/04-canvas-editor-and-projects.md#state-and-data-flow), finding 16). The client records `clientRev` and the effective basis when it starts a job. Before calling apply it flushes autosave and checks again: a changed head, requirement or basis shows the diff instead of calling. On the `201` it compares the echoed `clientRev` with its current one. Edits typed during the call (`rev > clientRev`) are rebased by entity ID onto the new version and stay pending; they are never overwritten. A proof or a scale option computed at another basis is never reused.
 
 ### 5.9 AI read models
 
@@ -1564,9 +1564,9 @@ All three are project-scoped (`404` otherwise) and immutable once written. `Spac
 |---|---|
 | Transport | `content-type: text/event-stream`; `cache-control: no-cache`; `x-accel-buffering: no`; Caddy configured not to buffer |
 | Framing | `id: <seq>` · `event: <type>` · `data: <JSON of JobEvent.data>` · blank line |
-| Sequence | `seq` is allocated by one counter per job (`jobs.last_seq`, incremented in the same transaction that inserts the `job_events` row), so writers never collide or leave gaps; a rolled-back append also rolls back its number. Only the attempt that owns the job may append: every append runs inside the ownership check (running status, attempt, owner, unexpired lease and deadline, [Jobs: job system](./modules/08-jobs.md#job-system)) |
+| Sequence | `seq` is allocated by one counter per job (`jobs.last_seq`, incremented in the same transaction that inserts the `job_events` row), so writers never collide or leave gaps; a rolled-back append also rolls back its number. Only the attempt that owns the job may append: every append runs inside the ownership check (running status, attempt, owner, unexpired lease and deadline, [Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
 | Order and replay | On connect the server authorises the project, **subscribes first**, then catches up from the durable cursor: every event with `seq > Last-Event-ID` (header or `?lastEventId=`). Each wake-up **and each heartbeat** re-queries `seq > lastSent`; events are deduplicated by `seq`, so an event committed between the catch-up query and the subscription is never lost |
-| Terminal state | The final job status, its `result` and its `done` event are written **once**, in one transaction, by `finalise()` ([Jobs: job system](./modules/08-jobs.md#job-system)). A stream whose cursor already includes `done` closes immediately, including a reconnect after the final ID |
+| Terminal state | The final job status, its `result` and its `done` event are written **once**, in one transaction, by `finalise()` ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)). A stream whose cursor already includes `done` closes immediately, including a reconnect after the final ID |
 | Heartbeat | A comment line `: ping` every 15 s (also triggers the re-query above) |
 | Termination | After `done` the server closes the stream; clients must not reconnect after `done` |
 | Content rule | Metadata, verified candidates and validated content only. Never raw model text, tool arguments or unverified prices, including during replay (A§7.4) |
@@ -1629,32 +1629,32 @@ interface PreviewWorkerApi {
 
 ## 8. Package interfaces (frozen with `domain` v1, A§11.5)
 
-| Signature | Package (owner) | Called by |
+| Signature | Package (module) | Called by |
 |---|---|---|
-| `evaluate(input: EngineInput, bundles: Bundles): EngineResult` | engine (E1) | worker, server, scenarios, optimizer, eval |
-| `canonicalise(input, bundles): { json: string; inputHash: string }` | engine (E1) | server (run cache), eval |
-| `explain(result: ValidResult, pointer: string): Derivation` | engine (E1) | server derivations route, worker |
-| `validate(doc, bundles): Issue[]` (G1, G2) | engine (E1) | server saves, ai (draft repair), import |
-| `crossCheckExtraction(text, spec): G0Report` | quality (E3) | ai draft/advisor |
-| `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` | knowledge (E4; the `apigw_to_alb` predicate by E1) | quality G4, scenarios eligibility, optimizer search, worker |
-| `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (E4) | ai draft, server project view, worker |
-| `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (E1 engine-facing rules, E4 catalogue data) | worker, server saves, ai |
-| `ground(claims, ctx): GroundingReport` (G6, G7, G8) | quality (E3) | ai pipelines |
-| `sizeAll(input, target, bundles, policy): SizingResult` — always returns a valid `asBuilt` | optimizer (E1) | scenarios, ai draft, Architect, sample builder |
-| `applyMove(doc, move): ArchitectureDoc \| MoveError` — new edges from `edgeId()` | optimizer (E1) | optimizer, ai Architect merge, scenarios swap |
-| `declareSpace(baseline, request, bundles, policy): SearchSpace` | optimizer (E1) | server (`declareScope` port) |
-| `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>` (pure) | optimizer (E1) | server `search` port in Piscina (Architect, alternatives, continue) |
-| `surge(basis, spec, bundles, policy)`, `scaling(basis, nodeId, bundles, policy)`, `swap(basis, target, bundles, policy)`, `compare(target, options, bundles, policy)` → `ScenarioComputation` (pure: no IDs, no clock) | scenarios (E1) | server scenario service (assigns IDs, persists): the §5.7 routes and the `scenarios` port |
-| `nextAction(target, assess): NextAction` (A§9.7.1) | scenarios (E1) | compare |
-| `deriveTraits(spec, doc, workload): TraitId[]` | knowledge (E4) | ai, quality |
-| `policyFor(requirement, locks, k)`, `proposedPolicy(confirmed, extracted, k)` → `PolicyContext`; `policyDigest(policy)` [GD] | knowledge (E4) | server (per job and per scenario request; the proposal store, claim and replay for the digest), worker, ai draft |
-| `retrieve(request: RetrievalRequest, approved: Knowledge): KnowledgeContext` | knowledge (E4; task keys with E3) | ai pipelines (through the port), eval (T-22) |
-| `conceptCatalog(approved: Knowledge): ConceptCatalogEntry[]` [GD] | knowledge (E4) | `advisor_plan` context and plan validation (E3), eval (T-22) |
-| `resolveEdgeRule(rules, source, target, mode?)`, `PricingProvider` | catalog (E1) | engine (V3, cost), web canvas, DSL parser, server |
-| `edgeId(source, target, taken)`, `toBasisRequest(view)` | domain (E4 steward) | web canvas, DSL parser, optimizer rewrites; every basis request |
-| `LLMClient.call<T>(req): Promise<LLMResult<T>>` | llm (E3) | ai pipelines, `tools/probe` |
-| `buildDeps(job: JobContext): PipelineDeps` — the asynchronous ports below | server (E4) | job runner |
-| `runDraft`, `runAdvise`, `runReport`, `runArchitect`, `runReview` `(job: JobContext, deps: PipelineDeps): AsyncGenerator<PipelineEvent, JobOutcome>` | ai (E3) | job runner (E4) |
+| `evaluate(input: EngineInput, bundles: Bundles): EngineResult` | engine (03) | worker, server, scenarios, optimizer, eval |
+| `canonicalise(input, bundles): { json: string; inputHash: string }` | engine (03) | server (run cache), eval |
+| `explain(result: ValidResult, pointer: string): Derivation` | engine (03) | server derivations route, worker |
+| `validate(doc, bundles): Issue[]` (G1, G2) | engine (03) | server saves, ai (draft repair), import |
+| `crossCheckExtraction(text, spec): G0Report` | quality (11) | ai draft/advisor |
+| `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` | knowledge (10; the `apigw_to_alb` predicate by 12) | quality G4, scenarios eligibility, optimizer search, worker |
+| `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (10) | ai draft, server project view, worker |
+| `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (10; engine-facing rules reviewed by 03) | worker, server saves, ai |
+| `ground(claims, ctx): GroundingReport` (G6, G7, G8) | quality (11; G8 by 13) | ai pipelines |
+| `sizeAll(input, target, bundles, policy): SizingResult` — always returns a valid `asBuilt` | optimizer (12) | scenarios, ai draft, Architect, sample builder |
+| `applyMove(doc, move): ArchitectureDoc \| MoveError` — new edges from `edgeId()` | optimizer (12) | optimizer, ai Architect merge, scenarios swap |
+| `declareSpace(baseline, request, bundles, policy): SearchSpace` | optimizer (12) | server (`declareScope` port) |
+| `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>` (pure) | optimizer (12) | server `search` port in Piscina (Architect, alternatives, continue) |
+| `surge(basis, spec, bundles, policy)`, `scaling(basis, nodeId, bundles, policy)`, `swap(basis, target, bundles, policy)`, `compare(target, options, bundles, policy)` → `ScenarioComputation` (pure: no IDs, no clock) | scenarios (12) | server scenario service (assigns IDs, persists): the §5.7 routes and the `scenarios` port |
+| `nextAction(target, assess): NextAction` (A§9.7.1) | scenarios (12) | compare |
+| `deriveTraits(spec, doc, workload): TraitId[]` | knowledge (10) | ai, quality |
+| `policyFor(requirement, locks, k)`, `proposedPolicy(confirmed, extracted, k)` → `PolicyContext`; `policyDigest(policy)` [GD] | knowledge (10) | server (per job and per scenario request; the proposal store, claim and replay for the digest), worker, ai draft |
+| `retrieve(request: RetrievalRequest, approved: Knowledge): KnowledgeContext` | knowledge (10; task keys with 11) | ai pipelines (through the port), eval (T-22) |
+| `conceptCatalog(approved: Knowledge): ConceptCatalogEntry[]` [GD] | knowledge (10) | `advisor_plan` context and plan validation (11), eval (T-22) |
+| `resolveEdgeRule(rules, source, target, mode?)`, `PricingProvider` | catalog (02) | engine (V3, cost), web canvas, DSL parser, server |
+| `edgeId(source, target, taken)`, `toBasisRequest(view)` | domain (01 steward) | web canvas, DSL parser, optimizer rewrites; every basis request |
+| `LLMClient.call<T>(req): Promise<LLMResult<T>>` | llm (09) | ai pipelines, `tools/probe` |
+| `buildDeps(job: JobContext): PipelineDeps` — the asynchronous ports below | server jobs adapters (08) | job runner |
+| `runDraft`, `runAdvise`, `runReport`, `runArchitect`, `runReview` `(job: JobContext, deps: PipelineDeps): AsyncGenerator<PipelineEvent, JobOutcome>` | ai (11: draft and advise; 13: report, Architect and review) | job runner (08) |
 
 `PipelineDeps` [GD] is the only way pipelines reach the outside world:
 
@@ -1862,44 +1862,45 @@ CREATE TABLE budget_ledger (                -- the source of truth for spend; jo
   key_class text NOT NULL DEFAULT 'main' CHECK (key_class IN ('main','demo')),   -- [GD] LLM_API_KEY or LLM_API_KEY_DEMO
   key_spend_before_micro_usd bigint,         -- [GD] the key's spend captured under its lock before sending (serialised mode)
   status text NOT NULL CHECK (status IN ('reserved','settled','released','unknown','exceeded')), tag text,
-  cleared_reason text,                       -- [GD] set by E4 when an 'exceeded' row is cleared after a reviewed rates.json change
+  cleared_reason text,                       -- [GD] set by an operator when an 'exceeded' row is cleared after a reviewed rates.json change
   created_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX budget_ledger_one_opening ON budget_ledger ((tag)) WHERE tag = 'opening';   -- T1 opening balance, once
-CREATE TABLE gateway_keys (                 -- [GD, errata 2026-12-19] per-key state shared by every process on T1 (modules/09-llm.md, client specification)
+CREATE TABLE gateway_keys (                 -- [GD, errata 2026-12-19] per-key state shared by every process on T1 (modules/09-ai-gateway-and-providers.md, LLM client specification)
   key_class text PRIMARY KEY CHECK (key_class IN ('main','demo')),
   serialised_since timestamptz,              -- set by the first response without x-litellm-call-id; never cleared automatically
   serialised_reason text);
 ```
 
-- **Queue.** pg-boss creates and owns its own `pgboss` schema. Our `jobs` table is the domain record and the outbox; the pg-boss message carries only `{ jobId }` and is sent by the dispatcher ([Jobs: job system](./modules/08-jobs.md#job-system)).
+- **Queue.** pg-boss creates and owns its own `pgboss` schema. Our `jobs` table is the domain record and the outbox; the pg-boss message carries only `{ jobId }` and is sent by the dispatcher ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)).
 - **Budget reservations.** They take a transaction-scoped advisory lock, so two attempts can never jointly exceed the cap (A§10.2).
-  - Each reservation runs inside the attempt's ownership transaction and decrements `jobs.remaining` there, so the work allowance is charged at dispatch ([Jobs: job system](./modules/08-jobs.md#job-system)).
+  - Each reservation runs inside the attempt's ownership transaction and decrements `jobs.remaining` there, so the work allowance is charged at dispatch ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)).
   - Every row carries the job, attempt and task, so spend stays explainable after a crash.
   - The T1 opening row is an ordinary `settled` or `unknown` row and is counted exactly once.
 
-## 10. Contract verification (CI job `contracts`, owner E4)
+<a id="10-contract-verification-ci-job-contracts-owner-e4"></a>
+## 10. Contract verification (CI job `contracts`, module 01)
 
-Each check is **enabled on the day its producer delivers**. Before that day the check runs against committed fixtures and route contracts only, and the daily gate matrix in [ROADMAP.md](./ROADMAP.md) §1 says so. From `rc-1` every check runs against the real producers. No hard gate may be missing, empty or quarantined.
+Each check is **enabled in the stage its producer delivers**. Before that stage the check runs against committed fixtures and route contracts only, and the per-stage gate matrix in [ROADMAP.md](./ROADMAP.md) says so. From `rc-1` every check runs against the real producers. No hard gate may be missing, empty or quarantined.
 
-| # | Check | Real producer from |
+| # | Check | Real producer from (stage) |
 |---|---|---|
-| 1 | Parse every file in `core/domain/fixtures/**`, `core/domain/fixtures/api/**` and `ai/fixtures/**` with its Zod schema; the I1 fixture's total equals the sum of its eight line items in micro-USD | D1 |
-| 2 | Generate OpenAPI from the Fastify route schemas and fail on drift against the committed `docs/openapi.json` (regenerated in the same PR) | D1 |
-| 3 | Type-check the server routes against `core/domain` (no `any` at route boundaries; ESLint rule) | D1 |
-| 4 | Edge IDs: `edgeId()` on two 40-character node IDs, collisions and the DSL parser always yields slugs ≤ 40 characters; a node swap target `queueWorker` is rejected | D1 |
-| 5 | Save round trip: verified, invalid and pending (forced timeout → explicit run → reload shows `verified`, no second version) | D1 (pending path D2) |
-| 6 | SSE replay: a scripted job emits 10 events; reconnecting with `Last-Event-ID: 4` yields 5–10 exactly once; a terminal commit during connection is delivered; reconnecting after the final ID closes at once | D3 (route contract with a stub from D1) |
-| 7 | Export/import round trip: `ArchitectureExport` → `POST /api/import` → identical `inputHash` and `resultHash`; an assumed and a user-confirmed equal value keep their origins | D4 (import route) |
-| 8 | Registry check: every `MoveId` in the move library and in the §9.7.1 `fixes` table exists in the union; every `FixKey` is valid (A§13.1); every checklist `predicateId` exists | D4 |
-| 9 | LLM schema check: every task schema compiles with the pinned JSON Schema converter [GD-23] and contains no numeric metric, verdict, ranking or URL fields (a denylist of property names: `cost`, `price`, `rps`, `utilisation`, `latency`, `verdict`, `rank`, `url`, …) | D1 |
-| 10 | Scenario persistence: a stored `ScenarioSet` reloads byte-identical with blocked, unpriced and resized options; a basis at 3× is applied once (1× → 3× → scale → swap → 1×) | D4 |
-| 11 | Pipeline adapters (finding N3): `backend/src/modules/jobs/deps.ts` implements `PipelineDeps`; the runner drives `runReport` and an Architect search interrupted after two B10-01 sizings and continued in a fresh process. All of it type-checks with no `as` casts (`@typescript-eslint/consistent-type-assertions: never` in `backend/src/modules/jobs/**` and `ai/pipelines/**`) | D3 (report), D4 (search) |
-| 12 | Preview bundle (finding 14): `core/domain/fixtures/api/preview-bundle.json` parses as `PreviewBundle` and initialises the worker unchanged; a policy-only refresh (`setPolicy` + `recheckPolicy`) changes findings but neither `inputHash` nor `resultHash` | D2 |
-| 13 | Schema (errata 2026-12-19): the §9 DDL, extracted from this document, runs on an empty PostgreSQL 16 database (the CI service container) and creates every table and foreign key, including `jobs_proposal_fk` after both `jobs` and `proposals` exist; the Drizzle migrations create the same tables and columns | D1 |
+| 1 | Parse every file in `core/domain/fixtures/**`, `core/domain/fixtures/api/**` and `ai/fixtures/**` with its Zod schema; the I1 fixture's total equals the sum of its eight line items in micro-USD | Stage 1 |
+| 2 | Generate OpenAPI from the Fastify route schemas and fail on drift against the committed `docs/openapi.json` (regenerated in the same PR) | Stage 1 |
+| 3 | Type-check the server routes against `core/domain` (no `any` at route boundaries; ESLint rule) | Stage 1 |
+| 4 | Edge IDs: `edgeId()` on two 40-character node IDs, collisions and the DSL parser always yields slugs ≤ 40 characters; a node swap target `queueWorker` is rejected | Stage 1 |
+| 5 | Save round trip: verified, invalid and pending (forced timeout → explicit run → reload shows `verified`, no second version) | Stage 1 (pending path Stage 2) |
+| 6 | SSE replay: a scripted job emits 10 events; reconnecting with `Last-Event-ID: 4` yields 5–10 exactly once; a terminal commit during connection is delivered; reconnecting after the final ID closes at once | Stage 3 (route contract with a stub from Stage 1) |
+| 7 | Export/import round trip: `ArchitectureExport` → `POST /api/import` → identical `inputHash` and `resultHash`; an assumed and a user-confirmed equal value keep their origins | Stage 4 (import route) |
+| 8 | Registry check: every `MoveId` in the move library and in the §9.7.1 `fixes` table exists in the union; every `FixKey` is valid (A§13.1); every checklist `predicateId` exists | Stage 4 |
+| 9 | LLM schema check: every task schema compiles with the pinned JSON Schema converter [GD-23] and contains no numeric metric, verdict, ranking or URL fields (a denylist of property names: `cost`, `price`, `rps`, `utilisation`, `latency`, `verdict`, `rank`, `url`, …) | Stage 1 |
+| 10 | Scenario persistence: a stored `ScenarioSet` reloads byte-identical with blocked, unpriced and resized options; a basis at 3× is applied once (1× → 3× → scale → swap → 1×) | Stage 4 |
+| 11 | Pipeline adapters (finding N3): `backend/src/modules/jobs/deps.ts` implements `PipelineDeps`; the runner drives `runReport` and an Architect search interrupted after two B10-01 sizings and continued in a fresh process. All of it type-checks with no `as` casts (`@typescript-eslint/consistent-type-assertions: never` in `backend/src/modules/jobs/**` and `ai/pipelines/**`) | Stage 3 (report), Stage 4 (search) |
+| 12 | Preview bundle (finding 14): `core/domain/fixtures/api/preview-bundle.json` parses as `PreviewBundle` and initialises the worker unchanged; a policy-only refresh (`setPolicy` + `recheckPolicy`) changes findings but neither `inputHash` nor `resultHash` | Stage 2 |
+| 13 | Schema (errata 2026-12-19): the §9 DDL, extracted from this document, runs on an empty PostgreSQL 16 database (the CI service container) and creates every table and foreign key, including `jobs_proposal_fk` after both `jobs` and `proposals` exist; the Drizzle migrations create the same tables and columns | Stage 1 |
 
 ## 11. Planned contracts: identity, tenancy, collaboration and onboarding
 
-> **Planned, not frozen.** These contracts arrive with the [Identity](./modules/07-identity.md), [Collaboration](./modules/12-collaboration.md) and [Onboarding](./modules/14-onboarding.md) modules (A§14.5, D-31–D-33). Each part moves into §2–§8 through its module's contract PR ([IAM-01](./modules/07-identity.md#iam-01), [COL-01](./modules/12-collaboration.md#col-01), [ONB-01](./modules/14-onboarding.md#onb-01)). Each table moves into the §9 DDL in the pull request that adds its migration, because contract check 13 compares the two. Until then CI checks nothing in this section, and its examples are illustrative.
+> **Planned, not frozen.** These contracts arrive with the [Identity](./modules/06-accounts-workspaces-and-access.md), [Collaboration](./modules/16-real-time-collaboration.md) and [Onboarding](./modules/15-onboarding-and-templates.md) modules (A§14.5, D-31–D-33). Each part moves into §2–§8 through its module's contract PR ([IAM-01](./modules/06-accounts-workspaces-and-access.md#iam-01), [COL-01](./modules/16-real-time-collaboration.md#col-01), [ONB-01](./modules/15-onboarding-and-templates.md#onb-01)). Each table moves into the §9 DDL in the pull request that adds its migration, because contract check 13 compares the two. Until then CI checks nothing in this section, and its examples are illustrative.
 
 ### 11.1 Identity and tenancy types
 
@@ -1925,8 +1926,8 @@ type ProjectAction = 'read' | 'write' | 'run_job' | 'apply' | 'manage';
 type MembershipEvent = { type: 'member_removed' | 'role_changed'; workspaceId: string; userId: string; role: Role | null };
 ```
 
-- `requireProject(ctx, projectId, action)` resolves the project only inside `ctx.workspace.id` and checks the role table in the [Identity design](./modules/07-identity.md#tenancy-model). Another workspace's project → `404 E_NOT_FOUND`; a role without the action → `403 E_FORBIDDEN_ROLE`.
-- Project responses gain `workspaceId`. `accessScope` stays in them, derived from the workspace kind (`team` or `judge`), because removing a field after D4 would be breaking; [IAM-09](./modules/07-identity.md#iam-09) drops it later.
+- `requireProject(ctx, projectId, action)` resolves the project only inside `ctx.workspace.id` and checks the role table in the [Identity design](./modules/06-accounts-workspaces-and-access.md#tenancy-model). Another workspace's project → `404 E_NOT_FOUND`; a role without the action → `403 E_FORBIDDEN_ROLE`.
+- Project responses gain `workspaceId`. `accessScope` stays in them, derived from the workspace kind (`team` or `judge`), because removing a field after Stage 4 would be breaking; [IAM-09](./modules/06-accounts-workspaces-and-access.md#iam-09) drops it later.
 
 ### 11.2 Planned routes
 
@@ -1956,7 +1957,7 @@ Existing routes keep their shapes. They resolve projects through `requireProject
 
 - **Document name:** `project:<projectId>`, checked against the GD-11 pattern before authentication completes.
 - **Transport:** the Hocuspocus 4 protocol over a same-origin WebSocket (`wss://<site>/api/collab`). The session cookie authenticates the upgrade, the Origin header must match the site, and viewers are read-only. Close codes: 4401 not authenticated or another workspace, 4403 role lost, 4413 message over 1 MB.
-- **Shared document:** the keys in the [Collaboration design](./modules/12-collaboration.md#shared-document) (`nodes`, `edges`, `layout`, `workload`, `constraints`, `settings`, `meta`, `inputOrigins`).
+- **Shared document:** the keys in the [Collaboration design](./modules/16-real-time-collaboration.md#shared-document) (`nodes`, `edges`, `layout`, `workload`, `constraints`, `settings`, `meta`, `inputOrigins`).
 - **Pure functions** in `core/collab`:
 
 ```ts
@@ -2066,7 +2067,7 @@ New ID prefixes for GD-11: `usr_` user, `wsp_` workspace, `mbr_` membership, `in
 
 ## 12. Proposed contracts: platform milestone M1
 
-**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (16–22) after the hackathon, with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `database/test/schema-contract.test.ts`.
+**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (the Module column in §12.1) in the [extended release](./ROADMAP.md#extended-release), with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `database/test/schema-contract.test.ts`.
 
 ### 12.1 Entity catalogue
 
@@ -2074,32 +2075,32 @@ These are candidate entities, not a list of tables. Several map to columns on ex
 
 | Entity | Physical mapping | Tenant scope | Status | Module |
 |---|---|---|---|---|
-| User | `users` + `platform_role`, `email_verified_at`, `deleted_at` (email and password nullable once deleted) | Platform | Planned (§11.4); extensions proposed | 07, 16, 17 |
-| Session | `sessions` (§11.4) | Platform, one active workspace | Planned | 07 |
-| Account token | `account_tokens`: password reset, email verification, email change | Platform | Proposed | 17 |
-| Tenant | `workspaces` + `status`, `status_reason`, `status_changed_at`, `purge_after`, `purge_started_at`; after a purge the row stays as a tombstone (`purged`) | Itself | Planned; extensions proposed | 07, 16 |
-| Tenant membership | `memberships` (§11.4) | Workspace | Planned | 07 |
-| Invitation | `invitations` (§11.4) | Workspace | Planned | 07 |
-| Role and permission | `memberships.role`, `users.platform_role`; the permissions are code ([matrix](../PLATFORM-ARCHITECTURE.md#32-permission-matrix)), not tables | — | Planned and proposed | 07, 16 |
-| Project | `projects` + `requirement_owner_id` | Workspace | Existing; extension proposed | 04, 19 |
-| Requirement | `requirement_revisions` + `content`, `author_id`, `change_note`, `agreed_at`, `agreed_by` | Project | Existing; extensions proposed | 19 |
-| Requirement question | `requirement_questions` | Project | Proposed | 19 |
-| Architecture version | `graph_versions` (+ origins `ai_approach`, `community_copy`); `collab_documents` (§11.4) | Project | Existing and planned | 04, 12 |
-| Approval | `architecture_approvals` | Project | Proposed | 19 |
-| Architecture approach | `approach_sets`, `approaches` → `proposals` | Project | Proposed | 20 |
-| AI conversation | `advisor_threads` (+ `created_by`, `title`), `advisor_messages` | Project | Planned; extensions proposed | 10, 19 |
-| Generation session | `jobs` (+ `workspace_id`, `created_by`, `retry_of`, `not_before`, `deferred_ms`; new kind `approaches`), `job_events`; `proposals` (+ `approach_position`) | Project | Planned; extensions proposed | 08, 18, 20 |
-| Discussion | `discussion_threads`, `discussion_comments` | Project | Proposed | 19 |
-| Review | `review_requests`, `review_responses` | Project | Proposed | 19 |
-| Simulation | `engine_runs`, `scenario_sets`, `search_records`, `candidate_evals` | Project | Planned | 03, 11 |
-| Community post | `community_posts`, `community_reports` | None: cross-workspace copies | Proposed | 21 |
-| Platform configuration | `platform_settings` | Platform | Proposed | 16 |
-| Workspace configuration | `workspace_settings` (settings, plus quota overrides set by platform admins) | Workspace | Proposed | 16 |
-| Usage | `usage_counters` (per workspace, metric and day) | Workspace | Proposed | 16 |
-| Audit record | `audit_events` (§11.4; platform rows have `workspace_id` null) | Workspace or platform | Planned | 07, 16 |
-| Operational state | `worker_heartbeats`, `provider_slots`, `provider_buckets` | None (no tenant content) | Proposed | 18 |
-| Admin metadata | Views `admin_workspace_summary`, `admin_user_summary`, `admin_job_summary`: metadata columns only, the only cross-workspace read path for admin routes | None; no content columns | Proposed | 16, 18 |
-| AI provider key | `provider_credentials` (the endpoint, the sealed key, its last four characters and status); `workspaces.ai_provider`; `jobs.key_source` and `credential_id`; `budget_ledger.credential_id` and key class `workspace` | Workspace | Proposed | 22 |
+| User | `users` + `platform_role`, `email_verified_at`, `deleted_at` (email and password nullable once deleted) | Platform | Planned (§11.4); extensions proposed | 06, 07 |
+| Session | `sessions` (§11.4) | Platform, one active workspace | Planned | 06 |
+| Account token | `account_tokens`: password reset, email verification, email change | Platform | Proposed | 06 |
+| Tenant | `workspaces` + `status`, `status_reason`, `status_changed_at`, `purge_after`, `purge_started_at`; after a purge the row stays as a tombstone (`purged`) | Itself | Planned; extensions proposed | 06, 07 |
+| Tenant membership | `memberships` (§11.4) | Workspace | Planned | 06 |
+| Invitation | `invitations` (§11.4) | Workspace | Planned | 06 |
+| Role and permission | `memberships.role`, `users.platform_role`; the permissions are code ([matrix](../PLATFORM-ARCHITECTURE.md#32-permission-matrix)), not tables | — | Planned and proposed | 06, 07 |
+| Project | `projects` + `requirement_owner_id` | Workspace | Existing; extension proposed | 04, 14 |
+| Requirement | `requirement_revisions` + `content`, `author_id`, `change_note`, `agreed_at`, `agreed_by` | Project | Existing; extensions proposed | 14 |
+| Requirement question | `requirement_questions` | Project | Proposed | 14 |
+| Architecture version | `graph_versions` (+ origins `ai_approach`, `community_copy`); `collab_documents` (§11.4) | Project | Existing and planned | 04, 16 |
+| Approval | `architecture_approvals` | Project | Proposed | 14 |
+| Architecture approach | `approach_sets`, `approaches` → `proposals` | Project | Proposed | 13 |
+| AI conversation | `advisor_threads` (+ `created_by`, `title`), `advisor_messages` | Project | Planned; extensions proposed | 11, 14 |
+| Generation session | `jobs` (+ `workspace_id`, `created_by`, `retry_of`, `not_before`, `deferred_ms`; new kind `approaches`), `job_events`; `proposals` (+ `approach_position`) | Project | Planned; extensions proposed | 01, 08, 13 |
+| Discussion | `discussion_threads`, `discussion_comments` | Project | Proposed | 14 |
+| Review | `review_requests`, `review_responses` | Project | Proposed | 14 |
+| Simulation | `engine_runs`, `scenario_sets`, `search_records`, `candidate_evals` | Project | Planned | 03, 12 |
+| Community post | `community_posts`, `community_reports` | None: cross-workspace copies | Proposed | 17 |
+| Platform configuration | `platform_settings` | Platform | Proposed | 07 |
+| Workspace configuration | `workspace_settings` (settings, plus quota overrides set by platform admins) | Workspace | Proposed | 07 |
+| Usage | `usage_counters` (per workspace, metric and day) | Workspace | Proposed | 07 |
+| Audit record | `audit_events` (§11.4; platform rows have `workspace_id` null) | Workspace or platform | Planned | 06, 07 |
+| Operational state | `worker_heartbeats`, `provider_slots`, `provider_buckets` | None (no tenant content) | Proposed | 01 |
+| Admin metadata | Views `admin_workspace_summary`, `admin_user_summary`, `admin_job_summary`: metadata columns only, the only cross-workspace read path for admin routes | None; no content columns | Proposed | 01, 07 |
+| AI provider key | `provider_credentials` (the endpoint, the sealed key, its last four characters and status); `workspaces.ai_provider`; `jobs.key_source` and `credential_id`; `budget_ledger.credential_id` and key class `workspace` | Workspace | Proposed | 09 |
 
 ### 12.2 Entity relationships
 

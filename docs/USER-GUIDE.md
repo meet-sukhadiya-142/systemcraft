@@ -1,6 +1,6 @@
 # SystemCraft · User guide
 
-**How to use SystemCraft, task by task, as it is designed.** Status: documentation only, 21 December 2026. This guide describes planned and proposed workflows. It does not claim that any of them works today. Today only the documentation site works, plus a developer build on the unmerged Day 1 branch (`e4/e4-d1-platform`). No test scenario in this guide has been run.
+**How to use SystemCraft, task by task, as it is designed.** Status: design phase. No product code exists yet, so this guide describes planned workflows; none of them works today, and no test scenario in it has been run. To run SystemCraft yourself once it is built, follow the [setup guide](./SETUP-GUIDE.md).
 
 [Platform architecture](./PLATFORM-ARCHITECTURE.md) · [Design authority](./ARCHITECTURE.md) · [Setup guide](./SETUP-GUIDE.md) · [Test scenarios](./implementation/TEST-SCENARIOS.md) · [Planned contracts](./implementation/CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) · [Proposed contracts](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1)
 
@@ -12,16 +12,26 @@ Every workflow section starts with an **Availability** line. It uses the status 
 
 | Label | Meaning |
 |---|---|
-| **Existing** | Built. No workflow in this guide is Existing for users. The Day 1 branch holds the server, database, editor shell and first engine slices, for developers only |
-| **Planned (hackathon)** | Scheduled for the hackathon (days D1–D6): modules 01–15, including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
-| **Proposed (M1)** | The first platform milestone after the hackathon: modules 16–22 and decisions D-34–D-44. Nothing in M1 starts before the hackathon's `release-1` |
+| **Existing** | Built. No workflow in this guide is Existing yet |
+| **Planned (hackathon)** | Part of the core release (stages 1–6 of the [roadmap](./implementation/ROADMAP.md)), including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
+| **Proposed (M1)** | The extended release after the hackathon ([roadmap](./implementation/ROADMAP.md#extended-release)) and decisions D-34–D-44. Nothing in M1 starts before the hackathon's `release-1` |
 | **Later (M2+)** | Mentioned only. Not designed in detail |
 
-- **P1** marks a designed slice that is not scheduled. M1 schedules two of them: the session list and admin reset links ([IAM-09](./implementation/modules/07-identity.md#iam-09)), and the cross-process relay from [COL-08](./implementation/modules/12-collaboration.md#col-08). Planned work can still be cut; the cut order is in the [roadmap](./implementation/ROADMAP.md#new-scope).
+- **P1** marks a designed slice that is not scheduled. M1 schedules two of them: the session list and admin reset links ([IAM-09](./implementation/modules/06-accounts-workspaces-and-access.md#iam-09)), and the cross-process relay from [COL-08](./implementation/modules/16-real-time-collaboration.md#col-08). Planned work can still be cut; the cut order is in the [roadmap](./implementation/ROADMAP.md#new-scope).
 - Where the design does not specify a behaviour, this guide says it is not decided. Open questions are tracked in [PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions).
 - To run the documentation site or the developer build, use the [setup guide](./SETUP-GUIDE.md). The acceptance scenarios for these workflows are in [TEST-SCENARIOS](./implementation/TEST-SCENARIOS.md).
 
 **Contents.** [1 Concepts](#1-concepts) · [2 Registering and signing in](#2-registering-and-signing-in) · [3 Getting started](#3-getting-started) · [4 Workspaces](#4-workspaces) · [5 Projects and versions](#5-projects-and-versions) · [6 Requirements](#6-requirements) · [7 Requesting architecture approaches](#7-requesting-architecture-approaches) · [8 Editing together](#8-editing-together) · [9 Running simulations](#9-running-simulations) · [10 Optimising an architecture](#10-optimising-an-architecture) · [11 The Advisor and the decision report](#11-the-advisor-and-the-decision-report) · [12 Discussions and approvals](#12-discussions-and-approvals) · [13 Community](#13-community) · [14 Account settings](#14-account-settings) · [15 For platform administrators](#15-for-platform-administrators) · [16 Limits and messages](#16-limits-and-messages) · [17 Troubleshooting and FAQ](#17-troubleshooting-and-faq)
+
+## Where to open SystemCraft
+
+| Where | Address | AI |
+|---|---|---|
+| Your own machine | `http://localhost:5173` after `pnpm dev` ([setup guide](./SETUP-GUIDE.md#2-quick-start)) | Simulated by default; your own OpenAI key if you set one |
+| The team preview | The preview URL from the team password manager | Always simulated, with a "Simulated AI" banner |
+| The Crest host (T1) | The judge URL, over the Crest VPN or the approved route | Live (Claude models through the Crest gateway) |
+
+Every AI answer is labelled **Simulated**, **Live** or **Replayed** (a recorded live answer played back without a new charge), and shows what it cost.
 
 ## 1. Concepts
 
@@ -109,7 +119,7 @@ The requested roles map onto the workspace roles of D-31 without renaming them (
 
 ## 3. Getting started
 
-**Availability:** Planned (hackathon), decided in D-33 ([onboarding module](./implementation/modules/14-onboarding.md#first-run-journey), [PLATFORM §10](./PLATFORM-ARCHITECTURE.md#10-onboarding-decided)). M1 adds no onboarding steps.
+**Availability:** Planned (hackathon), decided in D-33 ([onboarding module](./implementation/modules/15-onboarding-and-templates.md#first-run-journey), [PLATFORM §10](./PLATFORM-ARCHITECTURE.md#10-onboarding-decided)). M1 adds no onboarding steps.
 
 The journey is: arrive, welcome (only in a workspace you own), start screen, an optional tour, then the getting-started checklist. The target is a verified result within three minutes of signing up.
 
@@ -183,7 +193,7 @@ Only owners and admins invite, as decided in D-31. Editors and viewers cannot, a
 3. Send it yourself. No email is sent, in the hackathon or in M1.
 4. Revoke it from the invitation list if it should no longer work.
 
-Each link is single use and valid for at most 7 days. Accepting the same invitation twice changes nothing. When email verification is required (M1), verify your email before inviting ([2.5](#25-verify-your-email-address)). Details: [identity module](./implementation/modules/07-identity.md#tenancy-model).
+Each link is single use and valid for at most 7 days. Accepting the same invitation twice changes nothing. When email verification is required (M1), verify your email before inviting ([2.5](#25-verify-your-email-address)). Details: [identity module](./implementation/modules/06-accounts-workspaces-and-access.md#tenancy-model).
 
 ### 4.5 Workspace settings
 
@@ -225,7 +235,7 @@ Only a platform administrator suspends or reactivates a workspace, always with a
 
 ### 4.8 Use your own AI provider key
 
-**Availability:** Proposed (M1, module 22, D-44). Only where the platform offers it (`features.providerKeys`): never on the hackathon preview, and the Crest gateway only on approved Crest hosts.
+**Availability:** Proposed (M1, module 09, D-44). Only where the platform offers it (`features.providerKeys`): never on the hackathon preview, and the Crest gateway only on approved Crest hosts.
 
 Owners and admins can configure the workspace's own AI provider, so its AI requests run on your provider account. Every member's AI requests in the workspace then use it: drafts, Advisor questions, approach sets, reports and the Architect. Two provider types are offered, **OpenAI** and the **Crest gateway**. You enter only the endpoint and the key: SystemCraft chooses the models internally, and you never enter or see model settings.
 
@@ -266,7 +276,7 @@ What to know:
 
 ## 6. Requirements
 
-**Availability:** Proposed (M1, module 19, D-38), except [6.5](#65-describe-it-the-ai-draft), which is Planned (hackathon).
+**Availability:** Proposed (M1, module 14, D-38), except [6.5](#65-describe-it-the-ai-draft), which is Planned (hackathon).
 
 Everything in a project is visible to every member of its workspace. M1 adds no per-project access lists; restricted projects are open decision OD-2 ([PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions)). Owners, admins and editors write; viewers read.
 
@@ -322,7 +332,7 @@ Viewers can respond to reviews while `workspace.viewersCanComment` is on (the de
 
 ## 7. Requesting architecture approaches
 
-**Availability:** Proposed (M1, module 20, D-39). Owners, admins and editors request and apply; every member reads. Hidden when `features.approaches` is off.
+**Availability:** Proposed (M1, module 13, D-39). Owners, admins and editors request and apply; every member reads. Hidden when `features.approaches` is off.
 
 ### 7.1 Request an approach set
 
@@ -372,7 +382,7 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 ## 8. Editing together
 
-**Availability:** Planned (hackathon), decided in D-32 ([collaboration module](./implementation/modules/12-collaboration.md#shared-document), [PLATFORM §9](./PLATFORM-ARCHITECTURE.md#9-real-time-collaborative-editing-decided)). Offline edits that survive a reload, follow mode and node comments are P1 ([COL-08](./implementation/modules/12-collaboration.md#col-08)), not planned.
+**Availability:** Planned (hackathon), decided in D-32 ([collaboration module](./implementation/modules/16-real-time-collaboration.md#shared-document), [PLATFORM §9](./PLATFORM-ARCHITECTURE.md#9-real-time-collaborative-editing-decided)). Offline edits that survive a reload, follow mode and node comments are P1 ([COL-08](./implementation/modules/16-real-time-collaboration.md#col-08)), not planned.
 
 1. **Open the same project as your colleagues.** The server checks your membership and role before it sends anything. A user from another workspace is disconnected before any data is sent. Up to 50 people can be in one project.
 2. **See who is there.** The header shows avatars and "N editing". The canvas shows coloured cursors with names and coloured outlines on other people's selections. The inspector says when someone else is editing the same field. A screen reader announces who joins, and colour never carries meaning on its own.
@@ -443,7 +453,7 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 ## 12. Discussions and approvals
 
-**Availability:** Proposed (M1, module 19, D-38). Hidden when `features.discussions` or `features.approvals` is off.
+**Availability:** Proposed (M1, module 14, D-38). Hidden when `features.discussions` or `features.approvals` is off.
 
 ### 12.1 Discussion threads
 
@@ -465,7 +475,7 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 ## 13. Community
 
-**Availability:** Proposed (M1, module 21, D-40). Off by default (`features.community`) until moderation is staffed. Only signed-in users can see posts; there is no anonymous access, and public links are open decision OD-1 ([PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions)). There are no comments, reactions, follows or feeds.
+**Availability:** Proposed (M1, module 17, D-40). Off by default (`features.community`) until moderation is staffed. Only signed-in users can see posts; there is no anonymous access, and public links are open decision OD-1 ([PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions)). There are no comments, reactions, follows or feeds.
 
 ### 13.1 Browse, view and copy
 
@@ -491,7 +501,7 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 ## 14. Account settings
 
-**Availability:** Proposed (M1, module 17), except the session list, which is Planned as P1 (IAM-09) and scheduled in M1. Open Account to find Profile, Security and Data ([accounts module](./implementation/modules/17-accounts.md#accounts-design)).
+**Availability:** Proposed (M1, module 06), except the session list, which is Planned as P1 (IAM-09) and scheduled in M1. Open Account to find Profile, Security and Data ([accounts module](./implementation/modules/06-accounts-workspaces-and-access.md#accounts-design)).
 
 - **Profile.** Change your display name (1–80 characters, plain text).
 - **Password.** Enter your current password and a new one. Your other sessions end; this one continues with a new session ID.
@@ -503,13 +513,13 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 ## 15. For platform administrators
 
-**Availability:** Proposed (M1, modules 16, 18 and 21, D-35).
+**Availability:** Proposed (M1, modules 07, 01 and 17, D-35).
 
 - **Becoming an administrator.** An operator with database access grants the first platform administrator with the bootstrap command ([setup guide](./SETUP-GUIDE.md)). After that, administrators grant the role to others. The last administrator cannot be removed (`E_LAST_PLATFORM_ADMIN`).
 - **What you cannot see.** Workspace content. The console shows workspace names, member counts, usage and status, never projects, requirements or conversations. To see a workspace's content you must be invited like anyone else; otherwise its projects are not found. Every action you take is audited with its actor, target and before and after values.
 - **Password reset links.** In M1, only a platform administrator can issue a single-use reset link for a user, after verifying who they are outside SystemCraft. The link is shown once, for delivery through that verified channel, and the action is audited. Workspace owners and admins cannot issue reset links ([2.4](#24-forgot-your-password)).
 
-The admin console is at `/admin` ([administration module](./implementation/modules/16-administration.md#administration-design), [PLATFORM §13](./PLATFORM-ARCHITECTURE.md#13-configuration)):
+The admin console is at `/admin` ([administration module](./implementation/modules/07-settings-and-administration.md#administration-design), [PLATFORM §13](./PLATFORM-ARCHITECTURE.md#13-configuration)):
 
 1. **Workspaces.** Search by name and status, with usage. Create a workspace for a named owner; you get an owner invitation link to send them. Suspend or reactivate a workspace with a reason ([4.7](#47-suspension)). Delete a workspace, or restore it within the grace period, with a reason; restoring fails once the purge has started. Set quota overrides within the platform bounds.
 2. **Users.** Find users. Grant or remove the platform role, with a reason.

@@ -1,0 +1,582 @@
+# 11 · AI draft and Advisor (AIA)
+
+> **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
+>
+> Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
+
+## 1. Requirements
+
+### 1.1 Purpose
+
+The brief asks for an AI first draft and an Advisor, under the mandate that **every number comes from deterministic code and the LLM only reasons and explains**. This module turns a user's requirement into a valid, sized and engine-checked design the user can apply, and answers design questions with claims bound to stored runs and reviewed facts. The model proposes and explains; code parses, sizes, verifies, inserts numbers and gates every answer. It serves the **AI decision intelligence** score (30%) and part of **UX** (15%).
+
+### 1.2 Scope
+
+| In scope | Out of scope (and the module that owns it) |
+|---|---|
+| The extraction task and G0 (quantity parser, span reconciliation, clarifications) | `LLMClient`, budget reservations, transports, model routes ([09 AI gateway and providers](./09-ai-gateway-and-providers.md)) |
+| The graph DSL printer and parser | The job runner, SSE and tracing ([08 Jobs, events and tracing](./08-jobs-events-and-tracing.md)) |
+| Topology proposals, the G1/G2 repair loop and the template fallback | Decision reports (G8), the AI Architect and the reviewer ([13 AI decisions and approaches](./13-ai-decisions-and-approaches.md)) |
+| Deterministic layout and the checked proposal | Knowledge content, retrieval, `PolicyContext`, G4/G5 ([10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md)) |
+| Issued claims, fact bindings, the renderer, G6 and G7; the context builder | The sizer and scenario functions ([12 Scenarios and optimisation](./12-scenarios-and-optimisation.md)) |
+| `runDraft` and `runAdvise` pipelines and their prompts | The run inspector that metric chips open ([05 Results and explanations](./05-results-and-explanations.md)) |
+| Draft dialog, clarification form, requirements checklist, apply flow, Advisor chat | Apply route, versions and undo ([04 Canvas editor and projects](./04-canvas-editor-and-projects.md)); clarifying questions on requirement documents (extended, [14 Requirements and design review](./14-requirements-and-design-review.md), REQ-03) |
+
+### 1.3 Functional requirements
+
+| ID | The system shall… | Priority | Source |
+|---|---|---|---|
+| AIA-FR-01 | Parse every typed quantity in the requirement into a `ParsedSpan` with candidate fields and an input ID, before any model call | Must | ARCHITECTURE §10.5; CONTRACTS §3.7 |
+| AIA-FR-02 | Reconcile every parsed span with the model's extraction (G0) so that no quantity is silently dropped, defaulted over or recorded against a different criterion, raising typed clarification items | Must | ARCHITECTURE §10.5 |
+| AIA-FR-03 | Reject requirement text over 2,000 code points before dispatch (`E_TEXT_LIMIT`) and treat injected instructions as data | Must | ARCHITECTURE §10.10; CONTRACTS §1 |
+| AIA-FR-04 | Print and parse the Appendix B graph DSL with stable ordering, edge IDs from `edgeId()` and edge-rule checks | Must | ARCHITECTURE Appendix B |
+| AIA-FR-05 | Ask the model for a qualitative `TopologyProposal` and map it to a document in code, taking every number from pattern presets or G0-resolved inputs | Must | ARCHITECTURE §10.5 |
+| AIA-FR-06 | Repair G1/G2 errors at most twice per job, then fall back to a compatible, labelled reference template | Must | ARCHITECTURE §10.12 |
+| AIA-FR-07 | Lay out drafts deterministically: the same graph always gets the same coordinates | Must | ARCHITECTURE §10.5 |
+| AIA-FR-08 | Store exactly one checked proposal per draft with its origins, check run and policy, and never create a graph version from a pipeline | Must | ARCHITECTURE §7.6; CONTRACTS §5.8 |
+| AIA-FR-09 | Issue claims from pinned runs and stored comparisons with opaque IDs; the model sees IDs and subjects, never values | Must | ARCHITECTURE §2.6 |
+| AIA-FR-10 | Bind each retrieved fact to each option, dimension and condition where it may be cited | Must | ARCHITECTURE §10.6 |
+| AIA-FR-11 | Render answers with numbers, direction words, prices and citations inserted by code | Must | ARCHITECTURE §2.6 |
+| AIA-FR-12 | Gate model prose with G6 (claim validator, allow-list) and G7 (citations through bindings, price links), withholding unsupported claims | Must | ARCHITECTURE §10.6 |
+| AIA-FR-13 | Run the draft pipeline (stages A–K) and always land the sizer's as-built design, labelled INFEASIBLE when it fails its targets | Must | ARCHITECTURE §10.5 |
+| AIA-FR-14 | Keep the proposal applicable when the explanation is slow, refused or invalid (job ends `degraded`) | Must | ARCHITECTURE §10.5 |
+| AIA-FR-15 | Answer Advisor questions through a typed, whole-plan-validated read-only plan of at most 4 operations, executed by the same services as the UI routes | Must | ARCHITECTURE §10.6; T-23 |
+| AIA-FR-16 | Open a metric's derivation on click without calling the LLM | Must | ARCHITECTURE §10.6 |
+| AIA-FR-17 | Provide the draft dialog with two entry points (inside a project, and "Describe it" on the start screen) | Must | ARCHITECTURE §10.5 |
+| AIA-FR-18 | Render a typed clarification form and start a new draft job with the answers | Must | CONTRACTS §3.7 |
+| AIA-FR-19 | Show the proposal with its checks and honest labels, and apply it through the guarded apply flow as one undo step | Must | ARCHITECTURE §10.5, §2.10 |
+| AIA-FR-20 | Provide an editable requirements checklist that re-checks policy in the worker and saves revisions | Must | GD-22; CONTRACTS §5.4 |
+| AIA-FR-21 | Provide the Advisor chat with rendered segments, withheld-claim counts, suggested scenarios and "Open as report" | Must | ARCHITECTURE §10.6 |
+| AIA-FR-22 | Keep every prompt as a versioned file with the standard hard rules, and rerun fixture contracts on any change | Must | ARCHITECTURE §10.3 |
+| AIA-FR-23 | Accept answers to clarifying questions raised on requirement documents | Later | Module map (REQ-03) |
+| AIA-FR-24 | Expose the extraction, topology and claim steps so approach sets can reuse them | Later | Module map (APR-03) |
+
+### 1.4 Non-functional requirements
+
+| ID | Requirement | Target or rule |
+|---|---|---|
+| AIA-NFR-01 | Number traceability (T-08) | 100% of displayed AI numbers traced to engine, input or pricing |
+| AIA-NFR-02 | Direction honesty (T-09) | 0 displayed directional contradictions |
+| AIA-NFR-03 | Draft validity (T-10) | 100% of displayed drafts valid (≤ 2 repairs or the template); first-attempt validity reported |
+| AIA-NFR-04 | Safe dispatch (T-23) | No operation from an invalid plan executes, including its valid prefix; no raw model text reaches SSE, history or cache |
+| AIA-NFR-05 | Untrusted text | Requirement text, labels and questions go into a delimited data block in every prompt; rendered as plain text, never `dangerouslySetInnerHTML` |
+| AIA-NFR-06 | Cost control | Each repair is a separately reserved paid attempt; local, CI and preview use the fixture transport, and the preview keeps the "Simulated AI" label visible |
+| AIA-NFR-07 | Responsiveness | Apply is enabled as soon as the proposal is checked; explanation and review never block it |
+| AIA-NFR-08 | Determinism | G0, layout, mapping, claims and the renderer are pure; the same inputs give the same output |
+| AIA-NFR-09 | Isolation | Context comes only from the authorised project; drafts and Advisor questions need editor+, reading needs any member |
+
+### 1.5 Configuration
+
+| Setting | Kind | Default | Bounds | Effect |
+|---|---|---|---|---|
+| Requirement text limit | Code constant (contract) | 2,000 Unicode code points | — | Over the limit → `422 E_TEXT_LIMIT` before dispatch |
+| Label limit | Code constant (contract) | 60 code points | — | Applied to mapped and generated labels (G1) |
+| `ai.draft.maxRepairs` | Platform setting (proposed, [P-3](#proposals-for-review)) | 2 | 0–2 | Validation repairs per job across all stages before the template fallback |
+| `ai.advisor.historyMessages` | Platform setting (proposed, [P-3](#proposals-for-review)) | 6 | 0–6 | Relevant thread messages sent as history |
+| Advisor plan length | Code constant (schema `AdvisorPlan`) | ≤ 4 operations | — | Longer plans are invalid |
+| `getCards` card IDs per step | Code constant (schema) | 1–3 | — | A fourth ID rejects the plan |
+| Planner claim catalog size | Code constant (contract) | ≤ 40 entries | — | Trimmed in the stated order |
+| Layout options | Code constant | elkjs layered, direction RIGHT, fixed spacing, node order by ID | — | Same graph, same coordinates |
+| Default draft project name | Code constant | First requirement line trimmed to 60 code points, else "Untitled architecture" | — | Name for a "Describe it" project |
+| Prompt files | Data file (`ai/pipelines/prompts/<task>@v<N>.md`) | `@v1` per task | — | A change bumps the version and reruns fixture contracts |
+| Example chips | Data file | Flash sale and the three sample systems | — | Draft dialog suggestions |
+| `ai.dailyCostCapMicroUsd` | Platform setting ([07 Settings and administration](./07-settings-and-administration.md)) | Set by the operator | ≥ 0 | At 0, paid calls stop; this module reads no new setting for it |
+
+Model choice per task profile (fast, design, explain, critic) comes from `LLM_MODEL_ROUTES` in [09 AI gateway and providers](./09-ai-gateway-and-providers.md); this module names the profile only.
+
+### 1.6 Acceptance criteria
+
+1. At least 20 phrase fixtures pass; the flash-sale requirement resolves rps 2,000, peak multiplier 10 and budget 3,000, with spans. (AIA-FR-01)
+2. A fixture where the model omits the `10×` input still yields peak multiplier 10 (`by: 'code'`); "10× peaks" never becomes 10,000 RPS. (AIA-FR-02)
+3. "$3,000/month … budget $2,500" yields one `conflict` item. "p99 under 300 ms" alone yields one `unsupported_target` item and no `maxLatencyMs`; answering "use 300 ms as the mean-latency target" yields `maxLatencyMs` 300 with origin `user`, and a profile default never replaces it. (AIA-FR-02)
+4. Text of 2,001 code points is rejected with `E_TEXT_LIMIT` and nothing is dispatched. (AIA-FR-03)
+5. Every Appendix B system round-trips doc → DSL → doc with identical canonical JSON. (AIA-FR-04)
+6. B.5 (file units and `w_to_r`) and B.6 (`r→w,w→w`) proposals map to docs whose edges equal the reference fixtures; every mapped reference system (B.3–B.6) passes full `validate()` (V1–V11). (AIA-FR-05)
+7. Two layout calls on the same doc produce identical coordinates. (AIA-FR-07)
+8. Fixture answers containing "about $900/month", "twice as fast", a URL or an unissued claim ID are withheld, with a count; a DynamoDB on-demand fact cited as a pro of a provisioned-capacity option is withheld; a `delta` claim cited as a saving when `to > from` is withheld; a valid answer renders links to the pinned run, and a saving links to both original values. (AIA-FR-11, AIA-FR-12)
+9. Submitting the flash-sale requirement streams stages over SSE; the checked proposal appears with Apply enabled before the explanation finishes; at 10× peaks the gateway sees 11,180 RPS against the 10,000 RPS quota, so it is labelled INFEASIBLE with that failure; Apply creates exactly one version with origin `ai_draft` as one undo step; the explanation renders with linked numbers and the job shows `origin: fixture`. (AIA-FR-13, AIA-FR-19)
+10. A slow, refused or invalid `draft_explain` gives exactly one applicable proposal and one version after apply, never two and never an unverified graph. (AIA-FR-14)
+11. A two-budget requirement returns the clarification form and no proposal. (AIA-FR-18)
+12. The Advisor question "Why is the database amber?" (fixture plan `explain_metric` naming a catalogued claim) returns an answer whose number chip opens the same derivation. (AIA-FR-15, AIA-FR-21)
+13. Changing only the surge chip after starting an Architect job, or only the requirement, shows the drift dialog instead of applying; typing during the apply call keeps the typed edits pending on top of the applied version. (AIA-FR-19)
+14. Apply a draft, reload, export and re-import: an assumed 2 KB and a confirmed 2 KB keep different origins. (AIA-FR-08, AIA-FR-19)
+
+### 1.7 Depends on and used by
+
+| Direction | Module | What | Contract | Stand-in until it exists |
+|---|---|---|---|---|
+| Uses | [03 Calculation engine](./03-calculation-engine.md) | `evaluate`, runs and derivations | CONTRACTS §8 | The I1 fixtures |
+| Uses | [12 Scenarios and optimisation](./12-scenarios-and-optimisation.md) | `sizeAll` with `asBuilt`; scenario services for Advisor tools | CONTRACTS §3.4, §3.5, §8 | A stub sizer returning catalog defaults as `asBuilt`; I1 surge fixtures |
+| Uses | [10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md) | `retrieve`, `deriveTraits`, `PolicyContext`, `proposedPolicy`, G4, G5, `conceptCatalog` | CONTRACTS §3.6, §8 | Fixture facts for the five reference systems |
+| Uses | [08 Jobs, events and tracing](./08-jobs-events-and-tracing.md) | Jobs with `JobContext` and `PipelineDeps`, SSE, proposal store | CONTRACTS §5.8, §6, §8 | In-memory ports; a scripted SSE stream for the panels |
+| Uses | [09 AI gateway and providers](./09-ai-gateway-and-providers.md) | `LLMClient` | CONTRACTS §8 | The fixture transport |
+| Uses | [04 Canvas editor and projects](./04-canvas-editor-and-projects.md) | Store flush, projects route, apply route, head and undo | CONTRACTS §5.4, §5.8 | `core/domain/fixtures/api/*.json` |
+| Uses | [05 Results and explanations](./05-results-and-explanations.md) | Run inspector for metric chips; worker `setPolicy`/`recheckPolicy` | CONTRACTS §5.6, §7 | Static `RenderedAnswer` fixtures |
+| Used by | [08 Jobs, events and tracing](./08-jobs-events-and-tracing.md) | `runDraft`, `runAdvise` | CONTRACTS §8 | — |
+| Used by | [13 AI decisions and approaches](./13-ai-decisions-and-approaches.md) | Claims, bindings, renderer, G6/G7, context builder, proposal mapping; steps for approach sets (extended) | CONTRACTS §3.7 | — |
+| Used by | [10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md), [15 Onboarding and templates](./15-onboarding-and-templates.md) | DSL parser for reference systems and templates | Appendix B DSL | — |
+| Used by | [14 Requirements and design review](./14-requirements-and-design-review.md) | Clarification answers (extended) | CONTRACTS §12 | — |
+| Used by | [18 Evaluation and release](./18-evaluation-and-release.md) | T-08–T-11, B1/B2/B8 runs | `tools/eval` | — |
+
+## 2. Design
+
+### 2.1 Key terms
+
+| Term | Meaning here |
+|---|---|
+| G0 | The requirement check: quantity parsing, span reconciliation and clarification |
+| `ParsedSpan` | One parsed quantity with its text offsets, unit, candidate fields and input ID (`in-1`, `in-2`, …) |
+| Clarification | A typed list of items the user must answer before a draft is built: `unbound_quantity`, `conflict`, `unsupported_target`, `missing_required` |
+| `InputOrigin` | Where a value came from: `user`, `draft`, `assumed`, `profile_default` |
+| DSL | The compact text form of a graph from ARCHITECTURE Appendix B |
+| `TopologyProposal` | The model's qualitative design: types, variants, qualitative settings and edge patterns, with no numbers |
+| Checked proposal | A stored, validated and engine-checked document (`ReadyToApply`) the user can apply |
+| As-built | The sizer's best configuration, feasible or closest, always valid |
+| Issued claim | An opaque claim ID bound to one stored value (`run` operand) or one stored delta (`delta` operand) |
+| Claim catalog | The ≤ 40 `ClaimCatalogEntry`s (IDs and subjects, never values) the planner may name |
+| Concept catalog | Every approved card as a `ConceptCatalogEntry` (ID, kind, title, aliases) |
+| `FactBinding` | Permission to cite a fact for one option, dimension and set of conditions |
+| G6 | The claim validator: only issued IDs, no raw numbers, URLs or verdicts in model prose |
+| G7 | The citation check: prices from the snapshot with URL and date; facts only where bound |
+| Basis | The version and surge a job or view is pinned to (`JobContext.basis`) |
+| SSE | Server-sent events, the job progress stream |
+
+<a id="code-layout"></a>
+### 2.2 Code layout
+
+The AI pipelines package. `pipelines/report.ts`, `architect.ts`, `review.ts` and `quality/src/g8` belong to [13 AI decisions and approaches](./13-ai-decisions-and-approaches.md); the context builder, claims, renderer and proposal mapping here are shared with it.
+
+```text
+ai/pipelines/src/
+  pipelines/          draft.ts, advise.ts, report.ts, architect.ts (improve, from_proposal, from_numbers), review.ts;
+                      a continue job has no pipeline: the runner resumes it through the search port (CONTRACTS §8)
+  ../prompts/         ai/pipelines/prompts/<task>@v<N>.md, beside src/ (system instructions, rules, examples) — versioned files
+  schemas/            re-exports TASK_OUTPUT_SCHEMA (task → output schema) from @systemcraft/domain; the map and the Zod schemas
+                      themselves (RequirementSpec, TopologyProposal, AdvisorPlan, ClaimSet, MovePlan, ReviewFindings) live in
+                      core/domain (A§4.4, CONTRACTS §3.7), where check 9 runs over them; this module authors them
+  context/            builder.ts (task-specific context, token budget, trimming order), dsl.ts (graph ↔ compact DSL), history.ts (last 6 messages)
+  claims/             issue.ts (IssuedClaim with run or delta operands), catalog.ts (planner ClaimCatalogEntry list, ≤ 40),
+                      bindings.ts (FactBinding per option, dimension and conditions), render.ts (RenderedAnswer), words.ts (direction words)
+  proposal/           map.ts (TopologyProposal → doc: pattern defaults, typed inputs, edgeId()), propose.ts (checked proposal)
+  layout/             elk.ts (deterministic layered layout for drafts)
+  templates/          reference-template fallback (compatible labelled templates from reference systems)
+core/quality/src/ g0/ (quantity parser, span reconciliation, clarification), g6/ (claim validator, allow-list),
+                      g7/ (citations via bindings, price links), g8/ (trade-off coverage, owned by module 13)
+frontend/src/features/ai/   DraftDialog.tsx, ClarificationForm.tsx, RequirementsChecklist.tsx, AdvisorChat.tsx, Rendered.tsx, ApplyFlow.ts
+```
+
+<a id="who-decides-what"></a>
+### 2.3 Who decides what (LLM vs engine vs validators)
+
+| Step | LLM (proposes or explains) | Deterministic engine and packages (decide) | Rule-based validators (gate) |
+|---|---|---|---|
+| Read a requirement | Map phrases to capability IDs, domain and parsed input IDs; list unmapped items | Code parses every quantity span first and reconciles each one: bound to a field, explicitly rejected, or queried. Only then does it apply domain defaults (workload **and** constraints, for example flash sale 300 ms) as "Assumed" with their `InputOrigin`, and derive peak RPS | G0: units, roles, conflicts, unbound spans. Conflicting or unsupported targets (two budgets, a P99-only target) end in a typed `Clarification`, never a silent pass against a different criterion |
+| Choose a topology | Pick allowed types/variants and qualitative settings; name the pattern for each special edge (`patternId`, `batchUnit`, `classMap`); rationale citing pattern and fact IDs | Code expands pattern defaults and typed inputs into routing shares, retries and provider limits; the sizer chooses tiers and counts and always returns a valid as-built; the engine verifies 1× and peak | G1 schema/catalog, G2 topology (V1–V11), G3 canonical run, G4 coverage (predicates), G5 checklist, G10 cheaper design (async) |
+| Answer a question | Propose a typed read-only plan (≤ 4 operations) using only catalogued claim IDs; explain selected evidence | Tools run on copies of the job's basis: scenarios, swaps, sizing, search; claims issued from stored results with run or two-run delta operands | Plan validated before any dispatch (T-23); G6/G7 on prose with fact bindings |
+| Decide between options | Pros and cons per option citing facts; explanation | Verdicts, eligibility (`PolicyContext`), ranking, recommendation or no-fit action (A§9.7, §9.7.1) | G6/G7 with per-option bindings, G8 per option; the renderer inserts decisions and numbers |
+| Improve a design (Architect) | Propose up to 5 moves per round from the move library, ≤ 3 rounds, using engine feedback | Declare S, enumerate under the pinned policy, bound, size, evaluate, merge, certify (G9); store a checked proposal only for a certified improvement; the app applies it | Move/parameter validation; locked requirements; G1–G4, G9 |
+| Review a design (R1) | Advisory findings with qualitative rationale and fact citations | None (findings never change verdicts) | G1 IDs and move applicability, G6/G7; confidence is never used in ranking |
+
+<a id="task-prompts-and-output-schemas"></a>
+### 2.4 Task prompts and output schemas
+
+| Task | Model profile | Context supplied (and nothing else) | Output schema | Gates after the call |
+|---|---|---|---|---|
+| `extract` | fast (haiku) | Requirement text as delimited data; parsed quantity spans with input IDs; capability vocabulary; domain list | `RequirementSpec` | G0 (span reconciliation) |
+| `topology` | design (sonnet) | Confirmed capabilities and traits; MUST/MUST NOT rules; retrieved pattern cards (IDs, `defaults`, `requiredInputs`) and facts; allowed variants (catalog enums); 1–2 reference systems in DSL as examples; parsed workload | `TopologyProposal` (qualitative settings and edge `patternId`/`batchUnit`/`classMap` only; no sizing, share, retry, limit or price fields) | G1, G2 (+ ≤ 2 repairs), G6/G7 on rationale |
+| `advisor_plan` | fast (haiku) | Question as data; intents; tool signatures; current graph DSL; entity IDs; input IDs and presets; the **claim catalog** (≤ 40 `ClaimCatalogEntry`: IDs and subjects, never values); the **concept catalog** (every approved card as a `ConceptCatalogEntry`: ID, kind, title, aliases; about 50 entries, about 2k tokens) | `AdvisorPlan` (an `explainMetric` step may name only a catalogued claim ID; a `getCards` step names 1–3 catalogued card IDs) | Whole-plan validation (intent, tool, argument kind, entity, claim ID, card ID, scope) |
+| `advisor_answer`, `draft_explain`, `architect_explain` | explain (sonnet) | Issued claim table (IDs + subjects, never values); retrieved facts with IDs and their bindings; question | `ClaimSet` (`claimIds`, `notes`) | G6, G7 |
+| `report` | explain (sonnet) | Options; per-option fact bindings (option × dimension × conditions) and required dimensions (G8 set); issued claim IDs for deltas (two-run operands) and checks | `ClaimSet` (`prosCons`, `notes`, `claimIds`) | G6, G7 (binding per option, dimension and condition), G8 |
+| `architect_moves` | design (sonnet) | Diagnosis (gaps, bottlenecks, cost drivers as claim IDs), allowed moves with preconditions, applicable facts, current candidate, last verified outcomes and rejection reasons | `MovePlan` (≤ 5 moves) | Move/parameter validation, locked-requirement check, then engine verification |
+| `review` | critic (opus) | Requirement, graph DSL, engine-issued claims, checked facts, gate results, J1–J8; **no** generator rationale or model identity | `ReviewFindings` | G1 (IDs, move applicability), G6/G7 |
+
+Model names in brackets are the Crest gateway profiles; the actual model for each profile comes from `LLM_MODEL_ROUTES` ([09 AI gateway and providers](./09-ai-gateway-and-providers.md)).
+
+**Every prompt file states:** role; hard rules (no numbers, no verdicts, no URLs, cite fact IDs, use only issued IDs); the output schema; untrusted text inside a delimited data block; allowed IDs. Prompts are versioned (`@vN`). A prompt, schema or model change bumps the version, reruns fixture contracts in CI and needs fresh affected live cases before promotion.
+
+<a id="g0-quantity-parser"></a>
+### 2.5 G0 quantity parser and span reconciliation
+
+**Parser** (`quality/g0/parse.ts`). It tokenises the requirement and parses typed quantities with spans, each producing a `ParsedSpan` (CONTRACTS §3.7) with `candidateFields` from the surrounding words. Input IDs are assigned as `in-1`, `in-2`, …. Span offsets are UTF-16 code units of the NFC-normalised text, end-exclusive, so the UI highlights exactly what G0 parsed.
+
+| Kind | Examples |
+|---|---|
+| RPS | `2,000 RPS`, `2k req/s`, `2,000 requests per second` |
+| Multipliers | `10× peaks`, `10x` |
+| Durations | `15 minutes`, `2 h` |
+| Frequency | `8 times a month` |
+| Money | `$3,000/month`, `3k USD per month` |
+| Latency | `300 ms`, `p99 300ms` (percentile recorded on the span, `ParsedSpan.percentile`) |
+| Percentages | `80% reads`, `75% hit rate` |
+| Payload | `2 KB` |
+
+**Span reconciliation** (`g0/reconcile.ts`): `crossCheckExtraction(text, spec, ctx: { answers, profile, requiredInputs, clarificationId? }): G0Report` (CONTRACTS §8). The model's omissions must not pass silently. The caller passes the server-generated `clr_` ID that a raised clarification carries; G0 is pure and never mints one.
+
+1. **Bind** every `stated[].inputId` the model returned. The ID must exist, its unit must match the field, and the field must be among the span's `candidateFields`.
+2. **Every parsed span the model did not bind** is handled by code. A span with exactly one candidate field that the spec leaves unset is bound by code (`by: 'code'`); for example a dropped `10× peaks` becomes `peakMultiplier` 10. Otherwise it becomes an `unbound_quantity` item, with one `use_span` option per candidate field (`field`) when there are several. It is never ignored and never defaulted over.
+3. **Conflicts:** two spans bound to one field with different values (two budgets) → a `conflict` item with both spans as options.
+4. **Unsupported targets:** a latency span with a percentile (`p99 300ms`) and no mean target → an `unsupported_target` item: "P99 targets are not modelled; the engine checks mean latency (P99 is P1)". The options are `use_value` "use 300 ms as the mean-latency target" and `typed` "enter a mean-latency target". There is no "leave unconstrained": the engine needs a numeric `maxLatencyMs`. It is never recorded silently as a mean target.
+5. **Missing required inputs:** a required pattern input or a core workload field with no domain default → `missing_required`.
+6. **Defaults last.** Only after steps 1–5 are domain-profile defaults (workload **and** constraints, for example flash sale `maxLatencyMs` 300 from B.3) applied as "Assumed", each with origin `profile_default`, and only to fields still unset. They are listed in `G0Report.assumed`. A value fixed by an answer has origin `user` and is never overwritten.
+7. **Answers** (`ClarificationAnswers`, CONTRACTS §3.7). A new draft with answers re-runs steps 1–6 on the same text (`textHash` must match) and binds every answered item through its chosen option before any default.
+
+`status: 'needs_confirmation'` whenever `clarification` has items.
+
+**Edge cases.** "10× peaks" never becomes 10,000 RPS (FM13). Text over 2,000 code points is rejected before dispatch (`E_TEXT_LIMIT`). Injected instructions inside the requirement are data.
+
+<a id="graph-dsl"></a>
+### 2.6 Graph DSL
+
+`ai/pipelines/src/context/dsl.ts` prints an `ArchitectureDoc` in the Appendix B DSL (`N id family.variant key=value`, `E a->b sync|async r|w|rw …`, `W …`, `C …`) with stable ordering, and parses it back. It is used for reference systems and few-shot examples.
+
+- `tier=<TierId>` maps to the node's `tier` field (chart IDs such as `tier=sql.small`, A§5.15); every other `key=value` goes to `config`.
+- **Edge IDs.** `a->b` is DSL **syntax** only. A parsed edge's ID always comes from `edgeId(a, b, taken)` (CONTRACTS §2–§3.1): `client->lb` becomes `client__lb`, and a second edge between the same pair gets `_2`. The printer never writes edge IDs.
+- **Edge rules.** The parser checks each edge with `resolveEdgeRule` (catalog) and reports `E_EDGE_PAIR` with the DSL line number.
+
+<a id="proposal-mapping"></a>
+### 2.7 Proposal mapping, repair and layout
+
+**Mapping** (`proposal/map.ts`): `mapProposal(proposal, workload, constraints, catalog, knowledge) → ArchitectureDoc`.
+
+1. **Nodes.** IDs sanitised, labels ≤ 60 code points, defaults from the catalog, no sizing fields from the model.
+2. **Edges.** IDs from `edgeId()`. Each edge's `batchUnit` and `classMap` are taken as given (enums), but every **number** comes from code:
+   - routing shares, call counts, retries and provider limits come from the named pattern's typed presets (`defaults.edges` and `defaults.sinks`, CONTRACTS §3.6). A constant becomes the doc value with input origin `assumed`. An `{ input }` value is bound to a typed input that G0 resolved: `recordsPerFile`, `rateLimitRps` or `sendRatePerSec`, with its `subject` for a per-sink limit. Timeouts and circuit breakers come from `defaults.policies`;
+   - `ClassMapPreset` expands in code: `w_to_r` → writes become reads, as on B.5's stream → reader edges; `w_to_rw` and `rw_to_w` likewise.
+3. **Missing or unknown inputs.** A required input with no value becomes a `missing_required` clarification item, never a model-invented number. An edge naming a pattern that was not retrieved for this call is a G1 error.
+4. **Rationale.** `factIds` must be from the facts supplied to this call.
+
+**Repair.** On G1/G2 errors, send a repair request containing only error codes, field paths, node/edge IDs and the allowed values (A§10.12), never the full previous answer.
+
+- At most two validation repairs per job across all stages, each a separately reserved paid attempt.
+- On exhaustion a draft may fall back to a **compatible, labelled** reference template (same domain or overlapping traits). It is revalidated like any graph and becomes the job's **proposal**, with origin `reference_template`.
+- Other pipelines execute nothing and report `Degraded`.
+
+**Layout** (`layout/elk.ts`). elkjs layered layout with fixed options (direction RIGHT, fixed spacing, node order by ID), so the same graph always gets the same coordinates.
+
+**Checked proposal** (`proposal/propose.ts`). Builds a `ReadyToApply`: the doc, `versionOrigin`, the `inputOrigins` of every value, the base version, the destination head, the baseline run (Architect results), the diff summary, and `proposedRequirement` for drafts.
+
+- It is stored once with `deps.store.saveProposal({ …readyToApply, checks, checkRunId, policy })` (CONTRACTS `ProposalRecord`): the stored run its checks used and the policy they ran under (`draftPolicy` for drafts, `job.policy` for Architect results). The store computes the digest.
+- It then emits `partial_result { kind: 'proposal', ref: proposalId }`.
+- Apply copies the origins to the version, so an assumed 2 KB stays distinct from a confirmed 2 KB.
+- The pipeline **never** creates a graph version. Only `POST /api/jobs/:id/apply` does, once, for a proposal in state `checked` (A§7.6, CONTRACTS §5.8). Apply is allowed as soon as the proposal is checked, while the job still explains or reviews.
+
+<a id="claims-and-renderer"></a>
+### 2.8 Claims, bindings, renderer, G6 and G7
+
+- **Claim issuance** (`claims/issue.ts`, A§2.6). `IssuedClaim`s are built from pinned runs and stored comparisons, with opaque IDs bound to subject, metric, option, regime, unit and comparator. Every claim has exactly one `ClaimOperand` (CONTRACTS §3.7):
+  - `{kind: 'run', runId, pointer}` for a value of one run;
+  - `{kind: 'delta', scenarioSetId, deltaId, from, to}` for a stored comparison delta, carrying **both** runs and pointers.
+
+  The model sees IDs and subjects, never values.
+- **Planner claim catalog** (`claims/catalog.ts`). The `advisor_plan` call receives ≤ 40 `ClaimCatalogEntry`s for the pinned run, in this order: subjects named in the question, then bottlenecks and failed checks, then the remaining entries by ID. An `explainMetric` step naming any other ID is invalid before dispatch.
+- **Fact bindings** (`claims/bindings.ts`). For each option, match its actual variants and deployment/capacity modes against each retrieved fact's `variants` and `conditions`, producing `FactBinding`s per option × dimension × conditions. Note-level facts bind with `optionId: null`.
+- **Renderer** (`claims/render.ts`) produces `RenderedAnswer` segments.
+  - Metric values are inserted by code. A run claim renders one link; a delta claim renders **two links**, to the `from` and `to` values.
+  - Direction words ("saves", "higher", "meets", "violates") are derived from the signed delta and the checks, never from model text.
+  - Prices render from the snapshot with official URL and date. Citations resolve to `factId` + `sourceUrl`.
+- **G6** (`quality/g6`).
+  - Accept only IDs issued for this job.
+  - Reject raw metrics, number words ("double", "half", "twice"), magnitude phrases, embedded reference syntax, URLs and verdict/ranking assertions in model prose.
+  - Allow-list identifiers with digits generated from the catalog, plus a short fixed list (`S3`, `EC2`, `HTTP/2`, `L4`, `L7`).
+  - Every qualitative assertion cites ≥ 1 supplied fact.
+- **G7** (`quality/g7`).
+  - Every displayed price renders from the snapshot with its official URL and retrieval date.
+  - Every cited fact must have a **binding** for the option, dimension and conditions where it is cited; membership in the retrieved set is not enough.
+  - A claim placed against a delta's direction (a "saving" whose code-computed delta is an increase) is withheld.
+  - Unsupported claims are withheld, never re-sourced.
+
+<a id="draft-pipeline"></a>
+### 2.9 Draft pipeline (A§10.5 stages A–K)
+
+`pipelines/draft.ts` implements `runDraft(job: JobContext, deps)`:
+
+- **(A)** Parse and `extract`.
+- **(B) G0 reconciliation.** When the clarification has items, the job ends `succeeded` with `result: { type: 'clarification', id: clarificationId, clarification }`. The UI shows the typed form, and the user's answers start a new draft job with `answers: ClarificationAnswers`, bound to that clarification ID, this job and the text hash. It re-runs G0 with them bound. No graph is produced from an unresolved conflict or an unsupported target.
+- **(C)** Traits and profile defaults, in code. Build this draft's policy with `proposedPolicy(job.policy, extraction)` (CONTRACTS §3.5): the confirmed rules stay unchanged and the extracted ones are added; a contradiction is a G0 `conflict` item, not an override.
+- **(D)** Retrieve mandatory facts by capabilities and candidate patterns, even with an empty canvas.
+- **(E)** `topology`.
+- **(F)** G1/G2 with repairs, or the template.
+- **(G) Sizing.** `await deps.optimizer.sizeAll(input, target, draftPolicy)` always returns `asBuilt`, and the draft **always** lands that as-built configuration.
+  - If sizing found a feasible design, it is that design.
+  - If not (for example B.3 at 11,180 RPS against the 10,000 RPS quota), it is the closest configuration, carrying its **failed checks**. The proposal and the explanation say INFEASIBLE with the limiting figure and offer the structural fix separately (`apigw_to_alb` through the Architect or swap). A draft is never labelled feasible because sizing was attempted.
+- **(H)** Repeat G1/G2 on the sized graph, then G3 at 1× and peak, G4 and G5, all under `draftPolicy`.
+- **(I)** Layout. **Store the checked proposal** with `proposedRequirement` (the G0-checked spec and code-derived traits; the app stores it as an unconfirmed revision on apply, CONTRACTS §5.8, GD-22), the input origin of every value (`user`, `draft`, `assumed`, `profile_default`), **its check run and its effective policy** (`checkRunId` and `policy: draftPolicy`; the store computes `policy_digest`). Emit `partial_result { kind: 'proposal' }`; Apply is now enabled. Only now schedule G10, as an `alternatives` job with this `proposalId`, for eligible, priced inputs: it needs the stored proposal.
+- **(J)** `draft_explain` over issued claims (G6/G7).
+- **(K)** Enqueue `review` with the `proposalId` stored in step I.
+
+**Explanation failures never affect the graph.** A slow, refused or invalid explanation ends the job `degraded` with the proposal still applicable.
+
+**Events.** The pipeline yields `stage`, `gate` and `partial_result` (proposal); the adapters append `llm_call` and `engine_run` when they store the call and the run; the runner writes `result` and `done` (CONTRACTS §3.8 `PipelineEvent`).
+
+<a id="advisor-pipeline"></a>
+### 2.10 Advisor pipeline (A§10.6)
+
+`pipelines/advise.ts`:
+
+- **Metric clicks** never call the LLM; they open the derivation.
+- **Binding.** Natural-language questions bind the authorised project, the job's **basis** (version and surge, `JobContext.basis`) and constraints. G0 parses quantities.
+- **Planning.** `advisor_plan` receives the claim catalog and the concept catalog (`deps.knowledge.conceptCatalog()`) and returns an intent and ≤ 4 typed operations. The **whole** plan is validated before any dispatch: an invalid intent, tool, argument kind, preset, entity, claim ID, card ID, feature or scope means nothing executes, including a valid prefix.
+  - A `getCards` step names 1–3 catalogued card IDs. Code retrieves exactly those cards (`RetrievalRequest.cardIds`) and never searches by the question's words.
+  - Synonym mapping is a live measure (B8 question 5), because fixtures cannot test a model's understanding.
+- **Execution.** Through `await deps.scenarios.run(…)` and `await deps.engine.run(…)`, the same services as the UI routes, so every claim cites a stored run or comparison. A what-if is one workload transformation bound to the basis, and each alternative forks from that common basis.
+- **Evidence boundary.** The model does not execute failure tests or override the existing policy checks, feasibility verdict or ranking. Diagnostic runs stay out of comparison options.
+- **Answering.** Explain with issued claims and bound facts (`advisor_answer`). `concept` uses cited card facts only. `out_of_scope` makes no tool or synthesis call.
+- **History** is limited to the last 6 relevant messages of the thread.
+
+<a id="draft-and-advisor-screens"></a>
+### 2.11 Draft and Advisor screens
+
+**Draft dialog: two entry points.**
+
+- **Inside a project.** The dialog drafts against the current head. It flushes first ([Editor: state and data flow](./04-canvas-editor-and-projects.md#state-and-data-flow) step 6), then submits with `projectId` and `versionId` = head. Applying replaces the graph as one new version, undoable as one step.
+- **From the start screen ("Describe it").**
+  1. `POST /api/projects {name, sample: null}`, where `name` is the requirement's first line trimmed to 60 code points, else "Untitled architecture". The `201` returns the project and its first version, a blank graph that is usually `invalid`; a draft does not need a valid base (CONTRACTS §5.8).
+  2. Navigate to `/p/:projectId`, which opens that version as the head.
+  3. Submit the draft job with that `projectId` and `versionId`, the typed text prefilled.
+  4. Clarification, proposal and apply follow the normal flow. The applied draft becomes the project's second version, and undo returns to the blank first version.
+  5. If the job fails or is cancelled, the blank project stays and can be renamed, reused or ignored; there is no delete in the core release.
+
+**Input.** A requirement box with a 2,000-code-point counter (`E_TEXT_LIMIT` before submit) and example chips (flash sale and the three sample systems). Submit sends `POST /api/jobs {kind: 'draft', idempotencyKey: uuid}`; progress is staged from SSE.
+
+**Clarification.** When the job ends with `result.type === 'clarification'` (its `id` is the clarification ID), `ClarificationForm` renders each item from its typed options (CONTRACTS §3.7):
+
+- conflicts show both highlighted spans as `use_span` choices;
+- `unsupported_target` (P99) offers "use 300 ms as the mean-latency target" or "enter a mean-latency target", with no "leave unconstrained" option;
+- `unbound_quantity` and `missing_required` offer the listed options or a typed value within the item's range.
+
+Submitting starts a new draft job with `answers: { clarificationId, sourceJobId, textHash, items: [{ itemId, optionIndex, value? }] }` covering every item. No graph is shown before then.
+
+**Proposal.** When `partial_result {kind: 'proposal'}` arrives, fetch `GET /api/jobs/:id` and show the proposal with its checks.
+
+- An infeasible as-built proposal shows its failed checks and the label "As built — does not meet the target", never "feasible".
+- A proposal that meets its targets is labelled "Valid and engine-verified", never "best" or "optimal" (A§10.5, §2.10).
+- Next to it, offer "Find the lowest cost (Architect)" and "Run review" ([AID-05](./13-ai-decisions-and-approaches.md#aid-05)), and once G10 finishes on this proposal, show its result ("computed on save").
+- **Apply** is enabled now, while the explanation still runs (`ApplyFlow`: flush → re-check the pins → `POST /api/jobs/:id/apply {expectedHeadVersionId, requirementRev, clientRev, basis, dirty: false}`).
+  - `409 E_HEAD_CHANGED` shows the diff and the requirement change, with "Apply anyway" (`confirmChangedHead: true`; the server re-runs G1–G4).
+  - `409 E_UNSAVED_EDITS` asks the user to save first.
+  - A changed surge chip or requirement since the job started shows the drift dialog instead of applying.
+
+**After apply.** The new version lands as **one** undo step with a toast "AI draft applied · Undo · View diff". Undo goes through `PUT /api/projects/:id/head` and restores the requirement pointer unless the user edited it later; the server's notice is shown. The applied version keeps the proposal's input origins, so an assumed value still shows its "Assumed" chip.
+
+**Requirements checklist.**
+
+- Editable; every edit calls `setPolicy` + `recheckPolicy` in the worker.
+- "Confirm" and every edit call `PUT /api/projects/:id/requirement {expectedRev, spec, traits, confirmed}`; a `409 E_STALE_REQUIREMENT` reloads the current revision [GD-22].
+- Trait chips are editable, alongside the "Assumed" chips and the evidence panel.
+- The explanation and reviewer findings arrive later and never block Apply.
+
+**Advisor chat.**
+
+- Thread view and a question box (2,000 limit). `POST /api/jobs {kind: 'advise', input: {kind: 'advise', question, basis}}` sends the current basis.
+- Render `RenderedAnswer` segments: metric chips → run inspector (a delta opens both runs); citations → card popover. Show "n claims withheld".
+- Suggested scenario buttons run in one click; "Open as report".
+
+## 3. Implementation plan
+
+### 3.1 How to work in this module
+
+- **Fixtures first.** Pipelines are built and tested entirely through the fixture transport and in-memory ports; the panels are built against static `RenderedAnswer` and job fixtures. Neither waits for the other.
+- **The model never supplies a number.** Any number in a model output schema is a schema error. Numbers come from G0, pattern presets, the sizer and the engine.
+- **Prompt changes are versioned.** A prompt, schema or model change bumps the prompt version, reruns the fixture contracts and needs fresh affected live cases before promotion.
+- **Never send manual or ad hoc prompts** to the gateway; live calls run only through the evaluation harness on approved hosts.
+- AI fixtures live in `ai/fixtures/<task>/<scenarioId>/<attempt>.json`.
+
+### 3.2 Increments
+
+| Increment | Goal | Slices | Done when |
+|---|---|---|---|
+| **1 · Read the requirement** | Quantities are parsed and reconciled; graphs print and parse | [AIA-01](#aia-01), [AIA-02](#aia-02) | The flash-sale fixture resolves 2,000 RPS, 10× and $3,000; every Appendix B system round-trips |
+| **2 · Propose a valid graph** | A model proposal becomes a valid, laid-out, stored proposal | [AIA-03](#aia-03), [AIA-04](#aia-04), [AIA-05](#aia-05) | B.5 and B.6 proposals map to the reference edges; layout is stable |
+| **3 · Grounded words** | Every number and citation in AI text is inserted and gated by code | [AIA-06](#aia-06) | Bad fixture answers are withheld with a count |
+| **4 · Draft and Advisor end to end** | Both pipelines run through the job runner | [AIA-07](#aia-07), [AIA-08](#aia-08) | B.3 gives an INFEASIBLE as-built proposal; the Advisor plan validates whole |
+| **5 · Screens** | Users draft, clarify, apply, edit requirements and ask questions | [AIA-09](#aia-09) | The flash-sale and "Why is the database amber?" journeys pass |
+
+### 3.3 Slice list
+
+| Slice | Title | Increment | Implements |
+|---|---|---|---|
+| [AIA-01](#aia-01) | G0 quantity parser and the extraction task | 1 | AIA-FR-01–03, AIA-FR-22 |
+| [AIA-02](#aia-02) | Graph DSL printer and parser | 1 | AIA-FR-04 |
+| [AIA-03](#aia-03) | Topology task and proposal mapping | 2 | AIA-FR-05 |
+| [AIA-04](#aia-04) | G1/G2 repair loop and template fallback | 2 | AIA-FR-06 |
+| [AIA-05](#aia-05) | Deterministic layout and the checked proposal | 2 | AIA-FR-07, AIA-FR-08 |
+| [AIA-06](#aia-06) | Issued claims, bindings, renderer, G6 and G7 | 3 | AIA-FR-09–12 |
+| [AIA-07](#aia-07) | Draft pipeline end to end | 4 | AIA-FR-13, AIA-FR-14 |
+| [AIA-08](#aia-08) | Advisor v1 | 4 | AIA-FR-15, AIA-FR-16 |
+| [AIA-09](#aia-09) | Draft dialog, clarification form, requirements checklist and Advisor chat v1 | 5 | AIA-FR-17–21 |
+
+### 3.4 Slices
+
+<a id="aia-01"></a>
+#### AIA-01 · G0 quantity parser and the extraction task
+
+*Increment 1 · implements AIA-FR-01–03, AIA-FR-22*
+
+- **Goal.** Every quantity in a requirement is parsed by code and reconciled with the model's extraction, so nothing is lost or invented.
+- **Needs.** `core/domain` schemas (`RequirementSpec`, `ParsedSpan`, `Clarification`); the fixture transport ([09 AI gateway and providers](./09-ai-gateway-and-providers.md)); domain profiles ([KNW-01](./10-knowledge-and-policy-checks.md#knw-01), fixture until then).
+- **Build.**
+  - `quality/g0/parse.ts` and `g0/reconcile.ts` as in [G0 quantity parser and span reconciliation](#g0-quantity-parser).
+  - Prompt `extract@v1` with the `RequirementSpec` schema. The model selects capability IDs, domain and input IDs only.
+- **Rules.** Defaults are applied last and only to unset fields; an answered value (origin `user`) is never overwritten; G0 never mints a clarification ID.
+- **Edge cases.** "10× peaks" never becomes 10,000 RPS; text over 2,000 code points → `E_TEXT_LIMIT` before dispatch; injected instructions are data.
+- **Tests.**
+  - ≥ 20 phrase fixtures pass.
+  - The flash-sale requirement resolves rps 2,000, peak multiplier 10 and budget 3,000, with spans.
+  - A fixture where the model omits the `10×` input still yields peak multiplier 10 (`by: 'code'`).
+  - "$3,000/month … budget $2,500" yields one `conflict` item.
+  - "p99 under 300 ms" alone yields one `unsupported_target` item and no `maxLatencyMs`. Answering it with "use 300 ms as the mean-latency target" yields `maxLatencyMs` 300 with origin `user`, and a profile default never replaces it.
+- **Done when.** All tests pass.
+
+<a id="aia-02"></a>
+#### AIA-02 · Graph DSL printer and parser
+
+*Increment 1 · implements AIA-FR-04*
+
+- **Goal.** Graphs convert to and from the Appendix B DSL with no loss.
+- **Needs.** `edgeId()` (CONTRACTS §2–§3.1); `resolveEdgeRule` from the catalog ([02 Component catalog and pricing](./02-component-catalog-and-pricing.md)).
+- **Build.** `ai/pipelines/src/context/dsl.ts` as in [Graph DSL](#graph-dsl).
+- **Rules.** The printer never writes edge IDs; parsed edge IDs always come from `edgeId()`.
+- **Tests.** Round trip on every Appendix B system (doc → DSL → doc with identical canonical JSON); `E_EDGE_PAIR` reports the DSL line number.
+- **Done when.** The tests pass and Knowledge can seed reference systems with the parser ([KNW-04](./10-knowledge-and-policy-checks.md#knw-04)).
+
+<a id="aia-03"></a>
+#### AIA-03 · Topology task and proposal mapping
+
+*Increment 2 · implements AIA-FR-05*
+
+- **Goal.** The model's qualitative topology becomes a complete document whose numbers all come from code.
+- **Needs.** [AIA-01](#aia-01), [AIA-02](#aia-02); retrieved patterns ([10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md)).
+- **Build.**
+  - Prompt `topology@v1` with the context in [Task prompts and output schemas](#task-prompts-and-output-schemas). The `TopologyProposal` schema uses catalog enums for `type`/`variant` and enum-only `qualitative` settings.
+  - `proposal/map.ts` as in [Proposal mapping](#proposal-mapping).
+- **Rules.** No sizing, share, retry, limit or price field from the model. A missing required input becomes a `missing_required` clarification. An unretrieved pattern is a G1 error. Rationale `factIds` must be from the facts supplied to this call.
+- **Tests.**
+  - B.5 (file units and `w_to_r`) and B.6 (`r→w,w→w`) proposals map to docs whose edges equal the reference fixtures.
+  - A proposal edge with `batchUnit: 'file'` but no `recordsPerFile` input yields a clarification.
+  - B.3 and B.4 proposals get the payment sink's `rateLimitRps` from a typed input or return a `missing_required` clarification, never a model number.
+  - Every mapped reference system (B.3–B.6) passes full `validate()` (V1–V11), not only the edge-pair rules.
+- **Done when.** All tests pass.
+
+<a id="aia-04"></a>
+#### AIA-04 · G1/G2 repair loop and template fallback
+
+*Increment 2 · implements AIA-FR-06*
+
+- **Goal.** Invalid proposals are repaired cheaply, and a draft always ends with a valid graph.
+- **Needs.** [AIA-03](#aia-03); engine validation (G1/G2, [03 Calculation engine](./03-calculation-engine.md)); reference systems ([KNW-04](./10-knowledge-and-policy-checks.md#knw-04)).
+- **Build.** The repair request and fallback as in [Proposal mapping, repair and layout](#proposal-mapping), in `pipelines/` and `templates/`.
+- **Rules.** At most two repairs per job across all stages, each separately reserved. The repair request carries only error codes, field paths, IDs and allowed values. The template is compatible (same domain or overlapping traits), labelled and revalidated, with origin `reference_template`. Other pipelines report `Degraded` and execute nothing.
+- **Tests.** A fixture failing G2 twice falls back to a labelled template; a repair request never contains the previous answer; a third repair is never attempted.
+- **Done when.** All tests pass.
+
+<a id="aia-05"></a>
+#### AIA-05 · Deterministic layout and the checked proposal
+
+*Increment 2 · implements AIA-FR-07, AIA-FR-08*
+
+- **Goal.** A draft has stable coordinates and is stored once as a checked proposal the user can apply.
+- **Needs.** [AIA-03](#aia-03); the proposal store (`deps.store.saveProposal`, [08 Jobs, events and tracing](./08-jobs-events-and-tracing.md)).
+- **Build.** `layout/elk.ts` and `proposal/propose.ts` as in [Proposal mapping, repair and layout](#proposal-mapping).
+- **Rules.** The pipeline never creates a version; only `POST /api/jobs/:id/apply` does, once, for a `checked` proposal. Apply copies input origins to the version.
+- **Tests.** Two calls on the same doc produce identical coordinates; the stored proposal carries `checkRunId` and `policy`; an assumed 2 KB and a confirmed 2 KB keep different origins after apply.
+- **Done when.** All tests pass.
+
+<a id="aia-06"></a>
+#### AIA-06 · Issued claims, bindings, renderer, G6 and G7
+
+*Increment 3 · implements AIA-FR-09–12*
+
+- **Goal.** Every number, direction word, price and citation in AI text is inserted or checked by code.
+- **Needs.** Stored runs and comparisons ([03 Calculation engine](./03-calculation-engine.md), [12 Scenarios and optimisation](./12-scenarios-and-optimisation.md); fixtures until then); retrieved facts.
+- **Build.** `claims/issue.ts`, `catalog.ts`, `bindings.ts`, `render.ts`, `words.ts`; `quality/g6` and `quality/g7`, as in [Claims, bindings, renderer, G6 and G7](#claims-and-renderer).
+- **Rules.** Unsupported claims are withheld, never re-sourced. Direction words come from signed deltas.
+- **Tests.**
+  - Fixture answers containing "about $900/month", "twice as fast", a URL or an unissued claim ID are withheld, with a count.
+  - **Wrong-mode fact:** a DynamoDB on-demand fact cited as a pro of a provisioned-capacity option is withheld.
+  - **Reversed delta:** a `delta` claim cited as a saving when `to > from` is withheld.
+  - A valid answer renders with links to the pinned run, and a saving renders links to both original values.
+- **Done when.** All tests pass.
+
+<a id="aia-07"></a>
+#### AIA-07 · Draft pipeline end to end
+
+*Increment 4 · implements AIA-FR-13, AIA-FR-14*
+
+- **Goal.** One requirement produces one checked, engine-verified proposal, or a clarification.
+- **Needs.** [AIA-01](#aia-01)–[AIA-06](#aia-06); the job runner and ports ([08 Jobs, events and tracing](./08-jobs-events-and-tracing.md)); the sizer ([SCN-01](./12-scenarios-and-optimisation.md#scn-01), stub until then); `proposedPolicy`, G4, G5 ([10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md)).
+- **Build.** `pipelines/draft.ts` as in [Draft pipeline](#draft-pipeline).
+- **Rules.** The draft always lands the as-built configuration and is never labelled feasible because sizing was attempted. G10 is scheduled only after the proposal is stored. Explanation failures end the job `degraded`, never affect the graph.
+- **Tests.**
+  - Slow, refused and invalid `draft_explain` → exactly one applicable proposal and one version after apply, never two and never an unverified graph.
+  - B.3 → an INFEASIBLE as-built proposal with gateway-throughput failures.
+  - A two-budget requirement → a clarification result and no proposal.
+- **Done when.** All tests pass.
+
+<a id="aia-08"></a>
+#### AIA-08 · Advisor v1
+
+*Increment 4 · implements AIA-FR-15, AIA-FR-16*
+
+- **Goal.** Questions are answered by a validated read-only plan whose evidence is stored runs and bound facts.
+- **Needs.** [AIA-06](#aia-06); scenario and engine services; `conceptCatalog` ([KNW-01](./10-knowledge-and-policy-checks.md#knw-01)).
+- **Build.** `pipelines/advise.ts` and `context/history.ts` as in [Advisor pipeline](#advisor-pipeline).
+- **Rules.** Validate the whole plan before any dispatch. `getCards` retrieves exactly the named cards. The model never runs failure tests or overrides checks, verdicts or ranking. `out_of_scope` makes no tool or synthesis call.
+- **Tests.**
+  - A catalogued card ID retrieves that card's approved facts and nothing else.
+  - An unknown card ID, or a fourth ID, rejects the plan.
+  - The concept catalog lists every approved card once.
+  - A plan with a valid first step and an invalid second step executes nothing.
+  - A metric click makes no LLM call.
+- **Done when.** All tests pass.
+
+<a id="aia-09"></a>
+#### AIA-09 · Draft dialog, clarification form, requirements checklist and Advisor chat v1
+
+*Increment 5 · implements AIA-FR-17–21*
+
+- **Goal.** Users can describe a system, answer clarifications, review and apply a draft, edit requirements and ask the Advisor.
+- **Needs.** [AIA-07](#aia-07), [AIA-08](#aia-08) (or their job fixtures); the editor store and apply rules ([EDT-08](./04-canvas-editor-and-projects.md#edt-08)); the preview worker ([05 Results and explanations](./05-results-and-explanations.md)).
+- **Build.** `DraftDialog.tsx`, `ClarificationForm.tsx`, `RequirementsChecklist.tsx`, `AdvisorChat.tsx`, `Rendered.tsx` and `ApplyFlow.ts`, as in [Draft and Advisor screens](#draft-and-advisor-screens).
+- **Rules.** Honest labels only ("As built — does not meet the target", "Valid and engine-verified"; never "best" or "optimal"). Apply is one undo step. Plain-text rendering of all user and model text.
+- **Tests.**
+  - **Flash-sale journey:** stages stream; the proposal appears with Apply enabled before the explanation finishes; it is labelled INFEASIBLE at 11,180 RPS against the 10,000 RPS quota; Apply creates exactly one `ai_draft` version as one undo step; the explanation renders with linked numbers; the job shows `origin: fixture`.
+  - **Advisor journey:** "Why is the database amber?" (fixture plan `explain_metric` naming a catalogued claim) returns an answer whose number chip opens the same derivation.
+  - A fixture with a slow, refused or invalid explanation still applies exactly one version.
+  - The two-budget fixture shows the clarification form.
+  - **Apply guards:** changing only the surge chip after starting an Architect job, or only the requirement, shows the drift dialog instead of applying; typing during the apply call keeps the typed edits pending on top of the applied version.
+  - Apply a draft, reload, export and re-import: an assumed 2 KB and a confirmed 2 KB keep different origins.
+- **Done when.** All tests pass.
+
+## 4. Testing
+
+- **Owns:** T-08 (every displayed AI number traced, 100%), T-09 (zero directional contradictions), T-10 (displayed drafts valid, 100%).
+- **Shares:** T-11 (must-capability coverage ≥ 90% mean on B1, with [10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md)); T-22 and T-23 checks (retrieval and safe dispatch, with [18 Evaluation and release](./18-evaluation-and-release.md)).
+- **Pipeline contracts** (fixture transport): success, refusal, truncation, invalid plan, schema-invalid output, missing usage, `E_FIXTURE_MISSING`, clarification results, checked proposals before explanation.
+- **Product cases:** empty canvas and concept questions (case 14), conflicting instructions in a label, unissued entity, invalid final tool step, refusal or truncation (case 15) in [product cases](../INTEGRATION-AND-TESTING.md#product-cases).
+- **End-to-end:** the flash-sale draft journey and the Advisor journey ([AIA-09](#aia-09)).
+
+## 5. Production readiness checklist
+
+| Area | Requirement | Where |
+|---|---|---|
+| Grounding | No model-supplied number reaches the UI; G6/G7 on every answer; withheld count shown | [§2.8](#claims-and-renderer) |
+| Prompt injection | Untrusted text in delimited data blocks; whole-plan validation; no raw model text in SSE, history or cache | [§2.4](#task-prompts-and-output-schemas), [§2.10](#advisor-pipeline) |
+| Input limits | 2,000 code points for requirements and questions, 60 for labels, rejected before dispatch | [AIA-01](#aia-01) |
+| Cost | ≤ 2 repairs, each reserved; fixture transport locally, in CI and on the preview | [AIA-04](#aia-04) |
+| Resilience | Explanation failures end `degraded` with the proposal still applicable | [AIA-07](#aia-07) |
+| Data safety | Pipelines never create versions; apply is guarded by head, requirement and basis pins | [§2.7](#proposal-mapping), [§2.11](#draft-and-advisor-screens) |
+| Honesty | INFEASIBLE as-built labelled as such; never "best" or "optimal"; "Simulated AI" visible on the preview | [§2.11](#draft-and-advisor-screens) |
+| Rendering safety | Plain-text rendering; no `dangerouslySetInnerHTML` | [AIA-09](#aia-09) |
+| Observability | Stage, gate, `llm_call` and `engine_run` events recorded for every job | [§2.9](#draft-pipeline) |
+
+<a id="proposals-for-review"></a>
+## 6. Proposals for review
+
+These are **not decisions**. Each needs approval and, if accepted, a change to this guide.
+
+| ID | Proposal | Why | Cost |
+|---|---|---|---|
+| **P-1** | **Tidy up failed "Describe it" projects.** When a draft started from the start screen fails or is cancelled, show the blank project as "Draft failed — try again" on the start screen, with the requirement text kept, instead of an unexplained "Untitled architecture". | There is no delete in the core release, so failed attempts pile up as blank projects. | Small |
+| **P-2** | **Give the context builder a stated token budget per task.** The old guide names a "token budget, trimming order" in `builder.ts` but no number. State one per task as a code constant, well below the 100,000-input-token rejection in [09 AI gateway and providers](./09-ai-gateway-and-providers.md), and test the trimming order. | Makes cost per job predictable and testable. | Small |
+| **P-3** | **Register `ai.draft.maxRepairs` and `ai.advisor.historyMessages`** in the PLATFORM §13.4 settings catalogue, with the defaults and bounds in [§1.5](#15-configuration). Bounds may only lower today's values. | Required by UR-3 (configurable by default); neither exists in the catalogue yet. | Small |
+| **P-4** | **Show the evidence trail on each Advisor answer:** a collapsed "How this was answered" row listing the validated plan steps, the runs used and the withheld-claim count. | Makes the "AI explains, code decides" split visible to judges; supports the traceability good-to-have. | Small |

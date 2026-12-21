@@ -2,16 +2,16 @@
 
 > The palette, the engine and the AI all work from one catalog. This file lists every component category SystemCraft knows about. For each one it gives the capability levels, purpose, configuration, engine behaviour, connectivity, capacity, cost basis, latency and MVP status. It expands A§5 of [ARCHITECTURE.md](../ARCHITECTURE.md) without changing it.
 >
-> Owners: E1 (P0 data and engine archetypes), E4 (P0-lite data, registry verification, edge rules), E2 (palette and forms read this data). Nothing here is implemented yet.
+> Owners: [02 Component catalog and pricing](./modules/02-component-catalog-and-pricing.md) (P0 and P0-lite component data, registry verification, edge rules), [03 Calculation engine](./modules/03-calculation-engine.md) (engine archetypes) and [04 Canvas editor and projects](./modules/04-canvas-editor-and-projects.md) (the palette and configuration forms read this data). Family cards belong to [10 Knowledge and policy checks](./modules/10-knowledge-and-policy-checks.md). Nothing here is implemented yet.
 
 ## 1. How to read this file
 
 | Term | Meaning |
 |---|---|
 | **CL0–CL3** | Capability level (A§5.1): **CL0** basic (simplest, no HA); **CL1** standard (production-grade in one region: multi-AZ, autoscaling, health checks); **CL2** advanced (L7 routing, sharding, replicas, FIFO, streams, edge logic); **CL3** global or enterprise (multi-region, cell-based, dedicated isolation). A level is a configuration of a variant, not a separate component |
-| **P0** | Full fidelity, in the palette, in the demo or a hard threshold. The 13 palette items of A§5.8 (8 of them required by the brief). Data and cards by E1, Days 1–3 |
-| **P0-lite** | 2–4 config fields and 1–3 price entries, so the sample systems load and compute. The 11 items of A§5.9. Data and cards by E4 on Day 3 [GD-13] |
-| **P1** | Built on Days 4–5 only if every P0 item is green. Cut first ([RISKS-AND-DELIVERY.md](./RISKS-AND-DELIVERY.md) §3) |
+| **P0** | Full fidelity, in the palette, in the demo or a hard threshold. The 13 palette items of A§5.8 (8 of them required by the brief). Data in module 02 and cards in module 10, Stages 1–3 |
+| **P0-lite** | 2–4 config fields and 1–3 price entries, so the sample systems load and compute. The 11 items of A§5.9. Data in module 02 and cards in module 10, in Stage 3 [GD-13] |
+| **P1** | Built in Stages 4–5 only if every P0 item is green. Cut first ([RISKS-AND-DELIVERY.md](./RISKS-AND-DELIVERY.md) §3) |
 | **P2** | Catalog data or documentation only: not selectable in the palette at the MVP (unsupported variants are never selectable, A§14.5) |
 | **Role** | Connectivity class used by the edge rules (§3) |
 | **Archetype** | The engine capacity model (A§5.7). A new component maps to an existing archetype, so it is data, not engine code |
@@ -24,11 +24,11 @@
 
 ### 2.1 Traffic sources
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| Client / traffic source | `client.web`, `client.mobile`, `client.partner` | One client type emitting the workload | Several segments with shares | Tenant-segmented traffic | Geo-distributed shares | Seeds the live request workload | **P0** · E1 · D1 |
-| Batch / file producer | `source.batch` | S3 file drops | Stream producers (devices, CDC) | — | Cross-region feeds | Seeds nightly batch volume (records, files, window) | **P0** preset (S2); advanced controls P1 · E1 · D2 |
-| Scheduler | `scheduler.eventbridge` | Cron or rate schedule | — | — | — | Emits fixed-rate triggers (jobs, billing runs) | **P0-lite** · E4 · D3 |
+| Client / traffic source | `client.web`, `client.mobile`, `client.partner` | One client type emitting the workload | Several segments with shares | Tenant-segmented traffic | Geo-distributed shares | Seeds the live request workload | **P0** · 02 Catalog · Stage 1 |
+| Batch / file producer | `source.batch` | S3 file drops | Stream producers (devices, CDC) | — | Cross-region feeds | Seeds nightly batch volume (records, files, window) | **P0** preset (S2); advanced controls P1 · 02 Catalog · Stage 2 |
+| Scheduler | `scheduler.eventbridge` | Cron or rate schedule | — | — | — | Emits fixed-rate triggers (jobs, billing runs) | **P0-lite** · 02 Catalog · Stage 3 |
 
 | Component | Role · archetype | Key config: default (range) | Input → output | Capacity | Cost basis | Latency |
 |---|---|---|---|---|---|---|
@@ -38,13 +38,13 @@
 
 ### 2.2 Networking and traffic management
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| DNS and traffic management | `dns.route53` | Simple routing | Health-checked failover | Weighted, latency or geo routing | Global Accelerator (anycast) | Resolve names; global or coarse distribution | P1 · E1 |
-| CDN | `cdn.cloudfront` | Static caching | Full-site caching with TTLs | Edge functions, origin shield | Multi-CDN | Serve cacheable reads at the edge; cut origin load and egress | **P0** · E1 · D1–D2 |
-| **API gateway** | `apiGateway.http`, `.rest`, `.websocket` | HTTP API (routing, JWT auth, throttling) | REST API (usage plans, API keys, validation, response cache) | WebSocket API; GraphQL (AppSync); self-managed gateway | Multi-region with latency routing | Managed L7 entry with auth, throttling and quotas | **P0** · E1 · D1 (websocket variant: P1) |
-| **Load balancer** | `loadBalancer.dns`, `.nlb`, `.alb`, `.global` | DNS round-robin | **L4 NLB** (TCP/UDP/TLS, static IPs, very low latency) | **L7 ALB** (host, path and header routing, gRPC, WebSocket, OIDC, WAF) | Global (Route 53 + Global Accelerator) | Spread traffic across targets; L4 vs L7 trade-offs (A§5.3) | **P0** for `.alb`, `.nlb` and `.dns` (A§5.8) · E1 · D1; `.global` P2 (A§5.3) |
-| Rate limiter / waiting room | `limiter.rate`, `limiter.waitingRoom` | Per-route throttling | Per-tenant or per-key token bucket | Priority load shedding | Virtual waiting room | Admit only what the system can serve; queue or shed the excess | **P0-lite** · E4 · D3 |
+| DNS and traffic management | `dns.route53` | Simple routing | Health-checked failover | Weighted, latency or geo routing | Global Accelerator (anycast) | Resolve names; global or coarse distribution | P1 · 02 Catalog |
+| CDN | `cdn.cloudfront` | Static caching | Full-site caching with TTLs | Edge functions, origin shield | Multi-CDN | Serve cacheable reads at the edge; cut origin load and egress | **P0** · 02 Catalog · Stages 1–2 |
+| **API gateway** | `apiGateway.http`, `.rest`, `.websocket` | HTTP API (routing, JWT auth, throttling) | REST API (usage plans, API keys, validation, response cache) | WebSocket API; GraphQL (AppSync); self-managed gateway | Multi-region with latency routing | Managed L7 entry with auth, throttling and quotas | **P0** · 02 Catalog · Stage 1 (websocket variant: P1) |
+| **Load balancer** | `loadBalancer.dns`, `.nlb`, `.alb`, `.global` | DNS round-robin | **L4 NLB** (TCP/UDP/TLS, static IPs, very low latency) | **L7 ALB** (host, path and header routing, gRPC, WebSocket, OIDC, WAF) | Global (Route 53 + Global Accelerator) | Spread traffic across targets; L4 vs L7 trade-offs (A§5.3) | **P0** for `.alb`, `.nlb` and `.dns` (A§5.8) · 02 Catalog · Stage 1; `.global` P2 (A§5.3) |
+| Rate limiter / waiting room | `limiter.rate`, `limiter.waitingRoom` | Per-route throttling | Per-tenant or per-key token bucket | Priority load shedding | Virtual waiting room | Admit only what the system can serve; queue or shed the excess | **P0-lite** · 02 Catalog · Stage 3 |
 | Internal (east-west) traffic | `loadBalancer.alb` (internal scheme), service mesh | Service DNS | Internal ALB | Service mesh; VPC Lattice | Cross-region mesh | Service-to-service routing | P2 (internal ALB via `scheme`: P1) |
 
 | Component | Role · archetype | Key config: default (range) | Input → output | Capacity | Cost basis | Latency |
@@ -60,10 +60,10 @@
 
 ### 2.3 Edge security and identity
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| WAF / DDoS protection | `waf.webAcl` | Shield Standard (included) | Web ACL with managed rules | Rate-based rules, bot control | Shield Advanced | Filter malicious traffic; rate rules at the edge (SEC-01, TR-02) | **P0-lite** · E4 · D3 |
-| Identity provider (authentication) | `identity.cognito` | User pool | JWT validated at the gateway | Tenant-aware claims | — | Sign-in and tokens; the gateway validates JWTs | **P0-lite** · E4 · D3 |
+| WAF / DDoS protection | `waf.webAcl` | Shield Standard (included) | Web ACL with managed rules | Rate-based rules, bot control | Shield Advanced | Filter malicious traffic; rate rules at the edge (SEC-01, TR-02) | **P0-lite** · 02 Catalog · Stage 3 |
+| Identity provider (authentication) | `identity.cognito` | User pool | JWT validated at the gateway | Tenant-aware claims | — | Sign-in and tokens; the gateway validates JWTs | **P0-lite** · 02 Catalog · Stage 3 |
 | Authorisation | Gateway authoriser (`apiGateway.*` feature flag), app-level policies | JWT authoriser | Lambda authoriser | Tenant-scoped claims and row-level security (`tenantKey` policy) | — | Who may call what | P0 as flags and policies (no separate node) |
 | Secrets, keys and encryption | `security.secretsManager`, `security.kms` | Encryption at rest (default) | Secrets Manager rotation | Customer-managed KMS keys | Multi-region keys | Protect credentials and data | P2 (`cost.only`); encryption is a data policy flag (A§5.10) |
 
@@ -78,14 +78,14 @@
 
 ### 2.4 Compute
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| **VM cluster** | `compute.ec2` | Single EC2 instance | Auto Scaling group across AZs | Mixed instances, Graviton, Spot for workers | Multi-region | Stateless application tier on instances | **P0** · E1 · D1 |
-| **Containers** | `compute.fargate`, `compute.eks` | Single task | ECS Fargate service with autoscaling | EKS with HPA or Karpenter | Multi-cluster | Stateless application tier on containers | **P0** · E1 · D1 (EKS shares the archetype; its tier data is added with the others on D2) |
-| **Serverless function** | `serverless.lambda` | On demand | Reserved concurrency | Provisioned concurrency, SnapStart, Graviton | Multi-region | Event- or request-driven code without servers | **P0** · E1 · D2 |
-| Worker / consumer | `worker.fargate`, `worker.lambda` | Single consumer | Competing consumers scaled on queue depth | Partition-aware consumer group | — | Drain queues and streams | **P0** · E1 · D2 |
-| Workflow orchestrator | `workflow.stepFunctions` | Lambda chain | Step Functions Express | Step Functions Standard (sagas, human approval) | — | Multi-step processes, compensation | **P0-lite** · E4 · D3 |
-| Batch ETL | `batch.glue` | Scheduled container task | Glue job (DPU) | Spark on EMR Serverless | — | Nightly transformations within a window | **P0-lite** · E4 · D3 |
+| **VM cluster** | `compute.ec2` | Single EC2 instance | Auto Scaling group across AZs | Mixed instances, Graviton, Spot for workers | Multi-region | Stateless application tier on instances | **P0** · 02 Catalog · Stage 1 |
+| **Containers** | `compute.fargate`, `compute.eks` | Single task | ECS Fargate service with autoscaling | EKS with HPA or Karpenter | Multi-cluster | Stateless application tier on containers | **P0** · 02 Catalog · Stage 1 (EKS shares the archetype; its tier data is added with the others in Stage 2) |
+| **Serverless function** | `serverless.lambda` | On demand | Reserved concurrency | Provisioned concurrency, SnapStart, Graviton | Multi-region | Event- or request-driven code without servers | **P0** · 02 Catalog · Stage 2 |
+| Worker / consumer | `worker.fargate`, `worker.lambda` | Single consumer | Competing consumers scaled on queue depth | Partition-aware consumer group | — | Drain queues and streams | **P0** · 02 Catalog · Stage 2 |
+| Workflow orchestrator | `workflow.stepFunctions` | Lambda chain | Step Functions Express | Step Functions Standard (sagas, human approval) | — | Multi-step processes, compensation | **P0-lite** · 02 Catalog · Stage 3 |
+| Batch ETL | `batch.glue` | Scheduled container task | Glue job (DPU) | Spark on EMR Serverless | — | Nightly transformations within a window | **P0-lite** · 02 Catalog · Stage 3 |
 | Stream processor | `streamProcessor.flink` [GD ID] | Lambda on a stream | Managed Flink | Stateful exactly-once Flink | — | Continuous stream transforms | P2 |
 | Autoscaling | Policy on compute nodes | Fixed replicas | Target tracking `{min, max, target}` | Scheduled pre-warm, warm throughput | — | Follow load; size peaks | **P0** as a policy (A§5.10) |
 
@@ -99,9 +99,9 @@
 
 ### 2.5 Caching (basic vs advanced, A§5.4)
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| **In-memory distributed cache** | `cache.redis`, `cache.redisServerless` | Single Redis or Valkey node | Primary + replica, Multi-AZ failover | Cluster mode (shards × replicas); ElastiCache Serverless | Global Datastore | Absorb reads before the store; session and hot data | **P0** · E1 · D1 |
+| **In-memory distributed cache** | `cache.redis`, `cache.redisServerless` | Single Redis or Valkey node | Primary + replica, Multi-AZ failover | Cluster mode (shards × replicas); ElastiCache Serverless | Global Datastore | Absorb reads before the store; session and hot data | **P0** · 02 Catalog · Stage 1 |
 | CDN cache | `cdn.cloudfront` (§2.2) | Static | Full site with TTLs | Edge functions, origin shield | Multi-CDN | Edge reads | **P0** |
 | Gateway response cache | `apiGateway.rest` with `cacheGB` | — | REST API cache | — | — | Cache GET responses at the gateway | Flag at **P0** (blocks `apigw_to_alb` when required); hit-ratio effect P1 |
 | In-process cache (L1) | `cache.local` | Per-instance LRU, no network hop | — | — | — | Hot items inside app instances (TR-20) | P1 |
@@ -112,24 +112,24 @@
 | Distributed cache | cache · `cache.distributed` | nodeType = tier `cache.small` (or `.medium`, `.large`); shards 1 (≥ 1); replicasPerShard 1 (≥ 0); **hitRatio** from the workload, else 0.75 (0–1 [A]); writePolicy invalidate (or write-through, write-behind); coalesceFactor 1.0 (0 < f ≤ 1; write-behind only) [GD]; readFromReplica off; workingSetGB (≥ 0) | Reads in → misses out: reads × (1 − h) to the backing store (`cache.backing`); layered caches multiply Π(1 − hᵢ). Writes by policy: **invalidate** needs a separate write path to the store when the cache or its store receives writes (a read-only lookup cache such as B.5's `refcache` needs none and counts zero invalidations); **write-through** forwards synchronously over a sync cache → store edge; **write-behind** forwards writes × `coalesceFactor` over an **async** cache → store edge (V7, `E_CACHE_WRITE_ROUTE`; §3.2 rule 37) | `cache.ops` (lookups + fills + writes) vs shards × operations per node (chart: 10,000, 30,000 or 60,000 per node, organiser assumption); replicas add read capacity only with readFromReplica; working set > 80% of memory → warning "configured hit ratio is unlikely"; hotKeyShare raises one shard | Chart `cache.<tier>` node-months (`fixed`; replicas count); Serverless: GB-hours stored + processing units (AWS reference, `per-request`) | (1 ms − S) + service time S + wait (M/M/c, one server per shard; 1 ms unloaded, chart) |
 | L1 cache | cache · `cache.local` | hitRatio (0–1) | As above, no network hop | In-process | None of its own | ≈ 0 |
 
-**Advanced caching behaviours** (A§5.4): read-through and refresh-ahead behave like cache-aside for load; the D4 cold-cache test caps the hit ratio at 0.2; hot keys use key sharding or an L1 (TR-20, SCL-04).
+**Advanced caching behaviours** (A§5.4): read-through and refresh-ahead behave like cache-aside for load; the cold-cache failure test caps the hit ratio at 0.2; hot keys use key sharding or an L1 (TR-20, SCL-04).
 
 ### 2.6 Data storage
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| **Relational database** | `rdbms.postgres`, `.mysql`, `.aurora` | RDS single-AZ | Multi-AZ (standby) | Read replicas; Multi-AZ DB cluster; Aurora (provisioned or Serverless v2) | Sharded or distributed SQL; Aurora Global | Transactional system of record | **P0** · E1 · D1 |
+| **Relational database** | `rdbms.postgres`, `.mysql`, `.aurora` | RDS single-AZ | Multi-AZ (standby) | Read replicas; Multi-AZ DB cluster; Aurora (provisioned or Serverless v2) | Sharded or distributed SQL; Aurora Global | Transactional system of record | **P0** · 02 Catalog · Stage 1 |
 | Connection pooler | `proxy.rdsProxy` [GD ID] | PgBouncer sidecar | RDS Proxy | — | — | Multiplex connections (SCL-03, SCL-08) | P1 |
-| **NoSQL key-value / wide-column** | `nosql.dynamodb` | On-demand | Provisioned with autoscaling | GSIs, transactions, DAX, write-sharded hot keys | Global tables (multi-active) | Key-value system of record at any scale | **P0** · E1 · D2 |
+| **NoSQL key-value / wide-column** | `nosql.dynamodb` | On-demand | Provisioned with autoscaling | GSIs, transactions, DAX, write-sharded hot keys | Global tables (multi-active) | Key-value system of record at any scale | **P0** · 02 Catalog · Stage 2 |
 | Document database | `docdb.documentdb` [GD ID] | Single instance | Replica set | Elastic clusters | Global clusters | JSON documents | P2 |
-| Search | `search.opensearch` | Single node | 3 nodes Multi-AZ, dedicated managers | Warm and cold tiers; serverless | Cross-cluster replication | Full-text and faceted search | **P0-lite** · E4 · D3 |
-| Object storage | `objectStorage.s3` | S3 Standard | Lifecycle tiers | Prefix partitioning; S3 Express One Zone | Cross-region replication | Files, media, data lake | **P0** · E1 · D2 |
-| Data warehouse | `warehouse.redshiftServerless` | Redshift Serverless | Provisioned RA3 | Concurrency scaling | Cross-region data sharing | Analytics loads within a window | **P0-lite** · E4 · D3 |
+| Search | `search.opensearch` | Single node | 3 nodes Multi-AZ, dedicated managers | Warm and cold tiers; serverless | Cross-cluster replication | Full-text and faceted search | **P0-lite** · 02 Catalog · Stage 3 |
+| Object storage | `objectStorage.s3` | S3 Standard | Lifecycle tiers | Prefix partitioning; S3 Express One Zone | Cross-region replication | Files, media, data lake | **P0** · 02 Catalog · Stage 2 |
+| Data warehouse | `warehouse.redshiftServerless` | Redshift Serverless | Provisioned RA3 | Concurrency scaling | Cross-region data sharing | Analytics loads within a window | **P0-lite** · 02 Catalog · Stage 3 |
 | File storage | `fileStorage.efs` [GD ID] | One Zone | Regional (multi-AZ) | Elastic or provisioned throughput | Cross-region replication | Shared POSIX file system | **P2, proposed addition — not in A§5.2**; catalog data only |
 
 | Component | Role · archetype | Key config: default (range) | Input → output | Capacity | Cost basis | Latency |
 |---|---|---|---|---|---|---|
-| Relational | store · `store.primaryReplica` | instanceClass = tier `sql.small` (or `.medium`, `.large`); deployment multiAzInstance (or singleAz, multiAzCluster); readReplicas 0 (0–15, verify per engine on D2); readRouting replicas when > 0; storageGB 100 (> 0); queryProfile simple OLTP; poolSizePerClient 10 (≥ 1); proxy off | Terminal for reads and writes; outward edges only async (notifications, CDC) | `cap.primary`: chart tiers μw = μr = 500, 1,500 or 3,000 operations/s per instance (organiser assumption; `sql.replica` as `sql.medium`); other variants μw = vCPU × 150, μr = vCPU × 500 (benchmark [A]); primary ρ = λw/μw + λr/μr; replica ρ = (λr ÷ n)/μr + 0.25·λw/μw; connections vs `max_connections` = LEAST(DBInstanceClassMemory ÷ 9,531,392, 5,000) [A]; deployment patterns per A§5.6 (writes never scale with replicas). **Capacity uses the deployment's physical and readable instance counts** (`DeploymentDef`: a Multi-AZ instance has 2 physical instances and 1 readable one) | **Billing uses the deployment's `billingFactor` on the chart lines, never the physical count:** chart `sql.<tier>` and `sql.storage` × 1 single-AZ, × 2 Multi-AZ instance, instance × 3 Multi-AZ cluster [A] (A§5.15). Plus one chart `sql.replica` per read replica; Aurora instances + storage and Serverless v2 ACU-hours (`autoscaled`) from the AWS reference | Chart tiers: (5 ms − S) + S + wait, S = 1,000 × vCPU ÷ chart rate (4 ms on `sql.small`), M/M/c per instance, servers = vCPUs; +1 ms on writes with a synchronous standby. Other variants: 1 ms + read 2 ms or write 6.67 ms service |
+| Relational | store · `store.primaryReplica` | instanceClass = tier `sql.small` (or `.medium`, `.large`); deployment multiAzInstance (or singleAz, multiAzCluster); readReplicas 0 (0–15, verify per engine in Stage 2); readRouting replicas when > 0; storageGB 100 (> 0); queryProfile simple OLTP; poolSizePerClient 10 (≥ 1); proxy off | Terminal for reads and writes; outward edges only async (notifications, CDC) | `cap.primary`: chart tiers μw = μr = 500, 1,500 or 3,000 operations/s per instance (organiser assumption; `sql.replica` as `sql.medium`); other variants μw = vCPU × 150, μr = vCPU × 500 (benchmark [A]); primary ρ = λw/μw + λr/μr; replica ρ = (λr ÷ n)/μr + 0.25·λw/μw; connections vs `max_connections` = LEAST(DBInstanceClassMemory ÷ 9,531,392, 5,000) [A]; deployment patterns per A§5.6 (writes never scale with replicas). **Capacity uses the deployment's physical and readable instance counts** (`DeploymentDef`: a Multi-AZ instance has 2 physical instances and 1 readable one) | **Billing uses the deployment's `billingFactor` on the chart lines, never the physical count:** chart `sql.<tier>` and `sql.storage` × 1 single-AZ, × 2 Multi-AZ instance, instance × 3 Multi-AZ cluster [A] (A§5.15). Plus one chart `sql.replica` per read replica; Aurora instances + storage and Serverless v2 ACU-hours (`autoscaled`) from the AWS reference | Chart tiers: (5 ms − S) + S + wait, S = 1,000 × vCPU ÷ chart rate (4 ms on `sql.small`), M/M/c per instance, servers = vCPUs; +1 ms on writes with a synchronous standby. Other variants: 1 ms + read 2 ms or write 6.67 ms service |
 | DynamoDB | store · `store.requestUnits` | capacityMode onDemand (or provisioned); rcu and wcu (provisioned only, ≥ 1); readConsistency eventual (or strong); transactionalShare 0 (0–1); gsiCount 0 (≥ 0); itemSizeKB = payload (≤ 400 [A]); hotKeyShare 0 (0–1); storageGB 10 | Terminal; streams outward only async (CDC) | `cap.ddb`: WRU = ⌈KB⌉ (× 2 transactional); RRU = ⌈KB ÷ 4⌉ × (0.5 eventual, 1 strong, 2 transactional); per-partition 3,000 RCU and 1,000 WCU; hot partition = share × units/s; table quota 40,000 units (verify) [A] | On-demand: chart `nosql.read` and `nosql.write` per million request units (`per-request`); provisioned: RCU- and WCU-hours from the AWS reference (`fixed` or `autoscaled`); chart `nosql.storage` GB-month | Reads and writes 5 ms (chart; delay; not an AWS guarantee) |
 | Search | store · `pool.instances` | instanceType; nodes 3 (≥ 1); cpuMsPerQuery 10 (> 0) | Terminal for queries | `cap.pool` with cpuMsPerQuery | Chart `search` instance-months + storage GB-month (AWS reference) | 1 ms + service time (M/M/c) |
 | Object storage | store · `store.requestQuota` | storageGB 100 (≥ 0); storageClass Standard; prefixes 1 (≥ 1) | Terminal for PUT and GET; event notifications outward only async | `cap.s3` = prefixes × 3,500 writes and 5,500 reads per second (planning baseline, not a hard quota [A]) | Chart `objectstore` storage GB-month; PUT-class and GET-class requests (AWS reference); egress via data transfer (§2.11) | 100 ms small-object GET or PUT (verify) |
@@ -139,13 +139,13 @@
 
 ### 2.7 Messaging and streaming (sync vs async, A§5.5)
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| **Message queue** | `queue.sqs`, `queue.sqsFifo` | SQS Standard | DLQ, redrive, long polling, batching | SQS FIFO; high-throughput FIFO | — | Point-to-point async buffer; load levelling (TR-01) | **P0** · E1 · D2 |
+| **Message queue** | `queue.sqs`, `queue.sqsFifo` | SQS Standard | DLQ, redrive, long polling, batching | SQS FIFO; high-throughput FIFO | — | Point-to-point async buffer; load levelling (TR-01) | **P0** · 02 Catalog · Stage 2 |
 | Dead-letter queue | `queue.sqs` with `role=deadLetter`, or the `dlq` flag on a queue | — | DLQ with `maxReceives` | Redrive | — | Keep poison messages for redrive (REL-02, TR-07, TR-09) | **P0** (flag and node) |
-| **Event stream** | `stream.kinesis`, `stream.msk` | Kinesis on-demand | Kinesis provisioned shards | MSK provisioned (brokers, partitions) | MSK Serverless; multi-region replication | Ordered, replayable log with retention | **P0** · E1 · D2 |
-| Pub/sub and event bus | `pubsub.sns`, `eventBus.eventbridge` | SNS standard; EventBridge default bus | SNS → SQS fan-out; custom buses and rules | Message filtering; Pipes; archive and replay | Global endpoints | Fan out one event to many consumers | **P0-lite** · E4 · D3 |
-| Stream delivery | `delivery.firehose` | Firehose → S3 | Transformation, Parquet conversion | → Redshift or OpenSearch; dynamic partitioning | — | Buffered delivery into a lake | **P0-lite** · E4 · D3 |
+| **Event stream** | `stream.kinesis`, `stream.msk` | Kinesis on-demand | Kinesis provisioned shards | MSK provisioned (brokers, partitions) | MSK Serverless; multi-region replication | Ordered, replayable log with retention | **P0** · 02 Catalog · Stage 2 |
+| Pub/sub and event bus | `pubsub.sns`, `eventBus.eventbridge` | SNS standard; EventBridge default bus | SNS → SQS fan-out; custom buses and rules | Message filtering; Pipes; archive and replay | Global endpoints | Fan out one event to many consumers | **P0-lite** · 02 Catalog · Stage 3 |
+| Stream delivery | `delivery.firehose` | Firehose → S3 | Transformation, Parquet conversion | → Redshift or OpenSearch; dynamic partitioning | — | Buffered delivery into a lake | **P0-lite** · 02 Catalog · Stage 3 |
 | Message broker | `mq.amazonMq` [GD ID] | Single instance | Active/standby | — | — | Protocol compatibility (AMQP, JMS) | P2 |
 
 | Component | Role · archetype | Key config: default (range) | Input → output | Capacity | Cost basis | Latency |
@@ -159,14 +159,14 @@
 
 ### 2.8 Integration and external services
 
-| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · owner · day |
+| Component | Variants | CL0 | CL1 | CL2 | CL3 | Purpose | Status · module · stage |
 |---|---|---|---|---|---|---|---|
-| External / third-party API (payment preset) | `external.api`, `external.payment` | REST dependency with base latency and rate limit | Timeouts, retries, circuit breaker | Async via a queue; response cache | Multi-provider failover | Payments, partner APIs, webhooks | **P0** · E1 · D2 |
-| Email | `email.ses` | SES | SES behind a queue | — | — | Transactional email | **P0-lite** · E4 · D3 |
+| External / third-party API (payment preset) | `external.api`, `external.payment` | REST dependency with base latency and rate limit | Timeouts, retries, circuit breaker | Async via a queue; response cache | Multi-provider failover | Payments, partner APIs, webhooks | **P0** · 02 Catalog · Stage 2 |
+| Email | `email.ses` | SES | SES behind a queue | — | — | Transactional email | **P0-lite** · 02 Catalog · Stage 3 |
 
 | Component | Role · archetype | Key config: default (range) | Input → output | Capacity | Cost basis | Latency |
 |---|---|---|---|---|---|---|
-| External API | sink · `sink.external` | baseLatencyMs 150 (≥ 0); **rateLimitRps** (required, > 0); timeoutMs 1,000 (> 0); retries; circuitBreaker; verified public price ID **or** explicit exclusion | Terminal; utilisation = calls ÷ rateLimitRps; retries multiply attempts (`route.attempts`) | Provider contract: a user input, a G0-resolved `rateLimitRps` or a pattern's required input; the seeds carry Appendix B's synthetic fixture assumptions on each sink ([GD-25], [Knowledge: knowledge artefacts](./modules/06-knowledge.md#knowledge-artefacts)) | A verified public price, or an explicit exclusion from cost scope; the samples exclude third-party fees (A§8.9, Appendix B) | User input, default 150 ms (delay) |
+| External API | sink · `sink.external` | baseLatencyMs 150 (≥ 0); **rateLimitRps** (required, > 0); timeoutMs 1,000 (> 0); retries; circuitBreaker; verified public price ID **or** explicit exclusion | Terminal; utilisation = calls ÷ rateLimitRps; retries multiply attempts (`route.attempts`) | Provider contract: a user input, a G0-resolved `rateLimitRps` or a pattern's required input; the seeds carry Appendix B's synthetic fixture assumptions on each sink ([GD-25], [Knowledge: knowledge artefacts](./modules/10-knowledge-and-policy-checks.md#knowledge-artefacts)) | A verified public price, or an explicit exclusion from cost scope; the samples exclude third-party fees (A§8.9, Appendix B) | User input, default 150 ms (delay) |
 | Email | sink · `sink.quota` | sendRatePerSec (user input, > 0; the seeds carry Appendix B's fixture assumptions, [GD-25]); emailsPerRequestShare (0–1) | Terminal | Account sending quota (user input [A]) | Per 1,000 emails | Delay |
 
 TR-05 (timeouts, retries, circuit breaker) and REL-03 check the policies on the **calling** node, not on the sink.
@@ -192,8 +192,8 @@ The SystemCraft platform's own observability (pino logs, trace spans, the budget
 | Multi-AZ stateful tiers | `deployment` on relational, cache (replicas, Multi-AZ failover), search (nodes) | Single-AZ | Multi-AZ standby | Readable standbys or DB cluster | Global database | **P0** configuration |
 | Replication | `readReplicas`, `replicasPerShard`; DynamoDB global tables | — | Async read replicas | Readable standbys | Cross-region | **P0** for replicas; global P2 |
 | Backups and point-in-time recovery | Data policy `backup`, `pitr` (A§5.10) | Automated backups | PITR | Cross-region copies | — | **P0** as policy flags for the reviewer (J4); not priced at P0 (stated as a cost exclusion) |
-| Failure tests | [A§9.4](../ARCHITECTURE.md#failure-tests) | Instance loss, cold cache, slowdown | Primary failure and zone loss | — | — | Scheduled D4 |
-| Resilience sweep N+1 | A§9.5 | Fixed compute and worker pools | Relational primaries | — | — | Scheduled D4 |
+| Failure tests | [A§9.4](../ARCHITECTURE.md#failure-tests) | Instance loss, cold cache, slowdown | Primary failure and zone loss | — | — | Scheduled in Stage 4 |
+| Resilience sweep N+1 | A§9.5 | Fixed compute and worker pools | Relational primaries | — | — | Scheduled in Stage 4 |
 | Durability classes | `system_of_record`, `durable_buffer`, `ephemeral` on each variant | — | — | — | — | **P0** (DATA-02, TR-09) |
 
 **What the engine models at P0.**
@@ -252,7 +252,7 @@ The SystemCraft platform's own observability (pino logs, trace spans, the budget
 
 ### 3.2 Ordered rule list (`core/catalog/data/edge-rules.json`)
 
-An edge is valid when the **first** rule that matches its source role, target role and variant filters also lists the edge's `mode`. `modes[0]` is the default mode when E2's canvas creates the edge. Anything unmatched is `E_EDGE_PAIR`, and the hint names the allowed targets or modes.
+An edge is valid when the **first** rule that matches its source role, target role and variant filters also lists the edge's `mode`. `modes[0]` is the default mode when the canvas (module 04) creates the edge. Anything unmatched is `E_EDGE_PAIR`, and the hint names the allowed targets or modes.
 
 There is **one resolver**: `resolveEdgeRule()` in `core/catalog` ([CONTRACTS.md](./CONTRACTS.md) §3.2). The engine (V3), the canvas, the DSL parser and the fixtures all call it, so they can never disagree. Sync rules out of `entry` are restricted to request clients, which makes the scheduler **async-only** to every destination.
 
@@ -329,24 +329,24 @@ Any mismatch is an `E_CACHE_WRITE_ROUTE` validation error that names the cache.
   - **Rejected, as required:** client → relational or NoSQL, sink → compute, cache → compute, queue → external API, store → store, sync enqueue, and client → workflow (sync and async).
   - **Scheduler:** to compute, orchestrator, buffer, fanout and batch it is accepted **only** as async; to edge, ingress, object storage, identity, a database, a cache or an external API it is rejected in both modes.
   - **Cache:** an async cache → store edge is accepted by the pair table with default mode sync, and V7 then checks the write policy.
-- **CI test (E4, D2).** `catalog/test/edge-rules.test.ts` repeats all of this through `resolveEdgeRule` and E3's DSL parser, so a data change that rejects a reference edge, or accepts a sync scheduler call, fails CI.
+- **CI test (module 02, Stage 2).** `catalog/test/edge-rules.test.ts` repeats all of this through `resolveEdgeRule` and the Appendix B DSL parser, so a data change that rejects a reference edge, or accepts a sync scheduler call, fails CI.
 
 ## 4. MVP summary
 
 A provider alias is not a capability level. Keep regional settings, prices, connection rules and selectable variants tied to the SystemCraft bundle. Do not import a generic database as PostgreSQL or reinterpret an unrecognised stream as a queue.
 
-| Priority | Components | Owner · day |
+| Priority | Components | Module · stage |
 |---|---|---|
-| **P0 (13 palette items, A§5.8; the 8 the brief requires in bold)** | Client / traffic source · CDN · **API gateway** · **Load balancer** · **Compute (VM / containers)** · **Serverless function** · Worker / consumer · **In-memory cache** · **Relational database** · **NoSQL database** · Object storage · **Message queue / event broker** · External API (payment preset) | E1 · data D1–D2, cards D2–D4 |
-| **P0-lite (11, A§5.9)** | WAF · Rate limiter / waiting room · Scheduler · Workflow · Pub/sub and event bus · Email · Identity · Search · Stream delivery · Batch ETL · Warehouse | E4 · D3 (data and cards) |
-| **P0 settings and policies** | Availability zones, deployment patterns, autoscaling, resilience, data, tenancy and traffic policies, durability classes, internet egress, public IPv4 | E1 (engine), E2 (forms) |
+| **P0 (13 palette items, A§5.8; the 8 the brief requires in bold)** | Client / traffic source · CDN · **API gateway** · **Load balancer** · **Compute (VM / containers)** · **Serverless function** · Worker / consumer · **In-memory cache** · **Relational database** · **NoSQL database** · Object storage · **Message queue / event broker** · External API (payment preset) | 02 Catalog (data, Stages 1–2) · 10 Knowledge (cards, Stages 2–4) |
+| **P0-lite (11, A§5.9)** | WAF · Rate limiter / waiting room · Scheduler · Workflow · Pub/sub and event bus · Email · Identity · Search · Stream delivery · Batch ETL · Warehouse | 02 Catalog (data) · 10 Knowledge (cards) · Stage 3 |
+| **P0 settings and policies** | Availability zones, deployment patterns, autoscaling, resilience, data, tenancy and traffic policies, durability classes, internet egress, public IPv4 | 03 Engine (behaviour) · 04 Editor (forms) |
 | **P1** | Route 53 DNS · L1 cache · RDS Proxy · gateway response-cache effect · WebSocket gateway · internal ALB · NAT and VPC endpoints · inter-AZ transfer · OPS-01 · P99 latency | Only after all P0 items are green |
 | **P2 (catalog or docs only)** | Global load balancer / Accelerator · service mesh · stream processor · DAX · DocumentDB · file storage (proposed) · Amazon MQ · security and observability services · multi-region and cell-based topologies · transit gateway | Not selectable at the MVP |
 
 <a id="component-expansion"></a>
 ### 4.1 Promotion criteria for the additional families
 
-These are **not** additional six-day palette items. Start with the [base chart](../pricing.html), document assumptions and use the normal supplementary AWS-reference process for gaps. Require §5 before selection.
+These are **not** additional core-release palette items. Start with the [base chart](../pricing.html), document assumptions and use the normal supplementary AWS-reference process for gaps. Require §5 before selection.
 
 | Tier and family | Configuration and behaviour | Price inputs and promotion check |
 |---|---|---|
@@ -361,14 +361,14 @@ These are **not** additional six-day palette items. Start with the [base chart](
 
 ## 5. Adding a component (A§5.14, data only)
 
-| Step | What | Owner | CI check |
+| Step | What | Module | CI check |
 |---|---|---|---|
-| 1 | Catalog entry: family, capability level, variant ID (`<family>.<variant>`), archetype, role, elasticity and durability classes, features | E1 (P0) or E4 (P0-lite, P1) | Catalog schema; role present; ID unique; ID matches the `VariantId` pattern |
+| 1 | Catalog entry: family, capability level, variant ID (`<family>.<variant>`), archetype, role, elasticity and durability classes, features | 02 Catalog (P0, P0-lite, P1) | Catalog schema; role present; ID unique; ID matches the `VariantId` pattern |
 | 2 | Config schema (Zod) with defaults and ranges | Same | Schema compiles; defaults within ranges |
-| 3 | Capacity and latency registry entries with source type, URL or rationale and `retrievedAt` (latency is checked like capacity) | Same, verified by E4 | T-05 |
-| 4 | **Meters:** every billable meter of the variant (`VariantDef.meters`) resolves to price IDs in `price-map.json` and the next pricing snapshot, or is listed in `costExclusions` with a reason. Stateful variants also declare their **deployments** (price selector, physical and readable instances) | E1 mapping, E4 snapshot | T-04; every `priceId` resolves; no meter is unaccounted |
-| 5 | **Family card:** the variant's palette family has one card (CONTRACTS §3.6 `ComponentCard`) whose facts are scoped by `variants` and `conditions`, with a profile and ≥ 3 sourced facts that apply to this variant, and a full per-variant rubric if the variant is in a P0 swap pair [GD-9]. A second reviewer is named | Author per [GD-13] | Knowledge schema; reviewer ≠ author; the card lists the variant |
-| 6 | Edge rules for its role (if a new role pattern is needed), swap targets and checklist hooks | E1 + E4 | Edge-rule test (§3.2) still accepts all Appendix B edges |
+| 3 | Capacity and latency registry entries with source type, URL or rationale and `retrievedAt` (latency is checked like capacity) | 02 Catalog; a second person verifies | T-05 |
+| 4 | **Meters:** every billable meter of the variant (`VariantDef.meters`) resolves to price IDs in `price-map.json` and the next pricing snapshot, or is listed in `costExclusions` with a reason. Stateful variants also declare their **deployments** (price selector, physical and readable instances) | 02 Catalog (price-ID mapping and snapshot) | T-04; every `priceId` resolves; no meter is unaccounted |
+| 5 | **Family card:** the variant's palette family has one card (CONTRACTS §3.6 `ComponentCard`) whose facts are scoped by `variants` and `conditions`, with a profile and ≥ 3 sourced facts that apply to this variant, and a full per-variant rubric if the variant is in a P0 swap pair [GD-9]. A second reviewer is named | 10 Knowledge (author per [GD-13]) | Knowledge schema; reviewer ≠ author; the card lists the variant |
+| 6 | Edge rules for its role (if a new role pattern is needed), swap targets and checklist hooks | 02 Catalog; 10 Knowledge for checklist hooks | Edge-rule test (§3.2) still accepts all Appendix B edges |
 | 7 | A fixture test: one graph that uses the component computes without NaN and with every number derivable | Same | Golden or unit test |
 
-A component missing any step is **not selectable** in the palette. `loadBundles` computes a derived `selectable` flag per variant from these checks (CONTRACTS §3.2), and the palette hides entries that fail them instead of showing a component the engine cannot price or size (A§14.5). The data CI check (`pnpm data:check`) lists every P0 and P0-lite variant that is not selectable. From D2 it fails only on entries marked delivered; from D4, when the family cards are complete, it fails on any (ROADMAP §1.1). The D1 palette runs on labelled stub data.
+A component missing any step is **not selectable** in the palette. `loadBundles` computes a derived `selectable` flag per variant from these checks (CONTRACTS §3.2), and the palette hides entries that fail them instead of showing a component the engine cannot price or size (A§14.5). The data CI check (`pnpm data:check`) lists every P0 and P0-lite variant that is not selectable. From Stage 2 it fails only on entries marked delivered; from Stage 4, when the family cards are complete, it fails on any ([ROADMAP, Stage 4](./ROADMAP.md#stage-4)). The Stage 1 palette runs on labelled stub data.
