@@ -35,6 +35,7 @@
 
 - Every AI module runs on the fixture transport in local development, CI and the preview; a missing fixture fails with `E_FIXTURE_MISSING`, never silently goes live.
 - To try a prompt on a real model before gateway access, use your own key with `LLM_TRANSPORT=direct` and `LLM_PROVIDER=openai`; `pnpm llm:try` refuses the gateway ([AGENTS.md](https://github.com/meet-sukhadiya-142/systemcraft/blob/main/AGENTS.md)).
+- **OpenAI routes** (errata 2026-12-21). The team uses OpenAI for now. With `LLM_PROVIDER=openai`, the routes are those of [A§2.2](../../ARCHITECTURE.md#22-technique-assessment): `gpt-6-luna` (fast), `gpt-6.2-sol` (design, explain) and `gpt-6.3-astra` at medium effort (critic), replacing the gateway's haiku, sonnet and opus. The next slice that touches `provider.ts` adds these models to `config/rates.openai.json` with a named source, updates the example `OPENAI_MODEL_ROUTES` in `.env.example`, and adds the optional route field `reasoningEffort`. The gateway routes are unchanged.
 - Never send manual or ad hoc prompts to the gateway; the team shares one $10 budget.
 
 ## 4. Slices

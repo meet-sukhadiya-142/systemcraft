@@ -1,6 +1,6 @@
 # SystemCraft · Platform architecture
 
-**Target architecture for a multi-user, multi-tenant SystemCraft: platform milestone M1, after the hackathon.** Status: **proposed** (2026-12-21). This is documentation and design only: nothing in it is built, and it schedules nothing before the hackathon's `release-1`. [Design authority](./ARCHITECTURE.md) · [Interactive overview](./index.html#platform) · [Contracts §12](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) · [Modules 16–21](./implementation/modules/README.md#2-module-map) · [M1 roadmap](./implementation/ROADMAP.md#platform-milestone-m1) · [Setup guide](./SETUP-GUIDE.md) · [User guide](./USER-GUIDE.md) · [Test scenarios](./implementation/TEST-SCENARIOS.md)
+**Target architecture for a multi-user, multi-tenant SystemCraft: platform milestone M1, after the hackathon.** Status: **proposed** (2026-12-21). This is documentation and design only: nothing in it is built, and it schedules nothing before the hackathon's `release-1`. [Design authority](./ARCHITECTURE.md) · [Interactive overview](./index.html#platform) · [Contracts §12](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) · [Modules 16–22](./implementation/modules/README.md#2-module-map) · [M1 roadmap](./implementation/ROADMAP.md#platform-milestone-m1) · [Setup guide](./SETUP-GUIDE.md) · [User guide](./USER-GUIDE.md) · [Test scenarios](./implementation/TEST-SCENARIOS.md)
 
 ---
 
@@ -10,9 +10,9 @@ SystemCraft should feel like a **collaborative engineering workspace**, not an i
 
 **How it relates to the other documents.**
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) stays the design authority. Its [decision register](./ARCHITECTURE.md#13-decision-register) records D-34–D-43, the decisions taken here.
+- [ARCHITECTURE.md](./ARCHITECTURE.md) stays the design authority. Its [decision register](./ARCHITECTURE.md#13-decision-register) records D-34–D-44, the decisions taken here.
 - This document details those decisions. It also summarises the features already decided in this repository, **without changing them**: multi-tenancy (D-31), real-time collaboration (D-32) and onboarding (D-33).
-- Contracts, tables and routes are in [CONTRACTS §12](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1). The work is in modules 16–21 ([module map](./implementation/modules/README.md#2-module-map)) and the [M1 roadmap](./implementation/ROADMAP.md#platform-milestone-m1).
+- Contracts, tables and routes are in [CONTRACTS §12](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1). The work is in modules 16–22 ([module map](./implementation/modules/README.md#2-module-map)) and the [M1 roadmap](./implementation/ROADMAP.md#platform-milestone-m1).
 
 **Status labels used in every document.**
 
@@ -20,7 +20,7 @@ SystemCraft should feel like a **collaborative engineering workspace**, not an i
 |---|---|
 | **Existing** | Built. On `main`: the monorepo scaffold and documentation. On the Day 1 line (`e4/e4-d1-platform`, until it merges): the server, database, editor shell and first engine slices |
 | **Planned** | Scheduled for the hackathon (D1–D6): modules 01–15, including the decided identity and tenancy, real-time collaboration and onboarding features (D-31–D-33) |
-| **Proposed (M1)** | This document: the first platform milestone after the hackathon, modules 16–21 and decisions D-34–D-43 |
+| **Proposed (M1)** | This document: the first platform milestone after the hackathon, modules 16–22 and decisions D-34–D-44 |
 | **Later (M2+)** | Listed so that M1 does not block it; not designed in detail |
 
 **What does not change.** The engine and its determinism rules, the hackathon roadmap and scope ([A§14.5](./ARCHITECTURE.md#delivery-scope)), the designs of modules 01–15, D-31–D-33, the hackathon's $10 budget rules, the judge path and the one-page note.
@@ -41,6 +41,7 @@ SystemCraft should feel like a **collaborative engineering workspace**, not an i
 | H · Production readiness | The hackathon baseline ([A§12](./ARCHITECTURE.md#121-security)) | An M1 baseline and an M2+ list | D-43 | [18](./implementation/modules/18-operations.md) | [§18](#18-production-readiness) |
 | I · Real-time collaborative editing | **Planned and decided** (D-32) | Nothing; summarised and linked | D-32 | [12](./implementation/modules/12-collaboration.md) | [§9](#9-real-time-collaborative-editing-decided) |
 | J · Onboarding | **Planned and decided** (D-33) | Nothing; the journeys are summarised and linked | D-33 | [14](./implementation/modules/14-onboarding.md) | [§10](#10-onboarding-decided) |
+| K · AI provider keys (added 2026-12-21) | Environment only: the team key on approved Crest hosts, or a developer's own OpenAI key on `local` (Day 1 line) | Owners and admins configure their workspace's own provider in the UI: the type (Crest gateway or OpenAI), the API endpoint and the API key, with no model data. Keys are checked, encrypted, write-only, bound to their endpoint and used only for that workspace's AI jobs | D-44 | [22](./implementation/modules/22-provider-keys.md) | [§13.5](#135-workspace-ai-provider-keys-d-44) |
 
 ---
 
@@ -57,7 +58,7 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
         ▼
    API process(es) · ROLE=api ─────────────── modular monolith (apps/server)
      kernel: request context · validation · rate limits · errors · configuration resolver
-     identity 07 · accounts 17 · administration 16 · onboarding 14
+     identity 07 · accounts 17 · administration 16 · onboarding 14 · provider keys 22
      editor 04 · engine runs 03 · scenarios 11 · knowledge 06 · jobs API 08
      requirements 19 · approaches 20 · community 21
      collaboration 12: one Hocuspocus room per open project, in process
@@ -66,7 +67,8 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
    PostgreSQL 16 ◀──────── Worker process(es) · ROLE=worker ─────────────┘
      tenant data under RLS      dispatcher: fair, per workspace · pg-boss transport
      jobs, events, queue        Piscina threads: engine, sizer, search, scenario batches
-     settings, usage, audit     AI pipelines (packages/ai) ──▶ LLM gateway (one provider)
+     settings, usage, audit     AI pipelines (packages/ai) ──▶ platform key, or the workspace's
+                                endpoint and key: Crest gateway or OpenAI
      sessions, live documents   email sender (accounts 17) ──▶ SMTP provider
 ```
 
@@ -79,7 +81,7 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
 | API role | REST and SSE, authentication and authorisation, validation, canonical runs and scenario sets in the pool, enqueuing jobs, collaboration rooms | Vertically first. A second API process needs the collaboration relay ([§17.2](#172-scaling-steps)) | Live rooms in memory, persisted to PostgreSQL every few seconds |
 | Worker role | Dispatching and running jobs: AI pipelines, Architect searches, approach sets, emails, workspace purges | More worker processes, then more hosts | No; checkpoints live in PostgreSQL |
 | PostgreSQL 16 | All durable state, the queue and the event fan-out | Vertically; read replicas later | Yes, the only stateful service (D-02) |
-| LLM gateway | Language models behind `LLMClient` | The provider's limits, shared through the limiter ([§12.6](#126-provider-rate-limits)) | External |
+| LLM providers | Language models behind `LLMClient`: the platform's gateway, or a workspace's own Crest gateway or OpenAI endpoint and key ([§13.5](#135-workspace-ai-provider-keys-d-44)) | Each key's limits, shared through the limiter ([§12.6](#126-provider-rate-limits)) | External |
 | SMTP provider | Account emails: recovery, verification, email change | The provider | External |
 
 **Where the modules run.** Pure packages (`domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`, `collab`) run in the browser and on the server, and their layer rules are unchanged ([A§4.4](./ARCHITECTURE.md#44-layers-packages-and-dependency-rules)). M1 adds two pure functions: `selectPatternSets` in `knowledge` and `approachMatrix` in `scenarios`. The approach pipeline goes in `packages/ai`. Every other M1 module is a server folder plus screens.
@@ -120,6 +122,7 @@ A platform administrator who needs to see a workspace's content must be invited 
 | Read a workspace's projects, requirements, versions, runs, conversations | Only as a member | ✓ | ✓ | ✓ | ✓ |
 | Rename the workspace; transfer ownership; delete the workspace | ✓ (delete) | ✓ | — | — | — |
 | Invite members, change roles (never above their own), remove members | — | ✓ | ✓ | — | — |
+| Configure the workspace's AI provider (endpoint and key), check or remove it; choose the active provider (D-44) | — | ✓ | ✓ | — | — |
 | Issue a password reset link (`admin_link` recovery) | ✓ (after out-of-band verification) | — | — | — | — |
 | Change workspace settings (policies, feature opt-outs) | — | ✓ | ✓ | — | — |
 | Create, rename or import projects; edit the diagram; run scenarios | — | ✓ | ✓ | ✓ | — |
@@ -226,7 +229,7 @@ Tokens are appropriate when SystemCraft gains a **programmatic API** (CLI, CI in
   - Granting the role needs the bootstrap command or another platform administrator.
   - Every grant is audited.
 - **Least privilege in the database.** The application role owns no table and has no `BYPASSRLS` (D-31). Platform routes switch to system mode only inside audited functions.
-- **Secrets.** Secrets stay in environment files or the secret store ([§18](#18-production-readiness)). Logs redact passwords, tokens and email addresses (REPO §9).
+- **Secrets.** Secrets stay in environment files or the secret store ([§18](#18-production-readiness)). The one exception is workspace AI provider keys, stored encrypted in the database ([§13.5](#135-workspace-ai-provider-keys-d-44)). Logs redact passwords, tokens and email addresses (REPO §9).
 
 ---
 
@@ -722,7 +725,8 @@ Each of these sits behind a port (the job transport, the rate-limit store, the r
   The limits are platform settings (`limits.providerConcurrency`, `limits.providerRequestsPerMin`), set from the provider's published limits. At M1 volume this is a few row updates per call.
 - **`429` and `Retry-After` from the provider.** The limiter pauses that model, or the whole key, until the stated time. The job is **deferred**: it returns from `Running` to `Queued` with `not_before`, releases its lease and keeps its checkpoints. A deferral is not a failure and consumes no attempt. Its SSE stream stays open with a `queue` event (`provider_wait`). Deferrals add up in `jobs.deferred_ms` to at most 10 minutes per job, and then the job fails with `E_GATEWAY_UNAVAILABLE`. Transport retries stay at 2, with backoff, for transient errors (A§12.2). This deferral is an M1 extension of the job lifecycle (OPS-03); the attempt and lease rules of A§7.4 are unchanged.
 - **Circuit breaker.** Five consecutive provider failures open the circuit for 60 s. Jobs that need the provider are deferred and show "waiting for the AI provider". One probe call closes the circuit again.
-- **Spend.** The ledger reserves before every paid attempt (existing). M1 adds a platform daily cap and per-workspace quotas (`ai.dailyCostCapMicroUsd`, `usage.llmCostPerDayMicroUsd`).
+- **Workspace keys.** Each workspace AI provider key has its own buckets (`limits.workspaceKeyRequestsPerMin`, `limits.workspaceKeyConcurrency`), so a tenant's provider limits affect only that tenant's jobs ([§13.5](#135-workspace-ai-provider-keys-d-44)).
+- **Spend.** The ledger reserves before every paid attempt (existing). M1 adds a platform daily cap and per-workspace quotas (`ai.dailyCostCapMicroUsd`, `usage.llmCostPerDayMicroUsd`). Calls on workspace keys are outside both, because the platform does not pay for them.
 
 ### 12.7 Retries and idempotency
 
@@ -780,16 +784,16 @@ A setting is added only when a real operator or tenant decision needs it.
 
 ### 13.3 Feature availability, AI providers and models
 
-- **Feature flags** are plain booleans, and only for capabilities new in M1: `features.approaches`, `features.discussions`, `features.approvals`, `features.community`, `features.passwordRecovery`.
+- **Feature flags** are plain booleans, and only for capabilities new in M1: `features.approaches`, `features.discussions`, `features.approvals`, `features.community`, `features.passwordRecovery`, `features.providerKeys`.
   - Decided features are not switchable. Live collaboration is the save path under D-32, and the AI features are D-01–D-33. To stop paid calls platform-wide, set `ai.dailyCostCapMicroUsd` to 0.
   - The platform value is a kill switch; the workspace value can only opt out.
   - A disabled feature's routes return `404 E_FEATURE_DISABLED`, and its screens are hidden.
   - There are no percentage roll-outs (Later, if needed).
-- **AI provider and models.** M1 keeps **one OpenAI-compatible gateway**, configured by environment (origin, key, CA bundle).
-  - **Model selection moves to platform settings.** `ai.routes` maps each task to a primary and a fallback model. It replaces the `MODEL_ROUTES` variable.
-  - A route is accepted only for a model in the gateway's model list with a confirmed rate in the rates card (existing rule, A§10.2).
-  - Tenants cannot choose models in M1; they can only turn AI features off.
-  - More providers are Later. They need provider-scoped credentials in the environment and a provider field in each route.
+- **AI provider and models.** The **platform key** stays one OpenAI-compatible gateway, configured by environment (origin, key, CA bundle). M1 adds **workspace keys** for two providers, the Crest gateway and OpenAI ([§13.5](#135-workspace-ai-provider-keys-d-44), D-44).
+  - **Model selection moves to platform settings.** `ai.routes` maps each task to a primary and a fallback model, per provider type (`crest`, `openai`). It replaces the `MODEL_ROUTES` and `OPENAI_MODEL_ROUTES` variables. The `openai` defaults are the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment) (errata 2026-12-21): `gpt-6-luna`, `gpt-6.2-sol` and `gpt-6.3-astra` in place of the gateway's haiku, sonnet and opus routes. A route may carry a reasoning effort (`low`, `medium`, `high`), used only by OpenAI routes.
+  - A route is accepted only for a model in that provider's model list with a confirmed rate in its rates card (existing rule, A§10.2).
+  - Tenants never choose or see models. They can turn AI features off, and owners and admins can configure their own endpoint and key.
+  - Further providers are Later ([KEY-05](./implementation/modules/22-provider-keys.md#key-05)).
 
 ### 13.4 Settings catalogue
 
@@ -801,7 +805,10 @@ A setting is added only when a real operator or tenant decision needs it.
 | `auth.requireEmailVerification` | Platform | false | true or false | Verified email needed before inviting others |
 | `auth.recovery` | Platform | `email` when an email transport is configured (`smtp`, or `file` on `local`), otherwise `admin_link` | `email`, `admin_link`, `off` | Recovery path; `admin_link` links are issued by platform administrators only (§3.3) |
 | `features.*` | Platform, workspace | true; `features.community` false until moderation is staffed | true or false | Workspace can only opt out |
-| `ai.routes` | Platform | From today's `MODEL_ROUTES` | Listed and rated models only | Next job |
+| `ai.routes` | Platform | Per provider type: `crest` from today's `MODEL_ROUTES`; `openai` from the OpenAI routes of A§2.2 (errata 2026-12-21) | That type's listed and rated models only; an optional reasoning effort for `openai` | Next job |
+| `ai.providers` | Platform | Every provider this deployment can reach | A subset of `crest`, `openai` | Which workspace keys are offered (§13.5) |
+| `ai.platformKey.enabled` | Platform | true | true or false | false: AI needs a workspace key |
+| `ai.endpointAllowlist` | Platform | Empty: any public host | Host names | Restricts the hosts of workspace endpoints (§13.5) |
 | `ai.approaches.max` | Platform | 3 | 1–3 | Approaches per set |
 | `ai.dailyCostCapMicroUsd` | Platform | Set by the operator | ≥ 0 | Platform-wide daily LLM spend cap |
 | `jobs.<kind>.maxDurationSec` | Platform | A§7.4 values; `approaches` 150 | 10–300 | Per attempt |
@@ -812,6 +819,8 @@ A setting is added only when a real operator or tenant decision needs it.
 | `limits.queuedAiJobsGlobal` | Platform | 200 | 10–2,000 | `503 E_BUSY` above |
 | `limits.maxQueueWaitSec` | Platform | 300 | 60–1,800 | Estimated start beyond this → `503 E_BUSY` with `Retry-After` |
 | `limits.providerConcurrency`, `limits.providerRequestsPerMin` | Platform | 4, 60 | 1–32, 1–10,000 | Shared across processes |
+| `limits.workspaceKeyConcurrency`, `limits.workspaceKeyRequestsPerMin` | Platform | 2, 60 | 1–8, 1–10,000 | Per workspace key |
+| `limits.providerKeyChecksPer10Min` | Platform | 5 | 1–20 | Key checks per workspace |
 | `limits.scenarioConcurrencyPerUser` | Platform | 4 | 1–16 | Synchronous scenario sets |
 | `limits.collabEditorsPerProject` | Platform | 50 | 2–50 | D-32 |
 | `simulation.architectSearchSec` | Platform | 60 | 10–120 | Architect search budget (A§10.8) |
@@ -827,6 +836,34 @@ A setting is added only when a real operator or tenant decision needs it.
 | `workspace.approachesDefault` | Workspace | 3 | 1 – `ai.approaches.max` | |
 
 Environment variables, including the proposed M1 ones, are listed in [REPO §5](./implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration) and the [setup guide](./SETUP-GUIDE.md).
+
+### 13.5 Workspace AI provider keys (D-44)
+
+**Proposed (M1).** Workspace owners and admins configure their own AI provider in the UI. They choose the provider type and enter its **API endpoint** and **API key**. That workspace's AI jobs then run on their provider account instead of the platform's key. Two provider types are offered: the **Crest gateway** and **OpenAI**, and OpenAI is the one the team uses now. Users never enter or see model information: SystemCraft's internal routes choose the model for each task (§13.3).
+
+The design extends the Day 1 provider split (`packages/llm/src/provider.ts`), which already chooses everything that differs between these two API types in one place: the model routes, the rates card and the token-limit parameter. M1 makes that choice per job, using the workspace's endpoint and key.
+
+| Concern | M1 rule |
+|---|---|
+| Who | Owners and admins add, replace, check and remove a provider, and choose the active one. Members see only the active provider type and whether AI is available. Nobody sees a key after it is saved: screens and responses show its last four characters. Platform administrators never see endpoints, keys or ciphertext |
+| Provider types | A code registry, not a setting. `openai`: the OpenAI API, with the internal OpenAI routes ([A§2.2](./ARCHITECTURE.md#22-technique-assessment), errata 2026-12-21), the rates card `rates.openai.json` and `max_completion_tokens`. `crest`: the organisers' LiteLLM gateway, with the gateway routes, `rates.json` and `max_tokens`. A new type is a code change with reviewed routes and a rates card |
+| What the user enters | The provider type; the API endpoint, which is the base URL of an OpenAI-compatible API, for example `https://api.openai.com/v1`; and the API key. Nothing about models: no model names, routes, prices or limits |
+| Endpoint rules | The server calls an address a user chose, so every endpoint is checked when it is saved and again on every connection. It must use `https` on port 443, with a host name rather than an IP address, and no user name, password, query or fragment. The host must resolve only to public unicast addresses: loopback, private, link-local (including cloud metadata at `169.254.169.254`), carrier-grade NAT, unique-local and multicast ranges are refused. Each connection is pinned to the address that passed the check, which defeats DNS rebinding. Redirects are not followed, TLS is always verified and responses are size-capped. `ai.endpointAllowlist` can restrict hosts further. A failure returns `422 E_ENDPOINT_NOT_ALLOWED`. At call time, for example when a host starts resolving to a private address, the job fails with the same code and the provider is marked `invalid` |
+| A key stays with its endpoint | The endpoint is part of the key's sealed associated data, and no route changes the endpoint alone: a new endpoint needs the key again. So a stored key can never be sent to another server, not even by an owner or admin, who cannot see it |
+| Where offered | `openai` wherever `LLM_TRANSPORT=direct`. `crest` only where the deployment is approved for the gateway (`APP_ENV=crest`), because the gateway accepts calls only from approved hosts. `ai.providers` can narrow the list, and `features.providerKeys` turns the feature off. Never on `preview`, which makes no live calls. Locally, the fixture transport answers key checks and calls: an endpoint is checked for its form only, and nothing is contacted |
+| Active provider | One per workspace (`workspaces.ai_provider`): `platform`, the operator's key, while `ai.platformKey.enabled` is on; or `crest` or `openai`, with a valid workspace endpoint and key. Changing it is audited and applies to jobs created afterwards |
+| Key check | When an endpoint and key are saved, and on request, the API asks the endpoint for its model list (`GET <endpoint>/models`: no tokens, no cost, 10 s timeout). The list must include every model that the internal routes of that type use. A failed check stores nothing: `422 E_PROVIDER_KEY_INVALID`, with `details.reason` `rejected` or `models_unavailable`, or `503 E_PROVIDER_UNREACHABLE`. Model names are never returned; the server log keeps them for operators. At most 5 checks per workspace per 10 minutes, so SystemCraft cannot be used to test stolen keys |
+| Storage | `provider_credentials`, one row per workspace and provider type. The key is sealed with AES-256-GCM (Node's built-in `crypto`; no new dependency) under a 32-byte key-encryption key from the environment (`PROVIDER_KEYS_KEK`); each row records that key's label (`PROVIDER_KEYS_KEK_ID`) for rotation. Every write uses a fresh 12-byte nonce and binds the workspace ID, the credential ID and the endpoint as associated data, so a ciphertext moved to another row or paired with another endpoint does not decrypt. The row also holds the endpoint, the key's last four characters, the status and the times. The endpoint is confidential: it is shown only to owners and admins and never logged; logs carry the credential ID and the provider type. Backups hold only ciphertext, because the key-encryption key never enters the database. Replacing a provider keeps its row; removing it deletes the row, which destroys the key |
+| Use | At admission, a job pins the workspace's active choice (`jobs.key_source`, `jobs.credential_id`). Resumed attempts keep it; a continue job pins again when it is created. Only the call path decrypts, in memory, for each call, and combines the workspace's endpoint and key with that type's internal routes, rates card and token-limit parameter. The key never enters job inputs, checkpoints, events, traces, prompt records, the LLM cache, logs, metrics or error details. Provider error bodies are reduced to a status and a code before anything stores them |
+| No silent fallback | A job never switches between a workspace key and the platform key. If its key is removed, the job stops at its next call with `E_PROVIDER_KEY_REVOKED`. If the provider rejects the key (`401` or `403`), the key becomes `invalid`, the job fails with `E_PROVIDER_KEY_INVALID`, and owners and admins see a banner. Who pays is always an explicit choice |
+| Spend | Calls on a workspace key are recorded in the ledger with key class `workspace` and the credential ID, estimated at that type's rates card (or the gateway's cost headers for Crest). They are outside the team budget, `ai.dailyCostCapMicroUsd` and `usage.llmCostPerDayMicroUsd`, because the platform does not pay for them. Every job still reserves its bounded cost before each call, so no job exceeds its ceiling. Owners and admins see the estimated spend per job and per month |
+| Limits | Count-based quotas and admission control still apply: they protect the shared workers. The provider limiter keeps a separate bucket per workspace key (`limits.workspaceKeyRequestsPerMin`, `limits.workspaceKeyConcurrency`), and a `429` defers the job as usual ([§12.6](#126-provider-rate-limits)). One workspace's provider limits never slow another workspace |
+| Lifecycle | Suspension leaves providers stored but unused; the purge deletes them with the workspace. Audit events record add, replace, check, activate and remove, with the provider type and the key's last four characters only |
+| No usable provider | When the active choice has no valid key, or the platform key is off and no workspace provider is active, routes that start AI jobs return `409 E_PROVIDER_KEY_REQUIRED`. Screens say "AI is not set up for this workspace", with a link to the settings for owners and admins. Deterministic features keep working, and onboarding (D-33) is unchanged |
+
+**Why the server stores the key, not the browser.** AI jobs run in workers, survive restarts and resume from checkpoints, often after the browser has closed. A key that lived only in the browser would not reach them, and browser storage would expose it to any injected script. The key is entered once, over HTTPS, into a password field that the browser does not keep, and it exists only encrypted on the server.
+
+**Later (M2+).** Personal keys for one user, more provider types (for example Anthropic or Azure OpenAI), model choice by tenants, an egress proxy for workspace endpoints, a key-encryption-key rotation command, and spend caps set by the workspace ([KEY-05](./implementation/modules/22-provider-keys.md#key-05)).
 
 ---
 
@@ -849,6 +886,7 @@ The candidate entities and their mapping to tables are in [CONTRACTS §12.1](./i
 | Community | `community_posts`, `community_reports` | Proposed |
 | Configuration | `platform_settings`, `workspace_settings` | Proposed |
 | Usage and audit | `usage_counters`, `audit_events` (planned, with platform rows), `budget_ledger` (+ `workspace_id`, planned) | Proposed and planned |
+| AI provider keys | `provider_credentials`; `workspaces` (+ `ai_provider`); `jobs` (+ `key_source`, `credential_id`); `budget_ledger` (+ `credential_id`, key class `workspace`) | Proposed |
 
 ---
 
@@ -867,12 +905,13 @@ Routes are grouped by module. All are under `/api`, JSON, with the existing erro
 | Approaches and optimisation | `/api/projects/:id/approach-sets/*`, existing job routes | Approaches 20, Jobs 08 | Editor+ to start; any member to read | One project | Asynchronous (202 + SSE) |
 | Live document | `/api/collab` (WebSocket) | Collaboration 12 | Project role at upgrade | One project | Streaming |
 | Community | `/api/community/*`, publish under `/api/projects/:id/versions/:vid/publish` | Community 21 | Signed-in user; publishing needs a workspace role | Cross-workspace (copies only) | Synchronous |
+| AI provider keys | `/api/workspaces/:id/ai-provider/*` | Provider keys 22 | Owner or admin; members read the active provider type | One workspace | Synchronous; a key check waits up to 10 s for the endpoint |
 
 **Main interactions.**
 
 - Screens talk to the API only. Workers serve no API or WebSocket routes; a worker answers only `/healthz` and `/readyz`, on the internal network.
 - API and workers communicate only through PostgreSQL: rows, the queue and `NOTIFY`.
-- Only `packages/llm` calls the gateway, and only workers make paid calls.
+- Only `packages/llm` talks to AI providers, and only workers make paid calls. The API makes one free call, the endpoint's model list, when a workspace provider is checked. Every connection to a workspace endpoint passes the endpoint rules of §13.5.
 - Only the accounts module's email sender talks to SMTP.
 
 ---
@@ -884,9 +923,10 @@ Routes are grouped by module. All are under `/api`, JSON, with the existing erro
                                         │
                      [B3] PostgreSQL: application role, RLS per workspace (no BYPASSRLS)
                                         │      system mode only in audited platform functions
-              Workers ── [B4] egress: LLM gateway (CA bundle, budget ledger), SMTP (credentials)
+              Workers ── [B4] egress: LLM gateway (CA bundle, budget ledger), workspace endpoints (public hosts only), SMTP
  Browser ── [B5] live documents: authorised at upgrade, closed on membership change
  Community ── [B6] published copies only; no reference back to tenant rows
+ Settings ── [B7] provider keys: write-only, encrypted at rest, decrypted only for a call
 ```
 
 | Boundary | Enforced by | What it prevents |
@@ -897,11 +937,12 @@ Routes are grouped by module. All are under `/api`, JSON, with the existing erro
 | B4 Egress | Only workers; one client per provider; budget reservation; prompt-injection defences (A§10.10) | Key leakage, runaway spend, instructions hidden in user text |
 | B5 Live document | Authorisation at upgrade; read-only viewers; close on revocation; message size caps | Editing without rights, stale access |
 | B6 Community | Copy at publish; credential scan; author confirmation; moderation | Accidental publication of live or private data |
+| B7 Provider keys | Write-only routes; AES-256-GCM with the workspace ID, credential ID and endpoint as associated data; the key-encryption key only in the environment; decryption only on the call path; endpoint rules (HTTPS on 443, public addresses only, connections pinned to the checked address, no redirects); a key bound to its endpoint; redaction; audit; a limit on key checks | Key theft from the database, backups, logs or responses; server-side request forgery against internal services or cloud metadata; redirecting a stored key to another server; SystemCraft used to test stolen keys |
 | Platform admin | Metadata views as the only cross-workspace read path; named lifecycle functions for writes; audit of every change, and reads in the request log; grants only by existing admins or the bootstrap command; reset links only after out-of-band verification | Silent access to tenant content; account takeover through a reset link |
 
 **Data classification.**
 
-- **Secrets:** environment only, never logged.
+- **Secrets:** the environment, plus workspace AI provider keys stored encrypted (D-44); never logged or returned.
 - **Personal data:** email and name; logged only as hashes.
 - **Tenant content:** projects, requirements, conversations; under RLS, sent to the LLM only for that tenant's own jobs.
 - **Public content:** community posts and documentation.
@@ -1003,7 +1044,7 @@ These are assumptions to be checked by load tests, not measurements.
 | Health checks | `/healthz`, `/readyz` | Worker heartbeat in `/readyz` for `ROLE=worker` (stale after 45 s; internal network only); provider circuit state in admin metrics | |
 | Migrations | Drizzle, forward-only, checked against CONTRACTS §9 (check 13) | **Expand, then contract**: additive migrations deploy before code that uses them; destructive steps one release later; a CI check flags destructive SQL | Online schema change tooling |
 | Backup and recovery | `pg_dump` nightly and before rehearsals | Encrypted off-host copies, 14-day retention, monthly restore drill (M-09), per-workspace export for support | Point-in-time recovery (WAL archiving), recovery point at most 5 minutes |
-| Secrets | Host env files (mode 600); CI secrets; no secrets in Git | Rotation runbook (session secret, SMTP, gateway key); secret scanning and push protection on the repository | A managed secret store (cloud secret manager or Vault) |
+| Secrets | Host env files (mode 600); CI secrets; no secrets in Git | Rotation runbook (session secret, SMTP, gateway key); `PROVIDER_KEYS_KEK` kept apart from database backups; secret scanning and push protection on the repository | A managed secret store (cloud secret manager or Vault); a command that re-seals workspace keys under a new key-encryption key |
 | Deployment and rollback | Image per commit; tags `rc-*` and `release-*`; manual deploy | Deploy by image tag. Rollback = previous tag, which expand-then-contract migrations keep compatible. Smoke test after each deploy | Blue-green or canary |
 | Performance monitoring | Performance protocol before demo | M1 targets (§17.4) tracked on dashboards; load tests before each release | Continuous load tests |
 | Dependencies and vulnerabilities | `pnpm audit` in CI; lockfile; pinned base image | Automated dependency updates (Renovate or Dependabot), image scanning in CI, M-10 as a release gate | SBOM per release, signed images |
@@ -1012,7 +1053,7 @@ These are assumptions to be checked by load tests, not measurements.
 
 ## 19. Implementation sequence
 
-Modules 16–21 come after the hackathon's modules 01–15, in this order ([module map](./implementation/modules/README.md#2-module-map), [roadmap](./implementation/ROADMAP.md#platform-milestone-m1)):
+Modules 16–22 come after the hackathon's modules 01–15, in this order ([module map](./implementation/modules/README.md#2-module-map), [roadmap](./implementation/ROADMAP.md#platform-milestone-m1)):
 
 ```text
  16 Administration and configuration ─┬─▶ 17 Accounts and recovery
@@ -1021,6 +1062,7 @@ Modules 16–21 come after the hackathon's modules 01–15, in this order ([modu
                                         │      provider limiter, metrics, load tests, backups)
                                         └─▶ 19 Requirements and design review ─▶ 20 Architecture approaches
                                                                                     ─▶ 21 Community posts
+ 09 LLM + 16 + 18 (limiter) ───────────────────────────────────────────────────────▶ 22 AI provider keys
 ```
 
 | # | Module | Builds on | First increment others need |
@@ -1031,6 +1073,7 @@ Modules 16–21 come after the hackathon's modules 01–15, in this order ([modu
 | 19 | [Requirements and design review](./implementation/modules/19-requirements.md) | 04, 07, 10, 16 | Requirement documents and questions (REQ-02, REQ-03) |
 | 20 | [Architecture approaches and optimisation](./implementation/modules/20-approaches.md) | 03, 06, 08, 10, 11, 13, 18, 19 | Approach sets (APR-03) |
 | 21 | [Community posts](./implementation/modules/21-community.md) | 04, 16, 17, 20 | — |
+| 22 | [AI provider keys](./implementation/modules/22-provider-keys.md) | 07, 08, 09, 16, 18 | Per-job key selection (KEY-03) |
 
 **Entry criteria.** The hackathon's `release-1` is tagged. The Day 1 line and modules 01–15 are on `main`. The P1 slices M1 relies on are scheduled: IAM-09 (session list, admin reset links) and COL-08's relay part (before a second API process).
 
@@ -1052,6 +1095,7 @@ Modules 16–21 come after the hackathon's modules 01–15, in this order ([modu
 | AS-6 | The capacity figures in §17.3 hold for the first months | To be checked by load tests |
 | AS-7 | No billing or plans in M1; quotas are set by platform administrators | Won't (A§14.5) stays for M1 |
 | AS-8 | Deleting a single project is not needed in M1 | A project is removed only with its workspace ([§4.1](#41-tenant-model-and-lifecycle)); single-project deletion is Later (M2+), as in the hackathon plan |
+| AS-9 | Workspaces accept that SystemCraft stores their provider key, encrypted, on the server | D-44; a key kept only in the browser cannot serve background jobs (§13.5) |
 
 ### 20.2 Open decisions
 
@@ -1066,6 +1110,7 @@ Modules 16–21 come after the hackathon's modules 01–15, in this order ([modu
 | OD-7 | When to add a second API process | When M-02 is at risk | After COL-08's relay |
 | OD-8 | Should a public deployment allow open self-service sign-up? | Invitation or code only (D-31, M1); open sign-up with abuse controls | Keep the D-31 gate until a public launch is decided |
 | OD-9 | Should the judges' guest path outlive the hackathon? | Keep it (M1 leaves it unchanged); retire it and invite judges as members | Retire it once judging ends |
+| OD-10 | Should workspace AI provider keys arrive before `release-1`? | In M1 (proposed); a hackathon slice on T1 only | In M1: the hackathon's budget rules assume the team key, and the preview makes no live calls |
 
 ### 20.3 Risks
 
@@ -1078,6 +1123,8 @@ Modules 16–21 come after the hackathon's modules 01–15, in this order ([modu
 | Provider limits lower than assumed | Shared limiter, visible queue, fewer approaches per set (`ai.approaches.max`) |
 | Settings misconfiguration | Schemas with bounds, audit with old values, no setting that changes engine numbers |
 | Email deliverability | Admin-link fallback (IAM-09), clear "check your spam" guidance, provider choice (OD-3) |
+| A workspace AI provider key leaks | Encryption with the key-encryption key outside the database, write-only routes, redaction, audit, immediate removal (D-44) |
+| A workspace endpoint is used to reach internal services | Endpoint rules checked on every connection, address pinning, no redirects, `ai.endpointAllowlist`; an egress proxy is Later |
 
 ### 20.4 Inconsistencies found in the decided documents
 

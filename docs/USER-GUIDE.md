@@ -14,7 +14,7 @@ Every workflow section starts with an **Availability** line. It uses the status 
 |---|---|
 | **Existing** | Built. No workflow in this guide is Existing for users. The Day 1 branch holds the server, database, editor shell and first engine slices, for developers only |
 | **Planned (hackathon)** | Scheduled for the hackathon (days D1–D6): modules 01–15, including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
-| **Proposed (M1)** | The first platform milestone after the hackathon: modules 16–21 and decisions D-34–D-43. Nothing in M1 starts before the hackathon's `release-1` |
+| **Proposed (M1)** | The first platform milestone after the hackathon: modules 16–22 and decisions D-34–D-44. Nothing in M1 starts before the hackathon's `release-1` |
 | **Later (M2+)** | Mentioned only. Not designed in detail |
 
 - **P1** marks a designed slice that is not scheduled. M1 schedules two of them: the session list and admin reset links ([IAM-09](./implementation/modules/07-identity.md#iam-09)), and the cross-process relay from [COL-08](./implementation/modules/12-collaboration.md#col-08). Planned work can still be cut; the cut order is in the [roadmap](./implementation/ROADMAP.md#new-scope).
@@ -37,6 +37,7 @@ Every workflow section starts with an **Availability** line. It uses the status 
 - **Approach set and approach.** Up to three verified candidate architectures (three by default) for one requirement revision, each built from a different pattern set, compared in a trade-off matrix. Proposed (M1).
 - **Simulation and scenario.** A simulation is an engine run of one version: a preview in your browser and a canonical run on the server. A scenario changes one thing on a copy (a surge, a scaling option, a swap or a failure test) and runs the same engine. Your saved design changes only when you apply something. Planned.
 - **Community post.** An immutable snapshot of one verified version that every signed-in SystemCraft user can view, copy and report. Proposed (M1).
+- **AI provider key.** Your workspace's own AI provider: the API endpoint and API key of an OpenAI or Crest gateway account, entered once in the workspace settings. The workspace's AI requests then run, and are billed, on that account instead of SystemCraft's. You never choose models; SystemCraft picks them internally. Proposed (M1).
 
 ### 1.1 Roles
 
@@ -221,6 +222,32 @@ Only a platform administrator suspends or reactivates a workspace, always with a
 - its queued jobs are cancelled, and its running jobs stop at their next step;
 - every request to it is refused (`E_WORKSPACE_SUSPENDED`), and the app shows a suspended message;
 - your other workspaces keep working.
+
+### 4.8 Use your own AI provider key
+
+**Availability:** Proposed (M1, module 22, D-44). Only where the platform offers it (`features.providerKeys`): never on the hackathon preview, and the Crest gateway only on approved Crest hosts.
+
+Owners and admins can configure the workspace's own AI provider, so its AI requests run on your provider account. Every member's AI requests in the workspace then use it: drafts, Advisor questions, approach sets, reports and the Architect. Two provider types are offered, **OpenAI** and the **Crest gateway**. You enter only the endpoint and the key: SystemCraft chooses the models internally, and you never enter or see model settings.
+
+1. Open Settings → AI provider. It shows the active provider and, for each offered provider type, whether one is saved.
+2. Choose the provider type and enter:
+   - **API endpoint:** the base URL of the provider's API, for example `https://api.openai.com/v1` for OpenAI, or the gateway URL the organisers gave you for Crest;
+   - **API key:** paste it into the key field.
+3. Choose "Check and save". SystemCraft checks the endpoint, then asks it for its model list, which costs nothing, to confirm that the key works and that the endpoint offers what SystemCraft needs. If anything fails, nothing is saved, and the message says why:
+   - the endpoint is not allowed (`E_ENDPOINT_NOT_ALLOWED`): it must be an `https` address on a public host, without a user name, password, query or IP address;
+   - the provider rejected the key, or the endpoint does not offer the models SystemCraft uses (`E_PROVIDER_KEY_INVALID`): use the endpoint for the provider type you chose;
+   - the endpoint did not answer in time (`E_PROVIDER_UNREACHABLE`).
+4. Choose "Use this provider". AI requests started from now on use it; requests already running keep the provider they started with.
+5. To change the key, enter it again and check. To change the endpoint, enter the endpoint **and** the key again: a saved key is only ever sent to the endpoint it was saved with. To stop using it, choose another provider, or "Remove".
+
+What to know:
+
+- **Your key is never shown again.** After saving, you see the endpoint and the key's last four characters. The key is stored encrypted on the server, and nobody can read it back: not other members, not platform administrators, not the API.
+- **Members** see which provider type is active and whether AI is available, but cannot see the endpoint or the key, or change them.
+- **Costs** are billed by your provider. SystemCraft shows the estimated spend per AI request and per month, from the provider type's published prices. Your provider's own limits apply, and a busy provider makes requests wait in the queue rather than fail.
+- **No silent switch.** If you remove the provider, requests using it stop at their next step (`E_PROVIDER_KEY_REVOKED`). If the provider rejects the key later, it is marked invalid and you see a banner. SystemCraft never moves your work onto another key without you choosing it.
+- **When AI is not set up**, because the active provider has no valid key or the platform offers no key of its own, AI requests are refused (`E_PROVIDER_KEY_REQUIRED`) and AI buttons say "AI is not set up for this workspace". Everything else keeps working: editing, simulations, scenarios and comparisons.
+- **At most 5 checks** per workspace in 10 minutes (`E_RATE_LIMITED`).
 
 ## 5. Projects and versions
 
@@ -548,6 +575,11 @@ Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§
 | `E_WORKSPACE_QUOTA` (429) | The job would exceed the workspace's AI spending quota | Wait for the quota to reset, or ask a platform administrator |
 | `E_STALE_REQUIREMENT` (409) | Someone saved a newer requirement revision first | Reload, merge your change and save again |
 | `E_QUESTIONS_OPEN` (409, M1) | Blocking questions are open on the revision | Answer or assume them first |
+| `E_PROVIDER_KEY_REQUIRED` (409, M1) | The workspace has no usable AI provider: the active provider has no valid key, or the platform offers no key of its own | An owner or admin adds a key or chooses another provider ([4.8](#48-use-your-own-ai-provider-key)) |
+| `E_PROVIDER_KEY_INVALID` (422 or a job error, M1) | The provider rejected the key, or the endpoint does not offer the models SystemCraft uses | Check the key with your provider and use the endpoint for the provider type you chose, then check and save again |
+| `E_ENDPOINT_NOT_ALLOWED` (422, M1) | The endpoint is not an `https` address on a public host, or it contains a user name, password, query or IP address | Enter the provider's public API base URL, such as `https://api.openai.com/v1` |
+| `E_PROVIDER_UNREACHABLE` (503, M1) | The endpoint did not answer the check in time; nothing was saved | Check the endpoint, then try again after the time shown |
+| `E_PROVIDER_KEY_REVOKED` (job error, M1) | The key this request used was removed | Start the request again with the workspace's current provider |
 | `E_HEAD_CHANGED` (409) | The design changed before your apply or restore | Review the difference; for a draft, "Apply anyway" re-checks it against the current design |
 | `E_PROOF_STALE` (409) | The design changed after the Architect started | Re-run the Architect, or save the proposal as your own edit |
 | `E_NOT_VERIFIED` (409, M1) | The version has no canonical run, so it cannot be approved or published | Wait for Verified, or use Verify; fix the issues if it is Invalid |
@@ -558,6 +590,8 @@ Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§
 **Availability:** As marked in the sections it links to. Open decisions that affect these workflows are listed in [PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions).
 
 - **I cannot sign up on the preview.** Sign-up there needs an invitation link or the team access code ([2.1](#21-create-an-account)).
+- **Is our API key safe with SystemCraft?** It is checked with your endpoint, stored only encrypted, sent only to the endpoint it was saved with, used only for your workspace's AI requests and never shown again; remove it at any time ([4.8](#48-use-your-own-ai-provider-key)). Proposed (M1).
+- **Which models does SystemCraft use with my key?** You don't need to choose: SystemCraft picks a model for each kind of task internally and keeps model settings out of the workspace. Proposed (M1).
 - **I cannot find a project a colleague mentioned.** Check the active workspace in the header switcher. A project in another workspace is reported as not found, never as forbidden.
 - **The password reset email did not arrive.** Check your spam folder and wait a little; emails are retried for about an hour. The page shows the same message for every address, so also check the spelling. Without email, only a platform administrator can issue a reset link, after verifying you outside SystemCraft ([2.4](#24-forgot-your-password)).
 - **My change disappeared.** Someone probably edited the same field after you (the inspector shows who) or deleted the item (a notice names who). Undo reverts only your own changes ([8](#8-editing-together)).

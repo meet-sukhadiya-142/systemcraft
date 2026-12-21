@@ -575,7 +575,7 @@ Never present preview fixture output as live AI.
 <a id="platform-milestone-m1"></a>
 ## After the hackathon · Platform milestone M1 (proposed)
 
-**Proposed, not scheduled. Nothing here starts before `release-1`** (D-34). The design is in [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md), and the work is in modules 16–21. M1 has no day plan. Modules integrate in their numbered order, every slice is one pull request against `main` as in the hackathon, and contract PRs come first in each module.
+**Proposed, not scheduled. Nothing here starts before `release-1`** (D-34). The design is in [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md), and the work is in modules 16–22. M1 has no day plan. Modules integrate in their numbered order, every slice is one pull request against `main` as in the hackathon, and contract PRs come first in each module.
 
 **Entry criteria.**
 
@@ -598,12 +598,13 @@ Never present preview fixture output as live AI.
 | [19 · Requirements and design review](./modules/19-requirements.md) | [REQ-01](./modules/19-requirements.md#req-01) Contracts: requirement documents, questions, reviews, threads and approvals (E2, 1 h) · [REQ-02](./modules/19-requirements.md#req-02) Requirement documents and revisions (E4, 2.5 h) · [REQ-03](./modules/19-requirements.md#req-03) Clarifying questions (E3, 2 h) · [REQ-04](./modules/19-requirements.md#req-04) Review requests and discussion threads (E4, 2.5 h) · [REQ-05](./modules/19-requirements.md#req-05) Architecture approvals (E3, 1.5 h) · [REQ-06](./modules/19-requirements.md#req-06) Requirements, review and approval screens (E2, 3.5 h) |
 | [20 · Architecture approaches and optimisation](./modules/20-approaches.md) | [APR-01](./modules/20-approaches.md#apr-01) Contracts: approach sets, approaches and the trade-off matrix (E3, 1 h) · [APR-02](./modules/20-approaches.md#apr-02) Pattern-set selection (E1, 2 h) · [APR-03](./modules/20-approaches.md#apr-03) Approach-set pipeline (E3, 3 h) · [APR-04](./modules/20-approaches.md#apr-04) Trade-off matrix and recommendation (E1, 2 h) · [APR-05](./modules/20-approaches.md#apr-05) Approach comparison and apply screens (E2, 3 h) · [APR-06](./modules/20-approaches.md#apr-06) Shared optimisation and lineage (E3, 2 h) |
 | [21 · Community posts](./modules/21-community.md) | [CMY-01](./modules/21-community.md#cmy-01) Contracts: posts and reports (E2, 0.5 h) · [CMY-02](./modules/21-community.md#cmy-02) Publishing and post management (E1, 2 h) · [CMY-03](./modules/21-community.md#cmy-03) Browsing, viewing and copying (E1, 1.5 h) · [CMY-04](./modules/21-community.md#cmy-04) Reports and moderation (E4, 1.5 h) · [CMY-05](./modules/21-community.md#cmy-05) Community screens (E2, 3 h) |
+| [22 · AI provider keys](./modules/22-provider-keys.md) | [KEY-01](./modules/22-provider-keys.md#key-01) Contracts: provider keys and AI provider routes (E3, 1 h) · [KEY-02](./modules/22-provider-keys.md#key-02) Endpoint rules, encrypted key store and key check (E1, 3.5 h) · [KEY-03](./modules/22-provider-keys.md#key-03) Per-job key selection, spend and limits (E3, 2.5 h) · [KEY-04](./modules/22-provider-keys.md#key-04) AI provider settings and "AI is not set up" states (E2, 2 h) |
 
 ### M1 hours per person
 
 | E1 | E2 | E3 | E4 | Total |
 |---|---|---|---|---|
-| 15 | 16.5 | 14.5 | 29 | **75** |
+| 18.5 | 18.5 | 18 | 29 | **84** |
 
 E4 carries the most M1 work (29 h). The others pick up E4's later slices when their own modules are done; reassigning a slice keeps its module owner as reviewer.
 
@@ -622,3 +623,4 @@ These are unchanged; M1 only schedules them:
 - [REQ-07](./modules/19-requirements.md#req-07) Email notifications and mentions (E2, about 3 h)
 - [APR-07](./modules/20-approaches.md#apr-07) More approaches and custom pattern sets (E3, about 3 h)
 - [CMY-06](./modules/21-community.md#cmy-06) Public read-only links (E2, about 2 h)
+- [KEY-05](./modules/22-provider-keys.md#key-05) Personal keys, more providers, re-sealing and spend caps (E3, about 3 h)

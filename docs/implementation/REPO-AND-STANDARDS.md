@@ -15,10 +15,11 @@ systemcraft/
 ├─ apps/
 │  ├─ web/                     React SPA (E2): src/{app, api, sse, store, workers, canvas, palette, inspector, workload, results,
 │  │                           scenarios, compare, ai, run-inspector, trace, export, ui, identity, collab, onboarding;
-│  │                           M1: admin, account, requirements, approaches, community}; vite.config.ts; index.html
+│  │                           M1: admin, account, requirements, approaches, community, ai-provider}; vite.config.ts;
+│  │                           index.html
 │  └─ server/                  Fastify API + job runner (E4): src/{config, http, security, services, jobs, sse, events, tracing,
 │                              compute, db, tools, identity, collab, onboarding; M1: admin, accounts, ops, requirements,
-│                              approaches, community}; seed/; bundles.manifest.json; tsup.config.ts
+│                              approaches, community, ai-provider}; seed/; bundles.manifest.json; tsup.config.ts
 ├─ packages/                   (npm scope @systemcraft/*)
 │  ├─ domain/                  Zod schemas and types, error codes, edgeId(), LLM task schemas, JSON Pointer and text helpers; fixtures/ (E4 steward)
 │  ├─ catalog/                 schemas, loaders (selectable check), PricingProvider, resolveEdgeRule (E1); data/ variants (meters,
@@ -31,7 +32,8 @@ systemcraft/
 │  ├─ quality/                 g0 (E3), g4 (E4, a report over the predicates), g5 (E1), g6, g7, g8 (E3)
 │  ├─ optimizer/               sizer (asBuilt), moves, enumerator (policy-aware, resumable), bounds, certificates G9/G10 (E1)
 │  ├─ scenarios/               analytic comparisons, eligibility, ranking and independent failure inputs (E1)
-│  ├─ llm/                     LLMClient, decorators, upper-bound reservations, fixture and direct transports, config/rates.json (E3)
+│  ├─ llm/                     LLMClient, decorators, upper-bound reservations, fixture and direct transports, config/rates.json;
+│  │                           M1: limiter/ (OPS-03), credentials/ (workspace keys, KEY-02) (E3)
 │  ├─ ai/                      pipelines, prompts/<task>@vN.md, context, claims (catalog, bindings), proposal, layout, templates (E3)
 │  └─ collab/                  shared-document schema (Yjs), toArchitectureDoc, applyDocToY, repair (E2; E1 the property tests)
 ├─ tools/
@@ -178,6 +180,8 @@ Configuration is validated at startup by `apps/server/src/config/env.ts` ([Platf
 | `EMAIL_FROM` | `<any address>` | `<sender address>` | `<sender address>` | **Proposed (M1).** The sender of account emails |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | `<https preview origin>` | `<https T1 origin>` | **Proposed (M1).** Absolute links in emails; the token stays in the URL fragment |
 | `WORKER_CONCURRENCY` | `1` | `1` | `1` | **Proposed (M1, [OPS-01](./modules/18-operations.md#ops-01)).** Multiplies each job class's per-process concurrency on `ROLE=worker`. In M1, model routing moves from `MODEL_ROUTES` to platform settings ([ADM-05](./modules/16-administration.md#adm-05)) |
+| `PROVIDER_KEYS_KEK` | `<base64 32 bytes>` | absent | `<base64 32 bytes>` | **Proposed (M1, [KEY-02](./modules/22-provider-keys.md#key-02)).** Secret. Seals workspace AI provider keys; never in the database or its backups. Without it, workspace keys are unavailable. Changing it without re-sealing makes the stored keys unreadable |
+| `PROVIDER_KEYS_KEK_ID` | `k1` | absent | `k1` | **Proposed (M1).** The label stored with each sealed key, for rotation |
 
 **Committed (non-secret) configuration:**
 
@@ -208,7 +212,7 @@ Work is organised by module; the full rules, with examples, are in [modules/READ
 | Branches | `<module>/<slice-id>-<slug>` from `main`, for example `engine/eng-08-queue-fluid` or `jobs/job-01-runner`; live < 1 day. Keep a branch current with `git rebase origin/main` and push a rebased branch with `git push --force-with-lease`, never `--force`. Stack pull requests only inside one module; across modules, use the contract and its fixture |
 | Pull requests | One slice, one module: < 400 changed lines where possible, not counting generated artefacts, fixtures and the lockfile; one approving review from the module owner; engine and scenario slices also need E4 (oracle author). A **contract PR** carries only `packages/domain`, its fixtures and CONTRACTS.md, is labelled `contract-change` and needs every affected module owner. The PR template asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and screenshots for UI |
 | Merging | **Squash and merge** when CI is green; there are no merge windows. `main` stays deployable: a red `main` is fixed first, by reverting the pull request that broke it. The Day 1 shared line lands once with **Create a merge commit**, so its commits and `contracts-v1` stay reachable ([modules/README.md §7](./modules/README.md#7-moving-from-the-day-1-line)). On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag ([ROADMAP.md](./ROADMAP.md) §1) |
-| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module names, which are the guide file names without their numbers, in implementation order: `platform`, `catalog`, `engine`, `editor`, `results`, `knowledge`, `identity`, `jobs`, `llm`, `ai-assistant`, `scenarios`, `collaboration`, `ai-decisions`, `onboarding`, `evaluation`, and for M1 `administration`, `accounts`, `operations`, `requirements`, `approaches`, `community` · a title and an optional body, with no `Co-authored-by` or other trailers |
+| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module names, which are the guide file names without their numbers, in implementation order: `platform`, `catalog`, `engine`, `editor`, `results`, `knowledge`, `identity`, `jobs`, `llm`, `ai-assistant`, `scenarios`, `collaboration`, `ai-decisions`, `onboarding`, `evaluation`, and for M1 `administration`, `accounts`, `operations`, `requirements`, `approaches`, `community`, `provider-keys` · a title and an optional body, with no `Co-authored-by` or other trailers |
 | Engine versions | A formula change bumps the engine semver and, in the same PR, updates recorded result hashes; golden **expected values** change only through the oracle log with E4's approval |
 | Prompt and schema versions | A prompt or LLM-schema change bumps `prompts@vN` / the schema version and reruns fixture contracts; after D5 PM it also needs fresh affected live cases before promotion (A§14.6) |
 | Tags | `contracts-v1` (D1, on the commit that froze `packages/domain` 1.0.0; it reaches `main` with the Day 1 merge), `day-1` … `day-5` (on the `main` commit each day's 18:00 checkpoint passed on), `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |

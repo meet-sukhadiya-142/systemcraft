@@ -2066,7 +2066,7 @@ New ID prefixes for GD-11: `usr_` user, `wsp_` workspace, `mbr_` membership, `in
 
 ## 12. Proposed contracts: platform milestone M1
 
-**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (16–21) after the hackathon, with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
+**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (16–22) after the hackathon, with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
 
 ### 12.1 Entity catalogue
 
@@ -2099,13 +2099,14 @@ These are candidate entities, not a list of tables. Several map to columns on ex
 | Audit record | `audit_events` (§11.4; platform rows have `workspace_id` null) | Workspace or platform | Planned | 07, 16 |
 | Operational state | `worker_heartbeats`, `provider_slots`, `provider_buckets` | None (no tenant content) | Proposed | 18 |
 | Admin metadata | Views `admin_workspace_summary`, `admin_user_summary`, `admin_job_summary`: metadata columns only, the only cross-workspace read path for admin routes | None; no content columns | Proposed | 16, 18 |
+| AI provider key | `provider_credentials` (the endpoint, the sealed key, its last four characters and status); `workspaces.ai_provider`; `jobs.key_source` and `credential_id`; `budget_ledger.credential_id` and key class `workspace` | Workspace | Proposed | 22 |
 
 ### 12.2 Entity relationships
 
 The diagram is in [PLATFORM §5](../PLATFORM-ARCHITECTURE.md#5-users-workspaces-and-projects). Cardinalities:
 
 - **User and workspace:** many-to-many through memberships, one role each. A user has at most one platform role.
-- **Workspace:** has 0..n projects, 0..1 settings row and 0..n usage counters.
+- **Workspace:** has 0..n projects, 0..1 settings row and 0..n usage counters. It has at most one AI provider key per provider and exactly one active provider choice; every job pins the key it uses, or the platform key.
 - **Project:** has 1..n requirement revisions and 0..n versions (one head). It also has 0..n approach sets, threads, review requests and approvals; at most one approval is `current`.
 - **Requirement revision:** has 0..n questions. Every approach set and approval pins exactly one revision.
 - **Approach set:** has 1–3 approaches. Each produced or template approach has one proposal and one check run. Applying it creates a version whose job and approach are recorded.
@@ -2174,6 +2175,16 @@ type CommunityPost = CommunityPostSummary & { snapshot: ArchitectureDoc; snapsho
 type CommunityReport = { id: string; postId: string; reason: 'spam' | 'inappropriate' | 'sensitive' | 'other'; note: string | null;
                          status: 'open' | 'actioned' | 'dismissed' };
 
+type AiProviderId = 'crest' | 'openai';
+type AiProviderChoice = 'platform' | AiProviderId;
+type ProviderKeySummary = { id: string; provider: AiProviderId; endpoint: string; last4: string;   // owners and admins only
+                            status: 'valid' | 'invalid'; checkedAt: string; createdBy: string; updatedAt: string;
+                            lastUsedAt: string | null };       // never the key, its ciphertext or any model data
+type AiProviderState = { active: AiProviderChoice; aiAvailable: boolean;   // every member sees these two
+                         platformKeyEnabled?: boolean;                     // owners and admins also see the rest
+                         providers?: { provider: AiProviderId; offered: boolean; key: ProviderKeySummary | null }[] };
+// Jobs gain keySource: 'platform' | 'workspace' and provider: AiProviderId in their API shape; never the credential's secret.
+
 // Job events (§6) gain queue { position, etaSeconds, reason?: 'provider_wait', notBefore?: string } while a job waits or is deferred.
 // A job with blocking questions ends Blocked with reason 'waiting_for_answers' (terminal, as in A§7.4); answering creates one continue
 // job (input.resumeOf) pinned to the new revision. Provider waits are deferrals: the job returns to Queued with not_before, keeps its
@@ -2217,6 +2228,15 @@ ALTER TABLE proposals ADD CONSTRAINT proposals_version_origin_check CHECK (versi
 ALTER TABLE graph_versions ADD CONSTRAINT graph_versions_project_key UNIQUE (project_id, id);
 ALTER TABLE jobs ADD CONSTRAINT jobs_project_key UNIQUE (project_id, id);
 ALTER TABLE proposals ADD CONSTRAINT proposals_project_key UNIQUE (project_id, id);
+-- workspace AI provider keys (D-44): the active choice, the key each job pins, and ledger rows on workspace keys
+ALTER TABLE workspaces ADD COLUMN ai_provider text NOT NULL DEFAULT 'platform' CHECK (ai_provider IN ('platform','crest','openai'));
+ALTER TABLE jobs ADD COLUMN key_source text NOT NULL DEFAULT 'platform' CHECK (key_source IN ('platform','workspace')),
+  ADD COLUMN credential_id text,      -- plain text, no foreign key: removing a key is never blocked and never falls back
+  ADD CONSTRAINT jobs_key_source CHECK ((key_source = 'workspace') = (credential_id IS NOT NULL));
+ALTER TABLE budget_ledger ADD COLUMN credential_id text;
+ALTER TABLE budget_ledger DROP CONSTRAINT budget_ledger_key_class_check;
+ALTER TABLE budget_ledger ADD CONSTRAINT budget_ledger_key_class_check CHECK (key_class IN ('main','demo','workspace'));
+ALTER TABLE budget_ledger ADD CONSTRAINT budget_ledger_workspace_key CHECK ((key_class = 'workspace') = (credential_id IS NOT NULL));
 
 -- accounts and configuration
 CREATE TABLE account_tokens (
@@ -2234,6 +2254,18 @@ CREATE TABLE workspace_settings (
 CREATE TABLE usage_counters (
   workspace_id text NOT NULL REFERENCES workspaces(id), metric text NOT NULL, period_start date NOT NULL,
   value bigint NOT NULL DEFAULT 0 CHECK (value >= 0), PRIMARY KEY (workspace_id, metric, period_start));
+CREATE TABLE provider_credentials (       -- AES-256-GCM; associated data = workspace ID + credential ID + endpoint
+  id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspaces(id),
+  provider text NOT NULL CHECK (provider IN ('crest','openai')),
+  endpoint text NOT NULL CHECK (endpoint LIKE 'https://%' AND char_length(endpoint) <= 512),   -- confidential; never logged
+  ciphertext bytea NOT NULL,                         -- sealed key with its 16-byte tag; read only by the call path
+  nonce bytea NOT NULL CHECK (octet_length(nonce) = 12), kek_id text NOT NULL,   -- PROVIDER_KEYS_KEK_ID at sealing
+  last4 text NOT NULL CHECK (char_length(last4) = 4),
+  status text NOT NULL DEFAULT 'valid' CHECK (status IN ('valid','invalid')),
+  checked_at timestamptz NOT NULL,
+  created_by text NOT NULL REFERENCES users(id), updated_by text NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), last_used_at timestamptz,
+  UNIQUE (workspace_id, provider));
 
 -- requirements and design review
 CREATE TABLE requirement_questions (
@@ -2338,7 +2370,7 @@ CREATE TABLE provider_buckets (                                          -- requ
 -- platform administration reads only these metadata views (no content columns); withSystem stays reserved for the dispatcher,
 -- sweeper, boot reclaim and the purge job (A§7.9). The views are owned by the migration role, so they see every workspace.
 CREATE VIEW admin_workspace_summary AS
-  SELECT w.id, w.name, w.kind, w.status, w.status_changed_at, w.purge_after, w.created_at,
+  SELECT w.id, w.name, w.kind, w.status, w.status_changed_at, w.purge_after, w.created_at, w.ai_provider,
          (SELECT count(*) FROM memberships m WHERE m.workspace_id = w.id) AS members,
          (SELECT count(*) FROM projects p WHERE p.workspace_id = w.id) AS projects
   FROM workspaces w;
@@ -2360,6 +2392,10 @@ ALTER TABLE usage_counters ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON usage_counters
   USING (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on')
   WITH CHECK (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on');
+ALTER TABLE provider_credentials ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON provider_credentials
+  USING (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on')
+  WITH CHECK (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on');
 ALTER TABLE approach_sets ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON approach_sets
   USING (EXISTS (SELECT 1 FROM projects p WHERE p.id = approach_sets.project_id))            -- projects' own policy applies here
@@ -2371,11 +2407,12 @@ CREATE POLICY tenant ON approach_sets
 
 ### 12.5 Proposed routes
 
-Every route uses the existing error envelope (§4), Zod validation and the guards of [PLATFORM §3.5](../PLATFORM-ARCHITECTURE.md#35-authorisation-pipeline). "Member" means any role in the project's workspace. Requests that create a job, an approach set, a post or a copy accept an `Idempotency-Key` header. A disabled feature returns `404 E_FEATURE_DISABLED`, and a suspended workspace returns `403 E_WORKSPACE_SUSPENDED`. Three more rules hold for every row:
+Every route uses the existing error envelope (§4), Zod validation and the guards of [PLATFORM §3.5](../PLATFORM-ARCHITECTURE.md#35-authorisation-pipeline). "Member" means any role in the project's workspace. Requests that create a job, an approach set, a post or a copy accept an `Idempotency-Key` header. A disabled feature returns `404 E_FEATURE_DISABLED`, and a suspended workspace returns `403 E_WORKSPACE_SUSPENDED`. Four more rules hold for every row:
 
 - A text field over its limit → `422 E_TEXT_LIMIT`; any other invalid input → `422 E_VALIDATION`.
 - An ID from another project, even in the same workspace → `404 E_NOT_FOUND`, as for an ID outside the caller's scope ([PLATFORM §4.4](../PLATFORM-ARCHITECTURE.md#44-isolation)).
 - Idempotency follows [§5.8](#58-jobs): the same key with the same inputs returns the existing resource (`200`); the same key with different inputs → `409 E_IDEMPOTENCY_CONFLICT`.
+- A route that starts an AI job (drafts, Advisor questions, approach sets, reports, Architect and review jobs) → `409 E_PROVIDER_KEY_REQUIRED` when the workspace has no usable AI provider ([PLATFORM §13.5](../PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44)).
 
 These are not repeated per row.
 
@@ -2402,6 +2439,16 @@ These are not repeated per row.
 | `PATCH /api/workspaces/:id/settings` | Change workspace settings | Owner or admin | `{ patch, reason? }` → `200 EffectiveSettings` | Workspace-tier keys only, within bounds · `403 E_FORBIDDEN_ROLE`, `422 E_SETTING_INVALID` | Sync; cache invalidated |
 | `GET /api/workspaces/:id/usage` | Usage against limits | Member | → `200 { lines: UsageLine[] }` | — | Sync |
 | `DELETE /api/workspaces/:id` | Delete the workspace | Owner | `{ confirmName }` → `202 { status: 'deleting', purgeAfter }` | The name must match · `403`, `422 E_VALIDATION` | Sync; purge job after the grace period |
+
+**AI provider keys (22).** Keys are write-only: no response ever contains a key, its ciphertext or any model data. A key is bound to its endpoint, so changing the endpoint needs the key again. `:provider` is the provider type, `crest` or `openai`; a type this deployment does not offer → `404 E_FEATURE_DISABLED`.
+
+| Route | Purpose | Access and scope | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|---|
+| `GET /api/workspaces/:id/ai-provider` | The active provider and whether AI is available; owners and admins also get each offered provider and its key summary | Member | → `200 AiProviderState` | — | Sync |
+| `PUT /api/workspaces/:id/ai-provider/keys/:provider` | Add or replace the workspace's endpoint and key, after a live check | Owner or admin | `{ endpoint, apiKey }` → `200 ProviderKeySummary` | Key: 20–512 printable characters, no spaces · `422 E_VALIDATION`. Endpoint: the rules of [PLATFORM §13.5](../PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44) (HTTPS on 443, a public host name, no credentials, query or fragment, `ai.endpointAllowlist`) · `422 E_ENDPOINT_NOT_ALLOWED`. Rejected, or the internal models unavailable · `422 E_PROVIDER_KEY_INVALID` (`details.reason`); `503 E_PROVIDER_UNREACHABLE`; `limits.providerKeyChecksPer10Min` · `429 E_RATE_LIMITED`. A failed check stores nothing | Sync; the check waits up to 10 s |
+| `POST /api/workspaces/:id/ai-provider/keys/:provider/check` | Check the stored key again | Owner or admin | → `200 ProviderKeySummary`, with status `valid` or `invalid` | No key · `404 E_NOT_FOUND`; `503 E_PROVIDER_UNREACHABLE`; the same check limit | Sync |
+| `DELETE /api/workspaces/:id/ai-provider/keys/:provider` | Remove the key, destroying it | Owner or admin | → `204` | Jobs that pinned it stop at their next call with `E_PROVIDER_KEY_REVOKED`; the active choice does not change | Sync |
+| `PUT /api/workspaces/:id/ai-provider` | Choose the active provider | Owner or admin | `{ active: 'platform' \| 'crest' \| 'openai' }` → `200 AiProviderState` | `platform` needs `ai.platformKey.enabled`; a provider needs a `valid` key · `409 E_PROVIDER_KEY_REQUIRED` | Sync; applies to jobs created afterwards |
 
 **Platform administration (16, 18, 21).** All need `platform_role = 'admin'` (anyone else: `403 E_FORBIDDEN_ROLE`), return workspace metadata only, and write an audit event for every change.
 
@@ -2474,16 +2521,21 @@ Prometheus `/metrics` is served on the internal network only; Caddy does not rou
 | `E_WORKSPACE_SUSPENDED` | 403 | Any workspace-scoped route of a suspended workspace |
 | `E_FEATURE_DISABLED` | 404 | The feature is off for the platform or the workspace |
 | `E_QUESTIONS_OPEN` | 409 | Blocking questions are open on the revision |
+| `E_PROVIDER_KEY_REQUIRED` | 409 | An AI job was requested, but the workspace has no usable AI provider: the active choice has no valid key, or the platform key is off |
 | `E_NOT_VERIFIED` | 409 | The version has no canonical run (approval, publishing) |
 | `E_APPROVAL_EXCEPTIONS` | 409 | The version has mandatory coverage gaps against the revision; approve only with `withExceptions` and a note |
 | `E_LAST_PLATFORM_ADMIN` | 409 | Removing the last platform administrator |
 | `E_SETTING_INVALID` | 422 | Unknown key, wrong type, outside bounds or tier |
 | `E_POST_REJECTED` | 422 | Publishing failed validation or the credential scan; `details.reasons` lists why |
+| `E_PROVIDER_KEY_INVALID` | 422 | The endpoint rejected the key, or does not offer every model the internal routes use: `details.reason` is `rejected` or `models_unavailable`, with no model names. Also a job error when the provider rejects a key during a job; the key is then marked `invalid` |
+| `E_ENDPOINT_NOT_ALLOWED` | 422 | The endpoint breaks the endpoint rules: not HTTPS on port 443, an IP address or a host that resolves to a non-public address, credentials, a query or a fragment in the URL, a host outside `ai.endpointAllowlist`, or a redirect in the answer. Also a job error when a saved endpoint fails the rules at call time; the provider is then marked `invalid` |
 | `E_QUEUE_FULL` | 429 | The user's or workspace's active-job limit; `Retry-After` set |
 | `E_USAGE_LIMIT` | 429 | A daily or total usage limit; `details` names the metric and the reset time |
 | `E_BUSY` | 503 | Platform-wide queue or compute pool saturated, or a new AI job's estimated start is beyond `limits.maxQueueWaitSec`; `Retry-After` set |
+| `E_PROVIDER_UNREACHABLE` | 503 | The endpoint did not answer a key check within 10 s; nothing was saved; `Retry-After` set |
+| `E_PROVIDER_KEY_REVOKED` | Job error | The key the job pinned was removed; the job stops at its next call and never falls back to another key |
 
-**New ID prefixes for GD-11.** `tok_` account token, `que_` question, `rvw_` review request, `rsp_` review response, `dsc_` discussion thread, `cmt_` comment, `apv_` approval, `aps_` approach set, `apr_` approach, `pst_` community post, `flg_` community report. Settings keys are dotted names (`limits.apiPerUserPerMin`).
+**New ID prefixes for GD-11.** `tok_` account token, `que_` question, `rvw_` review request, `rsp_` review response, `dsc_` discussion thread, `cmt_` comment, `apv_` approval, `aps_` approach set, `apr_` approach, `pst_` community post, `flg_` community report, `pcr_` AI provider key. Settings keys are dotted names (`limits.apiPerUserPerMin`).
 
 **New job kinds.**
 
