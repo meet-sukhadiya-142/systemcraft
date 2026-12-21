@@ -1896,3 +1896,170 @@ Each check is **enabled on the day its producer delivers**. Before that day the 
 | 11 | Pipeline adapters (finding N3): `apps/server/src/jobs/deps.ts` implements `PipelineDeps`; the runner drives `runReport` and an Architect search interrupted after two B10-01 sizings and continued in a fresh process. All of it type-checks with no `as` casts (`@typescript-eslint/consistent-type-assertions: never` in `jobs/**` and `packages/ai/**`) | D3 (report), D4 (search) |
 | 12 | Preview bundle (finding 14): `fixtures/api/preview-bundle.json` parses as `PreviewBundle` and initialises the worker unchanged; a policy-only refresh (`setPolicy` + `recheckPolicy`) changes findings but neither `inputHash` nor `resultHash` | D2 |
 | 13 | Schema (errata 2026-12-19): the §9 DDL, extracted from this document, runs on an empty PostgreSQL 16 database (the CI service container) and creates every table and foreign key, including `jobs_proposal_fk` after both `jobs` and `proposals` exist; the Drizzle migrations create the same tables and columns | D1 |
+
+## 11. Planned contracts: identity, tenancy, collaboration and onboarding
+
+> **Planned, not frozen.** These contracts arrive with the [Identity](./modules/identity.md), [Collaboration](./modules/collaboration.md) and [Onboarding](./modules/onboarding.md) modules (A§14.5, D-31–D-33). Each part moves into §2–§8 through its module's contract PR ([IAM-01](./modules/identity.md#iam-01), [COL-01](./modules/collaboration.md#col-01), [ONB-01](./modules/onboarding.md#onb-01)). Each table moves into the §9 DDL in the pull request that adds its migration, because contract check 13 compares the two. Until then CI checks nothing in this section, and its examples are illustrative.
+
+### 11.1 Identity and tenancy types
+
+```ts
+type Role = 'owner' | 'admin' | 'editor' | 'viewer';
+type WorkspaceKind = 'standard' | 'demo';                       // 'demo' is the Judges workspace
+type User = { userId: string; email: string; name: string; createdAt: string };                       // usr_
+type Workspace = { workspaceId: string; name: string; kind: WorkspaceKind; createdAt: string };        // wsp_
+type Membership = { membershipId: string; workspaceId: string; userId: string; role: Role; createdAt: string };  // mbr_
+type Invitation = { invitationId: string; workspaceId: string; role: Role; email: string | null;       // inv_; the token is
+                    projectId: string | null; createdBy: string; expiresAt: string;                    // returned once, in the
+                    acceptedAt: string | null; revokedAt: string | null };                             // creation response only
+type SessionInfo = { kind: 'user' | 'guest'; expiresAt: string };
+type Me = { user: User | null; session: SessionInfo;
+            activeWorkspace: Workspace & { role: Role }; workspaces: (Workspace & { role: Role })[] };
+type AuditEvent = { auditId: string; workspaceId: string | null; actorUserId: string | null; action: string;
+                    targetType: string; targetId: string | null; at: string };                          // aud_
+
+// server only, never serialised
+type RequestContext = { actor: { kind: 'user' | 'guest'; userId: string | null; sessionId: string };   // sessionId: ses_
+                        workspace: { id: string; kind: WorkspaceKind; role: Role } };
+type ProjectAction = 'read' | 'write' | 'run_job' | 'apply' | 'manage';
+type MembershipEvent = { type: 'member_removed' | 'role_changed'; workspaceId: string; userId: string; role: Role | null };
+```
+
+- `requireProject(ctx, projectId, action)` resolves the project only inside `ctx.workspace.id` and checks the role table in the [Identity design](./modules/identity.md#tenancy-model). Another workspace's project → `404 E_NOT_FOUND`; a role without the action → `403 E_FORBIDDEN_ROLE`.
+- Project responses gain `workspaceId`. `accessScope` stays in them, derived from the workspace kind (`team` or `judge`), because removing a field after D4 would be breaking; [IAM-09](./modules/identity.md#iam-09) drops it later.
+
+### 11.2 Planned routes
+
+| Method and path | Request → response | Session | Slice |
+|---|---|---|---|
+| `POST /api/auth/signup` | `{ email, name, password, accessCode?, invitationToken? }` → `201 Me` and the cookie. Without an invitation, creates "<name>'s workspace" with the caller as owner. On `preview` and `crest` it needs an invitation or the team code (`401 E_ACCESS_DENIED`) | none | IAM-03 |
+| `POST /api/auth/login` | `{ email, password }` → `204` and the cookie; `401 E_INVALID_CREDENTIALS`; `429 E_RATE_LIMITED` after 5 failures per IP or per email in 10 minutes | none | IAM-03 |
+| `POST /api/auth/logout` | → `204`; the session is revoked | any | IAM-03 |
+| `POST /api/session` (§5.1) | Unchanged request. The team code opens a guest session in Team, the judge code (T1 only) one in Judges | none | IAM-02 |
+| `GET /api/me` | → `Me` | any | IAM-03 |
+| `PUT /api/me/active-workspace` | `{ workspaceId }` → `Me`; not a member → `404 E_NOT_FOUND` | user | IAM-04 |
+| `GET /api/workspaces`; `POST /api/workspaces` | The caller's workspaces; `{ name }` → `201 Workspace` with the caller as owner | user | IAM-04 |
+| `PATCH /api/workspaces/:id` | `{ name }` → `Workspace` (owner, admin) | user | IAM-04 |
+| `GET /api/workspaces/:id/members`; `PATCH …/members/:userId` `{ role }`; `DELETE …/members/:userId` | Members and roles; `409 E_LAST_OWNER`; `403 E_FORBIDDEN_ROLE` | user | IAM-04 |
+| `POST /api/workspaces/:id/invitations` | `{ role, email?, projectId?, expiresInDays? }` (at most 7) → `201 { invitation, url }`; the URL carries the token and is returned only here | owner, admin | IAM-05 |
+| `GET /api/workspaces/:id/invitations`; `DELETE …/invitations/:invitationId` | List; revoke → `204` | owner, admin | IAM-05 |
+| `GET /api/invitations/:token` | → `{ workspaceName, inviterName, role, expiresAt, projectName }`; unknown, expired, used or revoked → `404 E_INVITE_INVALID`; rate-limited | none | IAM-05 |
+| `POST /api/invitations/:token/accept` | → `{ workspaceId, projectId }`, and that workspace becomes active | user | IAM-05 |
+| `GET /api/collab` | WebSocket upgrade for the shared document (§11.3) | any | COL-02 |
+| `POST /api/projects/:id/restore` | `{ versionId }` → `201 SavedVersion`, written into the live document as a new version | editor and above | COL-06 |
+| `GET /api/templates` | → `{ templates: TemplateSummary[] }` (§11.5) | any | ONB-02 |
+| `GET /api/me/onboarding`; `PATCH /api/me/onboarding` | `{ tour?, tourStep?, completeStep?, welcomed?, dismissChecklist? }` → `OnboardingState` for the active workspace; a guest reads a fixed state and a write → `403 E_FORBIDDEN_ROLE` | any | ONB-07 |
+
+Existing routes keep their shapes. They resolve projects through `requireProject`, and lists and template copies use the active workspace.
+
+### 11.3 Collaboration protocol
+
+- **Document name:** `project:<projectId>`, checked against the GD-11 pattern before authentication completes.
+- **Transport:** the Hocuspocus 4 protocol over a same-origin WebSocket (`wss://<site>/api/collab`). The session cookie authenticates the upgrade, the Origin header must match the site, and viewers are read-only. Close codes: 4401 not authenticated or another workspace, 4403 role lost, 4413 message over 1 MB.
+- **Shared document:** the keys in the [Collaboration design](./modules/collaboration.md#shared-document) (`nodes`, `edges`, `layout`, `workload`, `constraints`, `settings`, `meta`, `inputOrigins`).
+- **Pure functions** in `packages/collab`:
+
+```ts
+toArchitectureDoc(ydoc: Y.Doc): { doc: ArchitectureDoc; issues: Issue[] };   // sorted by ID; never throws
+applyDocToY(ydoc: Y.Doc, doc: ArchitectureDoc, origin: CollabOrigin): void;  // the smallest diff, in one transaction
+repair(ydoc: Y.Doc): RepairNotice[];                                       // removes dangling edges; reports limits, never truncates
+type CollabOrigin = `user:${string}` | `ai:${string}` | `restore:${string}` | 'system:load' | 'system:repair';
+type RepairNotice = { removedEdgeIds: string[]; causedBy: string | null };
+```
+
+- **Server to client messages** (Hocuspocus stateless messages):
+
+```ts
+type CollabMessage =
+  | { type: 'head'; versionId: string; state: 'invalid' | 'pending' | 'verified'; runId: string | null;
+      resultHash: string | null; authorIds: string[] }
+  | ({ type: 'repair' } & RepairNotice)
+  | { type: 'applied'; jobId: string; versionId: string; by: string };
+```
+
+- **Presence (awareness):** `PresenceState = { user: { id: string; name: string; colour: string }; cursor: { x: number; y: number } | null; selection: { nodeIds: string[]; edgeIds: string[] }; editing: { nodeId: string; field: string } | null }`, at most 2 KB; unknown fields are dropped and names are sanitised as labels (§2).
+- **Versions:** `graph_versions.author_ids` lists who changed the document since the previous version, and `SavedVersion` adds `authorIds`. Shared edits keep the origin `user`.
+- **Server port:** `CollabDocs.applyVersion(projectId: string, doc: ArchitectureDoc, origin: CollabOrigin): Promise<{ versionId: string }>`, used by apply and restore.
+
+### 11.4 Planned tables
+
+These tables join the §9 DDL with their migrations, and each of those PRs raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts` (20 today) by the tables it adds. This block is a review copy only: contract check 13 reads the first SQL block of §9, never this one.
+
+```sql
+CREATE TABLE workspaces (
+  id text PRIMARY KEY, name text NOT NULL, kind text NOT NULL CHECK (kind IN ('standard','demo')),
+  llm_quota_micro_usd bigint, created_by text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE users (
+  id text PRIMARY KEY, email text NOT NULL, name text NOT NULL, password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz, disabled_at timestamptz);
+CREATE UNIQUE INDEX users_email ON users (lower(email));
+CREATE TABLE memberships (
+  id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspaces(id), user_id text NOT NULL REFERENCES users(id),
+  role text NOT NULL CHECK (role IN ('owner','admin','editor','viewer')),
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (workspace_id, user_id));
+CREATE TABLE sessions (
+  id text PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('user','guest')), user_id text REFERENCES users(id),
+  workspace_id text NOT NULL REFERENCES workspaces(id), created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL, revoked_at timestamptz, CHECK (kind = 'guest' OR user_id IS NOT NULL));
+CREATE TABLE invitations (
+  id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspaces(id),
+  role text NOT NULL CHECK (role IN ('owner','admin','editor','viewer')), token_hash text NOT NULL UNIQUE, email text,
+  project_id text REFERENCES projects(id), created_by text NOT NULL REFERENCES users(id), expires_at timestamptz NOT NULL,
+  accepted_by text REFERENCES users(id), accepted_at timestamptz, revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE audit_events (
+  id text PRIMARY KEY, workspace_id text REFERENCES workspaces(id), actor_user_id text, action text NOT NULL,
+  target_type text NOT NULL, target_id text, details jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE collab_documents (
+  project_id text PRIMARY KEY REFERENCES projects(id), state bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE onboarding_progress (
+  user_id text NOT NULL REFERENCES users(id), workspace_id text NOT NULL REFERENCES workspaces(id), state jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, workspace_id));
+
+-- existing tables
+ALTER TABLE projects ADD COLUMN workspace_id text REFERENCES workspaces(id);   -- backfilled from access_scope (IAM-02)
+ALTER TABLE projects ADD COLUMN is_template boolean NOT NULL DEFAULT false;     -- seeded samples: workspace_id stays NULL
+ALTER TABLE projects ADD CONSTRAINT projects_owner CHECK (is_template OR workspace_id IS NOT NULL);
+ALTER TABLE graph_versions ADD COLUMN author_ids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE budget_ledger ADD COLUMN workspace_id text REFERENCES workspaces(id);
+
+-- row-level security (IAM-06); the application role owns no table and has no BYPASSRLS
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON projects
+  USING (is_template OR workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on')
+  WITH CHECK (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on');
+ALTER TABLE graph_versions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON graph_versions
+  USING (EXISTS (SELECT 1 FROM projects p WHERE p.id = graph_versions.project_id))           -- projects' own policy applies here
+  WITH CHECK (EXISTS (SELECT 1 FROM projects p WHERE p.id = graph_versions.project_id AND NOT p.is_template)
+              OR current_setting('app.system', true) = 'on');                                -- templates stay read-only
+-- the same project policy on requirement_revisions, engine_runs, scenario_sets, jobs, proposals, search_records,
+-- replay_recordings, advisor_threads, reports, findings, trace_spans, llm_cache, llm_prompts and collab_documents;
+-- job_events, candidate_evals and advisor_messages check through their job or thread
+```
+
+### 11.5 Onboarding types
+
+```ts
+type StepId = 'add_component' | 'connect' | 'set_workload' | 'verified_result' | 'run_surge' | 'ask_advisor' | 'invite' | 'export';
+type OnboardingState = {
+  tour: 'not_started' | 'in_progress' | 'completed' | 'dismissed'; tourStep: number;
+  steps: Record<StepId, string | null>;          // ISO time of completion, set once
+  welcomedAt: string | null; checklistDismissedAt: string | null };
+type TemplateSummary = { id: 'I1' | 'B3' | 'B4' | 'B5' | 'B6' | 'B10-01'; name: string; purpose: string; tags: string[];
+                         componentCount: number; workloadHeadline: string };
+```
+
+### 11.6 Errors and IDs
+
+| Code | HTTP | When |
+|---|---|---|
+| `E_INVALID_CREDENTIALS` | 401 | A wrong email or password, with one message for both |
+| `E_EMAIL_TAKEN` | 409 | Sign-up with an email that already has an account |
+| `E_WEAK_PASSWORD` | 422 | A password outside 10–128 code points, or equal to the email |
+| `E_INVITE_INVALID` | 404 | An unknown, expired, used or revoked invitation |
+| `E_FORBIDDEN_ROLE` | 403 | The caller's role does not allow the action |
+| `E_LAST_OWNER` | 409 | Removing or demoting a workspace's last owner |
+| `E_WORKSPACE_QUOTA` | 429 | A reservation would exceed the workspace's LLM quota |
+
+New ID prefixes for GD-11: `usr_` user, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `ses_` session and `aud_` audit event. An invitation token is 32 random bytes in base64url; only its SHA-256 is stored, and it is never an ID.

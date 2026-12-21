@@ -19,12 +19,15 @@ E1–E4 are still the people. Each module has one **owner**, accountable for its
 | Area | Module | Code | Owner | What it covers |
 |---|---|---|---|---|
 | Foundation | [Platform and delivery](./platform.md) | PLT | E4 | Monorepo, CI, server kernel, database plumbing, compute pool, environments, promotion to T1 |
+| Foundation | [Identity and tenancy](./identity.md) | IAM | E4 | Accounts, sessions, workspaces (tenants), roles, invitations, tenant isolation, per-tenant limits |
 | Foundation | [Jobs, events and traces](./jobs.md) | JOB | E4 | Job runner, SSE, tracing, budget ledger storage, read models, replay recordings, trace views |
 | Modelling | [Catalog and pricing](./catalog.md) | CAT | E4 | Components, tiers, registries, price snapshot, `PricingProvider`, edge rules, reference pages |
 | Modelling | [Engine](./engine.md) | ENG | E1 | `evaluate`, validation, propagation, capacity, latency, cost, verdict, derivations, canonical runs |
 | Modelling | [Scenarios and optimisation](./scenarios.md) | SCN | E1 | Surge, scaling, swaps, compare and rank, failure tests, sizer, enumerator, certificates, their screens |
 | Workspace | [Editor and projects](./editor.md) | EDT | E2 | Shell, canvas, palette, inspector, store and undo, workload bar, projects, versions, export and import |
 | Workspace | [Results and explanations](./results.md) | RES | E2 | Preview worker, health visuals, cost and latency panels, peak timeline, run inspector, reference page |
+| Workspace | [Real-time collaboration](./collaboration.md) | COL | E2 | Several people editing one diagram live: shared document, sync server, presence, per-user undo |
+| Workspace | [Onboarding](./onboarding.md) | ONB | E2 | Welcome and workspace set-up, start screen and templates, guided tour, checklist, judge quick start |
 | Intelligence | [Knowledge and policy](./knowledge.md) | KNW | E4 | Cards, traits, rules, predicates, `PolicyContext`, retrieval, G4 coverage, G5 checklist, reference systems |
 | Intelligence | [LLM gateway and live AI](./llm.md) | LLM | E3 | `LLMClient`, budget reservations, transports, rates and routes, probe, live trials, recordings |
 | Intelligence | [AI draft and Advisor](./ai-assistant.md) | AIA | E3 | Extraction (G0), topology, repair, layout, claims and renderer (G6, G7), draft and Advisor with panels |
@@ -49,6 +52,9 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 | Jobs, SSE, `PipelineDeps`, ledger and span ports | Jobs | AI assistant, AI decisions, Scenarios, web | §5.8, §6, §8 | A scripted SSE stream; in-memory ports |
 | Pipelines and rendered answers | AI assistant, AI decisions | Jobs, web panels | §3.7, §8 | `fixtures/llm/**`; static `RenderedAnswer` fixtures |
 | Goldens, B4 and B10 fixtures | Evaluation | Engine, Scenarios | `tools/eval` | Unit tests on the A§8.12 and A§9.8.1 hand checks |
+| Request context, workspaces and roles | Identity | Every server module; Editor, Collaboration, Onboarding | [CONTRACTS §11](../CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) | Access-code sessions mapped to the Team and Judges workspaces; `fixtures/api/me.*.json` |
+| Shared document and presence | Collaboration | Editor (store), Results (preview), Jobs (apply) | CONTRACTS §11 | The single-user document writer the store has today |
+| Onboarding state and templates | Onboarding | Editor (start screen), Identity (screens) | CONTRACTS §11 | `fixtures/api/onboarding.*.json` |
 
 ## 4. Working rules
 
@@ -71,7 +77,7 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 ### 4.3 Contracts and contract PRs
 
 - Every cross-module shape lives in `packages/domain` ([CONTRACTS.md](../CONTRACTS.md) §1). A change is its own small **contract PR**: the Zod schemas, the fixtures, the CONTRACTS.md section, A§11 when an `[A§11.1]` type changes, and a minor (additive) or major (breaking) version bump. Label it `contract-change`; it needs the owner of every affected module.
-- A contract PR merges before the implementations that need it, ideally within hours, and never carries the implementation. The one exception: a migration PR updates the CONTRACTS §9 DDL together with the migration, because contract check 13 compares the two.
+- A contract PR merges before the implementations that need it, ideally within hours, and never carries the implementation. The one exception: a migration PR updates the CONTRACTS §9 DDL together with the migration, because contract check 13 compares the two; a new table also raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
 - Prefer additive changes, such as an optional field or a new route. Breaking changes are not allowed after D4 18:00 except to fix a P0 defect.
 
 ### 4.4 Fixtures first: never wait
@@ -107,13 +113,15 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 |---|---|
 | Root configuration, `.github/`, `infra/`, `apps/server/src/{main.ts, config/, http/app.ts, http/errors.ts, http/static.ts, compute/, db/client.ts, db/migrat*}` | Platform (E4) |
 | `packages/domain/` | Platform steward; every module owner approves its own schemas |
-| `apps/server/src/security/access.ts`, `http/routes/session.ts` | Platform (E4) |
+| `apps/server/src/identity/`, `security/access.ts`, `http/routes/session.ts`; `apps/web/src/identity/` | Identity (E4) |
 | `apps/server/src/{jobs/, sse/, events/, tracing/}`; `apps/web/src/{sse/, trace/}` | Jobs (E4) |
 | `packages/catalog/`, `tools/pricing-snapshot/`, `tools/docs-gen/` | Catalog (E4; E1 reviews `packages/catalog/src/`) |
 | `packages/engine/`, `e2e/cross-runtime.spec.ts`, the engine-run services and route | Engine (E1) |
 | `packages/scenarios/`, `packages/optimizer/`; `apps/web/src/{scenarios/, compare/}` | Scenarios (E1) |
 | `apps/web/src/{app/, api/, store/, canvas/, palette/, inspector/, workload/, export/, ui/}`; project and version services and routes | Editor (E2) |
 | `apps/web/src/{workers/, results/, run-inspector/}` | Results (E2) |
+| `packages/collab/`, `apps/server/src/collab/`, `apps/web/src/collab/` | Collaboration (E2) |
+| `apps/web/src/onboarding/`, `apps/server/src/onboarding/`, `apps/server/seed/` | Onboarding (E2) |
 | `packages/knowledge/`, `packages/quality/src/{g4, g5}/` | Knowledge (E4; card authors and the `apigw-to-alb` predicate's author also review) |
 | `packages/llm/`, `fixtures/llm/`, `tools/probe/` | LLM (E3) |
 | `packages/ai/`, `packages/quality/src/{g0, g6, g7, g8}/`, `apps/web/src/ai/` | AI assistant and AI decisions (E3) |
@@ -181,7 +189,6 @@ Every task from the former per-developer guides is now a slice. Its old anchor s
 | E2-D4-06 | [SCN-12](./scenarios.md#scn-12) | Scenarios and optimisation |
 | E2-D5A-01 | [EDT-10](./editor.md#edt-10) | Editor and projects |
 | E2-D5A-02 | [JOB-08](./jobs.md#job-08) (part) | Jobs, events and traces |
-| E2-D5A-02 | [EDT-13](./editor.md#edt-13) (part) | Editor and projects |
 | E2-D5A-03 | [EVR-06](./evaluation.md#evr-06) | Evaluation and release |
 | E2-D5P-01 | [EVR-07](./evaluation.md#evr-07) | Evaluation and release |
 | E2-D5P-02 | [EVR-08](./evaluation.md#evr-08) | Evaluation and release |
@@ -227,7 +234,7 @@ Every task from the former per-developer guides is now a slice. Its old anchor s
 | E4-D3-02 | [JOB-02](./jobs.md#job-02) | Jobs, events and traces |
 | E4-D3-03 | [JOB-03](./jobs.md#job-03) | Jobs, events and traces |
 | E4-D3-04 | [SCN-02](./scenarios.md#scn-02) (part) | Scenarios and optimisation |
-| E4-D3-04 | [EDT-11](./editor.md#edt-11) (part) | Editor and projects |
+| E4-D3-04 | [ONB-02](./onboarding.md#onb-02) (part) | Onboarding |
 | E4-D3-04 | [KNW-04](./knowledge.md#knw-04) (part) | Knowledge and policy |
 | E4-D3-05 | [CAT-04](./catalog.md#cat-04) | Catalog and pricing |
 | E4-D4-01 | [KNW-07](./knowledge.md#knw-07) | Knowledge and policy |
@@ -235,7 +242,7 @@ Every task from the former per-developer guides is now a slice. Its old anchor s
 | E4-D4-03 | [JOB-05](./jobs.md#job-05) (part) | Jobs, events and traces |
 | E4-D4-03 | [SCN-09](./scenarios.md#scn-09) (part) | Scenarios and optimisation |
 | E4-D4-03 | [EDT-09](./editor.md#edt-09) (part) | Editor and projects |
-| E4-D4-03 | [EDT-12](./editor.md#edt-12) (part) | Editor and projects |
+| E4-D4-03 | [ONB-03](./onboarding.md#onb-03) (part) | Onboarding |
 | E4-D4-03 | [KNW-09](./knowledge.md#knw-09) (part) | Knowledge and policy |
 | E4-D4-04 | [EVR-02](./evaluation.md#evr-02) | Evaluation and release |
 | E4-D4-05 | [EVR-03](./evaluation.md#evr-03) | Evaluation and release |

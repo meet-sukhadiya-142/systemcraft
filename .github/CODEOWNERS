@@ -28,14 +28,35 @@
 /apps/server/src/services/projects.ts @E2_USERNAME @E4_USERNAME
 /apps/server/src/services/project-rows.ts @E2_USERNAME @E4_USERNAME
 /apps/server/src/services/diff.ts @E2_USERNAME @E4_USERNAME
-/apps/server/src/services/samples.ts @E2_USERNAME @E4_USERNAME
+/apps/server/src/services/apply.ts @E2_USERNAME @E4_USERNAME
 /apps/server/src/http/routes/projects.ts @E2_USERNAME @E4_USERNAME
 /apps/server/src/http/routes/versions.ts @E2_USERNAME @E4_USERNAME
+/apps/server/src/http/routes/import.ts @E2_USERNAME @E4_USERNAME
 
 # Results and explanations (RES)
 /apps/web/src/workers/ @E2_USERNAME
 /apps/web/src/results/ @E2_USERNAME
 /apps/web/src/run-inspector/ @E2_USERNAME
+
+# Identity, workspaces and tenancy (IAM)
+/apps/server/src/identity/ @E4_USERNAME
+/apps/server/src/security/access.ts @E4_USERNAME
+/apps/server/src/http/routes/session.ts @E4_USERNAME
+/apps/server/src/db/schema/identity.ts @E4_USERNAME
+/apps/web/src/identity/ @E4_USERNAME @E2_USERNAME
+
+# Live collaboration (COL)
+/packages/collab/ @E2_USERNAME
+/apps/server/src/collab/ @E2_USERNAME @E4_USERNAME
+/apps/server/src/db/schema/collab.ts @E2_USERNAME @E4_USERNAME
+/apps/web/src/collab/ @E2_USERNAME
+
+# Onboarding, templates and samples (ONB)
+/apps/web/src/onboarding/ @E2_USERNAME
+/apps/server/src/onboarding/ @E2_USERNAME @E4_USERNAME
+/apps/server/src/services/samples.ts @E2_USERNAME @E4_USERNAME
+/apps/server/src/db/schema/onboarding.ts @E2_USERNAME @E4_USERNAME
+/apps/server/seed/ @E2_USERNAME @E4_USERNAME
 
 # Catalog and pricing (CAT)
 /packages/catalog/ @E4_USERNAME

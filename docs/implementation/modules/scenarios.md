@@ -19,7 +19,7 @@
 
 | What | Contract | Used by |
 |---|---|---|
-| `sizeAll` (always with `asBuilt`), `applyMove`, `declareSpace`, `enumerate` with `ContinuationRecord` resume | CONTRACTS §3.5, §8 | AI assistant (draft sizing), AI decisions (Architect), Editor (sized seeds) |
+| `sizeAll` (always with `asBuilt`), `applyMove`, `declareSpace`, `enumerate` with `ContinuationRecord` resume | CONTRACTS §3.5, §8 | AI assistant (draft sizing), AI decisions (Architect), Onboarding (sized seeds) |
 | `surge`, `scaling`, `swap`, `compare` as pure `ScenarioComputation` | CONTRACTS §3.4, §8 | Scenario routes, AI assistant (Advisor tools), AI decisions (report) |
 | Scenario routes and persisted `ScenarioSet`; search scopes, coverage and certificates | CONTRACTS §5.7, §5.12 | Web scenario and compare views, AI decisions UI |
 
@@ -101,7 +101,7 @@ packages/knowledge/src/predicates/apigw-to-alb.ts   the one shared ALB eligibili
 <a id="scn-02"></a>
 ### SCN-02 · Scenario routes (0.5 h)
 
-*Split from E4-D3-04 (the rest: [EDT-11](./editor.md#edt-11), [KNW-04](./knowledge.md#knw-04)) · assignee E4 · due D3*
+*Split from E4-D3-04 (the rest: [ONB-02](./onboarding.md#onb-02), [KNW-04](./knowledge.md#knw-04)) · assignee E4 · due D3*
 
 - **Scenario routes.** [CONTRACTS.md](../CONTRACTS.md) §5.7: surge, scaling, swap, compare and `GET /api/scenarios/:id`. Each route:
   1. resolves the `BasisRequest` into a stored `ScenarioBasis` (`services/basis.ts`);
@@ -274,7 +274,7 @@ Limit the manual menu to the three brief swaps and gateway → ALB. REST → HTT
 <a id="scn-09"></a>
 ### SCN-09 · Search records, `alternatives` jobs and Architect `continue` (0.5 h)
 
-*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [EDT-09](./editor.md#edt-09), [EDT-12](./editor.md#edt-12), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
+*Split from E4-D4-03 (the rest: [JOB-05](./jobs.md#job-05), [EDT-09](./editor.md#edt-09), [ONB-03](./onboarding.md#onb-03), [KNW-09](./knowledge.md#knw-09)) · assignee E4 · due D4*
 
 - **What.**
   - **Search records.** `GET /api/search/scopes/:id`, `/coverage/:id` and `/certificates/:id` (CONTRACTS §5.12), project-scoped and immutable.
