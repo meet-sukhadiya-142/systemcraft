@@ -88,6 +88,14 @@ export default defineConfig([
     },
   },
   {
+    // CONTRACTS §10 check 11: the pipeline adapters and the pipelines type-check with no type assertions (`as const`
+    // stays allowed).
+    files: ['apps/server/src/jobs/**/*.ts', 'packages/ai/**/*.ts'],
+    rules: {
+      '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+    },
+  },
+  {
     files: deterministicFiles,
     ignores: ['**/*.test.ts', '**/test/**'],
     rules: {
