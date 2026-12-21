@@ -1,10 +1,11 @@
 import { Link, useParams } from 'react-router';
+import { Canvas } from '../canvas/Canvas';
 import { useProjectStore } from '../store/projectStore';
 import { useUndoShortcuts } from '../store/useUndoShortcuts';
 import { ProjectHeader } from './ProjectHeader';
 import { useLeaveGuard, useOpenProject } from './useProjectSession';
 
-/** The editor: the project's head opened into the store. */
+/** The editor: the project's head opened into the store, with the palette, canvas and inspector. */
 export function ProjectPage() {
   const { projectId = '' } = useParams();
   useOpenProject(projectId);
@@ -38,9 +39,9 @@ export function ProjectPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ProjectHeader leave={leave} />
-      <p className="p-6 text-sm text-muted-foreground">
-        The canvas, palette and inspector mount here (E2-D1-03 to E2-D1-05).
-      </p>
+      <div className="flex min-h-0 flex-1">
+        <Canvas />
+      </div>
     </div>
   );
 }
