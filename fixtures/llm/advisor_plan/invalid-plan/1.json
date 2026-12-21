@@ -1,0 +1,25 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "invalid-plan",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "explain_metric",
+    "steps": [
+      {
+        "tool": "explainMetric",
+        "claimId": "clm-not-issued"
+      },
+      {
+        "tool": "sizeNode",
+        "nodeId": "no-such-node"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

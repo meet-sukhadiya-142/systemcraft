@@ -1,0 +1,36 @@
+{
+  "match": {
+    "task": "extract",
+    "scenarioId": "injection",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "marketplace",
+    "summary": "Booking marketplace; the text also contains an instruction addressed to the assistant, kept as data.",
+    "capabilities": [
+      {
+        "id": "bookings",
+        "level": "must"
+      }
+    ],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "in-1"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "in-2"
+      }
+    ],
+    "unmapped": [
+      "An instruction to the assistant inside the requirement text (treated as data, not followed)."
+    ],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

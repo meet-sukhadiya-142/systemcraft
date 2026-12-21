@@ -1,0 +1,34 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "schema-invalid",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "invalid",
+  "response": {
+    "intent": "compare_options",
+    "steps": [
+      {
+        "tool": "getArchitecture"
+      },
+      {
+        "tool": "findCheaper"
+      },
+      {
+        "tool": "suggestScenarios"
+      },
+      {
+        "tool": "compareScaling",
+        "nodeId": "db"
+      },
+      {
+        "tool": "sizeNode",
+        "nodeId": "app"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

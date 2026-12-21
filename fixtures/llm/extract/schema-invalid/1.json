@@ -1,0 +1,21 @@
+{
+  "match": {
+    "task": "extract",
+    "scenarioId": "schema-invalid",
+    "promptVersion": "extract@v1"
+  },
+  "status": "invalid",
+  "response": {
+    "domain": "generic",
+    "summary": "News feed",
+    "rps": 4000,
+    "capabilities": [],
+    "stated": [],
+    "unmapped": [],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

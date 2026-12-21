@@ -1,0 +1,65 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "b10-01",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Clients",
+        "rationale": {
+          "text": "Callers of the pool.",
+          "patternIds": [],
+          "factIds": ["fact-client-entry"]
+        }
+      },
+      {
+        "id": "lb",
+        "type": "loadBalancer",
+        "variant": "loadBalancer.alb",
+        "label": "Load balancer",
+        "rationale": {
+          "text": "Spreads requests over the pool.",
+          "patternIds": [],
+          "factIds": ["fact-alb-routing"]
+        }
+      },
+      {
+        "id": "app",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Fargate pool",
+        "rationale": {
+          "text": "An isolated pool of identical tasks.",
+          "patternIds": [],
+          "factIds": ["fact-fargate-scaling"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "client",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Requests"
+      },
+      {
+        "source": "lb",
+        "target": "app",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Balanced requests"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

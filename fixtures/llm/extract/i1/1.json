@@ -1,0 +1,46 @@
+{
+  "match": {
+    "task": "extract",
+    "scenarioId": "i1",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "generic",
+    "summary": "Read-heavy web application with a cache in front of a relational database.",
+    "capabilities": [
+      {
+        "id": "read_caching",
+        "level": "should"
+      }
+    ],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "in-1"
+      },
+      {
+        "name": "readShare",
+        "inputId": "in-2"
+      },
+      {
+        "name": "payloadKB",
+        "inputId": "in-3"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "in-4"
+      },
+      {
+        "name": "maxLatencyMs",
+        "inputId": "in-5"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}

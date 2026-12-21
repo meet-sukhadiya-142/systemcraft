@@ -1,0 +1,13 @@
+{
+  "match": {
+    "task": "extract",
+    "scenarioId": "truncated",
+    "promptVersion": "extract@v1"
+  },
+  "status": "incomplete",
+  "response": "{\"domain\":\"flash_sale\",\"summary\":\"Ticketing site with bursty demand\",\"capabilities\":[{\"id\":\"admission_con",
+  "usage": {
+    "inputTokens": 900,
+    "outputTokens": 800
+  }
+}

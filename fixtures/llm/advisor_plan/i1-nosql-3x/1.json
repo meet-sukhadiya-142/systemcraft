@@ -1,0 +1,39 @@
+{
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "i1-nosql-3x",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "compare_options",
+    "steps": [
+      {
+        "tool": "runSurge",
+        "multiplier": {
+          "kind": "preset",
+          "id": "surge-3x"
+        },
+        "mode": "sustained"
+      },
+      {
+        "tool": "compareScaling",
+        "nodeId": "db"
+      },
+      {
+        "tool": "swapComponent",
+        "edgeId": "app__db",
+        "target": "queueWorker"
+      },
+      {
+        "tool": "swapComponent",
+        "nodeId": "db",
+        "target": "nosql.dynamodb"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2000,
+    "outputTokens": 60
+  }
+}

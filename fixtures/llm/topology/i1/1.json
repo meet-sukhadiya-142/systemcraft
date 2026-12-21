@@ -1,0 +1,134 @@
+{
+  "match": {
+    "task": "topology",
+    "scenarioId": "i1",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Web clients",
+        "rationale": {
+          "text": "Users of the web application.",
+          "patternIds": [],
+          "factIds": ["fact-client-entry"]
+        }
+      },
+      {
+        "id": "gw",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "HTTP API",
+        "rationale": {
+          "text": "Managed entry point.",
+          "patternIds": [],
+          "factIds": ["fact-apigw-http-entry"]
+        }
+      },
+      {
+        "id": "lb",
+        "type": "loadBalancer",
+        "variant": "loadBalancer.alb",
+        "label": "Load balancer",
+        "rationale": {
+          "text": "Spreads requests over the app tasks.",
+          "patternIds": [],
+          "factIds": ["fact-alb-routing"]
+        }
+      },
+      {
+        "id": "app",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "App",
+        "rationale": {
+          "text": "Stateless containers.",
+          "patternIds": [],
+          "factIds": ["fact-fargate-scaling"]
+        }
+      },
+      {
+        "id": "cache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Cache",
+        "qualitative": {
+          "writePolicy": "invalidate"
+        },
+        "rationale": {
+          "text": "Serves repeated reads; misses go to the database.",
+          "patternIds": ["pattern-cache-aside"],
+          "factIds": ["fact-redis-cache-aside"]
+        }
+      },
+      {
+        "id": "db",
+        "type": "rdbms",
+        "variant": "rdbms.postgres",
+        "label": "PostgreSQL",
+        "qualitative": {
+          "deployment": "singleAz"
+        },
+        "rationale": {
+          "text": "The system of record for writes.",
+          "patternIds": [],
+          "factIds": ["fact-postgres-primary"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "client",
+        "target": "gw",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "API requests"
+      },
+      {
+        "source": "gw",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Forward to the app"
+      },
+      {
+        "source": "lb",
+        "target": "app",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Balanced requests"
+      },
+      {
+        "source": "app",
+        "target": "cache",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Cached reads",
+        "patternId": "pattern-cache-aside"
+      },
+      {
+        "source": "cache",
+        "target": "db",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Cache misses",
+        "patternId": "pattern-cache-aside"
+      },
+      {
+        "source": "app",
+        "target": "db",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Writes"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1200,
+    "outputTokens": 180
+  }
+}
