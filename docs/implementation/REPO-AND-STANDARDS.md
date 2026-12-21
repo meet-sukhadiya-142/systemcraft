@@ -92,7 +92,7 @@ systemcraft/
 | `pnpm test`, `pnpm test:golden`, `pnpm test:property`, `pnpm test:e2e` | Vitest unit; oracle goldens; fast-check properties; Playwright |
 | `pnpm contracts` | CONTRACTS §10 checks: fixtures parse, OpenAPI drift, LLM schema denylist, move registry |
 | `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale) |
-| `pnpm pricing:snapshot`, `pnpm fixtures:new <task> <scenarioId>`, `pnpm eval <command>`, `pnpm ledger:opening` | Tools ([DEV-4-PLATFORM.md](./DEV-4-PLATFORM.md), [DEV-3-AI.md](./DEV-3-AI.md)) |
+| `pnpm pricing:snapshot`, `pnpm fixtures:new <task> <scenarioId>`, `pnpm eval <command>`, `pnpm ledger:opening` | Tools ([Catalog](./modules/catalog.md), [LLM](./modules/llm.md), [Evaluation](./modules/evaluation.md), [Jobs](./modules/jobs.md)) |
 | `pnpm probe` | Isolated probe; refuses to run unless `APP_ENV=spike` |
 
 ## 3. Layer rules (A§4.4, enforced in CI from Day 1)
@@ -143,7 +143,7 @@ Other rules for every package: `@typescript-eslint/no-explicit-any` (error, exce
 
 Use the [internal gateway setup](../hackathon2_api_sop.md). Never commit the original SOP, host mappings, named contacts, dashboard details or keys. The [infrastructure chart](../pricing.html) and [model list prices](../pricing.html#tokens) are separate references. Neither is a drop-in runtime configuration.
 
-Configuration is validated at startup by `apps/server/src/config/env.ts` ([DEV-4-PLATFORM.md](./DEV-4-PLATFORM.md) §3.8). Secrets exist only in host-side env files (mode 600) or CI secrets created by E4; `.env.example` contains placeholders only. Values below in angle brackets are **placeholders, never real values**.
+Configuration is validated at startup by `apps/server/src/config/env.ts` ([Platform: configuration and startup rules](./modules/platform.md#configuration-and-startup-rules)). Secrets exist only in host-side env files (mode 600) or CI secrets created by E4; `.env.example` contains placeholders only. Values below in angle brackets are **placeholders, never real values**.
 
 | Variable | local | preview | crest (T1) | Notes |
 |---|---|---|---|---|
@@ -157,7 +157,7 @@ Configuration is validated at startup by `apps/server/src/config/env.ts` ([DEV-4
 | `LLM_TRANSPORT` | `fixture` | `fixture` | `direct` | Startup rule (A§4.7) |
 | `LLM_BASE_URL` | absent | absent | `<approved HTTPS origin>` | No path, trailing slash or `/v1`; SDK appends `/v1` once. Never sent to the browser or logged |
 | `LLM_API_KEY` | absent | absent | `<delivered by organisers>` | Redacted everywhere |
-| `LLM_API_KEY_DEMO` | absent | absent | `<capped demo key, only if issued>` | Optional (E4-D1-07 request 7b): `demo`-tagged calls use it under a hard cap (DEV-3 §4 source 2). Absent → every call uses `LLM_API_KEY`. Redacted everywhere, and must be absent on `local` and `preview` (DEV-4 §3.8) |
+| `LLM_API_KEY_DEMO` | absent | absent | `<capped demo key, only if issued>` | Optional (E4-D1-07 request 7b): `demo`-tagged calls use it under a hard cap ([LLM: client specification](./modules/llm.md#llm-client-specification) source 2). Absent → every call uses `LLM_API_KEY`. Redacted everywhere, and must be absent on `local` and `preview` ([Platform: configuration and startup rules](./modules/platform.md#configuration-and-startup-rules)) |
 | `NODE_EXTRA_CA_CERTS` | absent | absent | `/run/secrets/gateway-ca.pem` (mounted signing CA bundle) | Mount `CDSYS-CA-bundle.crt`, not the old server certificate. Read by Node at process start; TLS verification is never disabled |
 | `MODEL_ROUTES` | absent | absent | `{"extract":{"primary":"<model id>","fallback":"<model id>"}, "topology":{…}, …}` | Task → primary and fallback model IDs (`fallback` may be `null`); IDs from the organisers / probe (A§2.2) |
 | `LLM_BUDGET_USD` | absent | absent | `10` | Hard cap; the ledger enforces 60% / 85% / 100% and refuses paid calls until the opening balance exists |
@@ -167,14 +167,14 @@ Configuration is validated at startup by `apps/server/src/config/env.ts` ([DEV-4
 
 **Committed (non-secret) configuration:**
 
-Require one confirmed rate pair per model for the accepted range. Enforce the **100,000 input-token maximum** before reservation, independently of the spending bound ([DEV-3](./DEV-3-AI.md) §4).
+Require one confirmed rate pair per model for the accepted range. Enforce the **100,000 input-token maximum** before reservation, independently of the spending bound ([LLM: client specification](./modules/llm.md#llm-client-specification)).
 
 | File | Owner | Content |
 |---|---|---|
-| `packages/llm/config/rates.json` | E3 | The rate and bound card (CONTRACTS `RatesCard`; errata 2026-12-19): per model a sourced `rate` and an organiser-confirmed `billingBound` (`overheadTokens`, `maxAttempts`, `servedBy`), each with source and date or `null`; top-level `hardCaps` (`per_class` or `single_key`, `failClosed: true`) or `null`; `proxyHeaders`, the organisers' confirmation that omitted attempt-count headers mean 0, or `null`; `estimateOverheadTokens` 2,048 for estimates only. Every probed or routed model needs a sourced rate, even under hard caps; paid calls are held (`E_RATES_UNCONFIRMED`) unless the model also has a bound, or `hardCaps` is set (DEV-3 §4). Built into the image: rc-1 carries the D5 12:30 commit, and later confirmations reach `release-1` (DEV-3 E3-D5A-02) |
-| `packages/llm/src/routes.ts` defaults | E3 | Output-token caps per task, exactly A§10.2's table (DEV-3 §4) |
+| `packages/llm/config/rates.json` | E3 | The rate and bound card (CONTRACTS `RatesCard`; errata 2026-12-19): per model a sourced `rate` and an organiser-confirmed `billingBound` (`overheadTokens`, `maxAttempts`, `servedBy`), each with source and date or `null`; top-level `hardCaps` (`per_class` or `single_key`, `failClosed: true`) or `null`; `proxyHeaders`, the organisers' confirmation that omitted attempt-count headers mean 0, or `null`; `estimateOverheadTokens` 2,048 for estimates only. Every probed or routed model needs a sourced rate, even under hard caps; paid calls are held (`E_RATES_UNCONFIRMED`) unless the model also has a bound, or `hardCaps` is set ([LLM: client specification](./modules/llm.md#llm-client-specification)). Built into the image: rc-1 carries the D5 12:30 commit, and later confirmations reach `release-1` ([E3-D5A-02](./modules/llm.md#e3-d5a-02)) |
+| `packages/llm/src/routes.ts` defaults | E3 | Output-token caps per task, exactly A§10.2's table ([LLM: client specification](./modules/llm.md#llm-client-specification)) |
 | `apps/server/src/security/rate-limit.ts` | E4 | Login, AI-job and general limits (A§12.1, [GD-16]) |
-| `apps/server/src/jobs/kinds.ts` | E4 | Queue, concurrency and attempt deadline per job kind (DEV-4 §3.5) |
+| `apps/server/src/jobs/kinds.ts` | E4 | Queue, concurrency and attempt deadline per job kind ([Jobs: job system](./modules/jobs.md#job-system)) |
 | `packages/knowledge/data/checklist.json` thresholds | E4 | G5 thresholds shown with each finding (D-23) |
 | `infra/Caddyfile`, `infra/Caddyfile.t1` | E4 | `{$SITE_ADDRESS}` placeholder; TLS per environment |
 | `infra/compose.env.example` | E4 | The Compose interpolation keys with placeholders only |
@@ -186,17 +186,19 @@ Require one confirmed rate pair per model for the accepted range. Enforce the **
 
 ## 6. Git workflow and commit conventions
 
+Work is organised by module; the full rules, with examples, are in [modules/README.md §4](./modules/README.md#4-working-rules).
+
 | Topic | Rule |
 |---|---|
-| Model | Trunk-based on public `main` (A§14.6). A merge that changes `docs/` republishes the Pages site, so check the site locally first. Protected application preview has its own build and deployment. Update `AGENTS.md` in the same PR when setup, state, paths or validation change. |
-| Branches | `<dev>/<task-id>-<slug>`, e.g. `e1/e1-d2-01-queue-fluid`, `e4/e4-d3-01-job-runner`; live < 1 day |
-| Pull requests | < 400 changed lines where possible; one approving review; engine and scenario PRs reviewed by E4 (oracle author); `contract-change` label needs every affected CODEOWNER; the PR template asks for the task ID, tests run, thresholds affected and screenshots for UI |
-| Merging | Squash-merge with a Conventional Commit title; merge windows 13:00, 17:45 (what the checkpoint exercises) and 19:30 (the rest of the day's planned work) ([DAILY-PLAN.md](./DAILY-PLAN.md) §1); a red `main` is fixed before new work. On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag |
-| Commit format | `type(scope): summary` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = package or app: `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`, `llm`, `ai`, `web`, `server`, `eval`, `pricing`, `docs-gen`, `probe`, `infra` · footer `Refs: E1-D2-01` |
+| Model | Trunk-based on public `main` (A§14.6), organised by module: one short branch and one pull request per slice, squash-merged as soon as CI is green and the module owner approves. Modules depend on each other only through contracts and fixtures, so no branch waits for another. A merge that changes `docs/` republishes the Pages site, so check the site locally first. Protected application preview has its own build and deployment. Update `AGENTS.md` in the same PR when setup, state, paths or validation change. |
+| Branches | `<module>/<slice-id>-<slug>` from `main`, for example `engine/eng-08-queue-fluid` or `jobs/job-01-runner`; live < 1 day. Keep a branch current with `git rebase origin/main` and push a rebased branch with `git push --force-with-lease`, never `--force`. Stack pull requests only inside one module; across modules, use the contract and its fixture |
+| Pull requests | One slice, one module: < 400 changed lines where possible, not counting generated artefacts, fixtures and the lockfile; one approving review from the module owner; engine and scenario slices also need E4 (oracle author). A **contract PR** carries only `packages/domain`, its fixtures and CONTRACTS.md, is labelled `contract-change` and needs every affected module owner. The PR template asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and screenshots for UI |
+| Merging | **Squash and merge** when CI is green; there are no merge windows. `main` stays deployable: a red `main` is fixed first, by reverting the pull request that broke it. The Day 1 shared line lands once with **Create a merge commit**, so its commits and `contracts-v1` stay reachable ([modules/README.md §7](./modules/README.md#7-moving-from-the-day-1-line)). On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag ([ROADMAP.md](./ROADMAP.md) §1) |
+| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module file names: `platform`, `jobs`, `catalog`, `engine`, `scenarios`, `editor`, `results`, `knowledge`, `llm`, `ai-assistant`, `ai-decisions`, `evaluation` · a title and an optional body, with no `Co-authored-by` or other trailers |
 | Engine versions | A formula change bumps the engine semver and, in the same PR, updates recorded result hashes; golden **expected values** change only through the oracle log with E4's approval |
 | Prompt and schema versions | A prompt or LLM-schema change bumps `prompts@vN` / the schema version and reruns fixture contracts; after D5 PM it also needs fresh affected live cases before promotion (A§14.6) |
-| Tags | `contracts-v1` (D1 12:00), `day-1` … `day-5`, `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |
-| CODEOWNERS | `packages/domain/` all four leads · `packages/engine/`, `scenarios/`, `optimizer/`, `catalog/src/` E1 · `catalog/data/` E1 + E4 · `knowledge/` E4 (+ E1 for `src/predicates/`, + E3 for `data/cards/pattern/` and `dimension-sets.json`) · `quality/src/g0,g6,g7,g8` E3, `g4` E4, `g5` E1 · `llm/`, `ai/`, `fixtures/llm/`, `tools/probe/` E3 · `apps/web/`, `e2e/` E2 · `apps/server/`, `infra/`, `tools/eval/`, `tools/docs-gen/`, `tools/pricing-snapshot/`, `.github/` E4 · `tools/eval/golden/` E4 only |
+| Tags | `contracts-v1` (D1, on the commit that froze `packages/domain` 1.0.0; it reaches `main` with the Day 1 merge), `day-1` … `day-5` (on the `main` commit each day's 18:00 checkpoint passed on), `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |
+| CODEOWNERS | By module: each module's paths with its owner ([ownership by path](./modules/README.md#ownership-by-path)), so a pull request inside one module needs that owner only · `packages/domain/` every module owner (contract PRs) · `tools/eval/golden/` E4 only |
 
 ## 7. Local development setup (after E4-D1-01)
 
@@ -231,7 +233,7 @@ The server's `dev` script loads the root `.env` with Node's `--env-file` option 
 
 ## 8. CI pipeline (`.github/workflows/ci.yml`, [GD-2])
 
-Each stage blocks merges from its **Starts** day. Before that it runs against fixtures and route contracts, as the daily gate matrix in [DAILY-PLAN.md](./DAILY-PLAN.md) §1.1 shows.
+Each stage blocks merges from its **Starts** day. Before that it runs against fixtures and route contracts, as the daily gate matrix in [ROADMAP.md](./ROADMAP.md) §1.1 shows.
 
 | # | Stage | Command | Blocks merge | Starts |
 |---|---|---|---|---|
@@ -249,12 +251,12 @@ Each stage blocks merges from its **Starts** day. Before that it runs against fi
 | 12 | Optimiser proofs (T-12–T-14) | `pnpm eval run --suite b4,b10` (B4's 6 proved cases with the controls reported separately; B10 winner and proof coverage) | Yes | D4 (no G9), D5A (with G9) |
 | 13 | AI checks (T-22, T-23) and B6 | `pnpm eval run --suite t22,t23,b6` (fixture transport) | Yes | D3 (b6), D4 (t22, t23) |
 | 14 | Audit | `pnpm audit --prod --audit-level high` | Report on PRs; blocks release tags [GD-15] | D1 |
-| 15 | E2E | `pnpm test:e2e` on the built image; the judge path grows daily and is full from D5A (DAILY-PLAN §1.1) | Required before each preview deploy | D1 |
+| 15 | E2E | `pnpm test:e2e` on the built image; the judge path grows daily and is full from D5A (ROADMAP §1.1) | Required before each preview deploy | D1 |
 | 16 | Image smoke test | `infra/smoke.sh`: `docker save`/`load` round trip, then from the runtime image `--check-config`, `migrate`, `/healthz` and `/readyz`, static `index.html`, an engine run (worker thread), a fixture job (from D3) and every CLI entry point | Yes on `main` and tags | D1 |
 | 17 | Image and deploy | build image, record image ID, deploy preview | `main` only | D1 |
 | 18 | Release gate | `pnpm eval run --suite all --env preview` on the exact commit to be tagged: every hard suite present, non-empty and not quarantined. T-06 is manual (D5 PM) and gates the release status, not the `rc-1` tag | Blocks `rc-*` and `release-*` tags | D4 (`rc-0`, overnight) |
 
-Target: stages 1–9 under 10 minutes on a pull request (DAILY-PLAN D1 acceptance); stages 10–16 run in parallel jobs.
+Target: stages 1–9 under 10 minutes on a pull request (ROADMAP D1 acceptance); stages 10–16 run in parallel jobs.
 
 ## 9. Logging, redaction and debugging (A§12.4)
 
@@ -270,9 +272,9 @@ Target: stages 1–9 under 10 minutes on a pull request (DAILY-PLAN D1 acceptanc
 | Job stuck in `running` | `GET /api/jobs/:id`; `SELECT status, attempt, lease_owner, lease_expires_at, attempt_deadline, dispatched_at, cancel_requested_at FROM jobs WHERE id = '…'`; `SELECT seq, attempt, type FROM job_events WHERE job_id = '…' ORDER BY seq`. The sweeper re-queues within about 70 s of a lost lease, and boot reclaim does it at once after a restart; a `queued` job with `dispatched_at` NULL is waiting for the dispatcher |
 | No SSE events on preview or T1 | Browser devtools EventStream tab; response header `x-accel-buffering: no`; Caddy `flush_interval -1` on the events path; heartbeat every 15 s |
 | Budget `blocked` / `demo_only` / `unreconciled` | `GET /api/budget`; `SELECT status, count(*), sum(coalesce(cost_micro_usd, reserved_micro_usd)) FROM budget_ledger GROUP BY status`; on T1, `SELECT * FROM budget_ledger WHERE tag = 'opening'` (exactly one row) |
-| `E_RATES_UNCONFIRMED` | A routed model lacks a sourced rate or a confirmed bound (DEV-3 §4). `--check-config` prints the bound source. Nothing was sent; check `evidence/release/ACCESS.md` requests 5 and 7. |
+| `E_RATES_UNCONFIRMED` | A routed model lacks a sourced rate or a confirmed bound ([LLM: client specification](./modules/llm.md#llm-client-specification)). `--check-config` prints the bound source. Nothing was sent; check `evidence/release/ACCESS.md` requests 5 and 7. |
 | `E_ROUTE_UNAVAILABLE` | `GET /api/meta` → `routesVerified`; `MODEL_ROUTES` for the task's profile (`primary: null` means nothing qualified); the server log's discovery retries. Deterministic results and replays still work (A§2.2) |
-| `E_BOUND_EXCEEDED` | `SELECT * FROM budget_ledger WHERE status = 'exceeded' AND cleared_reason IS NULL`: compare `cost_micro_usd` with `reserved_micro_usd` and the request size in the span. Raise that model's `overheadTokens` in `rates.json` through a reviewed PR, then E4 records `cleared_reason` (DEV-3 §4) |
+| `E_BOUND_EXCEEDED` | `SELECT * FROM budget_ledger WHERE status = 'exceeded' AND cleared_reason IS NULL`: compare `cost_micro_usd` with `reserved_micro_usd` and the request size in the span. Raise that model's `overheadTokens` in `rates.json` through a reviewed PR, then E4 records `cleared_reason` ([LLM: client specification](./modules/llm.md#llm-client-specification)) |
 | `E_REPLAY_MISMATCH` | The job's error lists every difference (release image, bundles, prompt version, base document, requirement); re-record on the current release, never fall back to live |
 | `E_FIXTURE_MISSING` | The job's `fixture:<scenarioId>` tag and the task in the error; add the fixture with `pnpm fixtures:new` and an `index.json` entry |
 | A number looks wrong | Run inspector derivation → capacity or price source → `pnpm test:golden` → the oracle spreadsheet; never edit an expected value to make a test pass |

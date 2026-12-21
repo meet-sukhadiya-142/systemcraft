@@ -268,7 +268,7 @@
                 <dt>State</dt><dd>React 19 and Zustand keep edits local. The editor saves after two idle seconds and drains pending changes before switching.</dd>
                 <dt>Boundary</dt><dd>Never calculate a verdict in React or send a browser request to a model.</dd>
               </dl>
-              <a href="./implementation/DEV-2-FRONTEND.md">Frontend guide <span>↗</span></a>
+              <a href="./implementation/modules/editor.md">Editor guide <span>↗</span></a>
             </article>
             <article id="api" class="blue" tabindex="-1">
               <p class="tag">02 / Application · E4</p>
@@ -290,7 +290,7 @@
                 <dt>Isolation</dt><dd>Each deployment has a separate database. Imported JSON creates an independent copy in the recipient’s scope, not a link to the original project.</dd>
                 <dt>Recovery</dt><dd>Record job ownership, checkpoints and paid reservations before external work.</dd>
               </dl>
-              <a href="./implementation/DEV-4-PLATFORM.md">Platform guide <span>↗</span></a>
+              <a href="./implementation/modules/platform.md">Platform guide <span>↗</span></a>
             </article>
             <article id="preview" class="blue" tabindex="-1">
               <p class="tag">04 / Browser · E2 + E1</p>
@@ -312,7 +312,7 @@
                 <dt>Outputs</dt><dd>Throughput, utilisation, worst synchronous path, monthly cost and a verdict with evidence.</dd>
                 <dt>Decision rule</dt><dd>Search verifies each candidate. Only complete coverage proves the lowest cost within the declared space.</dd>
               </dl>
-              <a href="./implementation/DEV-1-ENGINE.md">Engine guide <span>↗</span></a>
+              <a href="./implementation/modules/engine.md">Engine guide <span>↗</span></a>
             </article>
             <article id="jobs" class="violet" tabindex="-1">
               <p class="tag">06 / Application · E3 + E4</p>
@@ -323,7 +323,7 @@
                 <dt>Evidence</dt><dd>Resolve allowed fact and claim IDs in code. Recheck graph, policy and proof before Apply.</dd>
                 <dt>Failure</dt><dd>Keep verified work when a model fails. An interrupted search can continue without another model call.</dd>
               </dl>
-              <a href="./implementation/DEV-3-AI.md">AI guide <span>↗</span></a>
+              <a href="./implementation/modules/jobs.md">Jobs guide <span>↗</span></a>
             </article>
             <article id="tools" class="gold" tabindex="-1">
               <p class="tag">07 / Offline · E1 + E4</p>
@@ -356,13 +356,13 @@
                 <dt>Budget</dt><dd>Reserve before dispatch. The $10 total includes a $1 probe cap and $1.50 protected for the demo.</dd>
                 <dt>Outage</dt><dd>Keep deterministic results and explicit replays available. Never substitute simulated output for live evidence.</dd>
               </dl>
-              <a href="./implementation/DEV-3-AI.md">Gateway rules · §4 <span>↗</span></a>
+              <a href="./implementation/modules/llm.md#llm-client-specification">Gateway rules <span>↗</span></a>
             </article>
 
             <article id="flow-1" data-route="editor preview engine bundles" tabindex="-1">
               <p class="tag">F1 / Browser</p><h3>Edit and preview</h3>
               <ol><li>Commit a change to the current graph.</li><li>Send semantic edits to the worker, not movement of the viewport.</li><li>Validate the graph before evaluating. Highlight issues instead of producing numbers for an incomplete design.</li><li>Return metrics to the canvas; only the latest input can update the view.</li></ol>
-              <a href="./implementation/DEV-2-FRONTEND.md">Preview lifecycle <span>↗</span></a>
+              <a href="./implementation/modules/results.md">Preview lifecycle <span>↗</span></a>
             </article>
             <article id="flow-2" data-route="editor preview api engine database bundles" tabindex="-1">
               <p class="tag">F2 / Persistence</p><h3>Save and verify</h3>
@@ -372,17 +372,17 @@
             <article id="flow-3" data-route="editor api engine database bundles preview" tabindex="-1">
               <p class="tag">F3 / Scenarios</p><h3>Simulate traffic</h3>
               <ol><li>Pin the original demand, constraints and data snapshot.</li><li>Fork each surge, scaling option or swap from the same basis.</li><li>Compute bottlenecks and costs before ranking eligible options.</li><li>For a failure or N+1 check, evaluate each change independently. Inspect the limiting tier, then reset. Diagnostics never enter the ranking.</li></ol>
-              <a href="./implementation/DEV-1-ENGINE.md">Scenario design <span>↗</span></a>
+              <a href="./implementation/modules/scenarios.md">Scenario design <span>↗</span></a>
             </article>
             <article id="flow-4" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
               <p class="tag">F4 / Generation</p><h3>Draft with AI</h3>
               <ol><li>Parse quantities and ask for missing or conflicting constraints.</li><li>Retrieve mandatory patterns and facts. The model proposes a topology using catalog IDs.</li><li>Code validates, sizes and checks the draft at normal and peak load.</li><li>Show a checked, editable proposal with assumptions. A draft is not a proven optimum.</li></ol>
-              <a href="./implementation/DEV-3-AI.md">Draft pipeline <span>↗</span></a>
+              <a href="./implementation/modules/ai-assistant.md">Draft pipeline <span>↗</span></a>
             </article>
             <article id="flow-5" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
               <p class="tag">F5 / Decision support</p><h3>Ask and compare</h3>
               <ol><li>Bind the question to the authorised project and version.</li><li>Check every operation in a read-only plan before executing any.</li><li>Compute the options, rank and recommendation in code.</li><li>Document the comparison with the decision report, including the recommendation or reason no option fits, trade-offs and sources.</li></ol>
-              <a href="./implementation/DEV-3-AI.md">Advisor and reports <span>↗</span></a>
+              <a href="./implementation/modules/ai-assistant.md">Advisor and reports <span>↗</span></a>
             </article>
             <article id="flow-6" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
               <p class="tag">F6 / Architect</p><h3>Optimise a design</h3>
@@ -397,7 +397,7 @@
             <article id="flow-8" data-route="editor api engine database bundles" tabindex="-1">
               <p class="tag">F8 / Evidence</p><h3>Trace a number</h3>
               <ol><li>Select a metric to open its evidence pointer.</li><li>Resolve the calculation and inputs from the stored run.</li><li>Inspect the dated price or capacity source. A delta links to both operands.</li><li>Use the authorised trace for stage timing and origins, not a fresh model call.</li></ol>
-              <a href="./implementation/DEV-4-PLATFORM.md">Tracing and storage <span>↗</span></a>
+              <a href="./implementation/modules/jobs.md#tracing-and-budget-ledger">Tracing and storage <span>↗</span></a>
             </article>
             <article id="flow-9" data-route="editor api engine bundles database" tabindex="-1">
               <p class="tag">F9 / Portability</p><h3>Export and import</h3>
@@ -511,13 +511,13 @@
 
     <section id="guide" class="chapter" aria-labelledby="guide-heading">
       <p class="eyebrow">Implementation plan</p>
-      <h2 id="guide-heading">Four engineers, six days</h2>
-      <p class="lead">Follow the dependency order below. The detailed guides are Markdown source files, not completed application modules.</p>
+      <h2 id="guide-heading">Modules, not hand-offs</h2>
+      <p class="lead">The work is split into twelve modules, each with one owner and a backlog of small slices. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
       <div class="owners">
-        <a href="./implementation/DEV-1-ENGINE.md"><span>E1 ↗</span><strong>Engine</strong>Traffic, prices, scenarios and proof</a>
-        <a href="./implementation/DEV-2-FRONTEND.md"><span>E2 ↗</span><strong>Frontend</strong>Canvas, worker, results and exports</a>
-        <a href="./implementation/DEV-3-AI.md"><span>E3 ↗</span><strong>AI</strong>Plans, claims, review and gateway</a>
-        <a href="./implementation/DEV-4-PLATFORM.md"><span>E4 ↗</span><strong>Platform</strong>API, storage, knowledge and release</a>
+        <a href="./implementation/modules/engine.md"><span>ENG · SCN · CAT ↗</span><strong>Modelling</strong>Engine, scenarios, search, catalog and prices</a>
+        <a href="./implementation/modules/editor.md"><span>EDT · RES ↗</span><strong>Workspace</strong>Editor, projects, results and exports</a>
+        <a href="./implementation/modules/ai-assistant.md"><span>AIA · AID · LLM · KNW ↗</span><strong>Intelligence</strong>Draft, Advisor, decisions, gateway and knowledge</a>
+        <a href="./implementation/modules/platform.md"><span>PLT · JOB · EVR ↗</span><strong>Foundation and quality</strong>Platform, jobs and traces, evaluation and release</a>
       </div>
       <div class="guide-grid">
         <div>
@@ -535,7 +535,8 @@
           <h3>Source guides</h3>
           <div class="resources">
             <a href="./implementation/README.md">Overview and technical choices</a>
-            <a href="./implementation/DAILY-PLAN.md">Daily plan and dependencies</a>
+            <a href="./implementation/modules/README.md">Module guides and working rules</a>
+            <a href="./implementation/ROADMAP.md">Roadmap and daily checkpoints</a>
             <a href="./implementation/CONTRACTS.md">API, data models and SQL</a>
             <a href="./implementation/COMPONENT-TAXONOMY.md">Cloud component taxonomy</a>
             <a href="./implementation/INTEGRATION-AND-TESTING.md">Integration and validation cases</a>
@@ -544,7 +545,7 @@
           </div>
         </div>
       </div>
-      <p class="callout"><strong>112 planned tasks.</strong> Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/DAILY-PLAN.md#product-integration">See the allocation ↗</a></p>
+      <p class="callout"><strong>112 planned tasks, now 122 module slices.</strong> Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
     </section>
 
     <section id="setup" class="chapter" aria-labelledby="setup-heading">
@@ -587,8 +588,8 @@ git push</code></pre>
         </details>
         <details>
           <summary>05 &nbsp; Start development in the same repository</summary>
-          <p>Start with E4-D1-01 in the <a href="./implementation/DEV-4-PLATFORM.md">platform guide</a>. Create the pnpm workspace, then Vite + React in <code>apps/web</code>, Fastify in <code>apps/server</code> and shared TypeScript modules in <code>packages/</code>. Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
-          <p>Use short branches and reviewed pull requests to <code>main</code>. Update the affected guide and root <code>AGENTS.md</code> in the same change. Check the site locally before merging, because merging to <code>main</code> republishes it. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
+          <p>Start with PLT-01 (was E4-D1-01) in the <a href="./implementation/modules/platform.md#plt-01">platform module guide</a>. Create the pnpm workspace, then Vite + React in <code>apps/web</code>, Fastify in <code>apps/server</code> and shared TypeScript modules in <code>packages/</code>. Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
+          <p>Use one short branch and one reviewed pull request per module slice, squash-merged to <code>main</code> (<a href="./implementation/modules/README.md">module rules</a>). Update the affected guide and root <code>AGENTS.md</code> in the same change. Check the site locally before merging, because merging to <code>main</code> republishes it. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
           <p>Coding agents such as Codex, GitHub Copilot, Cursor and Claude Code load <code>AGENTS.md</code> from the repository root at the start of each session. Keep it the only agent instruction file: do not add <code>CLAUDE.md</code> or run a generator such as <code>/init</code> that creates one, because Claude Code then ignores <code>AGENTS.md</code>.</p>
         </details>
       </div>

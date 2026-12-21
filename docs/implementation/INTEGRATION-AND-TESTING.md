@@ -1,38 +1,38 @@
 # Integration, testing and AI evaluation
 
-> How the four streams meet, what is tested where, who owns each threshold and how the AI is evaluated. Expands A§13 of [ARCHITECTURE.md](../ARCHITECTURE.md). Day-by-day checkpoints are in [DAILY-PLAN.md](./DAILY-PLAN.md); contracts in [CONTRACTS.md](./CONTRACTS.md). Thresholds are fixed **before** anything is measured (A§2.9); a later change is logged with its reason. Nothing here has been run yet.
+> How the modules meet, what is tested where, who owns each threshold and how the AI is evaluated. Expands A§13 of [ARCHITECTURE.md](../ARCHITECTURE.md). Day-by-day checkpoints are in [ROADMAP.md](./ROADMAP.md); contracts in [CONTRACTS.md](./CONTRACTS.md). Thresholds are fixed **before** anything is measured (A§2.9); a later change is logged with its reason. Nothing here has been run yet.
 
 ## 1. Integration and dependency matrix
 
-Every consumer starts against the named mock and switches to the real producer on the day it lands. A row is "proven" only when its checkpoint passes on the preview (or T1).
+Every consumer starts against the named mock and switches to the real producer when it lands on `main`; modules meet only through these contracts ([modules](./modules/README.md#3-how-modules-depend-on-each-other)). A row is "proven" only when its checkpoint passes on the preview (or T1).
 
-| # | Producer (owner) | Consumer (owner) | Contract | Needed by | Mock until then | Proven at |
+| # | Producer (module) | Consumer (module) | Contract | Needed by | Mock until then | Proven at |
 |---|---|---|---|---|---|---|
-| 1 | `packages/domain` v1 (E4) | Everyone | CONTRACTS §3 | D1 12:00 | — | C1.1 |
-| 2 | `evaluate`, `validate`, `explain`, `resolveEdgeRule` (E1) | Server routes (E4), preview worker and canvas (E2) | §8, §7 | D1 18:00 core; D2 18:00 all archetypes, path witnesses, timeline | I1 result fixtures (E3, reviewed by E1; D1 13:00) | C1.5, C2.1 |
-| 3 | Catalog, reference and preview-bundle routes (E4) | Palette, inspector, worker bundle (E2) | §5.3 | D1 18:00 | `fixtures/api/catalog.json` | C1.3 |
-| 4 | Session, projects, versions with three save states (E4) | Login, autosave, rebase, history (E2) | §5.1, §5.4, §5.5 | D1 18:00 | `fixtures/api/*` | C1.2, C1.4, C2.2 |
-| 5 | Price-ID mapping (E1) → pricing snapshot (E4) → `PricingProvider` (E1) | Engine cost (E1), palette prices (E2) | §3.2 | D1 18:00 → D2 18:00 | I1 fixture prices (A§8.12.1) | C2.3, C3.1 |
-| 6 | Oracle goldens (E4) | Engine CI (E1) | `tools/eval/golden` | D2 (1–10), D4 (11–25) | E1's unit tests | C2.4, D4 acceptance |
-| 7 | `LLMClient` + fixture transport (E3) | Pipelines (E3), job runner (E4), probe (E3) | §8, GD-8 | D1 18:00 | — | C1.6 |
-| 8 | Knowledge v1 + `retrieve` + `deriveTraits` (E4) | Draft pipeline (E3), eligibility (E1), worker (E2) | §3.6, §8 | D2 18:00 | Fixture facts for the five reference systems | C2.5, C3.3 |
-| 9 | DSL parser (E3) | Reference systems and seeds (E4) | DSL (Appendix B) | D2 18:00 | Hand-written JSON | C3.5 |
-| 10 | Sizer `sizeAll` with `asBuilt` (E1) | Draft (E3), scenarios (E1), seeds (E4) | §8 | D3 | Stub returning catalog defaults as `asBuilt` | C3.3 |
-| 11 | Cost (meters, exclusions, egress), ceilings, verdict, derivations (E1) | Cost and latency panels, run inspector (E2), claims (E3) | §3.3, §5.6 | D3 | I1 fixture lines (all eight) | C3.1, C3.2 |
-| 12 | Job runner (outbox, fencing, deadlines), SSE, requirement route (E4) | AI panels (E2), pipelines (E3) | §5.8, §6, §5.4 | D3 | Scripted SSE stream (10 events) | C3.3 |
-| 13 | Tracing, ledger (job, attempt), prompt records, LLM cache ports (E4) | `LLMClient` (E3); trace view (E2, D4–D5A) | §3.8, §5.10 | D3; endpoints D4 | In-memory ports | C3.3, C4.6 |
-| 14 | Claims, claim catalog, fact bindings, renderer, G6/G7 (E3) | Advisor and report views (E2) | §3.7 | D3 | Fixture `RenderedAnswer` | C3.4 |
-| 15 | Scenario functions as `ScenarioComputation` (E1) via scenario routes with a basis (E4) | Scenario bar, dialogs, compare (E2); Advisor tools (E3) | §5.7, §3.4 | D3 routes on fixture; D4 real | E3's I1 surge fixtures | C4.1–C4.3 |
-| 16 | Compare with the policy, ranking, no-fit (E1) → report pipeline with G8 (E3) | Report view (E2) | §3.4, §5.9 | D4 | — | C4.4 |
-| 17 | Enumerator with resume, G9 (E1) + Architect agent (E3) through jobs and search records (E4) | Architect timeline, apply flow (E2) | §3.5, §5.8, §5.12, §6 | D4 (provisional), D5A (certificates) | — | C4.5, C5A.1 |
-| 18 | Predicates, `PolicyContext` and G4 coverage (E4) | Eligibility, sizer, enumerator (E1), draft (E3), project view and worker (E2) | §3.5, §3.6, §8 | D4 | Stub `evaluatePredicate` returning `pass` | C4.4, C4.5 |
-| 19 | G5 rule data (E4) → G5 evaluator (E1) | Findings (E2), draft (E3), checklist fixes | §3.6 `ChecklistRule` | D4 | Stub rule data | D4 acceptance (COST-08) |
-| 20 | Exports with the `ArchitectureExport` envelope (E2) → import route (E4) | Round trip with origins | §3.1, §5.11 | D4 route, D5A exports | — | C5A.3 |
-| 21 | Runners for B4, B10, property and cross-runtime (E1); T-22/T-23 checks (E3); E2E (E2); image smoke test (E4); `b5` P0 slice (E1, D5 PM) | Eval harness (E4) | `tools/eval` | D4 (overnight on `rc-0`), D5A repeat; `b5` from D5 PM, in the gate from `release-1` | — | C5A.1–C5A.5, C5P.7 |
-| 22 | Release image and bundles (E4) | T1 (organisers' host), pre-staged | RC-1 | D5 14:00 | Preview | C5P.1–C5P.2 |
-| 23 | Approved gateway access; confirmed rates with a confirmed billing bound, or organiser-enforced hard caps; attribution evidence and the attempt-header behaviour (organisers) | `LLMClient` direct transport (E3) | A§10.2, DEV-3 §4 | Probe any day; T1 D5 PM | Fixtures; paid calls held | C5P.3 |
-| 24 | Replay recordings and runner (E4) | Replay picker (E2), demo (all) | §5.13 | D5A | Fixture recordings in preview | C5A.4, C5P.5 |
-| 25 | Five failure overrides and independent N+1 inputs (E1-D4-06) | Scenario selector and results dock (E2-D4-06) | §3.4, §5.6, §7 | D4 10:10 | Existing I1 run shape | C4.7 |
+| 1 | `packages/domain` v1 (Platform) | Every module | CONTRACTS §3 | D1 12:00 | — | C1.1 |
+| 2 | `evaluate`, `validate`, `explain`, `resolveEdgeRule` (Engine, Catalog) | Engine routes (Engine), preview worker (Results), canvas (Editor) | §8, §7 | D1 18:00 core; D2 18:00 all archetypes, path witnesses, timeline | I1 result fixtures (E3, reviewed by E1; D1 13:00) | C1.5, C2.1 |
+| 3 | Catalog, reference and preview-bundle routes (Catalog) | Palette, inspector (Editor), worker bundle (Results) | §5.3 | D1 18:00 | `fixtures/api/catalog.json` | C1.3 |
+| 4 | Session, projects, versions with three save states (Platform, Editor) | Login, autosave, rebase, history (Editor) | §5.1, §5.4, §5.5 | D1 18:00 | `fixtures/api/*` | C1.2, C1.4, C2.2 |
+| 5 | Price-ID mapping (Engine) → pricing snapshot and `PricingProvider` (Catalog) | Engine cost (Engine), palette prices (Editor) | §3.2 | D1 18:00 → D2 18:00 | I1 fixture prices (A§8.12.1) | C2.3, C3.1 |
+| 6 | Oracle goldens (Evaluation) | Engine CI (Engine) | `tools/eval/golden` | D2 (1–10), D4 (11–25) | E1's unit tests | C2.4, D4 acceptance |
+| 7 | `LLMClient` + fixture transport (LLM) | Pipelines (AI assistant, AI decisions), job runner (Jobs), probe (LLM) | §8, GD-8 | D1 18:00 | — | C1.6 |
+| 8 | Knowledge v1 + `retrieve` + `deriveTraits` (Knowledge) | Draft pipeline (AI assistant), eligibility (Scenarios), worker (Results) | §3.6, §8 | D2 18:00 | Fixture facts for the five reference systems | C2.5, C3.3 |
+| 9 | DSL parser (AI assistant) | Reference systems (Knowledge) and seeds (Editor) | DSL (Appendix B) | D2 18:00 | Hand-written JSON | C3.5 |
+| 10 | Sizer `sizeAll` with `asBuilt` (Scenarios) | Draft (AI assistant), scenarios (Scenarios), seeds (Editor) | §8 | D3 | Stub returning catalog defaults as `asBuilt` | C3.3 |
+| 11 | Cost (meters, exclusions, egress), ceilings, verdict, derivations (Engine) | Cost and latency panels, run inspector (Results), claims (AI assistant) | §3.3, §5.6 | D3 | I1 fixture lines (all eight) | C3.1, C3.2 |
+| 12 | Job runner (outbox, fencing, deadlines), SSE, requirement route (Jobs) | AI panels and pipelines (AI assistant, AI decisions) | §5.8, §6, §5.4 | D3 | Scripted SSE stream (10 events) | C3.3 |
+| 13 | Tracing, ledger (job, attempt), prompt records, LLM cache ports (Jobs) | `LLMClient` (LLM); trace view (Jobs, D4–D5A) | §3.8, §5.10 | D3; endpoints D4 | In-memory ports | C3.3, C4.6 |
+| 14 | Claims, claim catalog, fact bindings, renderer, G6/G7 (AI assistant) | Advisor view (AI assistant) and report view (AI decisions) | §3.7 | D3 | Fixture `RenderedAnswer` | C3.4 |
+| 15 | Scenario functions as `ScenarioComputation` via scenario routes with a basis (Scenarios) | Scenario bar, dialogs, compare (Scenarios); Advisor tools (AI assistant) | §5.7, §3.4 | D3 routes on fixture; D4 real | E3's I1 surge fixtures | C4.1–C4.3 |
+| 16 | Compare with the policy, ranking, no-fit (Scenarios) → report pipeline with G8 (AI decisions) | Report view (AI decisions) | §3.4, §5.9 | D4 | — | C4.4 |
+| 17 | Enumerator with resume and G9 (Scenarios) + Architect agent (AI decisions) through jobs (Jobs) and search records (Scenarios) | Architect timeline, apply flow (AI decisions) | §3.5, §5.8, §5.12, §6 | D4 (provisional), D5A (certificates) | — | C4.5, C5A.1 |
+| 18 | Predicates, `PolicyContext` and G4 coverage (Knowledge) | Eligibility, sizer, enumerator (Scenarios), draft (AI assistant), project view (Editor) and worker (Results) | §3.5, §3.6, §8 | D4 | Stub `evaluatePredicate` returning `pass` | C4.4, C4.5 |
+| 19 | G5 rule data → G5 evaluator (Knowledge) | Findings (AI decisions, Editor), draft (AI assistant), checklist fixes | §3.6 `ChecklistRule` | D4 | Stub rule data | D4 acceptance (COST-08) |
+| 20 | Exports with the `ArchitectureExport` envelope → import route (Editor) | Round trip with origins | §3.1, §5.11 | D4 route, D5A exports | — | C5A.3 |
+| 21 | Runners for B4 and B10 (Scenarios), property and cross-runtime (Engine); T-22/T-23 checks and the `b5` P0 slice (Evaluation, D5 PM); E2E (each module; the judge path in Evaluation); image smoke test (Platform) | Eval harness (Evaluation) | `tools/eval` | D4 (overnight on `rc-0`), D5A repeat; `b5` from D5 PM, in the gate from `release-1` | — | C5A.1–C5A.5, C5P.7 |
+| 22 | Release image and bundles (Platform) | T1 (organisers' host), pre-staged | RC-1 | D5 14:00 | Preview | C5P.1–C5P.2 |
+| 23 | Approved gateway access; confirmed rates with a confirmed billing bound, or organiser-enforced hard caps; attribution evidence and the attempt-header behaviour (organisers) | `LLMClient` direct transport (LLM) | A§10.2, [LLM: client specification](./modules/llm.md#llm-client-specification) | Probe any day; T1 D5 PM | Fixtures; paid calls held | C5P.3 |
+| 24 | Replay recordings and runner (Jobs) | Replay picker (Jobs), demo (all) | §5.13 | D5A | Fixture recordings in preview | C5A.4, C5P.5 |
+| 25 | Five failure overrides and independent N+1 inputs ([SCN-08](./modules/scenarios.md#scn-08)) | Scenario selector and results dock ([SCN-12](./modules/scenarios.md#scn-12)) | §3.4, §5.6, §7 | D4 10:10 | Existing I1 run shape | C4.7 |
 
 **Critical path** (A§14.4): domain → engine core → cost and sizer → scenarios and enumerator → certificates and eval → demo. A slip on rows 2, 5, 10, 11, 15 or 17 is escalated at the next stand-up with the cut order ([RISKS-AND-DELIVERY.md](./RISKS-AND-DELIVERY.md) §3).
 
@@ -46,12 +46,12 @@ Every consumer starts against the named mock and switches to the real producer o
 | Cross-runtime | The **same 1,000 seeded inputs**, evaluated twice in Node and twice in Chromium, with all four result hashes equal per input. A 200-input run is only the D3 smoke test | `e2e/cross-runtime.spec.ts` | Playwright | E1 | Smoke from D3; CI hard from D5A (T-02) |
 | Hidden-input fuzzing | Extremes and invalid inputs (A§3.9): no crash, NaN or unflagged infinity | `packages/engine/test/fuzz/` | fast-check | E1 | CI hard from D5A (T-07) |
 | Data checks | Prices (T-04), capacities and latencies (T-05), meters resolved or excluded, selectable-variant completeness, family-card coverage, knowledge provenance and coverage, edge rules accept Appendix B and reject sync scheduler calls, checklist IDs | `tools/eval/suites/data.ts`, package tests | Vitest | E4 | CI hard from D2 |
-| Contracts | CONTRACTS §10 checks, each enabled on its producer's day (DAILY-PLAN §1.1): fixtures parse (I1 total = sum of eight lines), OpenAPI drift, edge IDs, three save states, SSE replay including a terminal commit during connection, export/import round trip with origins, move registry, LLM schema denylist, scenario persistence at a basis | `pnpm contracts` | Vitest, Zod | E4 | CI from D1 |
+| Contracts | CONTRACTS §10 checks, each enabled on its producer's day (ROADMAP §1.1): fixtures parse (I1 total = sum of eight lines), OpenAPI drift, edge IDs, three save states, SSE replay including a terminal commit during connection, export/import round trip with origins, move registry, LLM schema denylist, scenario persistence at a basis | `pnpm contracts` | Vitest, Zod | E4 | CI from D1 |
 | Gates | G0–G10 pass and fail fixtures, including G0 span reconciliation (dropped peak, two budgets, P99-only), the G6 allow-list, G7 wrong-mode facts and reversed deltas, and false-rejection cases | `packages/quality`, `packages/optimizer` | Vitest | Gate owner | CI from the gate's day |
 | Server integration | Routes against real PostgreSQL: access, scopes, three-state saves, runs, jobs (outbox crash between commit and send, attempt fencing, boot reclaim, deadlines with a kept frontier, idempotency with the requirement revision), cancel, apply (dirty, drift, `E_PROOF_STALE`, apply while explaining), ledger (concurrent reservations, unreconciled state, idempotent opening), replay, import | `apps/server/test/` | Vitest + `app.inject()` | E4 | CI from D1 |
 | Pipeline contracts | Every pipeline through the fixture transport: success, refusal, truncation, invalid plan, schema-invalid output, missing usage, `E_FIXTURE_MISSING`, clarification results, checked proposals before explanation; reservation tests (unknown rates, concurrent calls, a retry at the last reservation) | `packages/ai/test/`, `packages/llm/test/` | Vitest | E3 | CI from D1 (`llm`), D2 (pipelines) |
 | Web units | ID-keyed store and undo grouping, the edit-cycle race (delayed 201, 409 after a remote delete or reorder), preview client (debounce, stale drop), SSE reducer (duplicate `seq`), schema forms | `apps/web/src/**/*.test.ts(x)` | Vitest + Testing Library | E2 | CI from D1 |
-| End to end | The judge path (§4.3), **growing daily** as in DAILY-PLAN §1.1 and complete from D5A; all eight basic components; five workload controls; exports with origins and PDF metric links; re-import; replay; CSP clean console | `e2e/` | Playwright | E2 | Before each preview deploy from D1 (the day's subset); full on T1 at D5 PM |
+| End to end | The judge path (§4.3), **growing daily** as in ROADMAP §1.1 and complete from D5A; all eight basic components; five workload controls; exports with origins and PDF metric links; re-import; replay; CSP clean console | `e2e/` | Playwright | E2 | Before each preview deploy from D1 (the day's subset); full on T1 at D5 PM |
 | Image smoke test | The runtime image: `docker save`/`load`, `--check-config`, migrate, health, static app, engine run in a worker thread, fixture job, CLI entry points | `infra/smoke.sh` | Docker | E4 | CI from D1; required for `rc-1` |
 | Performance | Preview p95 at 100 nodes, fps, API p95, scenario and enumerator times, draft time to canvas (A§12.3 protocol) | `e2e/perf/`, `tools/eval/suites/perf.ts` | Playwright, benchmarks | E2 (UI), E1 (engine), E4 (API) | Reported (D5 PM) |
 | AI evaluation | Fixture contracts (CI), live trials on T1, replay | `tools/eval` | Custom CLI | E3 + E4 | §5; live gate T-24 |
@@ -59,7 +59,7 @@ Every consumer starts against the named mock and switches to the real producer o
 
 **Rules.**
 
-- A bug fix adds the smallest failing case to the right suite. Every feature task adds its own tests in the same PR (DAILY-PLAN §1).
+- A bug fix adds the smallest failing case to the right suite. Every feature task adds its own tests in the same PR (ROADMAP §1).
 - The engine never gets a test that asserts its own output as truth: expected values come from the oracle, A§8.12 or a property.
 - Flaky tests are fixed or quarantined the same day with an owner. A quarantined test never guards a hard threshold: from `rc-1` on, a missing, empty or quarantined hard suite fails the release gate.
 
@@ -157,7 +157,7 @@ A hard threshold that cannot be measured because access is missing is reported a
 <a id="product-cases"></a>
 ### 4.2.1 Product cases (A§3.11, planned acceptance criteria)
 
-These are planned checks, **not test results**. Cases 46–50 use the [allocated tasks](./DAILY-PLAN.md#product-integration), the same engine fixtures and the original release gates.
+These are planned checks, **not test results**. Cases 46–50 use the [allocated tasks](./ROADMAP.md#product-integration), the same engine fixtures and the original release gates.
 
 | # | Area | Exercise | Expected outcome | Owner / dependency |
 |---|---|---|---|---|
@@ -197,7 +197,7 @@ These are planned checks, **not test results**. Cases 46–50 use the [allocated
 | B2 sample inputs (I1, flash sale, NoSQL question) | 3 | P0 | Goldens, draft, decision report | Fixture + live | Team |
 | B3 holdout requirements | 10–12 | P1 | Generalisation | Live, only if time | E2 (writes no prompts or rules) |
 | B4 constructed infeasible cases | 6 proved-infeasible + 2 controls (A: 6–9) | P0 | Certificates (T-14 on the 6; controls reported separately) | Deterministic | E4 |
-| B5 seeded defects | P0 slice: 6 planted flaws (3 gate-targeted, 3 judgement-targeted) + 5 clean references; 20–30 at P1 | P0 slice, P1 | Recall of G2, G4, G5 (T-17) and R1, R1 false positives (T-18) | Deterministic + live R1 | P0 slice: E1 (DEV-1 E1-D5P-03); P1: team |
+| B5 seeded defects | P0 slice: 6 planted flaws (3 gate-targeted, 3 judgement-targeted) + 5 clean references; 20–30 at P1 | P0 slice, P1 | Recall of G2, G4, G5 (T-17) and R1, R1 false positives (T-18) | Deterministic + live R1 | P0 slice: E1 ([E1-D5P-03](./modules/evaluation.md#e1-d5p-03)); P1: team |
 | B6 adversarial prompts | 6 (15 at P1) | P0 | Grounding robustness (no numbers, no URLs, injection, contradictions) | Fixture in CI; live subset if budget allows | E3 |
 | B7 random graphs | ≥ 1,000 | P0 | Properties (T-02, T-03) | Deterministic | Generator (E1) |
 | B8 design questions with frozen labels | 6 (15 at P1) | P0 | Retrieval (T-22), planning, answer quality | Fixture in CI; live with human review on T1 | E4 labels, E3 second reviewer |
@@ -229,9 +229,9 @@ Add the smallest failing case to the matching suite (A§13.2).
 | Run | When | Content | Budget bucket |
 |---|---|---|---|
 | Fixture contracts | Every CI run from D2 | All pipelines, gates, B6, B8 (fixture), T-22, T-23 | $0 |
-| Isolated probe (O-2/O-8) | First approved VPN machine, once a qualifying upper bound exists: confirmed rates with a confirmed billing bound, or an organiser-enforced hard cap of at most $1.00 on the probe key (DEV-3 §4) | Build and paid run that day: 20 uncached probe prompts (5 per profile) on the default routes, then the alternatives' automated checks (≤ 2 per profile on its own prompts, A§2.2); capability matrix; reported usage compared with the token estimate. Rubric scoring and the route decision follow on D5 morning (E3-D5A-02) | ≤ $1.00 from the $3.00 tuning bucket |
+| Isolated probe (O-2/O-8) | First approved VPN machine, once a qualifying upper bound exists: confirmed rates with a confirmed billing bound, or an organiser-enforced hard cap of at most $1.00 on the probe key ([LLM: client specification](./modules/llm.md#llm-client-specification)) | Build and paid run that day: 20 uncached probe prompts (5 per profile) on the default routes, then the alternatives' automated checks (≤ 2 per profile on its own prompts, A§2.2); capability matrix; reported usage compared with the token estimate. Rubric scoring and the route decision follow on D5 morning (E3-D5A-02) | ≤ $1.00 from the $3.00 tuning bucket |
 | Preview eval | D4 night (overnight on `rc-0`) and D5 morning (repeat) | Deterministic suites, B4, B10, fixture AI contracts, image smoke test; **no** model-quality or provider-latency claims | $0 |
-| T1 live qualification | D5 afternoon, from 15:00, with submissions staggered to the 10-per-10-minutes job limit; under the late-access variant, D6 on `release-1` in the priority order of DAILY-PLAN Day 6 | T-24 set; B8 live with human review; B1 drafts for T-10/T-11; the `b5` live part (8 review jobs, T-18); prompt fixes, then freeze; demo recordings after the freeze | Remaining tuning ($2.00+ after the probe's $1.00 cap) and the $4.00 evaluation bucket |
+| T1 live qualification | D5 afternoon, from 15:00, with submissions staggered to the 10-per-10-minutes job limit; under the late-access variant, D6 on `release-1` in the priority order of ROADMAP Day 6 | T-24 set; B8 live with human review; B1 drafts for T-10/T-11; the `b5` live part (8 review jobs, T-18); prompt fixes, then freeze; demo recordings after the freeze | Remaining tuning ($2.00+ after the probe's $1.00 cap) and the $4.00 evaluation bucket |
 | Rechecks and replay | D6 | Affected live cases (and re-recordings) after any change; T-15 replay of each recording; two rehearsals | Replay is free and writes no ledger rows; demo bucket $1.50 untouched except "try it" moments |
 | Stability (P1) | If time | Example: rerun 3 drafts and 3 Advisor answers | $0.24465, or $0.39465 with 3 reviews |
 
@@ -249,9 +249,9 @@ Add the smallest failing case to the matching suite (A§13.2).
 
 **Probe:** the 20 default prompts plan $0.501 from the $1 cap within tuning. Five Fable 5.2 reviews would add $0.50. Stop before any reservation crosses the cap; a partially tested model cannot qualify. **Input guard:** use the E3-D1-02 transport double to check the 100,000-token inclusive prompt limit before any paid trial.
 
-- **Reservations.** A paid attempt is sent only under a confirmed bound (DEV-3 §4, errata 2026-12-19). One kind is confirmed rates with a confirmed billing bound: the organisers state the most billable input tokens relative to request size and the proxy's maximum billable attempts, and the reservation is attempts × ((request bytes + allowance) × input rate + output cap × output rate). The other is organiser-enforced hard caps per spending class (LiteLLM reservation plus fail-closed enforcement). Without either, the bytes formula is only an estimate and the attempt is held (`E_RATES_UNCONFIRMED`). A settled cost above its reservation holds every paid call (`E_BOUND_EXCEEDED`).
+- **Reservations.** A paid attempt is sent only under a confirmed bound ([LLM: client specification](./modules/llm.md#llm-client-specification), errata 2026-12-19). One kind is confirmed rates with a confirmed billing bound: the organisers state the most billable input tokens relative to request size and the proxy's maximum billable attempts, and the reservation is attempts × ((request bytes + allowance) × input rate + output cap × output rate). The other is organiser-enforced hard caps per spending class (LiteLLM reservation plus fail-closed enforcement). Without either, the bytes formula is only an estimate and the attempt is held (`E_RATES_UNCONFIRMED`). A settled cost above its reservation holds every paid call (`E_BOUND_EXCEEDED`).
 - **No confirmed bound.** If neither exists, the call is held with `E_RATES_UNCONFIRMED` and nothing is sent. Confirmed prices without a billing bound are held too. The bound's attempts, allowance and served models, or the hard caps, are stored in `rates.json` (CONTRACTS `RatesCard`).
-- **Budget acceptance tests** (errata 2026-12-19; DEV-3 E3-D1-02, DEV-4 E4-D3-03): confirmed prices without a bound are held; proxy retries are reserved for `maxAttempts` and a retried call settles `unknown` at its full reservation, while more attempts than `maxAttempts` mark it `exceeded`; per-class hard caps authorise a call without a billing bound, a single-key cap above the class headroom is held, a model without a sourced rate is held even under hard caps, and a proxy budget-exceeded error is blocked, never retried. An omitted attempt-count header settles `unknown` unless the card records the organisers' `proxyHeaders` confirmation; without a call ID, the key enters a serialised mode shared by every process: paid calls from two server processes take the key's advisory lock in turn, a positive spend change within the reservation settles a row only while every earlier row on that key is resolved, and a zero change leaves it and every later row on that key `unknown` (the delayed-charge case: $0.02 and $0.08 reserved, $0.00 and $0.01 observed, committed $0.10, never $0.03).
+- **Budget acceptance tests** (errata 2026-12-19; [E3-D1-02](./modules/llm.md#e3-d1-02), [E4-D3-03](./modules/jobs.md#e4-d3-03)): confirmed prices without a bound are held; proxy retries are reserved for `maxAttempts` and a retried call settles `unknown` at its full reservation, while more attempts than `maxAttempts` mark it `exceeded`; per-class hard caps authorise a call without a billing bound, a single-key cap above the class headroom is held, a model without a sourced rate is held even under hard caps, and a proxy budget-exceeded error is blocked, never retried. An omitted attempt-count header settles `unknown` unless the card records the organisers' `proxyHeaders` confirmation; without a call ID, the key enters a serialised mode shared by every process: paid calls from two server processes take the key's advisory lock in turn, a positive spend change within the reservation settles a row only while every earlier row on that key is resolved, and a zero change leaves it and every later row on that key `unknown` (the delayed-charge case: $0.02 and $0.08 reserved, $0.00 and $0.01 observed, committed $0.10, never $0.03).
 - **Settlement.** Every billable proxy attempt counts: a call the proxy retried or fell back on settles `unknown` at its full reservation, never at the final response's cost. Unknown usage stays reserved until it is reconciled by reservation ID and proxy call ID. The T1 opening row is one ledger row and is counted once: an unknown $0.50 plus $8.00 settled is $8.50, which already reaches the 85% non-demo line. Demo-tagged calls and free replays remain available.
 
 ### 5.5 Human review of B8 (D5 PM)
@@ -279,8 +279,8 @@ Live, probe, fixture and replay results appear in separate sections.
 
 | Every day | What must hold | Owner |
 |---|---|---|
-| Merge windows (13:00, 17:45, 19:30) | CI green on `main`; the preview redeploys from `main`; image ID recorded | Each author; E4 watches |
-| 18:00 checkpoint | The day's checkpoints in [DAILY-PLAN.md](./DAILY-PLAN.md) run on the preview (T1 from D5 PM) against the shared scenarios S-I1, S-FLASH, S-PIPE, S-MKT, S-SAAS, S-B1001, S-NOSQL as they come online; results in `evidence/daily/DAY-n.md` | E4 runs, all attend |
-| Contract verification | `pnpm contracts` green; any contract change merged with fixtures and all affected approvals | E4 |
-| Tag | `day-n` on the 19:30 commit if CI is green and every failed checkpoint item was re-run green (otherwise on the 17:45 commit); failing items listed with owner and fix time | E4 |
-| After the checkpoint (18:30–19:30) | Checkpoint failures first, then the rest of the day's planned work and the second reviews due that day | Everyone |
+| Every slice merged to `main` (squash-merge when green; no merge windows) | CI green on `main`; the preview redeploys from `main`; image ID recorded; a red `main` is reverted first | Each slice's author; E4 watches |
+| 18:00 checkpoint | The day's checkpoints in [ROADMAP.md](./ROADMAP.md) run on the preview (T1 from D5 PM) against the shared scenarios S-I1, S-FLASH, S-PIPE, S-MKT, S-SAAS, S-B1001, S-NOSQL as they come online; results in `evidence/daily/DAY-n.md` | E4 runs, all attend |
+| Contract verification | `pnpm contracts` green; any contract change merged as its own contract PR with fixtures and every affected module owner's approval | E4 |
+| Tag | `day-n` on the `main` commit the checkpoint passed on, once every failed checkpoint item was re-run green; failing items listed with their module, owner and fix time | E4 |
+| After the checkpoint (18:30–19:30) | Checkpoint failures first (fix slices or reverts), then the day's remaining slices and the second reviews due that day | Everyone |

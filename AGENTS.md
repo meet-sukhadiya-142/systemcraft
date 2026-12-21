@@ -16,12 +16,13 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 ## Current State
 
 - **Scaffold landed (E4-D1-01), no product code yet.** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The monorepo has every package as an empty `src/index.ts` exporting `VERSION`, plus lint, layer, typecheck, build and test tooling. Contracts, the server, the database and CI come with their own tasks.
+- **Work is organised by module.** Each module has one owner and a backlog of slices, one pull request each, against `main` ([modules](docs/implementation/modules/README.md)). The Day 1 work is on the shared line (`e4/e4-d1-platform`) until it lands once ([modules §7](docs/implementation/modules/README.md#7-moving-from-the-day-1-line)).
 - Only the scripts listed under Commands exist. Confirm a script is in `package.json` before running any other `pnpm` command mentioned in the docs.
 - Code blocks and expected values in the docs are specifications, not results. Never report a check as passing unless it ran.
 
 ## Project Architecture
 
-- **Understand before changing.** Start from a task ID: read the task in your DEV guide, then the contracts it touches.
+- **Understand before changing.** Start from a slice ID (for example `ENG-08`): read the slice in its module guide, then the contracts it touches. Old task IDs such as `E1-D2-01` are aliases ([ID index](docs/implementation/modules/README.md#6-id-index)).
 - **Follow the existing design.** Use the patterns and boundaries below rather than inventing new ones.
 
 ### Sources of Truth
@@ -30,25 +31,29 @@ On a conflict, the earlier item wins. Flag the conflict and fix both documents i
 
 1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table.
 2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR.
-3. Owner guides with task IDs and acceptance criteria: [DEV-1 engine](docs/implementation/DEV-1-ENGINE.md), [DEV-2 frontend](docs/implementation/DEV-2-FRONTEND.md), [DEV-3 AI](docs/implementation/DEV-3-AI.md), [DEV-4 platform](docs/implementation/DEV-4-PLATFORM.md).
-4. [DAILY-PLAN.md](docs/implementation/DAILY-PLAN.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
+3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map).
+4. [ROADMAP.md](docs/implementation/ROADMAP.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
 
 ### Layout and Owners
 
 Target layout from [REPO §1](docs/implementation/REPO-AND-STANDARDS.md#1-monorepo-layout). Create a directory only with its first real file. Packages use the npm scope `@systemcraft/*`.
 
-| Path | Owner | Contents |
+Each path belongs to one module and its owner; the full table is [ownership by path](docs/implementation/modules/README.md#ownership-by-path).
+
+| Path | Module (owner) | Contents |
 |---|---|---|
-| `apps/web` | E2 | React SPA: canvas, inspector, results, scenarios, compare, AI panels, exports, preview worker |
-| `apps/server` | E4 | Fastify API, SSE, job runner, database access, tracing |
-| `packages/domain` | All four (E4 steward) | Zod schemas and types, error codes, `edgeId()`, LLM task schemas |
-| `packages/catalog`, `engine`, `optimizer`, `scenarios` | E1 | Component data and pricing, the pure engine, sizing and search, scenarios |
-| `packages/knowledge` | E4, with E1 and E3 | Traits, rules, predicates and reviewed knowledge cards |
-| `packages/quality` | E1, E3, E4 | Checks G0 and G4–G8 |
-| `packages/llm`, `packages/ai` | E3 | `LLMClient`, budget guard and transports; AI pipelines and versioned prompts |
-| `tools/`, `infra/`, `fixtures/api/` | E4 (`tools/probe` and `fixtures/llm/`: E3) | Price snapshot, docs generation, evaluation; Docker, Compose and Caddy |
-| `e2e/` | E2 | Playwright suites |
-| `docs/` | Everyone | Documentation only, published to GitHub Pages |
+| `apps/web` | Editor and Results (E2); each feature's screens belong to its module | React SPA: canvas, inspector, results, scenarios, compare, AI panels, exports, preview worker |
+| `apps/server` | Platform kernel (E4); each module owns its routes, services and tables | Fastify API, SSE, job runner, database access, tracing |
+| `packages/domain` | Platform steward (E4); every module owner approves its own schemas | Zod schemas and types, error codes, `edgeId()`, LLM task schemas |
+| `packages/catalog` | Catalog (E4; E1 reviews the code) | Component data and pricing, `PricingProvider`, edge rules |
+| `packages/engine` | Engine (E1) | The pure engine |
+| `packages/optimizer`, `scenarios` | Scenarios (E1) | Sizing and search, scenarios |
+| `packages/knowledge` | Knowledge (E4, with E1 and E3 as card authors) | Traits, rules, predicates and reviewed knowledge cards |
+| `packages/quality` | Knowledge (G4, G5), AI assistant (G0, G6, G7), AI decisions (G8) | Checks G0 and G4–G8 |
+| `packages/llm`, `packages/ai` | LLM; AI assistant and AI decisions (E3) | `LLMClient`, budget guard and transports; AI pipelines and versioned prompts |
+| `tools/`, `infra/`, `fixtures/api/` | Platform, Catalog and Evaluation (E4); `tools/probe` and `fixtures/llm/`: LLM (E3) | Price snapshot, docs generation, evaluation; Docker, Compose and Caddy |
+| `e2e/` | Each module's journeys; the judge path: Evaluation | Playwright suites |
+| `docs/` | The module whose behaviour it describes | Documentation only, published to GitHub Pages |
 
 ### Stack
 
@@ -151,15 +156,16 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
 
 ## Git Guidelines
 
-- **Permission:** do not commit, push, merge, tag or deploy without explicit permission. Never force-push.
-- **Focused commits:** keep one task per branch and one logical change per commit. Squash-merge with a Conventional Commit title, such as `feat(engine): …`, `fix(web): …` or `docs: …`.
-- **Branches:** trunk-based on `main`. Name branches `<dev>/<task-id>-<slug>`, for example `e1/e1-d2-01-queue-fluid`, and keep each under a day.
+- **Permission:** do not commit, push, merge, tag or deploy without explicit permission. Never `--force`; after rebasing your own slice branch, push with `--force-with-lease`.
+- **One slice, one branch, one pull request,** inside one module ([module rules](docs/implementation/modules/README.md#4-working-rules)). Name branches `<module>/<slice-id>-<slug>`, for example `engine/eng-08-queue-fluid`, start them from `main` and keep each under a day.
+- **Never wait on another module:** build against the contract and its committed fixture. If no fixture covers it, add one in a contract PR (`packages/domain`, fixtures and CONTRACTS.md only), approved by every affected module owner and merged before the implementations.
 - **PR size and reviews:**
-  - keep PRs under 400 changed lines where possible, with one approval;
-  - engine and scenario PRs need E4;
-  - `contract-change` PRs need every affected CODEOWNER.
-- **PR template:** it asks for the task ID, tests run, thresholds affected and UI screenshots.
-- **Merge windows:** 13:00, 17:45 and 19:30.
+  - keep PRs under 400 changed lines where possible, not counting generated files, fixtures and the lockfile;
+  - one approval from the module owner; engine and scenario slices also need E4;
+  - a change inside another module's paths needs that module's owner.
+- **Merging:** squash-merge as soon as CI is green; there are no merge windows. A red `main` is fixed first, by reverting the pull request that broke it.
+- **Commits:** the PR title becomes the squash commit: `type(<module>): <slice ID> summary`, such as `feat(engine): ENG-08 queue and stream fluid model`. A title and an optional body, with no `Co-authored-by` or other trailers.
+- **PR template:** it asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and UI screenshots.
 
 ## Problem Solving
 

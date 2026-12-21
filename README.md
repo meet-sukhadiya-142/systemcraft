@@ -25,7 +25,7 @@ Visit `http://127.0.0.1:8080/`. Select a step for its low-level design, a compon
 
 ## Developer references
 
-[Implementation guide](./docs/implementation/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Daily plan](./docs/implementation/DAILY-PLAN.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [API setup](./docs/hackathon2_api_sop.md) · [Agent instructions](./AGENTS.md)
+[Implementation guide](./docs/implementation/README.md) · [Module guides](./docs/implementation/modules/README.md) · [Contracts](./docs/implementation/CONTRACTS.md) · [Roadmap](./docs/implementation/ROADMAP.md) · [Acceptance cases](./docs/implementation/INTEGRATION-AND-TESTING.md) · [Pricing](./docs/pricing.html) · [API setup](./docs/hackathon2_api_sop.md) · [Agent instructions](./AGENTS.md)
 
 Coding agents (Codex, GitHub Copilot, Cursor, Claude Code and others) load [AGENTS.md](./AGENTS.md) automatically when this repository's root is the workspace. It is the only agent instruction file; update it instead of adding tool-specific ones.
 
