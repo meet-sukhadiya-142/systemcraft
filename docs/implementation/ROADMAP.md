@@ -571,3 +571,54 @@ Never present preview fixture output as live AI.
 - The judge-scoped demo project exists as the replay fallback.
 - Browser zoom 100%, notifications off, a fresh profile logged in with the judge code.
 - Tabs pre-opened in beat order; the recording file and backup host URL at hand; database dumped.
+
+<a id="platform-milestone-m1"></a>
+## After the hackathon · Platform milestone M1 (proposed)
+
+**Proposed, not scheduled. Nothing here starts before `release-1`** (D-34). The design is in [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md), and the work is in modules 16–21. M1 has no day plan. Modules integrate in their numbered order, every slice is one pull request against `main` as in the hackathon, and contract PRs come first in each module.
+
+**Entry criteria.**
+
+- `release-1` is tagged, and the Day 1 line and modules 01–15 are on `main`.
+- The open decisions that block a slice are decided: OD-3 (email provider) before ACC-02, OD-6 (provider limits) before OPS-03 and the load tests.
+
+**Exit criteria.**
+
+- Every M1 slice below is accepted.
+- M-01–M-10 are met at 1.5× the assumed peak ([PLATFORM §17.4](../PLATFORM-ARCHITECTURE.md#174-m1-targets)).
+- The scenarios in [TEST-SCENARIOS.md](./TEST-SCENARIOS.md) pass on a release candidate. None has been executed yet.
+
+### M1 slices in order
+
+| Module | Slices in order (assignee, estimate) |
+|---|---|
+| [16 · Administration and configuration](./modules/16-administration.md) | [ADM-01](./modules/16-administration.md#adm-01) Contracts: settings, platform role, usage and admin routes (E4, 1 h) · [ADM-02](./modules/16-administration.md#adm-02) Settings store and resolver (E4, 2.5 h) · [ADM-03](./modules/16-administration.md#adm-03) Platform administrator role and bootstrap (E4, 1.5 h) · [ADM-04](./modules/16-administration.md#adm-04) Workspace lifecycle: create for an owner, suspend, delete and purge (E4, 2.5 h) · [ADM-05](./modules/16-administration.md#adm-05) Feature availability and model routing in settings (E3, 2 h) · [ADM-06](./modules/16-administration.md#adm-06) Usage metering and limits (E1, 2.5 h) · [ADM-07](./modules/16-administration.md#adm-07) Admin console and workspace settings screens (E2, 3 h) |
+| [17 · Accounts and recovery](./modules/17-accounts.md) | [ACC-01](./modules/17-accounts.md#acc-01) Contracts and the email port (E4, 1 h) · [ACC-02](./modules/17-accounts.md#acc-02) Password recovery (E4, 2 h) · [ACC-03](./modules/17-accounts.md#acc-03) Profile, password change and email change (E4, 2 h) · [ACC-04](./modules/17-accounts.md#acc-04) Email verification (E4, 1 h) · [ACC-05](./modules/17-accounts.md#acc-05) Account deletion and data export (E1, 2 h) · [ACC-06](./modules/17-accounts.md#acc-06) Account screens (E2, 2.5 h) |
+| [18 · Scale and operations](./modules/18-operations.md) | [OPS-01](./modules/18-operations.md#ops-01) Worker role, job classes and graceful shutdown (E4, 2 h) · [OPS-02](./modules/18-operations.md#ops-02) Fair dispatch and admission control (E4, 2.5 h) · [OPS-03](./modules/18-operations.md#ops-03) Shared provider limiter and circuit breaker (E3, 2 h) · [OPS-04](./modules/18-operations.md#ops-04) Metrics, job monitor and alerts (E4, 2.5 h) · [OPS-05](./modules/18-operations.md#ops-05) Load-test suite and capacity report (E1, 3 h) · [OPS-06](./modules/18-operations.md#ops-06) Backups, restore drill and migration safety (E4, 2 h) · [OPS-07](./modules/18-operations.md#ops-07) Dependency and image scanning (E3, 1 h) |
+| [19 · Requirements and design review](./modules/19-requirements.md) | [REQ-01](./modules/19-requirements.md#req-01) Contracts: requirement documents, questions, reviews, threads and approvals (E2, 1 h) · [REQ-02](./modules/19-requirements.md#req-02) Requirement documents and revisions (E4, 2.5 h) · [REQ-03](./modules/19-requirements.md#req-03) Clarifying questions (E3, 2 h) · [REQ-04](./modules/19-requirements.md#req-04) Review requests and discussion threads (E4, 2.5 h) · [REQ-05](./modules/19-requirements.md#req-05) Architecture approvals (E3, 1.5 h) · [REQ-06](./modules/19-requirements.md#req-06) Requirements, review and approval screens (E2, 3.5 h) |
+| [20 · Architecture approaches and optimisation](./modules/20-approaches.md) | [APR-01](./modules/20-approaches.md#apr-01) Contracts: approach sets, approaches and the trade-off matrix (E3, 1 h) · [APR-02](./modules/20-approaches.md#apr-02) Pattern-set selection (E1, 2 h) · [APR-03](./modules/20-approaches.md#apr-03) Approach-set pipeline (E3, 3 h) · [APR-04](./modules/20-approaches.md#apr-04) Trade-off matrix and recommendation (E1, 2 h) · [APR-05](./modules/20-approaches.md#apr-05) Approach comparison and apply screens (E2, 3 h) · [APR-06](./modules/20-approaches.md#apr-06) Shared optimisation and lineage (E3, 2 h) |
+| [21 · Community posts](./modules/21-community.md) | [CMY-01](./modules/21-community.md#cmy-01) Contracts: posts and reports (E2, 0.5 h) · [CMY-02](./modules/21-community.md#cmy-02) Publishing and post management (E1, 2 h) · [CMY-03](./modules/21-community.md#cmy-03) Browsing, viewing and copying (E1, 1.5 h) · [CMY-04](./modules/21-community.md#cmy-04) Reports and moderation (E4, 1.5 h) · [CMY-05](./modules/21-community.md#cmy-05) Community screens (E2, 3 h) |
+
+### M1 hours per person
+
+| E1 | E2 | E3 | E4 | Total |
+|---|---|---|---|---|
+| 15 | 16.5 | 14.5 | 29 | **75** |
+
+E4 carries the most M1 work (29 h). The others pick up E4's later slices when their own modules are done; reassigning a slice keeps its module owner as reviewer.
+
+### Decided slices that M1 schedules
+
+These are unchanged; M1 only schedules them:
+
+- [IAM-09](./modules/07-identity.md#iam-09) (P1 of D-31): session list, admin reset links and audit view. It provides the recovery fallback and the session list that [Accounts](./modules/17-accounts.md) links to.
+- [COL-08](./modules/12-collaboration.md#col-08) (P1 of D-32): only its cross-process relay, needed before a second API process ([OPS-08](./modules/18-operations.md#ops-08)). Its other items stay P1.
+
+### Later (M2+), not scheduled
+
+- [ADM-08](./modules/16-administration.md#adm-08) Settings history view and time-limited support access (E4, about 3 h)
+- [ACC-07](./modules/17-accounts.md#acc-07) Multi-factor authentication and personal access tokens (E4, about 4 h)
+- [OPS-08](./modules/18-operations.md#ops-08) A second API process and a connection pooler (E4, about 3 h)
+- [REQ-07](./modules/19-requirements.md#req-07) Email notifications and mentions (E2, about 3 h)
+- [APR-07](./modules/20-approaches.md#apr-07) More approaches and custom pattern sets (E3, about 3 h)
+- [CMY-06](./modules/21-community.md#cmy-06) Public read-only links (E2, about 2 h)

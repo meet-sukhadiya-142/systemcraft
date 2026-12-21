@@ -19,6 +19,9 @@ Quick references: [failure tests](../index.html#failures) · [base price chart](
 | [COMPONENT-TAXONOMY.md](./COMPONENT-TAXONOMY.md) | Every component category with capability levels, configuration, behaviour, connectivity, capacity, cost, latency and MVP status | E1, E2, E4 (catalog data) |
 | [INTEGRATION-AND-TESTING.md](./INTEGRATION-AND-TESTING.md) | Integration and dependency matrix, test strategy, threshold ownership (T-01–T-27), AI evaluation | Everyone |
 | [RISKS-AND-DELIVERY.md](./RISKS-AND-DELIVERY.md) | Risk register, fallbacks, scope-cut order, final deliverables checklist | Everyone; E4 tracks |
+| [TEST-SCENARIOS.md](./TEST-SCENARIOS.md) | **Planned** validation scenarios (none executed) for authentication, tenancy, collaboration, AI workflows, scalability, live editing, onboarding, configuration, community, production readiness and regression | Everyone; module owners |
+| [../PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md) | **Proposed** target architecture after the hackathon (platform milestone M1, D-34–D-43): roles, tenancy, requirements workflow, approaches, community, configuration, scaling, production readiness | Everyone planning beyond `release-1` |
+| [../SETUP-GUIDE.md](../SETUP-GUIDE.md), [../USER-GUIDE.md](../USER-GUIDE.md) | Developer setup, with the status of every item; the planned user workflows | Developers; testers |
 
 **Reading order.** First time: this README → [modules/README.md](./modules/README.md) → [CONTRACTS.md](./CONTRACTS.md) §1–§3 → [REPO-AND-STANDARDS.md](./REPO-AND-STANDARDS.md) → the guides of the modules you own or have slices in. Every morning: today's section of [ROADMAP.md](./ROADMAP.md), then the slices assigned to you in your modules' guides.
 

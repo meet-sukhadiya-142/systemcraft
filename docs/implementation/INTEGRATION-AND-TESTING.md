@@ -2,6 +2,8 @@
 
 > How the modules meet, what is tested where, who owns each threshold and how the AI is evaluated. Expands A§13 of [ARCHITECTURE.md](../ARCHITECTURE.md). Day-by-day checkpoints are in [ROADMAP.md](./ROADMAP.md); contracts in [CONTRACTS.md](./CONTRACTS.md). Thresholds are fixed **before** anything is measured (A§2.9); a later change is logged with its reason. Nothing here has been run yet.
 
+**Detailed scenarios.** The planned validation scenarios for the decided identity, collaboration and onboarding features and for platform milestone M1 are in [TEST-SCENARIOS.md](./TEST-SCENARIOS.md). They map to T-25–T-27 here and to M-01–M-10 in [PLATFORM §17.4](../PLATFORM-ARCHITECTURE.md#174-m1-targets). None has been executed.
+
 ## 1. Integration and dependency matrix
 
 Every consumer starts against the named mock and switches to the real producer when it lands on `main`; modules meet only through these contracts ([modules](./modules/README.md#3-how-modules-depend-on-each-other)). A row is "proven" only when its checkpoint passes on the preview (or T1).

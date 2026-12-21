@@ -14,10 +14,11 @@ Everything committed is public, including history and the Pages site. Never comm
 systemcraft/
 ├─ apps/
 │  ├─ web/                     React SPA (E2): src/{app, api, sse, store, workers, canvas, palette, inspector, workload, results,
-│  │                           scenarios, compare, ai, run-inspector, trace, export, ui, identity, collab, onboarding};
-│  │                           vite.config.ts; index.html
+│  │                           scenarios, compare, ai, run-inspector, trace, export, ui, identity, collab, onboarding;
+│  │                           M1: admin, account, requirements, approaches, community}; vite.config.ts; index.html
 │  └─ server/                  Fastify API + job runner (E4): src/{config, http, security, services, jobs, sse, events, tracing,
-│                              compute, db, tools, identity, collab, onboarding}; seed/; bundles.manifest.json; tsup.config.ts
+│                              compute, db, tools, identity, collab, onboarding; M1: admin, accounts, ops, requirements,
+│                              approaches, community}; seed/; bundles.manifest.json; tsup.config.ts
 ├─ packages/                   (npm scope @systemcraft/*)
 │  ├─ domain/                  Zod schemas and types, error codes, edgeId(), LLM task schemas, JSON Pointer and text helpers; fixtures/ (E4 steward)
 │  ├─ catalog/                 schemas, loaders (selectable check), PricingProvider, resolveEdgeRule (E1); data/ variants (meters,
@@ -37,13 +38,15 @@ systemcraft/
 │  ├─ pricing-snapshot/        offline price snapshot: organiser chart first, AWS reference gaps (E4 runs; E1 accountable)
 │  ├─ docs-gen/                reference pages from bundles, including the reference price chart (E4)
 │  ├─ eval/                    golden/, b4/, b8/, b10/, suites/, stats/, report/ (E4)
-│  └─ probe/                   isolated O-2/O-8 runner, APP_ENV=spike only (E3)
+│  ├─ probe/                   isolated O-2/O-8 runner, APP_ENV=spike only (E3)
+│  ├─ admin/                   M1: admin:grant and admin:revoke for the platform administrator role (E4)
+│  └─ load/                    M1: k6 load-test phases and the capacity report (E4, E1)
 ├─ fixtures/
 │  ├─ api/                     one JSON sample per API response shape, for UI mocks (E4)
 │  └─ llm/                     synthetic LLM responses and index.json (E3)
 ├─ e2e/                        Playwright suites, CSP and performance scripts (E2)
 ├─ infra/                      Dockerfile, docker-compose.yml (+ .dev.yml, .preview.yml, .t1.yml), compose.env.example, Caddyfile,
-│                              Caddyfile.t1, initdb/, backup.sh, smoke.sh (E4)
+│                              Caddyfile.t1, initdb/, backup.sh, smoke.sh; M1: backup/ (restore-drill.sh) (E4)
 ├─ docs/                       index.html (diagram source), pricing.html, site.css, explorer.js, prices.js, source-links.js,
 │                              .nojekyll, ARCHITECTURE.md, hackathon2_api_sop.md (SOP summary), implementation/,
 │                              systemcraft-architecture-note.pdf, systemcraft-architecture.svg (archived baseline)
@@ -96,6 +99,9 @@ systemcraft/
 | `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale) |
 | `pnpm pricing:snapshot`, `pnpm fixtures:new <task> <scenarioId>`, `pnpm eval <command>`, `pnpm ledger:opening` | Tools ([Catalog](./modules/02-catalog.md), [LLM](./modules/09-llm.md), [Evaluation](./modules/15-evaluation.md), [Jobs](./modules/08-jobs.md)) |
 | `pnpm probe` | Isolated probe; refuses to run unless `APP_ENV=spike` |
+| `pnpm dev:api`, `pnpm dev:worker` | **Proposed (M1, [OPS-01](./modules/18-operations.md#ops-01)):** the API and worker roles as separate local processes; `pnpm dev` keeps `ROLE=all` |
+| `pnpm admin:grant --email <address>`, `pnpm admin:revoke --email <address>` | **Proposed (M1, [ADM-03](./modules/16-administration.md#adm-03)):** grant or remove the platform administrator role; run by an operator with database access; audited |
+| `pnpm load:run <phase>` | **Proposed (M1, [OPS-05](./modules/18-operations.md#ops-05)):** a k6 load-test phase from `tools/load/` against a staging stack (k6 is an external tool, not a dependency) |
 
 ## 3. Layer rules (A§4.4, enforced in CI from Day 1)
 
@@ -167,6 +173,11 @@ Configuration is validated at startup by `apps/server/src/config/env.ts` ([Platf
 | `REVIEW_AUTORUN` | `true` | `true` | `true` | R1 runs automatically after drafts and Architect results; `false` leaves it on demand only, and `GET /api/meta` reports it as `reviewAutoRun`. Set by E4 when the T-18 slice rule triggers (A§10.9). A change needs a recreated container (`up -d --force-recreate`), because `docker compose restart` doesn't reread environment variables |
 | `HOST_ID` | optional | optional | `<slug, e.g. t1>` | Lease owner prefix (`hostId:bootId`) for boot reclaim; defaults to the hostname |
 | `LOG_LEVEL` | `debug` | `info` | `info` | pino level |
+| `EMAIL_TRANSPORT` | `file` | `smtp` | `smtp` | **Proposed (M1, [ACC-01](./modules/17-accounts.md#acc-01)).** `file` writes each email to the git-ignored `.local/mail/` folder, never to the log, and is refused outside `local` |
+| `SMTP_URL` | absent | `<smtp url with credentials>` | `<smtp url with credentials>` | **Proposed (M1).** Secret; redacted everywhere. Without it, `auth.recovery` falls back to admin links |
+| `EMAIL_FROM` | `<any address>` | `<sender address>` | `<sender address>` | **Proposed (M1).** The sender of account emails |
+| `PUBLIC_BASE_URL` | `http://localhost:5173` | `<https preview origin>` | `<https T1 origin>` | **Proposed (M1).** Absolute links in emails; the token stays in the URL fragment |
+| `WORKER_CONCURRENCY` | `1` | `1` | `1` | **Proposed (M1, [OPS-01](./modules/18-operations.md#ops-01)).** Multiplies each job class's per-process concurrency on `ROLE=worker`. In M1, model routing moves from `MODEL_ROUTES` to platform settings ([ADM-05](./modules/16-administration.md#adm-05)) |
 
 **Committed (non-secret) configuration:**
 
@@ -197,7 +208,7 @@ Work is organised by module; the full rules, with examples, are in [modules/READ
 | Branches | `<module>/<slice-id>-<slug>` from `main`, for example `engine/eng-08-queue-fluid` or `jobs/job-01-runner`; live < 1 day. Keep a branch current with `git rebase origin/main` and push a rebased branch with `git push --force-with-lease`, never `--force`. Stack pull requests only inside one module; across modules, use the contract and its fixture |
 | Pull requests | One slice, one module: < 400 changed lines where possible, not counting generated artefacts, fixtures and the lockfile; one approving review from the module owner; engine and scenario slices also need E4 (oracle author). A **contract PR** carries only `packages/domain`, its fixtures and CONTRACTS.md, is labelled `contract-change` and needs every affected module owner. The PR template asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and screenshots for UI |
 | Merging | **Squash and merge** when CI is green; there are no merge windows. `main` stays deployable: a red `main` is fixed first, by reverting the pull request that broke it. The Day 1 shared line lands once with **Create a merge commit**, so its commits and `contracts-v1` stay reachable ([modules/README.md §7](./modules/README.md#7-moving-from-the-day-1-line)). On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag ([ROADMAP.md](./ROADMAP.md) §1) |
-| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module names, which are the guide file names without their numbers, in implementation order: `platform`, `catalog`, `engine`, `editor`, `results`, `knowledge`, `identity`, `jobs`, `llm`, `ai-assistant`, `scenarios`, `collaboration`, `ai-decisions`, `onboarding`, `evaluation` · a title and an optional body, with no `Co-authored-by` or other trailers |
+| Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module names, which are the guide file names without their numbers, in implementation order: `platform`, `catalog`, `engine`, `editor`, `results`, `knowledge`, `identity`, `jobs`, `llm`, `ai-assistant`, `scenarios`, `collaboration`, `ai-decisions`, `onboarding`, `evaluation`, and for M1 `administration`, `accounts`, `operations`, `requirements`, `approaches`, `community` · a title and an optional body, with no `Co-authored-by` or other trailers |
 | Engine versions | A formula change bumps the engine semver and, in the same PR, updates recorded result hashes; golden **expected values** change only through the oracle log with E4's approval |
 | Prompt and schema versions | A prompt or LLM-schema change bumps `prompts@vN` / the schema version and reruns fixture contracts; after D5 PM it also needs fresh affected live cases before promotion (A§14.6) |
 | Tags | `contracts-v1` (D1, on the commit that froze `packages/domain` 1.0.0; it reaches `main` with the Day 1 merge), `day-1` … `day-5` (on the `main` commit each day's 18:00 checkpoint passed on), `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |

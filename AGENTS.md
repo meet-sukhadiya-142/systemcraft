@@ -17,6 +17,7 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 - **Scaffold landed (E4-D1-01), no product code yet.** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The monorepo has every package as an empty `src/index.ts` exporting `VERSION`, plus lint, layer, typecheck, build and test tooling. Contracts, the server, the database and CI come with their own tasks.
 - **Work is organised by module.** Each module has one owner and a backlog of slices, one pull request each, against `main` ([modules](docs/implementation/modules/README.md)). The Day 1 work is on the shared line (`e4/e4-d1-platform`) until it lands once ([modules §7](docs/implementation/modules/README.md#7-moving-from-the-day-1-line)).
+- **Platform milestone M1 is proposed, not scheduled.** [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) and modules 16–21 describe the multi-user, multi-tenant target after the hackathon. Build none of it before `release-1` (D-34). Open decisions are listed in [PLATFORM §20.2](docs/PLATFORM-ARCHITECTURE.md#202-open-decisions); the hackathon capacity decision is in the [roadmap](docs/implementation/ROADMAP.md#new-scope).
 - Only the scripts listed under Commands exist. Confirm a script is in `package.json` before running any other `pnpm` command mentioned in the docs.
 - Code blocks and expected values in the docs are specifications, not results. Never report a check as passing unless it ran.
 
@@ -29,10 +30,10 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 On a conflict, the earlier item wins. Flag the conflict and fix both documents in the same change.
 
-1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table.
+1. [ARCHITECTURE.md](docs/ARCHITECTURE.md): the design authority. Decisions live in the [decision register (§1.3)](docs/ARCHITECTURE.md#13-decision-register) and errata in §0; [§14.5](docs/ARCHITECTURE.md#delivery-scope) is the only scope table. [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) details the proposed M1 decisions D-34–D-43 without changing earlier ones.
 2. [CONTRACTS.md](docs/implementation/CONTRACTS.md): shared types, API, database schema and error codes. They are frozen as `contracts-v1` on Day 1; later changes need a `contract-change` PR. §11 (identity, tenancy, collaboration and onboarding) is planned and lands the same way.
-3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map), numbered in implementation order (`01-platform.md` … `15-evaluation.md`).
-4. [ROADMAP.md](docs/implementation/ROADMAP.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md) and [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md).
+3. Module guides with slice IDs and acceptance criteria: the [module map and working rules](docs/implementation/modules/README.md), then one guide per module in [docs/implementation/modules/](docs/implementation/modules/README.md#2-module-map), numbered in implementation order (`01-platform.md` … `21-community.md`; 16–21 are proposed for M1).
+4. [ROADMAP.md](docs/implementation/ROADMAP.md) (schedule and checkpoints), [INTEGRATION-AND-TESTING.md](docs/implementation/INTEGRATION-AND-TESTING.md) (thresholds and cases), [REPO-AND-STANDARDS.md](docs/implementation/REPO-AND-STANDARDS.md) (layout, CI, environment, conventions), [RISKS-AND-DELIVERY.md](docs/implementation/RISKS-AND-DELIVERY.md), [COMPONENT-TAXONOMY.md](docs/implementation/COMPONENT-TAXONOMY.md), [TEST-SCENARIOS.md](docs/implementation/TEST-SCENARIOS.md) (planned scenarios), [SETUP-GUIDE.md](docs/SETUP-GUIDE.md) and [USER-GUIDE.md](docs/USER-GUIDE.md).
 
 ### Layout and Owners
 
@@ -88,6 +89,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 
 - Every project belongs to a workspace (the tenant). Resolve each ID through `requireProject`, which returns 404 for another workspace, and query inside `withTenant`; only the dispatcher, sweeper and boot reclaim use `withSystem`. Keep the T-25 isolation suite green (D-31).
 - The shared Yjs document is a project's live state: the editor store writes through it, and only the server creates versions and applies AI results. Only `packages/collab` and the `collab` folders of the apps import `yjs` or `@hocuspocus/*` (D-32).
+- **Proposed for M1 (D-35–D-42).** Platform administrators see workspace metadata, never content. Settings come from `req.ctx.config` (code default → platform → workspace, clamped to code bounds). Community posts are copies. Every number in an approach comes from an engine run. Queue limits and fairness are per workspace.
 
 **Scope**
 
@@ -96,6 +98,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
   - grading, community posts, a public gallery or public share links;
   - comments, offline editing, SSO or OAuth sign-in, email delivery or billing;
   - multi-cloud, live pricing or infrastructure provisioning.
+- These stay out of the hackathon. Milestone M1 proposes some of them (email delivery, discussions, community posts) for after `release-1`; do not start them early.
 
 ## Commands
 
@@ -116,7 +119,7 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 
 - **Registry: public npm only.** Install from `https://registry.npmjs.org/` on every machine; Windows, CI and Docker cannot reach a corporate mirror. `pnpm-workspace.yaml` commits the registry and `.npmrc` is git-ignored. If this machine's npm config points at a mirror, override it for the project only (`npm_config_userconfig` to a file with just the registry line, plus `npm_config_registry` and `pnpm_config_registry`), never with `npm config set`. Before installing, `npm config get registry` and `pnpm config get registry` must print the public URL, and nothing in the lockfile may name a mirror. On a public-registry error, stop and ask; never disable TLS checks. Details in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration).
 - **No global installs?** Keep Node and pnpm in a git-ignored `.toolchain/` and source its `env.sh` before every command (REPO §2).
-- **Available scripts:** `pnpm build`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format` and `test`. Not yet available, and planned with their tasks: `db:*`, `dev`, `contracts`, `test:property`, `test:golden`, `test:e2e`, the generators and the tools.
+- **Available scripts** (checked against `package.json` on `main`): `pnpm build`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format` and `test`. The Day 1 line adds more; M1 proposes `dev:api`, `dev:worker`, `admin:grant` and `load:run` ([REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration)). Not yet available, and planned with their tasks: `db:*`, `dev`, `contracts`, `test:property`, `test:golden`, `test:e2e`, the generators and the tools.
 - **Before every PR,** run what CI runs. Today that is `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test` and `pnpm build`; add `pnpm contracts`, `pnpm test:property`, `pnpm test:golden` and `pnpm test:e2e` as they land.
 - **One package:** `pnpm --filter @systemcraft/<package> test`.
 - **Generated files:** after changing routes, schemas, bundles, samples or reference data, run `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build` or `pnpm docs:gen`. CI fails on stale artefacts.
@@ -141,10 +144,8 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
 
 - **New behaviour:** add or update tests for the behaviour you change.
 - **Before finishing:** run the relevant checks from Commands and report which ones ran.
-- **Existing failures:**
-  - never weaken, skip or delete a test to get a green build;
-  - if a test fails for a reason unrelated to your change, report it to its owner rather than changing it in your change;
-  - a broken `main` is fixed before new work starts.
+- **Existing failures:** never weaken, skip or delete a test to get a green build. If a test fails for a reason unrelated to your change, report it to its owner rather than changing it. A broken `main` is fixed before new work starts.
+- **Planned scenarios:** [TEST-SCENARIOS.md](docs/implementation/TEST-SCENARIOS.md) catalogues planned validation scenarios. None has run, so never cite one as evidence.
 - **Locations:** colocate `*.test.ts`. Property tests go in `packages/*/test/property/`, goldens in `tools/eval/golden/` and end-to-end tests in `e2e/`.
 - **Names:** name each test after the case or threshold it proves, such as `B9-07` or `T-23`.
 - **Reference values:** I1 at 1,000 RPS costs $3,341.34 a month with a 40.45 ms slowest path. With ALB-only ingress it costs $946.14 and 35.45 ms; PostgreSQL stays at 80%. If these change, explain why in the PR.
@@ -188,6 +189,7 @@ The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-cod
 - `docs/` holds documentation only. Pushing it to `main` republishes the Pages site, so check the site locally first.
 - Keep `docs/.nojekyll`. Without it, Pages runs Jekyll, which mangles the `{{eng:…}}` placeholders and breaks the `.md` links. On Pages, `docs/source-links.js` points Markdown links to GitHub's rendered view.
 - `docs/index.html` is the only diagram source. When the note content changes, regenerate the one-page PDF from `index.html#note` ([§15.4](docs/ARCHITECTURE.md#154-one-page-architecture-note)). `docs/systemcraft-architecture.svg` is an archived baseline; don't update it.
+- The setup and user guides mark each item as supported, planned or proposed; update the status when something lands.
 - When behaviour, commands, paths or scope change, update the affected guide and this file in the same change. Match the docs' British spelling: organiser, utilisation, optimise.
 
 ## Maintaining This File
