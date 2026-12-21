@@ -51,26 +51,26 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 
 | Seam | Producer | Consumers | Contract | Until the producer is on `main` |
 |---|---|---|---|---|
-| Graph document, IDs, errors, `edgeId()` | Platform (steward of `packages/domain`) | Every module | CONTRACTS §2–§4 | `packages/domain/fixtures/doc.i1.json` |
-| `Bundles`, `PricingProvider`, edge rules, catalog routes | Catalog | Engine, Scenarios, Knowledge, Results, Editor | §3.2, §5.3 | The labelled Day 1 stub catalog; `fixtures/api/catalog.json` |
-| `evaluate`, results, runs and derivations | Engine | Results, Scenarios, Knowledge, AI assistant, AI decisions, Jobs | §3.3, §5.6, §8 | `packages/domain/fixtures/engine-result.i1.json` |
-| Preview worker | Results | Editor, Scenarios | §7 | `fixtures/api/preview-bundle.json` and the I1 result |
-| Projects, versions, apply rules, import | Editor | Every module that pins a version | §5.4, §5.5, §5.11 | `fixtures/api/*.json` |
+| Graph document, IDs, errors, `edgeId()` | Platform (steward of `core/domain`) | Every module | CONTRACTS §2–§4 | `core/domain/fixtures/doc.i1.json` |
+| `Bundles`, `PricingProvider`, edge rules, catalog routes | Catalog | Engine, Scenarios, Knowledge, Results, Editor | §3.2, §5.3 | The labelled Day 1 stub catalog; `core/domain/fixtures/api/catalog.json` |
+| `evaluate`, results, runs and derivations | Engine | Results, Scenarios, Knowledge, AI assistant, AI decisions, Jobs | §3.3, §5.6, §8 | `core/domain/fixtures/engine-result.i1.json` |
+| Preview worker | Results | Editor, Scenarios | §7 | `core/domain/fixtures/api/preview-bundle.json` and the I1 result |
+| Projects, versions, apply rules, import | Editor | Every module that pins a version | §5.4, §5.5, §5.11 | `core/domain/fixtures/api/*.json` |
 | Scenario functions and routes | Scenarios | AI assistant, AI decisions, web screens | §3.4, §5.7 | `scenario-computation.surge.i1.json`, `scenario-set.surge.i1.json` |
 | Sizer, enumerator, certificates | Scenarios | AI assistant, AI decisions, seeds | §3.5, §8 | A stub sizer returning catalog defaults as `asBuilt`; a scripted search event stream |
 | Knowledge, `PolicyContext`, G4, G5 | Knowledge | Scenarios, AI assistant, AI decisions, Results | §3.6, §8 | Fixture facts for the five reference systems; a stub `evaluatePredicate` returning `pass` |
 | `LLMClient` | LLM | AI assistant, AI decisions | §8 | The fixture transport |
 | Jobs, SSE, `PipelineDeps`, ledger and span ports | Jobs | AI assistant, AI decisions, Scenarios, web | §5.8, §6, §8 | A scripted SSE stream; in-memory ports |
-| Pipelines and rendered answers | AI assistant, AI decisions | Jobs, web panels | §3.7, §8 | `fixtures/llm/**`; static `RenderedAnswer` fixtures |
+| Pipelines and rendered answers | AI assistant, AI decisions | Jobs, web panels | §3.7, §8 | `ai/fixtures/**`; static `RenderedAnswer` fixtures |
 | Goldens, B4 and B10 fixtures | Evaluation | Engine, Scenarios | `tools/eval` | Unit tests on the A§8.12 and A§9.8.1 hand checks |
-| Request context, workspaces and roles | Identity | Every server module; Editor, Collaboration, Onboarding | [CONTRACTS §11](../CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) | Access-code sessions mapped to the Team and Judges workspaces; `fixtures/api/me.*.json` |
+| Request context, workspaces and roles | Identity | Every server module; Editor, Collaboration, Onboarding | [CONTRACTS §11](../CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) | Access-code sessions mapped to the Team and Judges workspaces; `core/domain/fixtures/api/me.*.json` |
 | Shared document and presence | Collaboration | Editor (store), Results (preview), Jobs (apply) | CONTRACTS §11 | The single-user document writer the store has today |
-| Onboarding state and templates | Onboarding | Editor (start screen), Identity (screens) | CONTRACTS §11 | `fixtures/api/onboarding.*.json` |
+| Onboarding state and templates | Onboarding | Editor (start screen), Identity (screens) | CONTRACTS §11 | `core/domain/fixtures/api/onboarding.*.json` |
 | Effective settings, feature flags, usage checks (M1) | Administration | Every server module | [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) | Code defaults: the resolver returns today's values |
 | Admission control, fair dispatch, provider limiter (M1) | Operations | Jobs, LLM, Approaches | CONTRACTS §12 | Today's per-process limits |
-| Requirement documents, questions, approvals (M1) | Requirements | AI assistant, Approaches, Editor (history), Community | CONTRACTS §12 | `fixtures/api/requirements.*.json`, `questions.*.json` |
-| Approach sets and the trade-off matrix (M1) | Approaches | Requirements (reviews), Community (headline), web screens | CONTRACTS §12 | `fixtures/api/approach-set.*.json` |
-| The key each AI job uses (M1) | Provider keys | Jobs (admission), LLM (call path), AI entry points | CONTRACTS §12 | Every job uses the platform key; `fixtures/api/ai-provider.*.json` |
+| Requirement documents, questions, approvals (M1) | Requirements | AI assistant, Approaches, Editor (history), Community | CONTRACTS §12 | `core/domain/fixtures/api/requirements.*.json`, `questions.*.json` |
+| Approach sets and the trade-off matrix (M1) | Approaches | Requirements (reviews), Community (headline), web screens | CONTRACTS §12 | `core/domain/fixtures/api/approach-set.*.json` |
+| The key each AI job uses (M1) | Provider keys | Jobs (admission), LLM (call path), AI entry points | CONTRACTS §12 | Every job uses the platform key; `core/domain/fixtures/api/ai-provider.*.json` |
 
 ## 4. Working rules
 
@@ -92,8 +92,8 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 
 ### 4.3 Contracts and contract PRs
 
-- Every cross-module shape lives in `packages/domain` ([CONTRACTS.md](../CONTRACTS.md) §1). A change is its own small **contract PR**: the Zod schemas, the fixtures, the CONTRACTS.md section, A§11 when an `[A§11.1]` type changes, and a minor (additive) or major (breaking) version bump. Label it `contract-change`; it needs the owner of every affected module.
-- A contract PR merges before the implementations that need it, ideally within hours, and never carries the implementation. The one exception: a migration PR updates the CONTRACTS §9 DDL together with the migration, because contract check 13 compares the two; a new table also raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
+- Every cross-module shape lives in `core/domain` ([CONTRACTS.md](../CONTRACTS.md) §1). A change is its own small **contract PR**: the Zod schemas, the fixtures, the CONTRACTS.md section, A§11 when an `[A§11.1]` type changes, and a minor (additive) or major (breaking) version bump. Label it `contract-change`; it needs the owner of every affected module.
+- A contract PR merges before the implementations that need it, ideally within hours, and never carries the implementation. The one exception: a migration PR updates the CONTRACTS §9 DDL together with the migration, because contract check 13 compares the two; a new table also raises `TABLE_COUNT` in `database/test/schema-contract.test.ts`.
 - Prefer additive changes, such as an optional field or a new route. Breaking changes are not allowed after D4 18:00 except to fix a P0 defect.
 
 ### 4.4 Fixtures first: never wait
@@ -104,9 +104,11 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 
 ### 4.5 Shared files and composition roots
 
-- **Server:** one route plugin per module, registered in `apps/server/src/http/routes/index.ts`; one schema file per module in `apps/server/src/db/schema/`, re-exported by its `index.ts`; one migration per pull request, rebased just before merging ([PLT-08](./01-platform.md#plt-08)).
-- **Web:** feature routes composed in `apps/web/src/app/routes.tsx`, one line per module. Shared primitives live in `apps/web/src/ui/`, owned by Editor; any module may add one, with E2 reviewing.
-- `packages/domain/src/index.ts`, `errors.ts` and `ids.ts` change only in contract PRs.
+- **Server:** each module is one Fastify plugin, exported by `backend/src/modules/<module>/index.ts` and registered in `backend/src/modules/index.ts`, one line per module in request-pipeline order. Other modules import only that `index.ts`, never a file inside the folder.
+- **Database:** one schema file per module in `database/src/schema/<module>.ts`, re-exported by `database/src/schema/index.ts`; one migration per pull request in `database/migrations/`, rebased just before merging ([PLT-08](./01-platform.md#plt-08)).
+- **Web:** each feature exports its routes and public components from `frontend/src/features/<module>/index.ts`, and `frontend/src/app/routes.tsx` composes them, one line per module. Shared primitives live in `frontend/src/shared/ui/`, owned by Editor; any module may add one, with E2 reviewing. `shared/` never imports a feature.
+- `core/domain/src/index.ts`, `errors.ts` and `ids.ts` change only in contract PRs.
+- The folder layout itself, with the rules that enforce it, is in [REPO §1](../REPO-AND-STANDARDS.md#1-monorepo-layout).
 - `AGENTS.md`, the module guide and any affected document change in the pull request whose behaviour they describe.
 
 ### 4.6 Reviews
@@ -127,28 +129,28 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 
 | Path | Module (owner) |
 |---|---|
-| Root configuration, `.github/`, `infra/`, `apps/server/src/{main.ts, config/, http/app.ts, http/errors.ts, http/static.ts, compute/, db/client.ts, db/migrat*}` | Platform (E4) |
-| `packages/domain/` | Platform steward; every module owner approves its own schemas |
-| `apps/server/src/identity/`, `security/access.ts`, `http/routes/session.ts`; `apps/web/src/identity/` | Identity (E4) |
-| `apps/server/src/{jobs/, sse/, events/, tracing/}`; `apps/web/src/{sse/, trace/}` | Jobs (E4) |
-| `packages/catalog/`, `tools/pricing-snapshot/`, `tools/docs-gen/` | Catalog (E4; E1 reviews `packages/catalog/src/`) |
-| `packages/engine/`, `e2e/cross-runtime.spec.ts`, the engine-run services and route | Engine (E1) |
-| `packages/scenarios/`, `packages/optimizer/`; `apps/web/src/{scenarios/, compare/}` | Scenarios (E1) |
-| `apps/web/src/{app/, api/, store/, canvas/, palette/, inspector/, workload/, export/, ui/}`; project and version services and routes | Editor (E2) |
-| `apps/web/src/{workers/, results/, run-inspector/}` | Results (E2) |
-| `packages/collab/`, `apps/server/src/collab/`, `apps/web/src/collab/` | Collaboration (E2) |
-| `apps/web/src/onboarding/`, `apps/server/src/onboarding/`, `apps/server/seed/` | Onboarding (E2) |
-| `apps/server/src/admin/`, `apps/web/src/admin/`, `tools/admin/` | Administration (E4), M1 |
-| `apps/server/src/accounts/`, `apps/web/src/account/` | Accounts (E4), M1 |
-| `apps/server/src/ops/`, `apps/server/src/jobs/dispatch/`, `packages/llm/src/limiter/`, `tools/load/`, `infra/backup/` | Operations (E4; Jobs and LLM owners also review their folders), M1 |
-| `apps/server/src/requirements/`, `apps/web/src/requirements/` | Requirements (E2), M1 |
-| `apps/server/src/approaches/`, `apps/web/src/approaches/`, `packages/ai/src/pipelines/approaches.ts`, `packages/knowledge/src/patterns/`, `packages/scenarios/src/approach-matrix.ts` | Approaches (E3; Knowledge and Scenarios owners also review their folders), M1 |
-| `apps/server/src/community/`, `apps/web/src/community/` | Community (E2), M1 |
-| `apps/server/src/ai-provider/`, `apps/web/src/ai-provider/`, `packages/llm/src/credentials/` | Provider keys (E3), M1 |
-| `packages/knowledge/`, `packages/quality/src/{g4, g5}/` | Knowledge (E4; card authors and the `apigw-to-alb` predicate's author also review) |
-| `packages/llm/`, `fixtures/llm/`, `tools/probe/` | LLM (E3) |
-| `packages/ai/`, `packages/quality/src/{g0, g6, g7, g8}/`, `apps/web/src/ai/` | AI assistant and AI decisions (E3) |
-| `tools/eval/` (`golden/`: E4 only), `e2e/` judge path | Evaluation (E4; E2 owns the end-to-end suite's code) |
+| Root configuration, `.github/`, `infra/`; `backend/` by default, with `backend/src/main.ts`, `backend/src/core/` and `backend/src/modules/index.ts`; `database/` by default, with `database/src/{client.ts, migrate.ts, migrator.ts}`, `database/src/schema/index.ts`, `database/migrations/`, `database/init/` and `database/test/` | Platform (E4) |
+| `core/domain/` | Platform steward; every module owner approves its own schemas |
+| `frontend/` by default, with `frontend/src/app/` and `frontend/src/shared/`; `frontend/src/features/editor/`, `backend/src/modules/editor/`, `database/src/schema/editor.ts`; `tests/e2e/` by default | Editor (E2) |
+| `frontend/src/workers/`, `frontend/src/features/results/` | Results (E2) |
+| `core/catalog/`, `tools/pricing-snapshot/`, `tools/docs-gen/`, `backend/src/modules/catalog/` | Catalog (E4; E1 reviews `core/catalog/src/`) |
+| `core/engine/`, `tests/e2e/cross-runtime.spec.ts`, `backend/src/modules/engine/`, `database/src/schema/engine.ts` | Engine (E1) |
+| `core/knowledge/`, `core/quality/src/{g4, g5}/`, `backend/src/modules/knowledge/`, `database/src/schema/knowledge.ts` | Knowledge (E4; card authors and the `apigw-to-alb` predicate's author also review) |
+| `backend/src/modules/identity/`, `database/src/tenant.ts`, `database/src/schema/identity.ts`, `backend/test/isolation/`, `frontend/src/features/identity/` | Identity (E4) |
+| `backend/src/modules/jobs/`, `database/src/schema/jobs.ts`, `frontend/src/features/jobs/` | Jobs (E4) |
+| `ai/llm/`, `ai/fixtures/`, `tools/probe/` | LLM (E3) |
+| `ai/pipelines/`, `core/quality/src/{g0, g6, g7, g8}/`, `frontend/src/features/ai/` | AI assistant and AI decisions (E3) |
+| `core/scenarios/`, `core/optimizer/`, `backend/src/modules/scenarios/`, `database/src/schema/scenarios.ts`, `frontend/src/features/scenarios/` | Scenarios (E1) |
+| `core/collab/`, `backend/src/modules/collab/`, `database/src/schema/collab.ts`, `frontend/src/features/collab/` | Collaboration (E2) |
+| `frontend/src/features/onboarding/`, `backend/src/modules/onboarding/`, `database/seed/`, `database/src/schema/onboarding.ts` | Onboarding (E2) |
+| `tools/eval/` (`golden/`: E4 only), `tests/e2e/judge-path*.spec.ts`, `tests/e2e/perf/` | Evaluation (E4; E2 owns the end-to-end suite's code) |
+| `backend/src/modules/admin/`, `frontend/src/features/admin/`, `database/src/schema/admin.ts`, `tools/admin/` | Administration (E4), M1 |
+| `backend/src/modules/accounts/`, `frontend/src/features/accounts/`, `database/src/schema/accounts.ts` | Accounts (E4), M1 |
+| `backend/src/modules/ops/`, `backend/src/modules/jobs/dispatch/`, `ai/llm/src/limiter/`, `tests/load/`, `infra/backup/` | Operations (E4; Jobs and LLM owners also review their folders), M1 |
+| `backend/src/modules/requirements/`, `frontend/src/features/requirements/`, `database/src/schema/requirements.ts` | Requirements (E2), M1 |
+| `backend/src/modules/approaches/`, `frontend/src/features/approaches/`, `database/src/schema/approaches.ts`, `ai/pipelines/src/pipelines/approaches.ts`, `core/knowledge/src/patterns/`, `core/scenarios/src/approach-matrix.ts` | Approaches (E3; Knowledge and Scenarios owners also review their folders), M1 |
+| `backend/src/modules/community/`, `frontend/src/features/community/`, `database/src/schema/community.ts` | Community (E2), M1 |
+| `backend/src/modules/ai-provider/`, `frontend/src/features/ai-provider/`, `database/src/schema/ai-provider.ts`, `ai/llm/src/credentials/` | Provider keys (E3), M1 |
 | `docs/` | The module whose behaviour the document describes |
 
 ## 6. ID index
@@ -282,8 +284,9 @@ Every task from the former per-developer guides is now a slice. Its old anchor s
 
 1. **Land Day 1 once, as it is.** Open one pull request from the top of the shared line (`e4/e4-d1-platform`) into `main` and merge it with **Create a merge commit**, so its reviewed commits and the `contracts-v1` tag stay reachable. This is the last shared-line merge.
 2. **Resolve the documents.** If this module plan is already on `main`, the Day 1 pull request conflicts on the plan's documents. Keep the module guides and the [roadmap](../ROADMAP.md), and accept the deletion of the four developer guides and `DAILY-PLAN.md`: their Day 1 text is already carried into the module guides. In `AGENTS.md` and [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md), keep the module workflow and ownership sections and take the Day 1 line's state and command updates.
-3. **Start from `main`.** Delete the day branches once merged. Every new slice starts from `main` ([§4.2](#42-branches-and-merging)), and [PLT-08](./01-platform.md#plt-08) lands first on D2 so that modules stop sharing schema and route files.
-4. Slices marked "landed (Day 1 line)" become `done` once that merge is on `main`.
+3. **Move to the layer-first layout.** [PLT-08](./01-platform.md#plt-08) lands first on D2. It moves the scaffold and the Day 1 code into `frontend/`, `backend/`, `database/`, `ai/`, `core/` and `tests/` ([REPO §1](../REPO-AND-STANDARDS.md#1-monorepo-layout)) and gives every module its own folders, so modules stop sharing schema and route files.
+4. **Start from `main`.** Delete the day branches once merged. Every new slice starts from `main` after PLT-08 ([§4.2](#42-branches-and-merging)) and writes its code directly into its module's folders ([§5](#ownership-by-path)).
+5. Slices marked "landed (Day 1 line)" become `done` once that merge is on `main`.
 
 ## 8. Platform requirements by module
 

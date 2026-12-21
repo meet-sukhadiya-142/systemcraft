@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The welcome and workspace set-up step, the start screen and template gallery (the seeded samples as templates), the guided tour, the getting-started checklist and its progress API, empty states and the help entry points, the judge quick start, the onboarding journey test and the time-to-first-result measurement |
-| **Paths** | `apps/web/src/onboarding/**` (start screen, welcome, tour, checklist, judge quick start; `app/StartPage.tsx` moves here), `apps/server/src/onboarding/**`, `apps/server/src/services/samples.ts`, `apps/server/seed/`, `apps/server/src/db/schema/onboarding.ts` |
+| **Paths** | `frontend/src/features/onboarding/**` (start screen, samples menu, welcome, tour, checklist, judge quick start; `app/StartPage.tsx` moves here), `backend/src/modules/onboarding/**` (onboarding state, samples), `database/seed/`, `database/src/schema/onboarding.ts` |
 | **Not here** | Sign-in, sign-up and invitations ([Identity](./07-identity.md)); the canvas and project menu ([Editor](./04-editor.md)); "Describe it" drafting ([AI assistant](./10-ai-assistant.md)) |
 | **Design authority** | D-33 in [A§1.3](../../ARCHITECTURE.md#13-decision-register), [A§6.15](../../ARCHITECTURE.md#615-onboarding-and-presence); [CONTRACTS §11.5](../CONTRACTS.md#115-onboarding-types) |
 
@@ -27,14 +27,14 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| `GET /api/me`, workspace rename, invitations | [Identity](./07-identity.md) | CONTRACTS §11.2 | `fixtures/api/me.*.json`; the welcome step is skipped for guest sessions |
+| `GET /api/me`, workspace rename, invitations | [Identity](./07-identity.md) | CONTRACTS §11.2 | `core/domain/fixtures/api/me.*.json`; the welcome step is skipped for guest sessions |
 | Project creation from a template | [Editor](./04-editor.md) | CONTRACTS §5.4 | Landed on the Day 1 line (`sample: "I1"`) |
 | "Describe it" | [AI assistant](./10-ai-assistant.md) | CONTRACTS §5.8 | The fixture draft |
 | Events: first node, first verified result, first scenario set, first AI job, first invitation, first export | Editor, Engine, Scenarios, Jobs, Identity | CONTRACTS §11.5 | Fixture events in the checklist tests |
 
 ## 3. Working independently
 
-- Every screen is built against `fixtures/api/onboarding.*.json`, `templates.list.json` and `me.*.json` from [ONB-01](#onb-01) and [IAM-01](./07-identity.md#iam-01).
+- Every screen is built against `core/domain/fixtures/api/onboarding.*.json`, `templates.list.json` and `me.*.json` from [ONB-01](#onb-01) and [IAM-01](./07-identity.md#iam-01).
 - The tour targets stable `data-tour` anchors; a missing anchor skips its step instead of failing, so the tour never blocks another module.
 - Checklist items complete from events the other modules already produce, never by polling.
 
@@ -87,9 +87,9 @@
 
 *New in the module-wise plan · assignee E2 · due D2*
 
-A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
+A contract PR: `core/domain`, fixtures and CONTRACTS.md only.
 
-- **What.** `OnboardingState` (`tour: 'not_started' | 'in_progress' | 'completed' | 'dismissed'`, `steps: Record<StepId, string | null>` with ISO timestamps, `welcomedAt`, `checklistDismissedAt`), the `StepId` union and `TemplateSummary` (`id`, `name`, `purpose`, `tags`, `componentCount`, `workloadHeadline`), as in [CONTRACTS §11.5](../CONTRACTS.md#115-onboarding-types). Fixtures `fixtures/api/onboarding.new.json`, `onboarding.done.json` and `templates.list.json`.
+- **What.** `OnboardingState` (`tour: 'not_started' | 'in_progress' | 'completed' | 'dismissed'`, `steps: Record<StepId, string | null>` with ISO timestamps, `welcomedAt`, `checklistDismissedAt`), the `StepId` union and `TemplateSummary` (`id`, `name`, `purpose`, `tags`, `componentCount`, `workloadHeadline`), as in [CONTRACTS §11.5](../CONTRACTS.md#115-onboarding-types). Fixtures `core/domain/fixtures/api/onboarding.new.json`, `onboarding.done.json` and `templates.list.json`.
 - **Acceptance.** The fixtures parse in contract check 1, and [ONB-04](#onb-04) to [ONB-09](#onb-09) can be built from them alone.
 
 <a id="onb-02"></a>

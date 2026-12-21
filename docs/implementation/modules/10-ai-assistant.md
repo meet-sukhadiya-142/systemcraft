@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The extraction task and G0; the graph DSL; topology proposals, the G1/G2 repair loop and the template fallback; deterministic layout; issued claims, bindings, the renderer, G6 and G7; the context builder; the draft and advise pipelines and their prompts; the draft dialog, clarification form, requirements checklist, apply flow and Advisor chat |
-| **Paths** | `packages/ai/src/{pipelines/draft.ts, pipelines/advise.ts, context/, claims/, proposal/, layout/, templates/}`, `packages/ai/prompts/` (extract, topology, advisor, draft explanation), `packages/quality/src/{g0, g6, g7}/`, `apps/web/src/ai/{DraftDialog, ClarificationForm, RequirementsChecklist, AdvisorChat, Rendered}.tsx`, `apps/web/src/ai/ApplyFlow.ts` |
+| **Paths** | `ai/pipelines/src/{pipelines/draft.ts, pipelines/advise.ts, context/, claims/, proposal/, layout/, templates/}`, `ai/pipelines/prompts/` (extract, topology, advisor, draft explanation), `core/quality/src/{g0, g6, g7}/`, `frontend/src/features/ai/{DraftDialog, ClarificationForm, RequirementsChecklist, AdvisorChat, Rendered}.tsx`, `frontend/src/features/ai/ApplyFlow.ts` |
 | **Not here** | `LLMClient` ([LLM](./09-llm.md)); the job runner ([Jobs](./08-jobs.md)); decision reports, the Architect and the reviewer ([AI decisions](./13-ai-decisions.md)); knowledge content ([Knowledge](./06-knowledge.md)) |
 | **Design authority** | A§10.1, A§10.3, A§10.5, A§10.6, A§10.10, A§2.6, D-01, D-09, D-21; CONTRACTS §3.7, §5.8, §5.9, §8 |
 
@@ -66,20 +66,20 @@
 The AI pipelines package. `pipelines/report.ts`, `architect.ts`, `review.ts` and `quality/src/g8` belong to [AI decisions](./13-ai-decisions.md); the context builder, claims, renderer and proposal mapping here are shared with it.
 
 ```text
-packages/ai/src/
+ai/pipelines/src/
   pipelines/          draft.ts, advise.ts, report.ts, architect.ts (improve, from_proposal, from_numbers), review.ts;
                       a continue job has no pipeline: the runner resumes it through the search port (CONTRACTS §8)
-  ../prompts/         packages/ai/prompts/<task>@v<N>.md, beside src/ (system instructions, rules, examples) — versioned files
+  ../prompts/         ai/pipelines/prompts/<task>@v<N>.md, beside src/ (system instructions, rules, examples) — versioned files
   schemas/            re-exports TASK_OUTPUT_SCHEMA (task → output schema) from @systemcraft/domain; the map and the Zod schemas
                       themselves (RequirementSpec, TopologyProposal, AdvisorPlan, ClaimSet, MovePlan, ReviewFindings) live in
-                      packages/domain (A§4.4, CONTRACTS §3.7), where check 9 runs over them; you author them, E4 stewards
+                      core/domain (A§4.4, CONTRACTS §3.7), where check 9 runs over them; you author them, E4 stewards
   context/            builder.ts (task-specific context, token budget, trimming order), dsl.ts (graph ↔ compact DSL), history.ts (last 6 messages)
   claims/             issue.ts (IssuedClaim with run or delta operands), catalog.ts (planner ClaimCatalogEntry list, ≤ 40),
                       bindings.ts (FactBinding per option, dimension and conditions), render.ts (RenderedAnswer), words.ts (direction words)
   proposal/           map.ts (TopologyProposal → doc: pattern defaults, typed inputs, edgeId()), propose.ts (checked proposal)
   layout/             elk.ts (deterministic layered layout for drafts)
   templates/          reference-template fallback (compatible labelled templates from reference systems)
-packages/quality/src/ g0/ (quantity parser, span reconciliation, clarification), g6/ (claim validator, allow-list),
+core/quality/src/ g0/ (quantity parser, span reconciliation, clarification), g6/ (claim validator, allow-list),
                       g7/ (citations via bindings, price links), g8/ (trade-off coverage)
 ```
 
@@ -159,7 +159,7 @@ Every prompt file states: role; hard rules (no numbers, no verdicts, no URLs, ci
 
 *Was E3-D2-01 · assignee E3 · due D2*
 
-`ai/context/dsl.ts` prints an `ArchitectureDoc` in the Appendix B DSL (`N id family.variant key=value`, `E a->b sync|async r|w|rw …`, `W …`, `C …`) with stable ordering, and parses it back. It is used for reference systems and few-shot examples. `tier=<TierId>` maps to the node's `tier` field (chart IDs such as `tier=sql.small`, A§5.15); every other `key=value` goes to `config`.
+`ai/pipelines/src/context/dsl.ts` prints an `ArchitectureDoc` in the Appendix B DSL (`N id family.variant key=value`, `E a->b sync|async r|w|rw …`, `W …`, `C …`) with stable ordering, and parses it back. It is used for reference systems and few-shot examples. `tier=<TierId>` maps to the node's `tier` field (chart IDs such as `tier=sql.small`, A§5.15); every other `key=value` goes to `config`.
 
 - **Edge IDs.** `a->b` is DSL **syntax** only. A parsed edge's ID always comes from `edgeId(a, b, taken)` (CONTRACTS §2–§3.1). For example, `client->lb` becomes `client__lb`, and a second edge between the same pair gets `_2`. The printer never writes edge IDs.
 - **Edge rules.** The parser checks each edge with `resolveEdgeRule` (catalog, E1) and reports `E_EDGE_PAIR` with the DSL line number.
@@ -199,7 +199,7 @@ On G1/G2 errors, send a repair request containing only error codes, field paths,
 
 *Was E3-D2-04 · assignee E3 · due D2*
 
-- **Layout.** `ai/layout/elk.ts`: elkjs layered layout with fixed options (direction RIGHT, fixed spacing, node order by ID), so the same graph always gets the same coordinates.
+- **Layout.** `ai/pipelines/src/layout/elk.ts`: elkjs layered layout with fixed options (direction RIGHT, fixed spacing, node order by ID), so the same graph always gets the same coordinates.
 - **Proposal.** `proposal/propose.ts` builds a `ReadyToApply`: the doc, `versionOrigin`, the `inputOrigins` of every value, the base version, the destination head, the baseline run (Architect results), the diff summary, and `proposedRequirement` for drafts. It stores it once with `deps.store.saveProposal({ …readyToApply, checks, checkRunId, policy })` (CONTRACTS `ProposalRecord`, errata 2026-12-19): the stored run its checks used and the policy they ran under, `draftPolicy` for drafts and `job.policy` for Architect results. The store computes the digest. It then emits `partial_result { kind: 'proposal', ref: proposalId }`. Apply copies the origins to the version, so an assumed 2 KB stays distinct from a confirmed 2 KB (finding 04).
   - The pipeline **never** creates a graph version. Only `POST /api/jobs/:id/apply` does, once, for a proposal in state `checked` (A§7.6, CONTRACTS §5.8).
   - Apply is allowed as soon as the proposal is checked, while the job still explains or reviews.

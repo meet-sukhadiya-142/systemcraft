@@ -56,7 +56,7 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
    Caddy: TLS, routing, SSE and WebSocket pass-through
         │
         ▼
-   API process(es) · ROLE=api ─────────────── modular monolith (apps/server)
+   API process(es) · ROLE=api ─────────────── modular monolith (backend)
      kernel: request context · validation · rate limits · errors · configuration resolver
      identity 07 · accounts 17 · administration 16 · onboarding 14 · provider keys 22
      editor 04 · engine runs 03 · scenarios 11 · knowledge 06 · jobs API 08
@@ -67,8 +67,8 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
    PostgreSQL 16 ◀──────── Worker process(es) · ROLE=worker ─────────────┘
      tenant data under RLS      dispatcher: fair, per workspace · pg-boss transport
      jobs, events, queue        Piscina threads: engine, sizer, search, scenario batches
-     settings, usage, audit     AI pipelines (packages/ai) ──▶ platform key, or the workspace's
-                                endpoint and key: Crest gateway or OpenAI
+     settings, usage, audit     AI pipelines (ai/pipelines) ──▶ platform key, or the workspace's
+                                                                endpoint and key: Crest gateway or OpenAI
      sessions, live documents   email sender (accounts 17) ──▶ SMTP provider
 ```
 
@@ -76,7 +76,7 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
 
 | Component | Responsibility | Scales by | Holds state? |
 |---|---|---|---|
-| SPA (`apps/web`) | Canvas, live document, preview worker, every screen | The user's browser | Local only; the live document syncs to the server |
+| SPA (`frontend`) | Canvas, live document, preview worker, every screen | The user's browser | Local only; the live document syncs to the server |
 | Caddy | TLS, routing, SSE and WebSocket pass-through | One per host | No |
 | API role | REST and SSE, authentication and authorisation, validation, canonical runs and scenario sets in the pool, enqueuing jobs, collaboration rooms | Vertically first. A second API process needs the collaboration relay ([§17.2](#172-scaling-steps)) | Live rooms in memory, persisted to PostgreSQL every few seconds |
 | Worker role | Dispatching and running jobs: AI pipelines, Architect searches, approach sets, emails, workspace purges | More worker processes, then more hosts | No; checkpoints live in PostgreSQL |
@@ -84,7 +84,7 @@ SystemCraft stays a **modular monolith**: one codebase and one container image, 
 | LLM providers | Language models behind `LLMClient`: the platform's gateway, or a workspace's own Crest gateway or OpenAI endpoint and key ([§13.5](#135-workspace-ai-provider-keys-d-44)) | Each key's limits, shared through the limiter ([§12.6](#126-provider-rate-limits)) | External |
 | SMTP provider | Account emails: recovery, verification, email change | The provider | External |
 
-**Where the modules run.** Pure packages (`domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`, `collab`) run in the browser and on the server, and their layer rules are unchanged ([A§4.4](./ARCHITECTURE.md#44-layers-packages-and-dependency-rules)). M1 adds two pure functions: `selectPatternSets` in `knowledge` and `approachMatrix` in `scenarios`. The approach pipeline goes in `packages/ai`. Every other M1 module is a server folder plus screens.
+**Where the modules run.** Pure packages (`domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`, `collab`) run in the browser and on the server, and their layer rules are unchanged ([A§4.4](./ARCHITECTURE.md#44-layers-packages-and-dependency-rules)). M1 adds two pure functions: `selectPatternSets` in `knowledge` and `approachMatrix` in `scenarios`. The approach pipeline goes in `ai/pipelines`. Every other M1 module is a server folder plus screens.
 
 ---
 
@@ -776,7 +776,7 @@ A setting is added only when a real operator or tenant decision needs it.
                           code bounds )
 ```
 
-- **Schemas and bounds.** Each key has a Zod schema, a code default and code bounds, in `packages/domain` (ADM-01). A write outside the bounds is rejected with `422 E_SETTING_INVALID`.
+- **Schemas and bounds.** Each key has a Zod schema, a code default and code bounds, in `core/domain` (ADM-01). A write outside the bounds is rejected with `422 E_SETTING_INVALID`.
 - **Workspaces cannot raise limits.** Workspace owners and admins set no limits. Workspace keys that affect cost are bounded by the platform's, for example `workspace.approachesDefault` at most `ai.approaches.max`. Quotas change only through a platform administrator's workspace override, up or down.
 - **One resolution per request.** It runs once and goes on `req.ctx.config`. Jobs pin the effective values at creation, so a change applies to the next job and never changes a running one.
 - **Caching.** An in-process cache of up to 30 s, invalidated sooner by a PostgreSQL `NOTIFY` on change.
@@ -841,7 +841,7 @@ Environment variables, including the proposed M1 ones, are listed in [REPO §5](
 
 **Proposed (M1).** Workspace owners and admins configure their own AI provider in the UI. They choose the provider type and enter its **API endpoint** and **API key**. That workspace's AI jobs then run on their provider account instead of the platform's key. Two provider types are offered: the **Crest gateway** and **OpenAI**, and OpenAI is the one the team uses now. Users never enter or see model information: SystemCraft's internal routes choose the model for each task (§13.3).
 
-The design extends the Day 1 provider split (`packages/llm/src/provider.ts`), which already chooses everything that differs between these two API types in one place: the model routes, the rates card and the token-limit parameter. M1 makes that choice per job, using the workspace's endpoint and key.
+The design extends the Day 1 provider split (`ai/llm/src/provider.ts`), which already chooses everything that differs between these two API types in one place: the model routes, the rates card and the token-limit parameter. M1 makes that choice per job, using the workspace's endpoint and key.
 
 | Concern | M1 rule |
 |---|---|
@@ -911,7 +911,7 @@ Routes are grouped by module. All are under `/api`, JSON, with the existing erro
 
 - Screens talk to the API only. Workers serve no API or WebSocket routes; a worker answers only `/healthz` and `/readyz`, on the internal network.
 - API and workers communicate only through PostgreSQL: rows, the queue and `NOTIFY`.
-- Only `packages/llm` talks to AI providers, and only workers make paid calls. The API makes one free call, the endpoint's model list, when a workspace provider is checked. Every connection to a workspace endpoint passes the endpoint rules of §13.5.
+- Only `ai/llm` talks to AI providers, and only workers make paid calls. The API makes one free call, the endpoint's model list, when a workspace provider is checked. Every connection to a workspace endpoint passes the endpoint rules of §13.5.
 - Only the accounts module's email sender talks to SMTP.
 
 ---
@@ -1134,7 +1134,7 @@ Reviewing the planned (hackathon) documents for this work found these mismatches
 |---|---|---|---|
 | IN-1 | Who renames a workspace: owner and admin, or owner only. This document follows the identity guide (owner only) | [CONTRACTS §11.2](./implementation/CONTRACTS.md#112-planned-routes) `PATCH /api/workspaces/:id` versus the [identity guide](./implementation/modules/07-identity.md)'s permission matrix | IAM-04 |
 | IN-2 | Sign-up names the new workspace "<name>'s workspace", but the welcome step pre-fills "<first name>'s workspace" | [CONTRACTS §11.2](./implementation/CONTRACTS.md#112-planned-routes) `POST /api/auth/signup` versus the [onboarding guide](./implementation/modules/14-onboarding.md)'s first-run journey | IAM-03 or the onboarding welcome slice |
-| IN-3 | The Day 1 Vite dev proxy forwards `/api` without WebSocket support, so live editing at `/api/collab` will not pass through `pnpm dev` | `apps/web/vite.config.ts` on the Day 1 line versus [COL-02](./implementation/modules/12-collaboration.md#col-02) | COL-02 |
+| IN-3 | The Day 1 Vite dev proxy forwards `/api` without WebSocket support, so live editing at `/api/collab` will not pass through `pnpm dev` | `frontend/vite.config.ts` on the Day 1 line versus [COL-02](./implementation/modules/12-collaboration.md#col-02) | COL-02 |
 | IN-4 | `pnpm fixtures:api` and `pnpm llm:try` exist on the Day 1 line but are missing from the script list | [REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration) | The next REPO update |
 | IN-5 | [AGENTS.md](../AGENTS.md) says local environments never hold an LLM key, while the Day 1 `.env.example` allows a developer's own OpenAI key locally (never the team key) | AGENTS.md versus `.env.example` on the Day 1 line | The owner's decision |
 | IN-6 | Which close code a removed member's live connection gets. CONTRACTS §11.3 defines `4401` (not authenticated or another workspace) and `4403` (role lost) but not which one a removal uses. Recommended: `4403` | [CONTRACTS §11.3](./implementation/CONTRACTS.md#113-collaboration-protocol) | COL-02 |

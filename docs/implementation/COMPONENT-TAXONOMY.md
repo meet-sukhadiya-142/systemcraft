@@ -250,11 +250,11 @@ The SystemCraft platform's own observability (pino logs, trace spans, the budget
 | sink | `external.*`, `email.*`, `identity.*` |
 | (no edges) | `cost.only` and `infra.network` components (`observability.*`, `security.*`, `network.*`) attach to nothing; their cost is configured on the node. They are P1/P2: when NAT or VPC endpoints become selectable (P1), add a standalone role to `NodeRole` through a contract change and exempt them from the V5 unreachable warning |
 
-### 3.2 Ordered rule list (`packages/catalog/data/edge-rules.json`)
+### 3.2 Ordered rule list (`core/catalog/data/edge-rules.json`)
 
 An edge is valid when the **first** rule that matches its source role, target role and variant filters also lists the edge's `mode`. `modes[0]` is the default mode when E2's canvas creates the edge. Anything unmatched is `E_EDGE_PAIR`, and the hint names the allowed targets or modes.
 
-There is **one resolver**: `resolveEdgeRule()` in `packages/catalog` ([CONTRACTS.md](./CONTRACTS.md) §3.2). The engine (V3), the canvas, the DSL parser and the fixtures all call it, so they can never disagree. Sync rules out of `entry` are restricted to request clients, which makes the scheduler **async-only** to every destination.
+There is **one resolver**: `resolveEdgeRule()` in `core/catalog` ([CONTRACTS.md](./CONTRACTS.md) §3.2). The engine (V3), the canvas, the DSL parser and the fixtures all call it, so they can never disagree. Sync rules out of `entry` are restricted to request clients, which makes the scheduler **async-only** to every destination.
 
 | # | From → to | Modes (default first) | Variant filter | Example from Appendix B |
 |---|---|---|---|---|

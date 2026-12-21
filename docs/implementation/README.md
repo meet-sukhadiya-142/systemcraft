@@ -42,7 +42,7 @@ Quick references: [failure tests](../index.html#failures) · [base price chart](
 
 **How the six days work.**
 
-1. **Day 1 (first three hours): contracts first.** E4 scaffolds the monorepo and CI; all four freeze `packages/domain` v1 and the package interfaces ([CONTRACTS.md](./CONTRACTS.md)). Mock engine results and fixture LLM responses let the UI and AI streams start immediately without waiting for the engine.
+1. **Day 1 (first three hours): contracts first.** E4 scaffolds the monorepo and CI; all four freeze `core/domain` v1 and the package interfaces ([CONTRACTS.md](./CONTRACTS.md)). Mock engine results and fixture LLM responses let the UI and AI streams start immediately without waiting for the engine.
 2. **Days 1–4: build in parallel on a protected public preview.** The engine and scenarios are real; AI responses come from a labelled fixture transport ("Simulated AI"). Integration happens daily at 18:00 on the preview.
 3. **First approved VPN access (any day): isolated gateway probe.** Once a qualifying upper bound exists (confirmed rates with a confirmed billing bound, or an organiser-enforced hard cap no larger than the $1.00 probe bucket), E3 runs twenty uncached prompts (five per task profile, A§2.2) to learn the gateway's real capabilities (O-2, O-8) and qualify routes without exposing it to the preview. The same run lists the LiteLLM proxy's models and qualifies the best route per task profile (A§2.2). The probe has its own slot (ROADMAP §2).
 4. **Day 5 morning (09:00–14:00):** fixes and one repeat of the overnight `rc-0` suite; deterministic proofs (B4, B10 with G9, property tests, the same 1,000 inputs hashed in Node and Chromium), exports, replay recordings with judge publishing; the `rc-1` candidate commit at 12:30, tagged at 14:00 only if `--suite all` on that exact commit has every CI hard gate present. **Day 5 afternoon:** promote `rc-1` to the pre-staged Crest host (T1) by 15:00; first uncached live AI trials (T-24); T-06; prompt fixes and freeze; **demo recordings** of verified live runs, published for judges and replayed only through an explicit "Replay recorded run" action.
@@ -69,7 +69,7 @@ The eval report states exactly one of the two ([E4-D6-01](./modules/15-evaluatio
 
 ```text
 Browser (judge or engineer)
- ├─ React SPA (apps/web)  ── REST + SSE + WebSocket (HTTPS via Caddy) ──▶  Fastify server (apps/server)
+ ├─ React SPA (frontend)  ── REST + SSE + WebSocket (HTTPS via Caddy) ──▶  Fastify server (backend)
  │   └─ Preview Web Worker: engine + quality (pure)               ├─ ROLE=api: routes, validation, accounts and workspaces, live collaboration, canonical runs, scenarios
  │                                                                ├─ ROLE=worker: pg-boss job runner, AI pipelines, Piscina compute pool
  │                                                                ├─ LLMClient ──HTTPS + custom CA──▶ Hackathon LLM gateway (T1 and probe only)
@@ -83,25 +83,26 @@ Browser (judge or engineer)
 
 | Package | Layer | Owner | One-line responsibility |
 |---|---|---|---|
-| `packages/domain` | Foundation | E4 steward, all leads approve | Zod schemas, TypeScript types, error codes, JSON Pointer helpers |
-| `packages/catalog` | Foundation (data) | E1 (code), E4 (data verification) | Component types, variants (meters, deployments), tiers, capacity and latency registries, swap matrix, move definitions, assumptions, pricing snapshots, the single `PricingProvider` and edge-rule resolver |
-| `packages/knowledge` | Deterministic | E4 (rules, capabilities, predicates, `PolicyContext`, reference systems); E1 and E3 author cards | Family cards, facts, patterns, traits, trait rules, capabilities and their predicates, dimension sets, domain profiles, reference systems, deterministic retrieval |
-| `packages/engine` | Deterministic | E1 | `evaluate()`: canonicalise → validate → resolve → order → propagate → capacity → latency (path witnesses) → cost → verdict → assemble (with the queue timeline) |
-| `packages/quality` | Deterministic | E1 (G5 evaluator), E3 (G0, G6, G7, G8), E4 (G4); G1/G2 live in `engine`, G9/G10 in `optimizer` (A§4.4 layer rules) | Quality gates |
-| `packages/optimizer` | Deterministic | E1 | Sizer (always with an as-built result), move application, policy-aware resumable enumerator, bounds, certificates |
-| `packages/scenarios` | Deterministic | E1 | Surge, scaling, swap, compare, ranking and no-fit action on a pinned basis; generate independent failure inputs for the same engine |
-| `packages/llm` | AI | E3 | `LLMClient` port, decorators, fixture and direct transports, budget ledger hooks |
-| `packages/ai` | AI | E3 | Pipelines (draft, advise, report, architect, review), prompts, context builder, renderer helpers, layout |
-| `packages/collab` | Shared (pure) | E2 (E1 builds the model) | Shared-document schema, projection to and from `ArchitectureDoc`, repair; imports only `domain` and `yjs` (D-32) |
-| `apps/web` | UI | E2 | SPA, canvas, panels, preview worker, exports |
-| `apps/server` | Application | E4 | API role, job runner, SSE, persistence, tracing, budget endpoints |
+| `core/domain` | Foundation | E4 steward, all leads approve | Zod schemas, TypeScript types, error codes, JSON Pointer helpers |
+| `core/catalog` | Foundation (data) | E1 (code), E4 (data verification) | Component types, variants (meters, deployments), tiers, capacity and latency registries, swap matrix, move definitions, assumptions, pricing snapshots, the single `PricingProvider` and edge-rule resolver |
+| `core/knowledge` | Deterministic | E4 (rules, capabilities, predicates, `PolicyContext`, reference systems); E1 and E3 author cards | Family cards, facts, patterns, traits, trait rules, capabilities and their predicates, dimension sets, domain profiles, reference systems, deterministic retrieval |
+| `core/engine` | Deterministic | E1 | `evaluate()`: canonicalise → validate → resolve → order → propagate → capacity → latency (path witnesses) → cost → verdict → assemble (with the queue timeline) |
+| `core/quality` | Deterministic | E1 (G5 evaluator), E3 (G0, G6, G7, G8), E4 (G4); G1/G2 live in `engine`, G9/G10 in `optimizer` (A§4.4 layer rules) | Quality gates |
+| `core/optimizer` | Deterministic | E1 | Sizer (always with an as-built result), move application, policy-aware resumable enumerator, bounds, certificates |
+| `core/scenarios` | Deterministic | E1 | Surge, scaling, swap, compare, ranking and no-fit action on a pinned basis; generate independent failure inputs for the same engine |
+| `ai/llm` | AI | E3 | `LLMClient` port, decorators, fixture and direct transports, budget ledger hooks |
+| `ai/pipelines` | AI | E3 | Pipelines (draft, advise, report, architect, review), prompts, context builder, renderer helpers, layout |
+| `core/collab` | Shared (pure) | E2 (E1 builds the model) | Shared-document schema, projection to and from `ArchitectureDoc`, repair; imports only `domain` and `yjs` (D-32) |
+| `frontend` | UI | E2 | SPA, canvas, panels, preview worker, exports |
+| `backend` | Application | E4 | API role, job runner, SSE, tracing, budget endpoints; a kernel (`src/core/`) and one folder per module (`src/modules/`) |
+| `database` | Data access | E4 (each module owns its schema file) | Drizzle schema per module, client, tenancy helpers, migrations, seed, roles; imported only by the server and tools |
 | `tools/*` | Tools | E1 (`pricing-snapshot` accountable), E4 (`eval`, `docs-gen`, oracle fixtures), E3 (`probe`, `fixtures`) | Offline tools, never shipped in the production bundle |
 
 **Non-negotiable layer rules** (enforced by dependency-cruiser and ESLint in CI from Day 1, see [REPO-AND-STANDARDS.md](./REPO-AND-STANDARDS.md) §3):
 
 - Deterministic packages never import `llm`, `ai`, an app or any I/O module, and never use `Date.now`, `Math.random`, `Math.exp`, `Math.log`, `Math.pow` or `Math.sqrt`. They may import `catalog` (pure, A§4.4 errata 2026-12-18).
-- `apps/web` never imports `ai` or `llm`.
-- Only `packages/llm` talks to the gateway.
+- `frontend` never imports `ai` or `llm`.
+- Only `ai/llm` talks to the gateway.
 - Bundles are passed into pure functions as parameters.
 
 ### 2.3 Environments (A§4.7, D-05)
@@ -234,7 +235,7 @@ These defaults let work start without another meeting. Each can be changed by a 
 | GD-5 | Project visibility per access scope | **Superseded by D-31 (2026-12-21):** projects belong to a workspace, and the seeded samples are global templates copied into the active workspace. Before: Projects belong to the scope that created them; seeded sample projects (`access_scope='sample'`) are read-only for both scopes and "Load a sample" copies one into the caller's scope | Satisfies "knowing an ID is not permission" with one column |
 | GD-6 | Preview hosting provider | Any team-controlled container host with HTTPS, Docker and PostgreSQL 16; E4 chooses on Day 1. No organiser service is assumed | The plan must not depend on unconfirmed services |
 | GD-7 | Allowed edge pairs (V3) | Catalog data `catalog/edge-rules.json` by node role ([COMPONENT-TAXONOMY.md](./COMPONENT-TAXONOMY.md) §3); CI checks that every edge in the Appendix B fixtures is accepted | Keeps V3 data-driven and consistent with the reference systems |
-| GD-8 | Fixture file format | `fixtures/llm/<task>/<scenarioId>/<attempt>.json` with `{match, response, usage, status}` ([LLM: client specification](./modules/09-llm.md#llm-client-specification)) | Deterministic, reviewable synthetic responses |
+| GD-8 | Fixture file format | `ai/fixtures/<task>/<scenarioId>/<attempt>.json` with `{match, response, usage, status}` ([LLM: client specification](./modules/09-llm.md#llm-client-specification)) | Deterministic, reviewable synthetic responses |
 | GD-9 | Component card depth at P0 | One card per palette family, with facts scoped by `variants` and `conditions`. A full 1–5 operational rubric, **scored per variant**, for the variants in P0 swap pairs: RDS PostgreSQL, Aurora, DynamoDB, Fargate, EC2, Lambda, SQS, ALB, NLB, API Gateway HTTP/REST. A profile and ≥ 3 sourced facts for every other family | Fits E1's capacity while giving G8 the facts it needs. Rubric scores belong to a variant, not to a family, so a fact or score can never leak to the wrong option |
 | GD-10 | Ports | Server 3000, Vite dev 5173, PostgreSQL 5432, Caddy 80/443 | Conventional; documented in `.env.example` |
 | GD-11 | ID format | Prefixed random IDs: `prj_`, `ver_`, `run_`, `job_`, `scn_`, `rpt_`, `fnd_`, `thr_`, `msg_`, `spn_`, `trc_`, `cnd_` + 16 base32 chars (crypto-random on the server) | Unguessable, readable in logs; never derived from content (hashes are separate) |
@@ -245,7 +246,7 @@ These defaults let work start without another meeting. Each can be changed by a 
 | GD-16 | General API rate limit (A§12.1 only fixes the AI-job limit) | 300 requests per minute per session (per user and per workspace from [IAM-08](./modules/07-identity.md#iam-08)) across `/api`, excluding SSE streams and health checks; AI jobs keep 10 per 10 minutes per session and per IP (per user, plus 30 per workspace, from IAM-08) | Caps scripted abuse of CPU-heavy engine routes on the public preview; far above interactive use |
 | GD-17 | Job retries, leases and time limits | The `jobs` table is the transactional outbox and the only owner of attempts, leases and the single re-queue. A dispatcher hands `{jobId}` to pg-boss (`singletonKey = jobId`) on two queues (`jobs.llm` concurrency 2, `jobs.alt` concurrency 4), with pg-boss retries disabled. A's lease (60 s, renewed every 20 s, never past the attempt deadline) is kept. A§7.4's and A§10.8's 60 s limit applies **per attempt**, with at most 2 attempts, so a job's window is at most 180 s (ARCHITECTURE errata 2026-12-18, recheck). Every write, renewal and new unit of work runs inside an ownership check (running, attempt, owner, unexpired lease and deadline); requeue and finalisation revoke ownership in the same update; one `finalise()` writes the terminal status with `result` and `done`; the work allowance is charged at dispatch; restarts are reclaimed at once ([Jobs: job system](./modules/08-jobs.md#job-system)) | One retry owner, as A§10.2 requires for model calls; no lost dispatch, no double execution, no write from an expired worker, and a recovered job never does more total work than an uninterrupted one |
 | GD-18 | Content Security Policy detail (A§12.1: `default-src 'self'`, no inline scripts) | `script-src 'self'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:`; `object-src 'none'`; `frame-ancestors 'none'` ([Platform: request pipeline](./modules/01-platform.md#request-pipeline)) | Radix scroll locking and React Flow need inline styles; image export needs `data:`/`blob:`; scripts stay strict |
-| GD-19 | When migrations run | Only as an explicit step (`node dist/db/migrate.js` / `pnpm db:migrate`), never on server start; `/readyz` reports pending migrations | T1 cutover must back up before migrating (A§4.7) |
+| GD-19 | When migrations run | Only as an explicit step (`node dist/core/migrate.js` / `pnpm db:migrate`), never on server start; `/readyz` reports pending migrations | T1 cutover must back up before migrating (A§4.7) |
 | GD-20 | Release image identity | The image ID (`docker image inspect --format '{{.Id}}'`) is the release digest because it survives `docker save`/`load` onto a VPN host; the registry digest is recorded too when a registry is used | T1 may not reach a public registry |
 | GD-21 | Which jobs are `demo`-tagged | Every job created by a `judge` session; team sessions cannot set the tag. The presenter logs in with the judge code | Gives judges' "try it" moments the protected demo reserve (A§15.2) without a client-settable flag |
 | GD-22 | Where the confirmed requirement lives (A§7.6, §10.8 pin it but A§11.4 has no table) | Immutable `requirement_revisions` per project with `projects.requirement_rev`; `PUT /api/projects/:id/requirement`; jobs pin the revision; apply treats a changed revision like a changed head ([CONTRACTS.md](./CONTRACTS.md) §3.7, §5.4, §5.8) | Not part of the engine input hash (it changes gates, never numbers); gives G4, G5, the Architect lock and the reviewer cache key one source of truth |

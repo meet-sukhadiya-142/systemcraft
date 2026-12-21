@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | Publishing a version as a post (snapshot, headline, chosen extras, checks); editing and unpublishing; browsing, viewing and copying; reports and the moderation queue; the community screens |
-| **Paths** | `apps/server/src/community/**`, `apps/server/src/db/schema/community.ts`, `packages/domain/src/schemas/community.ts` (through contract PRs), `apps/web/src/community/**` |
+| **Paths** | `backend/src/modules/community/**`, `database/src/schema/community.ts`, `core/domain/src/schemas/community.ts` (through contract PRs), `frontend/src/features/community/**` |
 | **Not here** | Discussions and reviews inside a workspace ([Requirements](./19-requirements.md)); importing a JSON export ([Editor](./04-editor.md)); the platform administrator role ([Administration](./16-administration.md)) |
 | **Design authority** | D-40 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §11](../../PLATFORM-ARCHITECTURE.md#11-community-posts); [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) |
 

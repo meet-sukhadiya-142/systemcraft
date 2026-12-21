@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | `packages/llm` (port, decorator chain, routes and task profiles, rates cards, cache key, upper-bound reservations, token bounds, fixture and direct transports, the `LLM_PROVIDER` switch), `fixtures/llm/` and `pnpm fixtures:new`, `pnpm llm:try`, `tools/probe` and route qualification, the T-24 live trials, B8 live runs and scoring, the prompt freeze and the published demo recordings |
-| **Paths** | `packages/llm/**`, `fixtures/llm/**`, `tools/probe/**` |
+| **Owns** | `ai/llm` (port, decorator chain, routes and task profiles, rates cards, cache key, upper-bound reservations, token bounds, fixture and direct transports, the `LLM_PROVIDER` switch), `ai/fixtures/` and `pnpm fixtures:new`, `pnpm llm:try`, `tools/probe` and route qualification, the T-24 live trials, B8 live runs and scoring, the prompt freeze and the published demo recordings |
+| **Paths** | `ai/llm/**`, `ai/fixtures/**`, `tools/probe/**` |
 | **Not here** | Prompts and pipelines ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); the ledger, span and cache storage ([Jobs](./08-jobs.md)); the gateway key and host details (never in Git) |
 | **Design authority** | A§10.2, A§2.2, A§10.11–§10.12, D-04, D-05; CONTRACTS §3.7 (`LLMResult`), §3.8 (`RatesCard`), §8; [hackathon2_api_sop.md](../../hackathon2_api_sop.md) |
 
@@ -20,7 +20,7 @@
 | What | Contract | Used by |
 |---|---|---|
 | `LLMClient.call<T>({ task, schema, messages, projectId, contextHash, promptVersion, retrievalManifest })` | CONTRACTS §8 | AI assistant, AI decisions |
-| Fixture transport and the fixture library (`fixtures/llm/<task>/<scenarioId>/<attempt>.json`) | GD-8, CONTRACTS §10 check 1 | Every AI module, CI and the preview |
+| Fixture transport and the fixture library (`ai/fixtures/<task>/<scenarioId>/<attempt>.json`) | GD-8, CONTRACTS §10 check 1 | Every AI module, CI and the preview |
 | Rates, bounds and routes per task profile | CONTRACTS §3.8 `RatesCard` | Jobs (ledger), Platform (`--check-config`) |
 
 **Consumes**
@@ -43,7 +43,7 @@
 | Slice | Title | Assignee | Estimate | Due | Status | Was |
 |---|---|---|---|---|---|---|
 | [LLM-01](#llm-01) | AI and job contract review | E3 | 1 h | D1 | landed (Day 1 line) | E3-D1-01 |
-| [LLM-02](#llm-02) | `packages/llm`: port, decorators and transports | E3 | 3 h | D1 | landed (Day 1 line) | E3-D1-02 |
+| [LLM-02](#llm-02) | `ai/llm`: port, decorators and transports | E3 | 3 h | D1 | landed (Day 1 line) | E3-D1-02 |
 | [LLM-03](#llm-03) | Fixture library v1 | E3 | 2 h | D1 | landed (Day 1 line) | E3-D1-03 |
 | [LLM-04](#llm-04) | Build and run the isolated O-2/O-8 probe and route qualification | E3 | 1 h | any day | planned | E3-PROBE-01 |
 | [LLM-05](#llm-05) | Probe findings and route decision | E3 | 2 h | D5 12:30 | planned | E3-D5A-02 |
@@ -65,7 +65,7 @@
 The only package that talks to a model, the isolated probe and the synthetic fixtures.
 
 ```text
-packages/llm/src/
+ai/llm/src/
   port.ts             LLMClient interface; LLMResult<T> (CONTRACTS §3.7)
   client.ts           decorator chain: authorise → route → trace → exact cache → attempts(reserve, timeout, transport) → parse → result
   routes.ts           MODEL_ROUTES parsing (task → {primary, fallback}), task profiles (A§2.2), output-token caps per task (A§10.2, client specification below)
@@ -76,12 +76,12 @@ packages/llm/src/
                       canonical messages, tool definitions, bundle digests, run/comparison refs, retrieval manifest
   budget.ts           upper-bound reservation (client specification, below), reserve/settle/release via the ledger port with {jobId, attempt, task}
   tokens.ts           input-token upper bound: the route's tokenizer if available, else UTF-8 bytes + protocol overhead (client specification, below)
-  transports/fixture.ts   fixtures/llm/<task>/<scenarioId>/<attempt>.json matcher; E_FIXTURE_MISSING
+  transports/fixture.ts   ai/fixtures/<task>/<scenarioId>/<attempt>.json matcher; E_FIXTURE_MISSING
   transports/direct.ts    openai SDK, baseURL + key + CA from env; strict schema when supported, JSON-only fallback when not
   provider.ts         LLM_PROVIDER: gateway (rates.json, MODEL_ROUTES) or OpenAI for local testing (rates.openai.json,
                       OPENAI_MODEL_ROUTES, max_completion_tokens); nothing else branches on the provider
 tools/probe/          bounded O-2/O-8 runner (APP_ENV=spike only), built in LLM-04 (was E3-PROBE-01)
-fixtures/llm/         versioned synthetic responses (GD-8)
+ai/fixtures/          versioned synthetic responses (GD-8)
 ```
 
 <a id="llm-client-specification"></a>
@@ -110,9 +110,9 @@ fixtures/llm/         versioned synthetic responses (GD-8)
 | Cache | Exact key (§2 `cache-key.ts`); only admitted (validated) content is reusable; rejected attempts are diagnostics; no semantic reuse; a provider prompt cache, if any, is never assumed to be free or deterministic. The cache is **not** the demo mechanism: replays use explicit recordings ([CONTRACTS.md](../CONTRACTS.md) §5.13) |
 | Results | `refused`, `incomplete` (truncated), `invalid` (schema), `blocked` (budget/context/rates), `error` (transport) are distinct; never parse a partial plan or execute tools on a refused/incomplete response |
 
-**Fixture transport [GD-8].** `fixtures/llm/<task>/<scenarioId>/<attempt>.json` = `{ "match": { "task": "…", "scenarioId": "…", "promptVersion": "…" }, "status": "ok" | "refused" | "incomplete" | "invalid" | "error", "response": <task output JSON or raw text>, "usage": {"inputTokens": n, "outputTokens": n} | null }`.
+**Fixture transport [GD-8].** `ai/fixtures/<task>/<scenarioId>/<attempt>.json` = `{ "match": { "task": "…", "scenarioId": "…", "promptVersion": "…" }, "status": "ok" | "refused" | "incomplete" | "invalid" | "error", "response": <task output JSON or raw text>, "usage": {"inputTokens": n, "outputTokens": n} | null }`.
 
-- **Routing a job to a fixture.** The pipeline passes `scenarioId` through job tags (`fixture:<id>`), which the server sets at submission from `fixtures/llm/index.json`. You maintain the index; E4 implements the lookup ([Jobs: job system](./08-jobs.md#job-system)).
+- **Routing a job to a fixture.** The pipeline passes `scenarioId` through job tags (`fixture:<id>`), which the server sets at submission from `ai/fixtures/index.json`. You maintain the index; E4 implements the lookup ([Jobs: job system](./08-jobs.md#job-system)).
   - Text inputs map by `text:<SHA-256 of the normalised text>`.
   - Jobs without text map by `<kind>:<inputHash of the pinned version>`, then `<kind>:default`.
   - Anything else becomes `fixture:unknown`.
@@ -137,7 +137,7 @@ Review [CONTRACTS.md](../CONTRACTS.md) §3.6–§3.8 (knowledge, AI artefacts, j
 
 <a id="llm-02"></a>
 <a id="e3-d1-02"></a>
-### LLM-02 · `packages/llm`: port, decorators and transports (3 h)
+### LLM-02 · `ai/llm`: port, decorators and transports (3 h)
 
 *Was E3-D1-02 · assignee E3 · landed on the Day 1 line*
 

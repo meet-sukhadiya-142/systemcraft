@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | `packages/scenarios`, `packages/optimizer` (sizer, moves, enumerator, bounds, G9 certificates, G10 alternatives), the shared `apigw_to_alb` predicate, scenario and search-record routes, `alternatives` and `continue` jobs; in the web app, the scenario bar, bottleneck banner, scale and swap dialogs, compare view and failure controls |
-| **Paths** | `packages/scenarios/**`, `packages/optimizer/**`, `packages/knowledge/src/predicates/apigw-to-alb.ts` (with Knowledge), `apps/server/src/{services/basis.ts, services/scenarios.ts, services/search.ts, http/routes/scenarios.ts, http/routes/search.ts}`, `apps/web/src/{scenarios/, compare/}` |
+| **Owns** | `core/scenarios`, `core/optimizer` (sizer, moves, enumerator, bounds, G9 certificates, G10 alternatives), the shared `apigw_to_alb` predicate, scenario and search-record routes, `alternatives` and `continue` jobs; in the web app, the scenario bar, bottleneck banner, scale and swap dialogs, compare view and failure controls |
+| **Paths** | `core/scenarios/**`, `core/optimizer/**`, `core/knowledge/src/predicates/apigw-to-alb.ts` (with [Knowledge](./06-knowledge.md)), `backend/src/modules/scenarios/**` (basis, scenario sets, searches), `database/src/schema/scenarios.ts`, `frontend/src/features/scenarios/**` (scenario bar, compare) |
 | **Not here** | The engine itself ([Engine](./03-engine.md)); the Architect's LLM agent and its explanation ([AI decisions](./13-ai-decisions.md)); the job runner ([Jobs](./08-jobs.md)) |
 | **Design authority** | A§9 (all), A§9.8 sizer, A§10.8 search and certificates, A§2.7; CONTRACTS §3.4, §3.5, §5.7, §5.12, §8 |
 
@@ -67,12 +67,12 @@
 Scenario functions, the optimizer and the one shared ALB eligibility predicate, which lives in `knowledge` but is authored here.
 
 ```text
-packages/scenarios/src/   surge.ts, scaling.ts, swap.ts (type, queueWorker), compare.ts, eligibility.ts (PolicyContext), rank.ts,
+core/scenarios/src/       surge.ts, scaling.ts, swap.ts (type, queueWorker), compare.ts, eligibility.ts (PolicyContext), rank.ts,
                           nofit.ts (A§9.7.1); failure diagnostics reuse EngineInput and evaluate (no IDs, no clock)
-packages/optimizer/src/   moves/<moveId>.ts (incl. apigw_to_alb.ts), apply-move.ts (new edges via edgeId()), sizer/size-all.ts,
+core/optimizer/src/       moves/<moveId>.ts (incl. apigw_to_alb.ts), apply-move.ts (new edges via edgeId()), sizer/size-all.ts,
                           space/declare.ts (presets i1_ingress, b10_01), enumerate/enumerate.ts (policy-aware, resumable),
                           bounds/{capacity,latency,cost}.ts, certificate/g9.ts, alternatives/g10.ts
-packages/knowledge/src/predicates/apigw-to-alb.ts   the one shared ALB eligibility predicate (you author it, E4 reviews; pure)
+core/knowledge/src/predicates/apigw-to-alb.ts       the one shared ALB eligibility predicate (you author it, E4 reviews; pure)
 ```
 
 ## 7. Slice specifications
@@ -104,7 +104,7 @@ packages/knowledge/src/predicates/apigw-to-alb.ts   the one shared ALB eligibili
 *Split from E4-D3-04 (the rest: [ONB-02](./14-onboarding.md#onb-02), [KNW-04](./06-knowledge.md#knw-04)) · assignee E4 · due D3*
 
 - **Scenario routes.** [CONTRACTS.md](../CONTRACTS.md) §5.7: surge, scaling, swap, compare and `GET /api/scenarios/:id`. Each route:
-  1. resolves the `BasisRequest` into a stored `ScenarioBasis` (`services/basis.ts`);
+  1. resolves the `BasisRequest` into a stored `ScenarioBasis` (`backend/src/modules/scenarios/basis.ts`);
   2. builds the `PolicyContext`;
   3. runs E1's pure function in the pool;
   4. stores each option's run deduplicated by input hash;
@@ -174,7 +174,7 @@ Limit the manual menu to the three brief swaps and gateway → ALB. REST → HTT
   - **Eligibility first.** Check eligibility **before** rewriting, through `evaluatePredicate` with the pinned `PolicyContext`. A blocked target stays visible with `patch: null`, `input: null` and a `BlockedOption`: the rule and fact IDs, the attempted target and the requirement revision that blocked it.
   - **Type swaps** map configuration by rule: item size, consistency, capacity mode, Lambda at 512 MB with duration = the larger of the chart's 28 ms and cpuMs ÷ memory share (A§5.13).
   - **Structural `queueWorker`** (edge form only): insert a queue, worker and DLQ and make the edge async; the caller receives an acknowledgement, not completion.
-  - **`apigw_to_alb`.** One shared eligibility predicate (`packages/knowledge/src/predicates/apigw-to-alb.ts`) and one rewrite (`optimizer/moves/apigw_to_alb.ts`, used through `applyMove`). Both are shared by the swap dialog, COST-08, the no-fit selector and the Architect.
+  - **`apigw_to_alb`.** One shared eligibility predicate (`core/knowledge/src/predicates/apigw-to-alb.ts`) and one rewrite (`optimizer/moves/apigw_to_alb.ts`, used through `applyMove`). Both are shared by the swap dialog, COST-08, the no-fit selector and the Architect.
     - **Existing ALB:** remove only the gateway and its outgoing hop and retarget the incoming edge to the immediate successor. Routing, payload, policies and intermediate controls are preserved (I1 → `client → lb → app`; B.3 → `cdn → waf → room → lb → checkout`), and the existing ALB is reused and charged once.
     - **No ALB:** add one catalog ALB with a valid listener, reachability and scheme.
     - **Blocked** when usage plans, API keys, authorisers, request validation, gateway caching or per-client throttling are required.

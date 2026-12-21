@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | Users and password sign-in, server-side sessions, workspaces (tenants), memberships and roles, invitations, the request context every route uses, tenant scoping and PostgreSQL row-level security, per-user and per-workspace limits, the audit trail; the sign-in, sign-up, invitation, workspace-switcher and members screens. The Day 1 access-code session moves here: the judge code becomes a guest session, the team code a sign-up gate |
-| **Paths** | `apps/server/src/identity/` (routes, services, password hashing, session store, `requireProject`, `withTenant`), `apps/server/src/security/access.ts`, `apps/server/src/http/routes/session.ts`, `apps/server/src/db/schema/identity.ts`, `apps/web/src/identity/`, `packages/domain/src/schemas/identity.ts` (through contract PRs) |
+| **Paths** | `backend/src/modules/identity/**` (routes, services, password hashing, session store, the access plugin, `requireProject`), `database/src/tenant.ts` (`withTenant`, `withSystem`), `database/src/schema/identity.ts`, `backend/test/isolation/` (the T-25 suite), `frontend/src/features/identity/**`, `core/domain/src/schemas/identity.ts` (through contract PRs) |
 | **Not here** | The first-run journey ([Onboarding](./14-onboarding.md)); live co-editing ([Collaboration](./12-collaboration.md)); LLM spend accounting itself ([Jobs](./08-jobs.md), [LLM](./09-llm.md)), to which this module only adds the workspace |
 | **Design authority** | D-31 in [A§1.3](../../ARCHITECTURE.md#13-decision-register), [A§7.9](../../ARCHITECTURE.md#79-identity-tenancy-and-collaboration), A§12.1; [CONTRACTS §11](../CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) |
 
@@ -34,7 +34,7 @@
 ## 3. Working independently
 
 - **The seam lands first.** [IAM-02](#iam-02) maps the Day 1 access-code sessions to two system workspaces (Team, Judges) and gives every request a `req.ctx`. From then on, every module reads `req.ctx.workspace` instead of the access scope, and nothing waits for accounts.
-- Screens are built against the fixtures from [IAM-01](#iam-01) (`fixtures/api/me.*.json`, `workspaces.*.json`, `invitations.*.json`).
+- Screens are built against the fixtures from [IAM-01](#iam-01) (`core/domain/fixtures/api/me.*.json`, `workspaces.*.json`, `invitations.*.json`).
 - A route in another module touches identity code in one place only: its `requireProject` call. The isolation suite ([IAM-06](#iam-06)) covers every such route, so a missing check fails CI.
 
 ## 4. Slices
@@ -121,12 +121,12 @@
 
 *New in the module-wise plan · assignee E4 · due D2*
 
-A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
+A contract PR: `core/domain`, fixtures and CONTRACTS.md only.
 
 - **What.**
-  - `packages/domain/src/schemas/identity.ts`: `User`, `Workspace` (`kind: 'standard' | 'demo'`), `Role` (`owner | admin | editor | viewer`), `Membership`, `Invitation` (never the token), `SessionInfo` (`kind: 'user' | 'guest'`), `Me`, `AuditEvent`, and the request and response schemas of [CONTRACTS §11.2](../CONTRACTS.md#112-planned-routes).
+  - `core/domain/src/schemas/identity.ts`: `User`, `Workspace` (`kind: 'standard' | 'demo'`), `Role` (`owner | admin | editor | viewer`), `Membership`, `Invitation` (never the token), `SessionInfo` (`kind: 'user' | 'guest'`), `Me`, `AuditEvent`, and the request and response schemas of [CONTRACTS §11.2](../CONTRACTS.md#112-planned-routes).
   - Error codes `E_INVALID_CREDENTIALS` (401), `E_EMAIL_TAKEN` (409), `E_WEAK_PASSWORD` (422), `E_INVITE_INVALID` (404), `E_FORBIDDEN_ROLE` (403), `E_LAST_OWNER` (409) and `E_WORKSPACE_QUOTA` (429); ID prefixes `usr_`, `wsp_`, `mbr_`, `inv_`, `ses_` and `aud_` added to GD-11.
-  - Fixtures: `fixtures/api/me.user.json`, `me.guest.json`, `workspaces.list.json`, `workspace.members.json`, `invitation.preview.json` and one sample per new error code.
+  - Fixtures: `core/domain/fixtures/api/me.user.json`, `me.guest.json`, `workspaces.list.json`, `workspace.members.json`, `invitation.preview.json` and one sample per new error code.
   - Move the identity types from CONTRACTS §11 into §2–§4 as they become real; routes and DDL move with IAM-02 to IAM-05.
 - **Acceptance.** Contract checks 1–3 pass with the new fixtures, and [IAM-07](#iam-07) and [ONB-05](./14-onboarding.md#onb-05) can be built from these fixtures alone.
 
@@ -136,7 +136,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 *New in the module-wise plan · assignee E4 · due D2*
 
 - **What.**
-  - **Migration.** A `workspaces` table with two system workspaces, Team (`standard`) and Judges (`demo`); `projects.workspace_id` (not null, foreign key), backfilled from `access_scope`; the seeded samples become templates (`workspace_id` null, `is_template` true). Update the CONTRACTS §9 DDL and `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts` in the same PR (contract check 13), as every later table in this scope does.
+  - **Migration.** A `workspaces` table with two system workspaces, Team (`standard`) and Judges (`demo`); `projects.workspace_id` (not null, foreign key), backfilled from `access_scope`; the seeded samples become templates (`workspace_id` null, `is_template` true). Update the CONTRACTS §9 DDL and `TABLE_COUNT` in `database/test/schema-contract.test.ts` in the same PR (contract check 13), as every later table in this scope does.
   - **Context.** The access plugin sets `req.ctx` on every request. Day 1 access-code sessions map to Team or Judges with the `editor` role.
   - **Helpers.** `requireProject(ctx, projectId, action)` and `withTenant(ctx, fn)`. Switch every existing route and job from `access_scope` to `ctx.workspace`: the project list, open and rename, versions, runs, scenarios, jobs, SSE, traces, recordings and import. A template copy goes into the caller's workspace.
 - **Tests.** A Team session cannot list, open or stream a Judges project (404). The list is scoped. Templates are listed for both and copied into the caller's workspace. The Day 1 end-to-end suite passes unchanged.
@@ -194,7 +194,7 @@ A contract PR: `packages/domain`, fixtures and CONTRACTS.md only.
 - **What.**
   - Enable row-level security on `projects` and on every project-scoped table, with the policies in [CONTRACTS §11.4](../CONTRACTS.md#114-planned-tables).
   - `withSystem(fn)` for the job dispatcher, sweeper and boot reclaim only. The job runner sets the job's own workspace before it runs the pipeline.
-  - The application's database role stops owning the tables (migration and grants; `infra/initdb` updated).
+  - The application's database role stops owning the tables (migration and grants; `database/init` updated).
 - **Tests (T-25).** An isolation suite creates two workspaces with one project each. For every route with an ID, every SSE stream, the live document, job results, findings, traces, the LLM cache and recording replay, a member of A gets 404 for B's resource. A raw query under A's context returns no row of B, and a job of B runs under B's context.
 - **Acceptance.** T-25 is green in CI and listed as a hard gate.
 

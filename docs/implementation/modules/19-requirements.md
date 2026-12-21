@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | Requirement documents (sections on top of `requirement_revisions`), requirement ownership, clarifying questions, review requests and responses, discussion threads and comments, architecture approvals, the "Needs my review" list and their screens |
-| **Paths** | `apps/server/src/requirements/**`, `apps/server/src/db/schema/requirements.ts`, `packages/domain/src/schemas/requirements.ts` (through contract PRs), `apps/web/src/requirements/**` |
+| **Paths** | `backend/src/modules/requirements/**`, `database/src/schema/requirements.ts`, `core/domain/src/schemas/requirements.ts` (through contract PRs), `frontend/src/features/requirements/**` |
 | **Not here** | Extraction and the G0 cross-check of requirement text ([AI assistant](./10-ai-assistant.md)); generating approaches ([Approaches](./20-approaches.md)); editing the diagram together ([Collaboration](./12-collaboration.md)); node comments (COL-08, P1) |
 | **Design authority** | D-38 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §6](../../PLATFORM-ARCHITECTURE.md#6-requirements-and-design-review-workflow); [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) |
 
@@ -30,7 +30,7 @@
 |---|---|---|---|
 | `requireProject`, members, roles | [Identity](./07-identity.md) | CONTRACTS §11 | M1 entry criteria |
 | `requirement_revisions`, versions and their canonical runs | [Editor](./04-editor.md), [Engine](./03-engine.md) | CONTRACTS §9 | Existing |
-| G0 gaps and conflicts | [AI assistant](./10-ai-assistant.md) | A§10.5 | Fixture gaps in `fixtures/api/questions.*.json` |
+| G0 gaps and conflicts | [AI assistant](./10-ai-assistant.md) | A§10.5 | Fixture gaps in `core/domain/fixtures/api/questions.*.json` |
 | Workspace policies (`approverRoles`, `viewersCanComment`) and feature flags | [Administration](./16-administration.md) | PLATFORM §13.4 | The code defaults of ADM-02 |
 
 ## 3. Working independently
