@@ -16,7 +16,7 @@ E1–E4 are still the people. Each module has one **owner**, accountable for its
 
 ## 2. Module map
 
-Modules are numbered in **implementation order**: foundation first, then each module after the modules it builds on. Each owner's modules are also numbered in the order that owner works on them in the [roadmap](../ROADMAP.md). The guides use the same numbers (`01-platform.md` … `15-evaluation.md`).
+Modules are numbered in **implementation order**: foundation first, then each module after the modules it builds on. Each owner's modules are also numbered in the order that owner works on them in the [roadmap](../ROADMAP.md). The guides use the same numbers (`01-platform.md` … `21-community.md`). Modules 01–15 are the hackathon plan. **Modules 16–21 are proposed for platform milestone M1, after the hackathon** ([platform architecture](../../PLATFORM-ARCHITECTURE.md), D-34–D-43), and nothing in them is scheduled before `release-1`.
 
 | # | Module | Code | Owner | Area | Builds on | What it covers |
 |---|---|---|---|---|---|---|
@@ -35,6 +35,12 @@ Modules are numbered in **implementation order**: foundation first, then each mo
 | 13 | [AI decisions](./13-ai-decisions.md) | AID | E3 | Intelligence | 08, 10, 11 | Decision report (G8), AI Architect with the enumerator, reviewer R1, with panels |
 | 14 | [Onboarding](./14-onboarding.md) | ONB | E2 | Workspace | 04, 07, 10, 11 | Welcome and workspace set-up, start screen and templates, guided tour, checklist, judge quick start |
 | 15 | [Evaluation and release](./15-evaluation.md) | EVR | E4 | Quality | All of them | Oracle and goldens, B-sets, eval harness and release gates, judge path, rehearsals, report, submission |
+| 16 | [Administration and configuration](./16-administration.md) | ADM | E4 | Platform (M1) | 01, 07, 08 | Settings and their resolver, feature availability, model routing, usage limits and metering, the platform administrator and workspace lifecycle |
+| 17 | [Accounts and recovery](./17-accounts.md) | ACC | E4 | Platform (M1) | 07, 16 | Email port, password recovery, email verification, profile, password and email changes, account deletion and export |
+| 18 | [Scale and operations](./18-operations.md) | OPS | E4 | Platform (M1) | 01, 08, 16 | Worker role, fair dispatch, admission control, provider limiter, metrics and alerts, load tests, backups and migration safety |
+| 19 | [Requirements and design review](./19-requirements.md) | REQ | E2 | Platform (M1) | 04, 07, 10, 16 | Requirement documents and owners, clarifying questions, review requests, discussion threads, approvals |
+| 20 | [Architecture approaches and optimisation](./20-approaches.md) | APR | E3 | Platform (M1) | 03, 06, 08, 10, 11, 13, 18, 19 | Approach sets from distinct pattern sets, the deterministic trade-off matrix, optimising shared designs, lineage |
+| 21 | [Community posts](./21-community.md) | CMY | E2 | Platform (M1) | 04, 16, 17, 20 | Publishing verified designs as immutable posts, browsing, copying, reports and moderation |
 
 The numbers set the reading and build order, **not a waiting order**. Every module starts on its roadmap day against contracts and fixtures ([§3](#3-how-modules-depend-on-each-other)). Branches, commit scopes and code folders use the module name without the number, for example `engine/eng-08-queue-fluid` and `feat(engine): …`.
 
@@ -59,6 +65,10 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 | Request context, workspaces and roles | Identity | Every server module; Editor, Collaboration, Onboarding | [CONTRACTS §11](../CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) | Access-code sessions mapped to the Team and Judges workspaces; `fixtures/api/me.*.json` |
 | Shared document and presence | Collaboration | Editor (store), Results (preview), Jobs (apply) | CONTRACTS §11 | The single-user document writer the store has today |
 | Onboarding state and templates | Onboarding | Editor (start screen), Identity (screens) | CONTRACTS §11 | `fixtures/api/onboarding.*.json` |
+| Effective settings, feature flags, usage checks (M1) | Administration | Every server module | [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) | Code defaults: the resolver returns today's values |
+| Admission control, fair dispatch, provider limiter (M1) | Operations | Jobs, LLM, Approaches | CONTRACTS §12 | Today's per-process limits |
+| Requirement documents, questions, approvals (M1) | Requirements | AI assistant, Approaches, Editor (history), Community | CONTRACTS §12 | `fixtures/api/requirements.*.json`, `questions.*.json` |
+| Approach sets and the trade-off matrix (M1) | Approaches | Requirements (reviews), Community (headline), web screens | CONTRACTS §12 | `fixtures/api/approach-set.*.json` |
 
 ## 4. Working rules
 
@@ -126,6 +136,12 @@ Only through these seams. Each has a committed fixture, so the consumer starts o
 | `apps/web/src/{workers/, results/, run-inspector/}` | Results (E2) |
 | `packages/collab/`, `apps/server/src/collab/`, `apps/web/src/collab/` | Collaboration (E2) |
 | `apps/web/src/onboarding/`, `apps/server/src/onboarding/`, `apps/server/seed/` | Onboarding (E2) |
+| `apps/server/src/admin/`, `apps/web/src/admin/`, `tools/admin/` | Administration (E4), M1 |
+| `apps/server/src/accounts/`, `apps/web/src/account/` | Accounts (E4), M1 |
+| `apps/server/src/ops/`, `apps/server/src/jobs/dispatch/`, `packages/llm/src/limiter/`, `tools/load/`, `infra/backup/` | Operations (E4; Jobs and LLM owners also review their folders), M1 |
+| `apps/server/src/requirements/`, `apps/web/src/requirements/` | Requirements (E2), M1 |
+| `apps/server/src/approaches/`, `apps/web/src/approaches/`, `packages/ai/src/pipelines/approaches.ts`, `packages/knowledge/src/patterns/`, `packages/scenarios/src/approach-matrix.ts` | Approaches (E3; Knowledge and Scenarios owners also review their folders), M1 |
+| `apps/server/src/community/`, `apps/web/src/community/` | Community (E2), M1 |
 | `packages/knowledge/`, `packages/quality/src/{g4, g5}/` | Knowledge (E4; card authors and the `apigw-to-alb` predicate's author also review) |
 | `packages/llm/`, `fixtures/llm/`, `tools/probe/` | LLM (E3) |
 | `packages/ai/`, `packages/quality/src/{g0, g6, g7, g8}/`, `apps/web/src/ai/` | AI assistant and AI decisions (E3) |
@@ -265,3 +281,61 @@ Every task from the former per-developer guides is now a slice. Its old anchor s
 2. **Resolve the documents.** If this module plan is already on `main`, the Day 1 pull request conflicts on the plan's documents. Keep the module guides and the [roadmap](../ROADMAP.md), and accept the deletion of the four developer guides and `DAILY-PLAN.md`: their Day 1 text is already carried into the module guides. In `AGENTS.md` and [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md), keep the module workflow and ownership sections and take the Day 1 line's state and command updates.
 3. **Start from `main`.** Delete the day branches once merged. Every new slice starts from `main` ([§4.2](#42-branches-and-merging)), and [PLT-08](./01-platform.md#plt-08) lands first on D2 so that modules stop sharing schema and route files.
 4. Slices marked "landed (Day 1 line)" become `done` once that merge is on `main`.
+
+## 8. Platform requirements by module
+
+Each module guide documents its purpose, scope, interfaces (dependencies), data, routes, tests and acceptance criteria. Platform milestone M1 adds cross-cutting requirements for every module, listed here in one place. Modules 16–21 cover all of these again in full in their own guides (section 6, "Design"). The rules behind each column are in [PLATFORM §3](../../PLATFORM-ARCHITECTURE.md#3-authentication-and-authorisation) (access), [§4](../../PLATFORM-ARCHITECTURE.md#4-multi-tenancy) (isolation), [§13](../../PLATFORM-ARCHITECTURE.md#13-configuration) (configuration) and [CONTRACTS §4, §12.6](../CONTRACTS.md#126-errors-ids-and-job-kinds) (errors).
+
+**Access and isolation**
+
+| # | Module | Authentication and authorisation | Tenant isolation |
+|---|---|---|---|
+| 01 | Platform | Runs the access plugin, the Origin check and security headers for every route; health routes are public | Database roles without `BYPASSRLS`; the `withTenant` transaction helper |
+| 02 | Catalog | Catalog routes need a signed-in user | Global, read-only data; no tenant rows |
+| 03 | Engine | Runs need editor+; reading runs needs any member | `engine_runs` by project, under RLS |
+| 04 | Editor | `requireProject` on every project route; viewers are read-only | Projects carry `workspace_id`; versions are reached through the project |
+| 05 | Results | Browser only, no routes | Shows only what the API returned |
+| 06 | Knowledge | Findings routes go through `requireProject` | Findings by project; the knowledge bundle is global |
+| 07 | Identity | Owns sign-in, sessions, roles and the guards | Owns RLS and the isolation suite (T-25, M-01) |
+| 08 | Jobs | Creating jobs needs editor+; streams are authorised per project | Jobs by project, plus `workspace_id` in M1; events reached through the job |
+| 09 | LLM | No routes; only workers call the gateway | Prompts, cache and traces by project |
+| 10 | AI assistant | Drafts and Advisor questions need editor+; reading needs any member | Context only from the authorised project |
+| 11 | Scenarios | Scenario routes per project role | Sets and searches by project |
+| 12 | Collaboration | Authorised at WebSocket upgrade; viewers are read-only | One room per project; closed on membership change |
+| 13 | AI decisions | Report, Architect and review jobs need editor+ | Jobs and reports by project |
+| 14 | Onboarding | Progress per user; guests read only | Progress by user and workspace |
+| 15 | Evaluation | Offline tools; no product routes | Synthetic data only |
+| 16 | Administration | Platform admin routes; workspace settings written by owner or admin | Settings and usage by workspace under RLS; admin routes return metadata only |
+| 17 | Accounts | Public token routes (rate-limited); the user's own account | Platform data; each user reaches only their own |
+| 18 | Operations | Admin job monitor; `/metrics` on the internal network only | Fairness and limits by workspace; metrics carry no content |
+| 19 | Requirements | Per the permission matrix; viewers may comment (setting) | Every row by project, under RLS |
+| 20 | Approaches | Starting and applying need editor+; reading needs any member | Every row by project, under RLS |
+| 21 | Community | Signed-in users read; publishing follows a workspace policy | Cross-workspace copies only; no reference back to tenant rows |
+
+**Configuration, errors and M1 changes**
+
+| # | Module | Configuration it reads in M1 | Errors it must handle | Changes in M1 (slice) |
+|---|---|---|---|---|
+| 01 | Platform | Environment (REPO §5), plus `ROLE` and `WORKER_CONCURRENCY` | Refuses to start on a bad environment; one error envelope | Worker role packaging ([OPS-01](./18-operations.md#ops-01)) |
+| 02 | Catalog | Bundles pinned at startup | Bundle digest mismatch | None |
+| 03 | Engine | Graph limits are code constants | `Issue[]`, `E_ENGINE_TIMEOUT`, `503 E_BUSY` when the pool is full | Pool backpressure ([OPS-02](./18-operations.md#ops-02)) |
+| 04 | Editor | `usage.projects`, `features.*` | `E_HEAD_CHANGED`, `E_STALE_PARENT`, `422` on import, `E_USAGE_LIMIT` | Origins `ai_approach` and `community_copy`; approval badges ([REQ-06](./19-requirements.md#req-06)) |
+| 05 | Results | None | Preview issues | Matrix cells open Explain this number ([APR-05](./20-approaches.md#apr-05)) |
+| 06 | Knowledge | None at runtime | G4 and G5 findings | `selectPatternSets` ([APR-02](./20-approaches.md#apr-02)) |
+| 07 | Identity | `auth.*` | `E_INVALID_CREDENTIALS`, `E_FORBIDDEN_ROLE`, `E_LAST_OWNER`, `E_WORKSPACE_SUSPENDED` | Platform role guard ([ADM-03](./16-administration.md#adm-03)); IAM-09 scheduled in M1 |
+| 08 | Jobs | `jobs.<kind>.maxDurationSec`, `limits.*` | `E_JOB_STATE`, `E_IDEMPOTENCY_CONFLICT`, `E_QUEUE_FULL`, `E_BUSY`, `E_GATEWAY_UNAVAILABLE` after deferral | Fair dispatch and queue events ([OPS-02](./18-operations.md#ops-02)); provider deferral ([OPS-03](./18-operations.md#ops-03)); continue jobs after answers ([REQ-03](./19-requirements.md#req-03)) |
+| 09 | LLM | `ai.routes`, `llm.*`, provider limits | Refusal, truncation, transport errors; provider `429` | Routes from settings ([ADM-05](./16-administration.md#adm-05)); shared limiter ([OPS-03](./18-operations.md#ops-03)) |
+| 10 | AI assistant | None new; paid calls stop when `ai.dailyCostCapMicroUsd` is 0 | G0–G7 failures, the template fallback | Clarifying questions ([REQ-03](./19-requirements.md#req-03)); steps reused by approach sets ([APR-03](./20-approaches.md#apr-03)) |
+| 11 | Scenarios | `limits.scenarioConcurrencyPerUser`, `simulation.architectSearchSec` | Incomplete searches, `E_BUSY` | `approachMatrix` ([APR-04](./20-approaches.md#apr-04)) |
+| 12 | Collaboration | `limits.collabEditorsPerProject` | Close codes 4401, 4403, 4413 | The COL-08 relay before a second API process |
+| 13 | AI decisions | `simulation.architectSearchSec` | G8 and G9 statuses | Optimising shared versions ([APR-06](./20-approaches.md#apr-06)) |
+| 14 | Onboarding | `features.*`: steps for disabled features are skipped | Missing anchors skip steps | None (D-33 unchanged) |
+| 15 | Evaluation | Offline suites never run on production workers | Blocked thresholds are reported as blocked | M-01–M-10 evidence ([OPS-05](./18-operations.md#ops-05)) |
+| 16 | Administration | Defines the configuration model | `E_SETTING_INVALID`, `E_LAST_PLATFORM_ADMIN`, `E_USAGE_LIMIT` | New module |
+| 17 | Accounts | `auth.*`, email environment variables | `E_TOKEN_INVALID`, `E_EMAIL_NOT_VERIFIED`, `E_WEAK_PASSWORD` | New module |
+| 18 | Operations | `limits.*`, `jobs.*` | `E_QUEUE_FULL`, `E_BUSY`, provider `429` and circuit states | New module |
+| 19 | Requirements | `workspace.approverRoles`, `workspace.viewersCanComment`, feature flags | `E_STALE_REQUIREMENT`, `E_QUESTIONS_OPEN`, `E_NOT_VERIFIED` | New module |
+| 20 | Approaches | `ai.approaches.max`, `workspace.approachesDefault`, usage limits | Admission errors, `not_produced` approaches, degraded sets | New module |
+| 21 | Community | `features.community`, `workspace.communityPublishRoles`, post limits | `E_POST_REJECTED`, `E_NOT_VERIFIED`, `E_USAGE_LIMIT` | New module |
+
+**Integration sequence.** Modules integrate in their numbered order. For M1 that is 16 → 17 → 18 → 19 → 20 → 21; each module's first increment and its entry and exit criteria are in the [M1 roadmap](../ROADMAP.md#platform-milestone-m1) and [PLATFORM §19](../../PLATFORM-ARCHITECTURE.md#19-implementation-sequence). The planned test scenarios for every capability are in [TEST-SCENARIOS](../TEST-SCENARIOS.md); none has been executed.

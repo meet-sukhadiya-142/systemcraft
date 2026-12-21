@@ -24,6 +24,7 @@
         <a href="#architecture" aria-current="location">Flow</a>
         <a href="#map">Components</a>
         <a href="#product">Product</a>
+        <a href="#platform">Platform</a>
         <a href="#guide">Guide</a>
         <a href="#setup">Setup</a>
       </nav>
@@ -509,10 +510,112 @@
       <p class="reading">Design references <a href="./implementation/INTEGRATION-AND-TESTING.md#product-cases">Product checks</a> <a href="./ARCHITECTURE.md">Full blueprint · Markdown</a></p>
     </section>
 
+    <section id="platform" class="chapter screen-only" aria-labelledby="platform-heading">
+      <p class="eyebrow">Target platform · proposed for milestone M1, after the hackathon</p>
+      <h2 id="platform-heading">A shared engineering workspace</h2>
+      <p class="lead">A team in one workspace writes requirements and asks for architecture approaches. They edit the same diagram together, then compare, discuss and approve designs. They can also share a verified design with the community. It is still one modular monolith on PostgreSQL. Open any part below to see what it does and where it is specified. Nothing in this section is built yet; the hackathon scope is unchanged.</p>
+      <div class="platform-map">
+        <div class="tier">
+          <h3 class="tier-label">People and access</h3>
+          <div class="disclosures">
+            <details>
+              <summary>Workspaces and roles <span>Planned · D-31 · D-35</span></summary>
+              <p>A workspace is the tenant. Owners and admins run it, editors change designs and viewers read. A platform administrator manages workspaces, settings, usage and moderation, but never sees a workspace's content unless invited.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#3-authentication-and-authorisation">Roles and permissions ↗</a><a href="./implementation/modules/07-identity.md">Identity guide ↗</a><a href="./implementation/modules/16-administration.md">Administration guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Sign-in and accounts <span>Planned · M1 recovery · D-36</span></summary>
+              <p>Server-side sessions behind an HttpOnly cookie, revoked at once on sign-out, password change or removal. M1 adds recovery by a single-use emailed link, an optional email check, and profile, password and deletion controls. The browser holds no access or refresh tokens.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#34-sessions-and-tokens-d-36">Sessions and tokens ↗</a><a href="./implementation/modules/17-accounts.md">Accounts guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Onboarding <span>Planned · D-33</span></summary>
+              <p>A welcome step, a start screen led by templates, a skippable five-step tour and a checklist completed by real actions. Invited users skip the welcome step. The aim is a verified result in under three minutes.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#10-onboarding-decided">Onboarding journeys ↗</a><a href="./implementation/modules/14-onboarding.md">Onboarding guide ↗</a></p>
+            </details>
+          </div>
+        </div>
+        <div class="tier">
+          <h3 class="tier-label">Working together</h3>
+          <div class="disclosures">
+            <details>
+              <summary>Live co-editing <span>Planned · D-32</span></summary>
+              <p>One shared document per project, synced over WebSocket by Hocuspocus inside the API process. Everyone sees avatars and cursors. Undo is per user. The server makes the versions, so every change stays engine-checked.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#9-real-time-collaborative-editing-decided">Collaboration summary ↗</a><a href="./implementation/modules/12-collaboration.md">Collaboration guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Requirements and design review <span>M1 · D-38</span></summary>
+              <p>Requirement documents with an owner and a full revision history. Clarifying questions any editor can answer, review requests and discussion threads. Approvals record which version the team accepted against which requirements.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#6-requirements-and-design-review-workflow">The ten-step workflow ↗</a><a href="./implementation/modules/19-requirements.md">Requirements guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Approaches and optimisation <span>M1 · D-39</span></summary>
+              <p>Two or three verified approaches from distinct pattern sets. Every number in the trade-off matrix comes from engine runs, with no weighted score. Any editor can optimise a shared version and compare it with the original. The lineage runs from requirement revision to approval.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#7-ai-architecture-generation">AI generation ↗</a><a href="./PLATFORM-ARCHITECTURE.md#8-architecture-optimisation">Optimisation ↗</a><a href="./implementation/modules/20-approaches.md">Approaches guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Community posts <span>M1 · D-40</span></summary>
+              <p>Publish a verified version as an immutable copy that signed-in users can view, copy into their own workspace and report. Platform administrators moderate. There are no comments, reactions or anonymous access, and private discussions never leave the workspace.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#11-community-posts">Community design ↗</a><a href="./implementation/modules/21-community.md">Community guide ↗</a></p>
+            </details>
+          </div>
+        </div>
+        <div class="tier">
+          <h3 class="tier-label">Server</h3>
+          <div class="disclosures">
+            <details>
+              <summary>API role <span>Planned · M1</span></summary>
+              <p>Fastify serves REST, SSE and the live documents. Every request gets a server-side context (user, workspace, role, effective settings) and passes exactly one guard before validation. Canonical runs and scenario sets use the worker-thread pool and push back with <code>503</code> when it is full.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#35-authorisation-pipeline">Authorisation pipeline ↗</a><a href="./PLATFORM-ARCHITECTURE.md#15-api-boundaries">API boundaries ↗</a></p>
+            </details>
+            <details>
+              <summary>Worker role and bursts <span>M1 · D-42</span></summary>
+              <p>The same image with <code>ROLE=worker</code> runs AI pipelines, searches and approach sets. Jobs are dispatched fairly by workspace. Admission control answers with <code>429</code> or <code>503</code> and <code>Retry-After</code>. A provider limiter shared in PostgreSQL keeps gateway calls within limits, however many workers run. There is no Redis.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#12-background-jobs-and-burst-handling">Jobs and bursts ↗</a><a href="./implementation/modules/18-operations.md">Operations guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Configuration <span>M1 · D-41</span></summary>
+              <p>There are four tiers: code constants, environment, platform settings and workspace settings. Workspaces can only tighten platform values, and every value is clamped to code bounds and audited. Nothing that changes an engine number is configurable.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#13-configuration">Configuration tiers ↗</a><a href="./PLATFORM-ARCHITECTURE.md#134-settings-catalogue">Settings catalogue ↗</a></p>
+            </details>
+          </div>
+        </div>
+        <div class="tier">
+          <h3 class="tier-label">Data and providers</h3>
+          <div class="disclosures">
+            <details>
+              <summary>PostgreSQL 16 <span>Day 1 line · RLS planned</span></summary>
+              <p>The only stateful service. It holds tenant data under row-level security per workspace, plus the job queue and events, sessions, settings, usage and audit. Shared tables were chosen over a schema or a database per tenant after comparing them.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#45-storage-model-shared-tables-separate-schemas-or-separate-databases-d-37">Storage evaluation ↗</a><a href="./implementation/CONTRACTS.md#124-proposed-tables">Proposed tables ↗</a></p>
+            </details>
+            <details>
+              <summary>LLM gateway and email <span>Planned · M1 email</span></summary>
+              <p>Only workers call the model, through <code>LLMClient</code>. The LLM composes and explains; the engine decides every number. In M1, an SMTP provider sends account emails only.</p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#71-responsibilities-extends-a101">LLM and engine responsibilities ↗</a><a href="./implementation/modules/09-llm.md">LLM guide ↗</a></p>
+            </details>
+            <details>
+              <summary>Operations <span>M1 · D-43</span></summary>
+              <p>M1 adds:</p>
+              <ul>
+                <li>metrics and alerts;</li>
+                <li>an admin job monitor;</li>
+                <li>load tests against ten targets (M-01–M-10);</li>
+                <li>expand-then-contract migrations with rollback by image tag;</li>
+                <li>encrypted off-host backups with a monthly restore drill;</li>
+                <li>dependency and image scanning as release gates.</li>
+              </ul>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#17-deployment-scaling-and-capacity">Deployment and capacity ↗</a><a href="./PLATFORM-ARCHITECTURE.md#18-production-readiness">Production readiness ↗</a></p>
+            </details>
+          </div>
+        </div>
+      </div>
+      <p class="reading">Platform architecture <a href="./PLATFORM-ARCHITECTURE.md">Full design ↗</a><a href="./implementation/ROADMAP.md#platform-milestone-m1">M1 roadmap ↗</a><a href="./USER-GUIDE.md">User guide ↗</a><a href="./implementation/TEST-SCENARIOS.md">Test scenarios ↗</a></p>
+    </section>
+
     <section id="guide" class="chapter" aria-labelledby="guide-heading">
       <p class="eyebrow">Implementation plan</p>
       <h2 id="guide-heading">Modules, not hand-offs</h2>
-      <p class="lead">The work is split into fifteen modules, numbered in implementation order, each with one owner and a backlog of small slices. They include team workspaces, live co-editing of one diagram and a guided first run. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
+      <p class="lead">The hackathon work is split into fifteen modules, numbered in implementation order, each with one owner and a backlog of small slices. Six more (16–21) are proposed for the platform milestone after the hackathon. They include team workspaces, live co-editing of one diagram and a guided first run. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
       <div class="owners">
         <a href="./implementation/modules/03-engine.md"><span>ENG · SCN · CAT ↗</span><strong>Modelling</strong>Engine, scenarios, search, catalog and prices</a>
         <a href="./implementation/modules/04-editor.md"><span>EDT · RES · COL · ONB ↗</span><strong>Workspace</strong>Editor, results, live co-editing and onboarding</a>
@@ -542,10 +645,14 @@
             <a href="./implementation/INTEGRATION-AND-TESTING.md">Integration and validation cases</a>
             <a href="./implementation/RISKS-AND-DELIVERY.md">Risks and release checklist</a>
             <a href="./implementation/REPO-AND-STANDARDS.md">Repository and coding standards</a>
+            <a href="./PLATFORM-ARCHITECTURE.md">Platform architecture (M1)</a>
+            <a href="./SETUP-GUIDE.md">Developer setup guide</a>
+            <a href="./USER-GUIDE.md">User guide (planned workflows)</a>
+            <a href="./implementation/TEST-SCENARIOS.md">Planned test scenarios</a>
           </div>
         </div>
       </div>
-      <p class="callout"><strong>144 planned slices in 15 modules.</strong> The original 112 tasks became 121 slices; identity, collaboration and onboarding add 23 more, plus 3 kept for later. Those 33 engineer-hours need a capacity decision at the Day 2 stand-up (<a href="./implementation/ROADMAP.md#new-scope">new scope ↗</a>). Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
+      <p class="callout"><strong>144 planned slices in 15 modules.</strong> The original 112 tasks became 121 slices; identity, collaboration and onboarding add 23 more, plus 3 kept for later. Modules 16–21 add about 75 engineer-hours for milestone M1, after the hackathon. The 33 new-scope hours need a capacity decision at the Day 2 stand-up (<a href="./implementation/ROADMAP.md#new-scope">new scope ↗</a>). Day 4 reserves 1.5 engine hours and 1 UI hour for failure testing by deferring optional swap shortcuts, cost crossover search and duplicate comparison work. The proof and rehearsal windows stay intact. <a href="./implementation/ROADMAP.md#product-integration">See the allocation ↗</a></p>
     </section>
 
     <section id="setup" class="chapter" aria-labelledby="setup-heading">
@@ -557,6 +664,7 @@
         <p>Mount the signing CA before Node starts. Confirm deployment attribution, pricing and spending limits. Reject inputs over 100,000 tokens before reservation. The team shares $10, including $1 for qualification and $1.50 protected for the demo.</p>
         <p class="reading"><a href="./hackathon2_api_sop.md">hackathon2_api_sop.md ↗</a><a href="./pricing.html#tokens">14 model list prices</a><a href="#gateway">Gateway design</a></p>
       </article>
+      <p class="reading">Developer guides <a href="./SETUP-GUIDE.md">Setup guide ↗</a><a href="./USER-GUIDE.md">User guide ↗</a><a href="./implementation/TEST-SCENARIOS.md">Test scenarios ↗</a></p>
       <h3 class="subheading">One public repository</h3>
       <p class="lead">The repository and this GitHub Pages site are public. Pages serves <code>docs/</code> from <code>main</code> unchanged. Never commit a key, the gateway origin or host mapping, the signing CA bundle, the original organiser SOP or operational evidence.</p>
       <div class="disclosures">

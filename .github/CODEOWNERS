@@ -112,3 +112,36 @@
 # 15 Evaluation and release (EVR); golden expected values change only through the oracle author
 /tools/eval/ @E4_USERNAME
 /tools/eval/golden/ @E4_USERNAME
+
+# Platform milestone M1 (proposed, after the hackathon; docs/PLATFORM-ARCHITECTURE.md). Kept last because these
+# paths refine general ones above (/apps/server/, /apps/server/src/jobs/, /packages/llm/, /packages/knowledge/ …).
+# 16 Administration and configuration (ADM)
+/apps/server/src/admin/ @E4_USERNAME
+/apps/web/src/admin/ @E4_USERNAME @E2_USERNAME
+/tools/admin/ @E4_USERNAME
+
+# 17 Accounts and recovery (ACC)
+/apps/server/src/accounts/ @E4_USERNAME
+/apps/web/src/account/ @E4_USERNAME @E2_USERNAME
+
+# 18 Scale and operations (OPS); the Jobs and LLM owners also review their folders
+/apps/server/src/ops/ @E4_USERNAME
+/apps/server/src/jobs/dispatch/ @E4_USERNAME
+/packages/llm/src/limiter/ @E3_USERNAME @E4_USERNAME
+/tools/load/ @E4_USERNAME @E1_USERNAME
+/infra/backup/ @E4_USERNAME
+
+# 19 Requirements and design review (REQ)
+/apps/server/src/requirements/ @E2_USERNAME @E4_USERNAME
+/apps/web/src/requirements/ @E2_USERNAME
+
+# 20 Architecture approaches and optimisation (APR); the Knowledge and Scenarios owners also review their files
+/apps/server/src/approaches/ @E3_USERNAME @E4_USERNAME
+/apps/web/src/approaches/ @E3_USERNAME @E2_USERNAME
+/packages/ai/src/pipelines/approaches.ts @E3_USERNAME
+/packages/knowledge/src/patterns/ @E3_USERNAME @E4_USERNAME
+/packages/scenarios/src/approach-matrix.ts @E1_USERNAME @E3_USERNAME
+
+# 21 Community posts (CMY)
+/apps/server/src/community/ @E2_USERNAME @E4_USERNAME
+/apps/web/src/community/ @E2_USERNAME

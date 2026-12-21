@@ -2063,3 +2063,430 @@ type TemplateSummary = { id: 'I1' | 'B3' | 'B4' | 'B5' | 'B6' | 'B10-01'; name: 
 | `E_WORKSPACE_QUOTA` | 429 | A reservation would exceed the workspace's LLM quota |
 
 New ID prefixes for GD-11: `usr_` user, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `ses_` session and `aud_` audit event. An invitation token is 32 random bytes in base64url; only its SHA-256 is stored, and it is never an ID.
+
+## 12. Proposed contracts: platform milestone M1
+
+**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (16–21) after the hackathon, with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
+
+### 12.1 Entity catalogue
+
+These are candidate entities, not a list of tables. Several map to columns on existing tables.
+
+| Entity | Physical mapping | Tenant scope | Status | Module |
+|---|---|---|---|---|
+| User | `users` + `platform_role`, `email_verified_at`, `deleted_at` (email and password nullable once deleted) | Platform | Planned (§11.4); extensions proposed | 07, 16, 17 |
+| Session | `sessions` (§11.4) | Platform, one active workspace | Planned | 07 |
+| Account token | `account_tokens`: password reset, email verification, email change | Platform | Proposed | 17 |
+| Tenant | `workspaces` + `status`, `status_reason`, `status_changed_at`, `purge_after`, `purge_started_at`; after a purge the row stays as a tombstone (`purged`) | Itself | Planned; extensions proposed | 07, 16 |
+| Tenant membership | `memberships` (§11.4) | Workspace | Planned | 07 |
+| Invitation | `invitations` (§11.4) | Workspace | Planned | 07 |
+| Role and permission | `memberships.role`, `users.platform_role`; the permissions are code ([matrix](../PLATFORM-ARCHITECTURE.md#32-permission-matrix)), not tables | — | Planned and proposed | 07, 16 |
+| Project | `projects` + `requirement_owner_id` | Workspace | Existing; extension proposed | 04, 19 |
+| Requirement | `requirement_revisions` + `content`, `author_id`, `change_note`, `agreed_at`, `agreed_by` | Project | Existing; extensions proposed | 19 |
+| Requirement question | `requirement_questions` | Project | Proposed | 19 |
+| Architecture version | `graph_versions` (+ origins `ai_approach`, `community_copy`); `collab_documents` (§11.4) | Project | Existing and planned | 04, 12 |
+| Approval | `architecture_approvals` | Project | Proposed | 19 |
+| Architecture approach | `approach_sets`, `approaches` → `proposals` | Project | Proposed | 20 |
+| AI conversation | `advisor_threads` (+ `created_by`, `title`), `advisor_messages` | Project | Planned; extensions proposed | 10, 19 |
+| Generation session | `jobs` (+ `workspace_id`, `created_by`, `retry_of`, `not_before`, `deferred_ms`; new kind `approaches`), `job_events`; `proposals` (+ `approach_position`) | Project | Planned; extensions proposed | 08, 18, 20 |
+| Discussion | `discussion_threads`, `discussion_comments` | Project | Proposed | 19 |
+| Review | `review_requests`, `review_responses` | Project | Proposed | 19 |
+| Simulation | `engine_runs`, `scenario_sets`, `search_records`, `candidate_evals` | Project | Planned | 03, 11 |
+| Community post | `community_posts`, `community_reports` | None: cross-workspace copies | Proposed | 21 |
+| Platform configuration | `platform_settings` | Platform | Proposed | 16 |
+| Workspace configuration | `workspace_settings` (settings, plus quota overrides set by platform admins) | Workspace | Proposed | 16 |
+| Usage | `usage_counters` (per workspace, metric and day) | Workspace | Proposed | 16 |
+| Audit record | `audit_events` (§11.4; platform rows have `workspace_id` null) | Workspace or platform | Planned | 07, 16 |
+| Operational state | `worker_heartbeats`, `provider_slots`, `provider_buckets` | None (no tenant content) | Proposed | 18 |
+| Admin metadata | Views `admin_workspace_summary`, `admin_user_summary`, `admin_job_summary`: metadata columns only, the only cross-workspace read path for admin routes | None; no content columns | Proposed | 16, 18 |
+
+### 12.2 Entity relationships
+
+The diagram is in [PLATFORM §5](../PLATFORM-ARCHITECTURE.md#5-users-workspaces-and-projects). Cardinalities:
+
+- **User and workspace:** many-to-many through memberships, one role each. A user has at most one platform role.
+- **Workspace:** has 0..n projects, 0..1 settings row and 0..n usage counters.
+- **Project:** has 1..n requirement revisions and 0..n versions (one head). It also has 0..n approach sets, threads, review requests and approvals; at most one approval is `current`.
+- **Requirement revision:** has 0..n questions. Every approach set and approval pins exactly one revision.
+- **Approach set:** has 1–3 approaches. Each produced or template approach has one proposal and one check run. Applying it creates a version whose job and approach are recorded.
+- **Community post:** a copy of one version, with references kept as plain IDs. It has 0..n reports.
+
+### 12.3 Types
+
+```ts
+type PlatformRole = 'none' | 'admin';
+type MeV2 = Me & { platformRole: PlatformRole; emailVerified: boolean };        // Me from §11.1
+type WorkspaceStatus = 'active' | 'suspended' | 'deleting' | 'purged';   // purged = the tombstone left by tenant_purge
+
+// Settings: one Zod schema per key in packages/domain, with the code default and the code bounds
+type SettingValue = boolean | number | string | string[] | Record<string, unknown>;
+type EffectiveSettings = { values: Record<string, SettingValue>;                   // after resolution (PLATFORM §13.2)
+                           source: Record<string, 'code' | 'platform' | 'workspace' | 'override'>;
+                           bounds: Record<string, { min?: number; max?: number; allowed?: string[] }> };
+type UsageMetric = 'members' | 'projects' | 'ai_jobs' | 'approach_sets' | 'llm_cost_micro_usd' | 'community_posts';
+type UsageLine = { metric: UsageMetric; used: number; limit: number | null; period: 'day' | 'total'; resetsAt: string | null };
+
+type RequirementSection = 'overview' | 'functional' | 'workload' | 'constraints' | 'assumptions';
+type RequirementContent = { sections: Partial<Record<RequirementSection, string>> };  // plain text, at most 8,000 characters each
+type RequirementRevisionV2 = ConfirmedRequirement & { content: RequirementContent; authorId: string | null;   // §3 [GD-22]
+                             changeNote: string | null; agreedAt: string | null; agreedBy: string | null };
+type RequirementQuestion = { id: string; rev: number; source: 'ai' | 'user'; kind: 'blocking' | 'assumption' | 'informational';
+                             pointer: string | null; question: string; options: string[] | null;
+                             status: 'open' | 'answered' | 'assumed' | 'dismissed'; answer: unknown; answeredRev: number | null };
+
+type ReviewSubject = { kind: 'requirement'; rev: number } | { kind: 'approach_set'; id: string } | { kind: 'version'; id: string };
+type ReviewRequest = { id: string; subject: ReviewSubject; requestedBy: string; reviewerIds: string[]; note: string | null;
+                       status: 'open' | 'completed' | 'cancelled';
+                       responses: { reviewerId: string; verdict: 'reviewed' | 'changes_requested'; at: string }[] };
+type ThreadAnchor = { kind: 'project' } | { kind: 'requirement'; rev: number } | { kind: 'approach_set' | 'approach' | 'version' | 'review'; id: string };
+type DiscussionThread = { id: string; anchor: ThreadAnchor; title: string | null; status: 'open' | 'resolved'; createdBy: string; commentCount: number };
+type DiscussionComment = { id: string; threadId: string; authorId: string; body: string;    // plain text, 1–4,000 characters
+                           createdAt: string; editedAt: string | null; deleted: boolean };
+type ApprovalEvidence = { runId: string; coverage: 'met' | 'gaps' | 'not_assessed'; mandatoryGaps: number;   // G4 for this exact version and revision
+                          checklist: Record<'high' | 'medium' | 'low', number> };                           // G5 counts
+type ArchitectureApproval = { id: string; versionId: string; requirementRev: number; approachId: string | null; approvedBy: string;
+                              note: string | null; withExceptions: boolean; evidence: ApprovalEvidence;
+                              status: 'current' | 'superseded' | 'revoked'; createdAt: string; endedAt: string | null };
+
+type PatternSet = { id: string; patternIds: string[]; decisive: Record<'caching' | 'writePath' | 'compute' | 'dataStore', string> };
+type Approach = { id: string; position: 1 | 2 | 3; patternSet: PatternSet; status: 'produced' | 'not_produced' | 'template';
+                  proposalId: string | null; runId: string | null; reasons: Issue[] };
+type MatrixDimension = 'verdict' | 'monthly_cost' | 'slowest_path_latency' | 'peak_utilisation' | 'breaks_at' | 'failure_tests'
+                     | 'n_plus_1' | 'coverage_gaps' | 'checklist_findings' | 'component_count' | 'cheaper_design';
+type TradeoffMatrix = { dimensions: MatrixDimension[];
+                        cells: Record<string /* approachId */, Record<MatrixDimension, { claimId: string; pointer: string }>>;
+                        dominated: string[]; labels: Record<string, string[]> };     // qualitative card labels, never scores
+type ApproachSet = { id: string; requirementRev: number; baseVersionId: string | null; requestedCount: 1 | 2 | 3;
+                     status: 'pending' | 'running' | 'waiting_for_answers' | 'succeeded' | 'degraded' | 'failed' | 'cancelled';
+                     jobId: string;   // the current job: a continue job replaces a job that ended Blocked
+                     approaches: Approach[]; matrix: TradeoffMatrix | null;
+                     comparison: Comparison | null };   // the §9.7 compare over the produced approaches: recommendation or noFit
+
+type CommunityPostSummary = { id: string; title: string; summary: string; tags: string[]; families: string[];
+                              headline: { verdict: string; costMicroUsd: number | null; pricing: 'priced' | 'partial' | 'unavailable';
+                                          slowestPathMs: number | null;
+                                          engineVersion: string; catalogVersion: string; pricingSnapshotId: string };
+                              workspaceName: string; publishedAt: string };
+type CommunityPost = CommunityPostSummary & { snapshot: ArchitectureDoc; snapshotHash: string;
+                     extras: { requirementOverview?: string;
+                               decisionReport?: { title: string; sections: { heading: string; text: string }[] } } };
+                     // a text projection: claims rendered as values, no internal IDs, links or evidence pointers
+type CommunityReport = { id: string; postId: string; reason: 'spam' | 'inappropriate' | 'sensitive' | 'other'; note: string | null;
+                         status: 'open' | 'actioned' | 'dismissed' };
+
+// Job events (§6) gain queue { position, etaSeconds, reason?: 'provider_wait', notBefore?: string } while a job waits or is deferred.
+// A job with blocking questions ends Blocked with reason 'waiting_for_answers' (terminal, as in A§7.4); answering creates one continue
+// job (input.resumeOf) pinned to the new revision. Provider waits are deferrals: the job returns to Queued with not_before, keeps its
+// checkpoints and consumes no attempt; deferrals total at most 10 minutes, then the job fails with E_GATEWAY_UNAVAILABLE.
+// An approaches job publishes each approach as partial_result { approachId } and the matrix in result.
+```
+
+### 12.4 Proposed tables
+
+```sql
+-- extensions of planned (§11.4) and existing (§9) tables
+ALTER TABLE users ADD COLUMN platform_role text NOT NULL DEFAULT 'none' CHECK (platform_role IN ('none','admin'));
+ALTER TABLE users ADD COLUMN email_verified_at timestamptz;
+ALTER TABLE users ADD COLUMN deleted_at timestamptz;
+ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+ALTER TABLE users ADD CONSTRAINT users_live CHECK (deleted_at IS NOT NULL OR (email IS NOT NULL AND password_hash IS NOT NULL));
+ALTER TABLE workspaces ADD COLUMN status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','deleting','purged'));
+ALTER TABLE workspaces ADD COLUMN status_reason text, ADD COLUMN status_changed_at timestamptz, ADD COLUMN purge_after timestamptz,
+  ADD COLUMN purge_started_at timestamptz;     -- set under the row lock that restore also takes; the row survives as a tombstone
+ALTER TABLE projects ADD COLUMN requirement_owner_id text REFERENCES users(id);
+ALTER TABLE requirement_revisions ADD COLUMN content jsonb NOT NULL DEFAULT '{}', ADD COLUMN author_id text REFERENCES users(id),
+  ADD COLUMN change_note text, ADD COLUMN agreed_at timestamptz, ADD COLUMN agreed_by text REFERENCES users(id);
+ALTER TABLE graph_versions DROP CONSTRAINT graph_versions_origin_check;
+ALTER TABLE graph_versions ADD CONSTRAINT graph_versions_origin_check CHECK (origin IN
+  ('user','ai_draft','reference_template','ai_architect','reviewer_fix','import','ai_approach','community_copy'));
+ALTER TABLE advisor_threads ADD COLUMN created_by text REFERENCES users(id), ADD COLUMN title text;
+ALTER TABLE jobs ADD COLUMN workspace_id text REFERENCES workspaces(id), ADD COLUMN created_by text REFERENCES users(id),
+  ADD COLUMN retry_of text REFERENCES jobs(id), ADD COLUMN not_before timestamptz,   -- provider deferral (OPS-03)
+  ADD COLUMN deferred_ms integer NOT NULL DEFAULT 0 CHECK (deferred_ms >= 0);
+CREATE INDEX jobs_dispatch ON jobs (workspace_id, created_at) WHERE dispatched_at IS NULL;   -- fair dispatch (OPS-02)
+-- one approaches job holds one proposal per approach position; every other job keeps exactly one proposal
+ALTER TABLE proposals ADD COLUMN approach_position smallint CHECK (approach_position BETWEEN 1 AND 3);
+ALTER TABLE proposals DROP CONSTRAINT proposals_job_id_key;
+CREATE UNIQUE INDEX proposals_one_per_job ON proposals (job_id) WHERE approach_position IS NULL;
+CREATE UNIQUE INDEX proposals_one_per_position ON proposals (job_id, approach_position) WHERE approach_position IS NOT NULL;
+ALTER TABLE proposals DROP CONSTRAINT proposals_version_origin_check;
+ALTER TABLE proposals ADD CONSTRAINT proposals_version_origin_check CHECK (version_origin IN
+  ('ai_draft','reference_template','ai_architect','reviewer_fix','ai_approach'));
+-- same-project composite keys: a row can only reference rows of its own project
+ALTER TABLE graph_versions ADD CONSTRAINT graph_versions_project_key UNIQUE (project_id, id);
+ALTER TABLE jobs ADD CONSTRAINT jobs_project_key UNIQUE (project_id, id);
+ALTER TABLE proposals ADD CONSTRAINT proposals_project_key UNIQUE (project_id, id);
+
+-- accounts and configuration
+CREATE TABLE account_tokens (
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id),
+  purpose text NOT NULL CHECK (purpose IN ('password_reset','email_verify','email_change')),
+  token_hash text NOT NULL UNIQUE, new_email text, expires_at timestamptz NOT NULL, used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(), CHECK ((purpose = 'email_change') = (new_email IS NOT NULL)));
+CREATE TABLE platform_settings (
+  key text PRIMARY KEY, value jsonb NOT NULL, version integer NOT NULL DEFAULT 1,
+  updated_by text REFERENCES users(id), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE workspace_settings (
+  workspace_id text PRIMARY KEY REFERENCES workspaces(id), settings jsonb NOT NULL DEFAULT '{}',
+  overrides jsonb NOT NULL DEFAULT '{}',                                  -- quota overrides, platform admins only
+  version integer NOT NULL DEFAULT 1, updated_by text REFERENCES users(id), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE usage_counters (
+  workspace_id text NOT NULL REFERENCES workspaces(id), metric text NOT NULL, period_start date NOT NULL,
+  value bigint NOT NULL DEFAULT 0 CHECK (value >= 0), PRIMARY KEY (workspace_id, metric, period_start));
+
+-- requirements and design review
+CREATE TABLE requirement_questions (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id), requirement_rev integer NOT NULL,
+  source text NOT NULL CHECK (source IN ('ai','user')), kind text NOT NULL CHECK (kind IN ('blocking','assumption','informational')),
+  pointer text, question text NOT NULL CHECK (char_length(question) BETWEEN 1 AND 1000), options jsonb,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','assumed','dismissed')),
+  answer jsonb, answered_rev integer, job_id text, created_by text REFERENCES users(id),
+  resolved_by text REFERENCES users(id), resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (project_id, requirement_rev) REFERENCES requirement_revisions(project_id, rev),
+  FOREIGN KEY (project_id, job_id) REFERENCES jobs(project_id, id));
+CREATE INDEX requirement_questions_open ON requirement_questions (project_id) WHERE status = 'open';
+CREATE TABLE review_requests (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id),
+  subject_kind text NOT NULL CHECK (subject_kind IN ('requirement','approach_set','version')), subject_id text NOT NULL,
+  requested_by text NOT NULL REFERENCES users(id),
+  reviewer_ids text[] NOT NULL CHECK (cardinality(reviewer_ids) BETWEEN 1 AND 10), note text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','completed','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz, UNIQUE (project_id, id));
+-- subject_id and discussion anchor_id are polymorphic: the route validates them in the same transaction (same project)
+CREATE INDEX review_requests_reviewers ON review_requests USING gin (reviewer_ids) WHERE status = 'open';
+CREATE TABLE discussion_threads (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id),
+  anchor_kind text NOT NULL CHECK (anchor_kind IN ('project','requirement','approach_set','approach','version','review')),
+  anchor_id text, title text, status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  created_by text NOT NULL REFERENCES users(id), created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz,
+  CHECK ((anchor_kind = 'project') = (anchor_id IS NULL)), UNIQUE (project_id, id));
+CREATE TABLE discussion_comments (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id), thread_id text NOT NULL,
+  author_id text NOT NULL REFERENCES users(id), body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),
+  created_at timestamptz NOT NULL DEFAULT now(), edited_at timestamptz, deleted_at timestamptz, UNIQUE (project_id, id),
+  FOREIGN KEY (project_id, thread_id) REFERENCES discussion_threads(project_id, id));
+CREATE INDEX discussion_comments_thread ON discussion_comments (thread_id, created_at);
+CREATE TABLE review_responses (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id), review_id text NOT NULL,
+  reviewer_id text NOT NULL REFERENCES users(id), verdict text NOT NULL CHECK (verdict IN ('reviewed','changes_requested')),
+  comment_id text, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (review_id, reviewer_id),
+  FOREIGN KEY (project_id, review_id) REFERENCES review_requests(project_id, id),
+  FOREIGN KEY (project_id, comment_id) REFERENCES discussion_comments(project_id, id));
+
+-- approaches and approvals
+CREATE TABLE approach_sets (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id), requirement_rev integer NOT NULL,
+  base_version_id text, requested_by text NOT NULL REFERENCES users(id), job_id text,   -- the current job (a continue job replaces it)
+  requested_count smallint NOT NULL CHECK (requested_count BETWEEN 1 AND 3), pattern_sets jsonb NOT NULL DEFAULT '[]',
+  matrix jsonb, recommendation jsonb,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','running','waiting_for_answers','succeeded','degraded','failed','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz, UNIQUE (project_id, id),
+  FOREIGN KEY (project_id, requirement_rev) REFERENCES requirement_revisions(project_id, rev),
+  FOREIGN KEY (project_id, base_version_id) REFERENCES graph_versions(project_id, id),
+  FOREIGN KEY (project_id, job_id) REFERENCES jobs(project_id, id));
+CREATE TABLE approaches (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id), set_id text NOT NULL,
+  position smallint NOT NULL CHECK (position BETWEEN 1 AND 3), pattern_set jsonb NOT NULL, proposal_id text,
+  run_id text, status text NOT NULL CHECK (status IN ('produced','not_produced','template')), reasons jsonb NOT NULL DEFAULT '[]',
+  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (set_id, position), UNIQUE (project_id, id),
+  FOREIGN KEY (project_id, set_id) REFERENCES approach_sets(project_id, id),
+  FOREIGN KEY (project_id, proposal_id) REFERENCES proposals(project_id, id));
+CREATE TABLE architecture_approvals (
+  id text PRIMARY KEY, project_id text NOT NULL REFERENCES projects(id), version_id text NOT NULL,
+  requirement_rev integer NOT NULL, approach_id text, approved_by text NOT NULL REFERENCES users(id),
+  note text, with_exceptions boolean NOT NULL DEFAULT false, evidence jsonb NOT NULL,   -- ApprovalEvidence (§12.3)
+  status text NOT NULL DEFAULT 'current' CHECK (status IN ('current','superseded','revoked')),
+  revoked_by text REFERENCES users(id), revoke_reason text, created_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz,
+  CHECK (NOT with_exceptions OR note IS NOT NULL),
+  FOREIGN KEY (project_id, requirement_rev) REFERENCES requirement_revisions(project_id, rev),
+  FOREIGN KEY (project_id, version_id) REFERENCES graph_versions(project_id, id),
+  FOREIGN KEY (project_id, approach_id) REFERENCES approaches(project_id, id));
+CREATE UNIQUE INDEX architecture_approvals_current ON architecture_approvals (project_id) WHERE status = 'current';
+
+-- community: cross-workspace copies, no RLS; reached only through guarded routes
+CREATE TABLE community_posts (
+  id text PRIMARY KEY, source_workspace_id text, source_project_id text, source_version_id text,  -- plain IDs, never joined
+  author_id text REFERENCES users(id), title text NOT NULL CHECK (char_length(title) BETWEEN 3 AND 120),
+  summary text NOT NULL DEFAULT '' CHECK (char_length(summary) <= 2000),
+  tags text[] NOT NULL DEFAULT '{}' CHECK (cardinality(tags) <= 5), families text[] NOT NULL DEFAULT '{}',
+  snapshot jsonb NOT NULL, snapshot_hash text NOT NULL, headline jsonb NOT NULL, extras jsonb NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'published' CHECK (status IN ('published','unpublished','hidden')), status_reason text,
+  published_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX community_posts_published ON community_posts (published_at DESC) WHERE status = 'published';
+CREATE INDEX community_posts_tags ON community_posts USING gin (tags);
+CREATE TABLE community_reports (
+  id text PRIMARY KEY, post_id text NOT NULL REFERENCES community_posts(id), reporter_id text NOT NULL REFERENCES users(id),
+  reason text NOT NULL CHECK (reason IN ('spam','inappropriate','sensitive','other')), note text CHECK (char_length(note) <= 1000),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','actioned','dismissed')),
+  resolved_by text REFERENCES users(id), resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX community_reports_open ON community_reports (post_id, reporter_id) WHERE status = 'open';
+
+-- operational state (OPS); outside RLS, holds no tenant content
+CREATE TABLE worker_heartbeats (
+  worker_id text PRIMARY KEY, role text NOT NULL CHECK (role IN ('api','worker','all')), host text NOT NULL,
+  started_at timestamptz NOT NULL, seen_at timestamptz NOT NULL);
+CREATE TABLE provider_slots (                                            -- shared concurrency per provider and model
+  provider text NOT NULL, model text NOT NULL, slot integer NOT NULL, lease_owner text, lease_expires_at timestamptz,
+  PRIMARY KEY (provider, model, slot));
+CREATE TABLE provider_buckets (                                          -- requests per minute, Retry-After pause, circuit
+  provider text NOT NULL, model text NOT NULL, tokens numeric NOT NULL, refilled_at timestamptz NOT NULL,
+  paused_until timestamptz, consecutive_failures integer NOT NULL DEFAULT 0, circuit_open_until timestamptz,
+  PRIMARY KEY (provider, model));
+
+-- platform administration reads only these metadata views (no content columns); withSystem stays reserved for the dispatcher,
+-- sweeper, boot reclaim and the purge job (A§7.9). The views are owned by the migration role, so they see every workspace.
+CREATE VIEW admin_workspace_summary AS
+  SELECT w.id, w.name, w.kind, w.status, w.status_changed_at, w.purge_after, w.created_at,
+         (SELECT count(*) FROM memberships m WHERE m.workspace_id = w.id) AS members,
+         (SELECT count(*) FROM projects p WHERE p.workspace_id = w.id) AS projects
+  FROM workspaces w;
+CREATE VIEW admin_user_summary AS
+  SELECT u.id, u.email, u.name, u.platform_role, u.email_verified_at, u.deleted_at, u.created_at, u.last_login_at,
+         (SELECT count(*) FROM memberships m WHERE m.user_id = u.id) AS memberships
+  FROM users u;
+CREATE VIEW admin_job_summary AS                                   -- never inputs, results, checkpoints, prompts or raw errors
+  SELECT j.id, j.workspace_id, j.kind, j.status, j.attempt, j.created_at, j.dispatched_at, j.lease_expires_at, j.not_before,
+         j.deferred_ms, j.retry_of, j.error->>'code' AS error_code   -- the code only, never the message
+  FROM jobs j;
+
+-- row-level security, the same patterns as §11.4
+ALTER TABLE workspace_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON workspace_settings
+  USING (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on')
+  WITH CHECK (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on');
+ALTER TABLE usage_counters ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON usage_counters
+  USING (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on')
+  WITH CHECK (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on');
+ALTER TABLE approach_sets ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON approach_sets
+  USING (EXISTS (SELECT 1 FROM projects p WHERE p.id = approach_sets.project_id))            -- projects' own policy applies here
+  WITH CHECK (EXISTS (SELECT 1 FROM projects p WHERE p.id = approach_sets.project_id AND NOT p.is_template)
+              OR current_setting('app.system', true) = 'on');
+-- the same project policy on approaches, architecture_approvals, requirement_questions, review_requests,
+-- review_responses, discussion_threads and discussion_comments (each row carries its project_id)
+```
+
+### 12.5 Proposed routes
+
+Every route uses the existing error envelope (§4), Zod validation and the guards of [PLATFORM §3.5](../PLATFORM-ARCHITECTURE.md#35-authorisation-pipeline). "Member" means any role in the project's workspace. Requests that create a job, an approach set, a post or a copy accept an `Idempotency-Key` header. A disabled feature returns `404 E_FEATURE_DISABLED`, and a suspended workspace returns `403 E_WORKSPACE_SUSPENDED`. Three more rules hold for every row:
+
+- A text field over its limit → `422 E_TEXT_LIMIT`; any other invalid input → `422 E_VALIDATION`.
+- An ID from another project, even in the same workspace → `404 E_NOT_FOUND`, as for an ID outside the caller's scope ([PLATFORM §4.4](../PLATFORM-ARCHITECTURE.md#44-isolation)).
+- Idempotency follows [§5.8](#58-jobs): the same key with the same inputs returns the existing resource (`200`); the same key with different inputs → `409 E_IDEMPOTENCY_CONFLICT`.
+
+These are not repeated per row.
+
+**Accounts (17).** Sign-up, sign-in, sign-out and `me` are planned in §11.2. The session list and admin reset links are IAM-09.
+
+| Route | Purpose | Access and scope | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|---|
+| `POST /api/auth/recovery` | Start password recovery | Public; 5 per hour per IP and per email | `{ email }` → `202 { message }`, the same whether or not the account exists | Email syntax · `429 E_RATE_LIMITED` | Sync; email as a system job |
+| `POST /api/auth/reset` | Set a new password from a recovery link | Public (token) | `{ token, newPassword }` → `204`; every session revoked | `400 E_TOKEN_INVALID` (unknown, expired or used), `422 E_WEAK_PASSWORD` | Sync |
+| `POST /api/auth/verify-email` | Confirm an email address | Public (token) | `{ token }` → `204` | `400 E_TOKEN_INVALID` | Sync |
+| `POST /api/me/email-verification` | Resend the verification link | User; 3 per hour | → `202` | `429 E_RATE_LIMITED` | Sync; email job |
+| `PATCH /api/me` | Change display name | User | `{ name }` → `200 MeV2` | 1–80 characters, plain text · `422 E_VALIDATION` | Sync |
+| `POST /api/me/password` | Change password | User | `{ currentPassword, newPassword }` → `204`; other sessions revoked | `401 E_INVALID_CREDENTIALS`, `422 E_WEAK_PASSWORD` | Sync |
+| `POST /api/me/email` | Start an email change | User | `{ password, newEmail }` → `202`; a link to the new address, a notice to the old | `401 E_INVALID_CREDENTIALS`, `409 E_EMAIL_TAKEN` | Sync; email job |
+| `POST /api/me/email/confirm` | Finish an email change | Public (token) | `{ token }` → `204` | `400 E_TOKEN_INVALID`, `409 E_EMAIL_TAKEN` | Sync |
+| `GET /api/me/export` | Export my data | User | → `200` JSON: profile, memberships, authored comments | — | Sync |
+| `DELETE /api/me` | Delete my account | User | `{ password }` → `204` | `401 E_INVALID_CREDENTIALS`, `409 E_LAST_OWNER` (transfer ownership first) | Sync |
+
+**Workspace settings and usage (16).** Creating, renaming and switching workspaces, members and invitations are planned in §11.2.
+
+| Route | Purpose | Access and scope | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|---|
+| `GET /api/workspaces/:id/settings` | Effective settings | Member (read) | → `200 EffectiveSettings` | `404 E_NOT_FOUND` for another workspace | Sync |
+| `PATCH /api/workspaces/:id/settings` | Change workspace settings | Owner or admin | `{ patch, reason? }` → `200 EffectiveSettings` | Workspace-tier keys only, within bounds · `403 E_FORBIDDEN_ROLE`, `422 E_SETTING_INVALID` | Sync; cache invalidated |
+| `GET /api/workspaces/:id/usage` | Usage against limits | Member | → `200 { lines: UsageLine[] }` | — | Sync |
+| `DELETE /api/workspaces/:id` | Delete the workspace | Owner | `{ confirmName }` → `202 { status: 'deleting', purgeAfter }` | The name must match · `403`, `422 E_VALIDATION` | Sync; purge job after the grace period |
+
+**Platform administration (16, 18, 21).** All need `platform_role = 'admin'` (anyone else: `403 E_FORBIDDEN_ROLE`), return workspace metadata only, and write an audit event for every change.
+
+| Route | Purpose | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|
+| `GET /api/admin/workspaces` | List and search workspaces (through `admin_workspace_summary`) | `?query&status&cursor` → `200 { items: [{ id, name, status, members, projects, createdAt, usageToday }] }` | — | Sync |
+| `POST /api/admin/workspaces` | Create a workspace for a named owner | `{ name, ownerEmail }` → `201 { workspace, invitationUrl }` | Name 1–80 · `422 E_VALIDATION` | Sync |
+| `POST /api/admin/workspaces/:id/suspend`, `/reactivate` | Suspend or reactivate | `{ reason }` → `200` | `409 E_JOB_STATE` from the wrong status | Sync; sessions lose the workspace, live rooms and streams close, queued and running jobs are cancelled |
+| `DELETE /api/admin/workspaces/:id`, `POST …/restore` | Schedule deletion, or restore within the grace period | `{ reason }` → `202` or `200` | Restore and purge lock the workspace row; restore after `purge_started_at` → `409 E_JOB_STATE` | Sync; purge job |
+| `PUT /api/admin/workspaces/:id/overrides` | Quota overrides | `{ overrides }` → `200` | Within platform bounds · `422 E_SETTING_INVALID` | Sync |
+| `GET`, `PATCH /api/admin/settings` | Read or change platform settings | `{ patch, reason }` → `200 EffectiveSettings` | Schema and bounds; `ai.routes` only to listed, rated models · `422 E_SETTING_INVALID` | Sync |
+| `GET /api/admin/users`, `PUT /api/admin/users/:id/platform-role` | Find users; grant or remove the platform role | `{ role, reason }` → `200` | `409 E_LAST_PLATFORM_ADMIN` | Sync |
+| `GET /api/admin/audit` | Audit trail | `?workspaceId&actor&action&cursor` → `200` | — | Sync |
+| `POST /api/admin/users/:id/reset-link` | Issue a single-use password reset link (`auth.recovery = admin_link`) after verifying the person out of band | `{ reason }` → `201 { url }`, shown once | Audited; workspace owners and admins cannot call it | Sync |
+| `GET /api/admin/jobs`, `GET /api/admin/workers` | Queue depth and age by kind and workspace; stuck and failed jobs with their error codes; live and missing workers (through `admin_job_summary` and the heartbeats) | → `200` | Never returns job inputs, results, prompts or error messages | Sync |
+| `GET /api/admin/community/reports`, `POST /api/admin/community/posts/:id/hide`, `/restore` | Moderation queue | `{ reason }` → `200` | — | Sync |
+
+Prometheus `/metrics` is served on the internal network only; Caddy does not route it (OPS-04).
+
+**Requirements and design review (19).** All under `/api/projects/:id`, so the project's workspace is the tenant scope.
+
+| Route | Purpose | Access | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|---|
+| `GET …/requirements` | Head revision, owner, agreed revision, open questions | Member | → `200` | — | Sync |
+| `GET …/requirements/revisions`, `…/revisions/:rev`, `…/revisions/:rev/diff?against=` | History, one revision, section diff | Member | → `200` | — | Sync |
+| `POST …/requirements/revisions` | Save a new revision | Editor+ | `{ baseRev, content, spec?, confirmed?, changeNote? }` → `201 { rev }` | `baseRev` must be the head · `409 E_STALE_REQUIREMENT`; sections at most 8,000 characters · `422 E_TEXT_LIMIT`. `confirmed: true` confirms the revision; omitted, it keeps the base revision's state | Sync |
+| `POST …/requirements/revisions/:rev/agree` | Mark a revision as agreed | Requirement owner, owner or admin | → `200` | `409 E_QUESTIONS_OPEN` (blocking questions open) | Sync |
+| `PUT …/requirements/owner` | Transfer requirement ownership | Owner or admin | `{ userId }` → `200` | Must be a member · `422 E_VALIDATION` | Sync |
+| `GET …/questions`, `POST …/questions` | List; ask a question | Member; editor+ to ask | `{ text, kind? }` → `201 RequirementQuestion` | 1–1,000 characters | Sync |
+| `POST …/questions/answers` | Answer or assume, creating one revision with the base revision's confirmed state | Editor+ | `{ baseRev, answers: [{ questionId, answer } \| { questionId, assume: true }] }` → `201 { rev }` | Open questions only · `409 E_STALE_REQUIREMENT` | Sync; resumes waiting jobs |
+| `POST …/questions/:qid/dismiss` | Dismiss a question | Editor+ | `{ reason }` → `200` | Not for `blocking` (answer or assume instead) · `422 E_VALIDATION` | Sync |
+| `POST …/reviews`, `GET …/reviews` | Request a review; list | Editor+ to request | `{ subject, reviewerIds, note? }` → `201 ReviewRequest` | 1–10 reviewers, all members · `422 E_VALIDATION` | Sync |
+| `POST …/reviews/:rid/responses` | Respond | A named reviewer (viewers per `workspace.viewersCanComment`) | `{ verdict, comment? }` → `201` | `403 E_FORBIDDEN_ROLE` | Sync |
+| `POST …/reviews/:rid/close`, `/cancel` | Close or cancel | Requester, owner or admin | → `200` | — | Sync |
+| `GET /api/me/reviews` | "Needs my review" in the active workspace | User | → `200 { projectId, projectName, review: ReviewRequest }[]` | — | Sync |
+| `GET /api/me/questions` | "Open questions in my projects": open questions in the active workspace's projects, blocking first | User | → `200 { projectId, projectName, question: RequirementQuestion }[]` | — | Sync |
+| `GET …/threads`, `POST …/threads` | List by anchor; start a thread | Member; commenters to start | `{ anchor, title?, body }` → `201` | Body 1–4,000 characters, plain text | Sync |
+| `POST …/threads/:tid/comments`; `PATCH`, `DELETE …/comments/:cid` | Comment; edit own; delete own (owner or admin: any) | Commenters | `{ body }` → `201` or `200` | `403 E_FORBIDDEN_ROLE` | Sync |
+| `POST …/threads/:tid/resolve`, `/reopen` | Resolve or reopen | Editor+ | → `200` | — | Sync |
+| `GET …/approvals`, `POST …/approvals` | History; approve a version | Member; approver roles to approve | `{ versionId, requirementRev, approachId?, note?, withExceptions? }` → `201 ArchitectureApproval` | The version has a canonical run · `409 E_NOT_VERIFIED`; the revision is confirmed · `422 E_VALIDATION`. The server records the G4/G5 evidence of that version against that revision; with mandatory gaps it needs `withExceptions: true` and a note · `409 E_APPROVAL_EXCEPTIONS` | Sync; supersedes the current approval |
+| `POST …/approvals/:aid/revoke` | Revoke | Approver roles | `{ reason }` → `200` | — | Sync |
+
+**Approaches and optimisation (20).** Optimisation itself is the existing `architect` job (§5.8); original-versus-optimised uses the existing compare and diff routes.
+
+| Route | Purpose | Access | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|---|
+| `POST /api/projects/:id/approach-sets` | Request approaches | Editor+ | `{ requirementRev, baseVersionId?, count? }` → `202 { approachSetId, jobId }` | Confirmed revision; `count` within the effective maximum · `422 E_VALIDATION`; `429 E_QUEUE_FULL`, `E_RATE_LIMITED`, `E_USAGE_LIMIT`; `503 E_BUSY` | Async: `approaches` job, SSE at `/api/jobs/:jobId/events` |
+| `GET /api/projects/:id/approach-sets`, `…/:sid` | List; one set with approaches, matrix and recommendation | Member | → `200 ApproachSet` | — | Sync |
+| `POST …/approach-sets/:sid/approaches/:aid/apply` | Apply an approach as a new version | Editor+ | `{ headVersionId }` → `201 { versionId }` | Produced or template approaches; `not_produced` → `422 E_VALIDATION`. A template approach keeps the origin `reference_template` · `409 E_HEAD_CHANGED` per the apply rules (A§7.6, D-32) | Sync; one server transaction into the live document |
+| `POST …/approach-sets/:sid/report` | Decision report over the approaches | Editor+ | → `202 { jobId }` | As the `report` job | Async |
+| `GET /api/projects/:id/lineage` | Requirement revisions, approach sets, approaches, versions, jobs and approvals as a graph | Member | `?versionId` → `200 { nodes, edges }` | — | Sync |
+
+**Community (21).**
+
+| Route | Purpose | Access and scope | Request → response | Validation and errors | Mode |
+|---|---|---|---|---|---|
+| `POST /api/projects/:id/versions/:vid/publish` | Publish a version | Roles in `workspace.communityPublishRoles` | `{ title, summary, tags, include: { requirementOverview, decisionReportId? }, confirmNoConfidentialData: true }` → `201 { postId }`; a chosen report is stored as a text projection without internal IDs or links | Canonical run for exactly this version · `409 E_NOT_VERIFIED`; import validation and credential scan · `422 E_POST_REJECTED { reasons }`; daily limit · `429 E_USAGE_LIMIT` | Sync |
+| `GET /api/community/posts` | Browse | Any signed-in user, every workspace | `?tag&family&q&cursor` → `200 { items: CommunityPostSummary[] }`, newest first | `q` at most 100 characters | Sync |
+| `GET /api/community/posts/:pid` | View a post | Any signed-in user | → `200 CommunityPost` | Unpublished or hidden posts: `404`, except for the author, the source workspace's owner and admins, and platform admins | Sync |
+| `PATCH /api/community/posts/:pid`, `POST …/unpublish` | Edit text or unpublish | The author or the source workspace's owner or admin (as members) | `{ title?, summary?, tags? }` → `200` | `403 E_FORBIDDEN_ROLE` | Sync |
+| `POST /api/community/posts/:pid/copy` | Copy into the active workspace | Editor+ there | `{ name? }` → `201 { projectId }` | The post must be `published` in the same transaction · `404 E_NOT_FOUND`; `429 E_USAGE_LIMIT` (projects) | Sync; the canonical run follows the normal save path |
+| `POST /api/community/posts/:pid/reports` | Report a post | Any signed-in user; one open report per user and post | `{ reason, note? }` → `201` | `409 E_IDEMPOTENCY_CONFLICT` for a duplicate | Sync |
+
+### 12.6 Errors, IDs and job kinds
+
+| Code | HTTP | When |
+|---|---|---|
+| `E_TOKEN_INVALID` | 400 | A recovery, verification or email-change token is unknown, expired or used |
+| `E_EMAIL_NOT_VERIFIED` | 403 | An action needs a verified email (`auth.requireEmailVerification`) |
+| `E_WORKSPACE_SUSPENDED` | 403 | Any workspace-scoped route of a suspended workspace |
+| `E_FEATURE_DISABLED` | 404 | The feature is off for the platform or the workspace |
+| `E_QUESTIONS_OPEN` | 409 | Blocking questions are open on the revision |
+| `E_NOT_VERIFIED` | 409 | The version has no canonical run (approval, publishing) |
+| `E_APPROVAL_EXCEPTIONS` | 409 | The version has mandatory coverage gaps against the revision; approve only with `withExceptions` and a note |
+| `E_LAST_PLATFORM_ADMIN` | 409 | Removing the last platform administrator |
+| `E_SETTING_INVALID` | 422 | Unknown key, wrong type, outside bounds or tier |
+| `E_POST_REJECTED` | 422 | Publishing failed validation or the credential scan; `details.reasons` lists why |
+| `E_QUEUE_FULL` | 429 | The user's or workspace's active-job limit; `Retry-After` set |
+| `E_USAGE_LIMIT` | 429 | A daily or total usage limit; `details` names the metric and the reset time |
+| `E_BUSY` | 503 | Platform-wide queue or compute pool saturated, or a new AI job's estimated start is beyond `limits.maxQueueWaitSec`; `Retry-After` set |
+
+**New ID prefixes for GD-11.** `tok_` account token, `que_` question, `rvw_` review request, `rsp_` review response, `dsc_` discussion thread, `cmt_` comment, `apv_` approval, `aps_` approach set, `apr_` approach, `pst_` community post, `flg_` community report. Settings keys are dotted names (`limits.apiPerUserPerMin`).
+
+**New job kinds.**
+
+- The project job `approaches` (interactive class).
+- The system queues `email` and `tenant_purge`. These are pg-boss jobs without a `jobs` row or an SSE stream ([PLATFORM §12.2](../PLATFORM-ARCHITECTURE.md#122-job-catalogue)).
+- An `email` job's payload is a delivery intent (user, purpose, new address). It holds no token: the job mints the token when it sends, stores only its hash, and a retry mints a new token and cancels the old one.
