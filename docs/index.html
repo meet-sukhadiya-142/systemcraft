@@ -269,7 +269,7 @@
                 <dt>State</dt><dd>React 19 and Zustand keep edits local. The editor saves after two idle seconds and drains pending changes before switching.</dd>
                 <dt>Boundary</dt><dd>Never calculate a verdict in React or send a browser request to a model.</dd>
               </dl>
-              <a href="./implementation/modules/04-editor.md">Editor guide <span>↗</span></a>
+              <a href="./implementation/modules/04-canvas-editor-and-projects.md">Editor guide <span>↗</span></a>
             </article>
             <article id="api" class="blue" tabindex="-1">
               <p class="tag">02 / Application · E4</p>
@@ -291,7 +291,7 @@
                 <dt>Isolation</dt><dd>Each deployment has a separate database. Imported JSON creates an independent copy in the recipient’s scope, not a link to the original project.</dd>
                 <dt>Recovery</dt><dd>Record job ownership, checkpoints and paid reservations before external work.</dd>
               </dl>
-              <a href="./implementation/modules/01-platform.md">Platform guide <span>↗</span></a>
+              <a href="./implementation/modules/01-platform-and-operations.md">Platform guide <span>↗</span></a>
             </article>
             <article id="preview" class="blue" tabindex="-1">
               <p class="tag">04 / Browser · E2 + E1</p>
@@ -313,7 +313,7 @@
                 <dt>Outputs</dt><dd>Throughput, utilisation, worst synchronous path, monthly cost and a verdict with evidence.</dd>
                 <dt>Decision rule</dt><dd>Search verifies each candidate. Only complete coverage proves the lowest cost within the declared space.</dd>
               </dl>
-              <a href="./implementation/modules/03-engine.md">Engine guide <span>↗</span></a>
+              <a href="./implementation/modules/03-calculation-engine.md">Engine guide <span>↗</span></a>
             </article>
             <article id="jobs" class="violet" tabindex="-1">
               <p class="tag">06 / Application · E3 + E4</p>
@@ -324,7 +324,7 @@
                 <dt>Evidence</dt><dd>Resolve allowed fact and claim IDs in code. Recheck graph, policy and proof before Apply.</dd>
                 <dt>Failure</dt><dd>Keep verified work when a model fails. An interrupted search can continue without another model call.</dd>
               </dl>
-              <a href="./implementation/modules/08-jobs.md">Jobs guide <span>↗</span></a>
+              <a href="./implementation/modules/08-jobs-events-and-tracing.md">Jobs guide <span>↗</span></a>
             </article>
             <article id="tools" class="gold" tabindex="-1">
               <p class="tag">07 / Offline · E1 + E4</p>
@@ -357,13 +357,13 @@
                 <dt>Budget</dt><dd>Reserve before dispatch. The $10 total includes a $1 probe cap and $1.50 protected for the demo.</dd>
                 <dt>Outage</dt><dd>Keep deterministic results and explicit replays available. Never substitute simulated output for live evidence.</dd>
               </dl>
-              <a href="./implementation/modules/09-llm.md#llm-client-specification">Gateway rules <span>↗</span></a>
+              <a href="./implementation/modules/09-ai-gateway-and-providers.md#llm-client-specification">Gateway rules <span>↗</span></a>
             </article>
 
             <article id="flow-1" data-route="editor preview engine bundles" tabindex="-1">
               <p class="tag">F1 / Browser</p><h3>Edit and preview</h3>
               <ol><li>Commit a change to the current graph.</li><li>Send semantic edits to the worker, not movement of the viewport.</li><li>Validate the graph before evaluating. Highlight issues instead of producing numbers for an incomplete design.</li><li>Return metrics to the canvas; only the latest input can update the view.</li></ol>
-              <a href="./implementation/modules/05-results.md">Preview lifecycle <span>↗</span></a>
+              <a href="./implementation/modules/05-results-and-explanations.md">Preview lifecycle <span>↗</span></a>
             </article>
             <article id="flow-2" data-route="editor preview api engine database bundles" tabindex="-1">
               <p class="tag">F2 / Persistence</p><h3>Save and verify</h3>
@@ -373,17 +373,17 @@
             <article id="flow-3" data-route="editor api engine database bundles preview" tabindex="-1">
               <p class="tag">F3 / Scenarios</p><h3>Simulate traffic</h3>
               <ol><li>Pin the original demand, constraints and data snapshot.</li><li>Fork each surge, scaling option or swap from the same basis.</li><li>Compute bottlenecks and costs before ranking eligible options.</li><li>For a failure or N+1 check, evaluate each change independently. Inspect the limiting tier, then reset. Diagnostics never enter the ranking.</li></ol>
-              <a href="./implementation/modules/11-scenarios.md">Scenario design <span>↗</span></a>
+              <a href="./implementation/modules/12-scenarios-and-optimisation.md">Scenario design <span>↗</span></a>
             </article>
             <article id="flow-4" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
               <p class="tag">F4 / Generation</p><h3>Draft with AI</h3>
               <ol><li>Parse quantities and ask for missing or conflicting constraints.</li><li>Retrieve mandatory patterns and facts. The model proposes a topology using catalog IDs.</li><li>Code validates, sizes and checks the draft at normal and peak load.</li><li>Show a checked, editable proposal with assumptions. A draft is not a proven optimum.</li></ol>
-              <a href="./implementation/modules/10-ai-assistant.md">Draft pipeline <span>↗</span></a>
+              <a href="./implementation/modules/11-ai-draft-and-advisor.md">Draft pipeline <span>↗</span></a>
             </article>
             <article id="flow-5" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
               <p class="tag">F5 / Decision support</p><h3>Ask and compare</h3>
               <ol><li>Bind the question to the authorised project and version.</li><li>Check every operation in a read-only plan before executing any.</li><li>Compute the options, rank and recommendation in code.</li><li>Document the comparison with the decision report, including the recommendation or reason no option fits, trade-offs and sources.</li></ol>
-              <a href="./implementation/modules/10-ai-assistant.md">Advisor and reports <span>↗</span></a>
+              <a href="./implementation/modules/11-ai-draft-and-advisor.md">Advisor and reports <span>↗</span></a>
             </article>
             <article id="flow-6" data-route="editor api database jobs engine bundles gateway" tabindex="-1">
               <p class="tag">F6 / Architect</p><h3>Optimise a design</h3>
@@ -398,7 +398,7 @@
             <article id="flow-8" data-route="editor api engine database bundles" tabindex="-1">
               <p class="tag">F8 / Evidence</p><h3>Trace a number</h3>
               <ol><li>Select a metric to open its evidence pointer.</li><li>Resolve the calculation and inputs from the stored run.</li><li>Inspect the dated price or capacity source. A delta links to both operands.</li><li>Use the authorised trace for stage timing and origins, not a fresh model call.</li></ol>
-              <a href="./implementation/modules/08-jobs.md#tracing-and-budget-ledger">Tracing and storage <span>↗</span></a>
+              <a href="./implementation/modules/08-jobs-events-and-tracing.md#tracing-and-budget-ledger">Tracing and storage <span>↗</span></a>
             </article>
             <article id="flow-9" data-route="editor api engine bundles database" tabindex="-1">
               <p class="tag">F9 / Portability</p><h3>Export and import</h3>
@@ -521,17 +521,17 @@
             <details>
               <summary>Workspaces and roles <span>Planned · D-31 · D-35</span></summary>
               <p>A workspace is the tenant. Owners and admins run it, editors change designs and viewers read. A platform administrator manages workspaces, settings, usage and moderation, but never sees a workspace's content unless invited.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#3-authentication-and-authorisation">Roles and permissions ↗</a><a href="./implementation/modules/07-identity.md">Identity guide ↗</a><a href="./implementation/modules/16-administration.md">Administration guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#3-authentication-and-authorisation">Roles and permissions ↗</a><a href="./implementation/modules/06-accounts-workspaces-and-access.md">Identity guide ↗</a><a href="./implementation/modules/07-settings-and-administration.md">Administration guide ↗</a></p>
             </details>
             <details>
               <summary>Sign-in and accounts <span>Planned · M1 recovery · D-36</span></summary>
               <p>Server-side sessions behind an HttpOnly cookie, revoked at once on sign-out, password change or removal. M1 adds recovery by a single-use emailed link, an optional email check, and profile, password and deletion controls. The browser holds no access or refresh tokens.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#34-sessions-and-tokens-d-36">Sessions and tokens ↗</a><a href="./implementation/modules/17-accounts.md">Accounts guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#34-sessions-and-tokens-d-36">Sessions and tokens ↗</a><a href="./implementation/modules/06-accounts-workspaces-and-access.md">Accounts guide ↗</a></p>
             </details>
             <details>
               <summary>Onboarding <span>Planned · D-33</span></summary>
               <p>A welcome step, a start screen led by templates, a skippable five-step tour and a checklist completed by real actions. Invited users skip the welcome step. The aim is a verified result in under three minutes.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#10-onboarding-decided">Onboarding journeys ↗</a><a href="./implementation/modules/14-onboarding.md">Onboarding guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#10-onboarding-decided">Onboarding journeys ↗</a><a href="./implementation/modules/15-onboarding-and-templates.md">Onboarding guide ↗</a></p>
             </details>
           </div>
         </div>
@@ -541,22 +541,22 @@
             <details>
               <summary>Live co-editing <span>Planned · D-32</span></summary>
               <p>One shared document per project, synced over WebSocket by Hocuspocus inside the API process. Everyone sees avatars and cursors. Undo is per user. The server makes the versions, so every change stays engine-checked.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#9-real-time-collaborative-editing-decided">Collaboration summary ↗</a><a href="./implementation/modules/12-collaboration.md">Collaboration guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#9-real-time-collaborative-editing-decided">Collaboration summary ↗</a><a href="./implementation/modules/16-real-time-collaboration.md">Collaboration guide ↗</a></p>
             </details>
             <details>
               <summary>Requirements and design review <span>M1 · D-38</span></summary>
               <p>Requirement documents with an owner and a full revision history. Clarifying questions any editor can answer, review requests and discussion threads. Approvals record which version the team accepted against which requirements.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#6-requirements-and-design-review-workflow">The ten-step workflow ↗</a><a href="./implementation/modules/19-requirements.md">Requirements guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#6-requirements-and-design-review-workflow">The ten-step workflow ↗</a><a href="./implementation/modules/14-requirements-and-design-review.md">Requirements guide ↗</a></p>
             </details>
             <details>
               <summary>Approaches and optimisation <span>M1 · D-39</span></summary>
               <p>Up to three verified approaches from distinct pattern sets. Every number in the trade-off matrix comes from engine runs, with no weighted score. Any editor can optimise a shared version and compare it with the original. The lineage runs from requirement revision to approval.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#7-ai-architecture-generation">AI generation ↗</a><a href="./PLATFORM-ARCHITECTURE.md#8-architecture-optimisation">Optimisation ↗</a><a href="./implementation/modules/20-approaches.md">Approaches guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#7-ai-architecture-generation">AI generation ↗</a><a href="./PLATFORM-ARCHITECTURE.md#8-architecture-optimisation">Optimisation ↗</a><a href="./implementation/modules/13-ai-decisions-and-approaches.md">Approaches guide ↗</a></p>
             </details>
             <details>
               <summary>Community posts <span>M1 · D-40</span></summary>
               <p>Publish a verified version as an immutable copy that signed-in users can view, copy into their own workspace and report. Platform administrators moderate. There are no comments, reactions or anonymous access, and private discussions never leave the workspace.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#11-community-posts">Community design ↗</a><a href="./implementation/modules/21-community.md">Community guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#11-community-posts">Community design ↗</a><a href="./implementation/modules/17-community-sharing.md">Community guide ↗</a></p>
             </details>
           </div>
         </div>
@@ -571,7 +571,7 @@
             <details>
               <summary>Worker role and bursts <span>M1 · D-42</span></summary>
               <p>The same image with <code>ROLE=worker</code> runs AI pipelines, searches and approach sets. Jobs are dispatched fairly by workspace. Admission control answers with <code>429</code> or <code>503</code> and <code>Retry-After</code>. A provider limiter shared in PostgreSQL keeps gateway calls within limits, however many workers run. There is no Redis.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#12-background-jobs-and-burst-handling">Jobs and bursts ↗</a><a href="./implementation/modules/18-operations.md">Operations guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#12-background-jobs-and-burst-handling">Jobs and bursts ↗</a><a href="./implementation/modules/01-platform-and-operations.md">Operations guide ↗</a></p>
             </details>
             <details>
               <summary>Configuration <span>M1 · D-41</span></summary>
@@ -591,12 +591,12 @@
             <details>
               <summary>LLM gateway and email <span>Planned · M1 email</span></summary>
               <p>Only workers call the model, through <code>LLMClient</code>. The LLM composes and explains; the engine decides every number. Each task's model comes from an internal route: on OpenAI, <code>gpt-6-luna</code>, <code>gpt-6.2-sol</code> or <code>gpt-6.3-astra</code>, the equivalents of the gateway's haiku, sonnet and opus. In M1, an SMTP provider sends account emails only.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#71-responsibilities-extends-a101">LLM and engine responsibilities ↗</a><a href="./implementation/modules/09-llm.md">LLM guide ↗</a><a href="./ARCHITECTURE.md#22-technique-assessment">Model routes ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#71-responsibilities-extends-a101">LLM and engine responsibilities ↗</a><a href="./implementation/modules/09-ai-gateway-and-providers.md">LLM guide ↗</a><a href="./ARCHITECTURE.md#22-technique-assessment">Model routes ↗</a></p>
             </details>
             <details>
               <summary>Your own AI provider <span>M1 · D-44</span></summary>
               <p>Owners and admins enter their workspace's own AI provider: OpenAI or the Crest gateway, as an API endpoint and an API key. Models stay internal. The endpoint must be a public HTTPS host and is checked on every connection. The key is bound to that endpoint, sealed at rest, never shown again and used only for that workspace's jobs. A job never switches keys silently.</p>
-              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44">Provider keys design ↗</a><a href="./implementation/modules/22-provider-keys.md">Provider keys guide ↗</a></p>
+              <p class="reading"><a href="./PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44">Provider keys design ↗</a><a href="./implementation/modules/09-ai-gateway-and-providers.md">Provider keys guide ↗</a></p>
             </details>
             <details>
               <summary>Operations <span>M1 · D-43</span></summary>
@@ -622,10 +622,10 @@
       <h2 id="guide-heading">Modules, not hand-offs</h2>
       <p class="lead">The hackathon work is split into fifteen modules, numbered in implementation order, each with one owner and a backlog of small slices. Seven more (16–22) are proposed for the platform milestone after the hackathon. They include team workspaces, live co-editing of one diagram and a guided first run. A slice is one pull request against <code>main</code>, and modules meet only through contracts and fixtures, so no one waits for another person's unfinished task. The guides are Markdown source files, not finished application code.</p>
       <div class="owners">
-        <a href="./implementation/modules/03-engine.md"><span>ENG · SCN · CAT ↗</span><strong>Modelling</strong>Engine, scenarios, search, catalog and prices</a>
-        <a href="./implementation/modules/04-editor.md"><span>EDT · RES · COL · ONB ↗</span><strong>Workspace</strong>Editor, results, live co-editing and onboarding</a>
-        <a href="./implementation/modules/10-ai-assistant.md"><span>AIA · AID · LLM · KNW ↗</span><strong>Intelligence</strong>Draft, Advisor, decisions, gateway and knowledge</a>
-        <a href="./implementation/modules/01-platform.md"><span>PLT · IAM · JOB · EVR ↗</span><strong>Foundation and quality</strong>Platform, accounts and workspaces, jobs and traces, evaluation and release</a>
+        <a href="./implementation/modules/03-calculation-engine.md"><span>ENG · SCN · CAT ↗</span><strong>Modelling</strong>Engine, scenarios, search, catalog and prices</a>
+        <a href="./implementation/modules/04-canvas-editor-and-projects.md"><span>EDT · RES · COL · ONB ↗</span><strong>Workspace</strong>Editor, results, live co-editing and onboarding</a>
+        <a href="./implementation/modules/11-ai-draft-and-advisor.md"><span>AIA · AID · LLM · KNW ↗</span><strong>Intelligence</strong>Draft, Advisor, decisions, gateway and knowledge</a>
+        <a href="./implementation/modules/01-platform-and-operations.md"><span>PLT · IAM · JOB · EVR ↗</span><strong>Foundation and quality</strong>Platform, accounts and workspaces, jobs and traces, evaluation and release</a>
       </div>
       <div class="guide-grid">
         <div>
@@ -701,7 +701,7 @@ git push</code></pre>
         </details>
         <details>
           <summary>05 &nbsp; Start development in the same repository</summary>
-          <p>Start with PLT-01 (was E4-D1-01) in the <a href="./implementation/modules/01-platform.md#plt-01">platform module guide</a>. Create the pnpm workspace, then Vite + React in <code>frontend</code>, Fastify in <code>backend</code>, the database package in <code>database</code>, the AI packages in <code>ai/</code> and the pure shared packages in <code>core/</code>, with one folder per module inside each (<a href="./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout">layout</a>). Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
+          <p>Start with PLT-01 (was E4-D1-01) in the <a href="./implementation/modules/01-platform-and-operations.md#plt-01">platform module guide</a>. Create the pnpm workspace, then Vite + React in <code>frontend</code>, Fastify in <code>backend</code>, the database package in <code>database</code>, the AI packages in <code>ai/</code> and the pure shared packages in <code>core/</code>, with one folder per module inside each (<a href="./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout">layout</a>). Add tests, tooling and deployment files outside <code>docs/</code> with their first real users. There is no application command yet.</p>
           <p>Use one short branch and one reviewed pull request per module slice, squash-merged to <code>main</code> (<a href="./implementation/modules/README.md">module rules</a>). Update the affected guide and root <code>AGENTS.md</code> in the same change. Check the site locally before merging, because merging to <code>main</code> republishes it. The protected application preview and Crest deployment are separate. Keep live evidence outside Git.</p>
           <p>Coding agents such as Codex, GitHub Copilot, Cursor and Claude Code load <code>AGENTS.md</code> from the repository root at the start of each session. Keep it the only agent instruction file: do not add <code>CLAUDE.md</code> or run a generator such as <code>/init</code> that creates one, because Claude Code then ignores <code>AGENTS.md</code>.</p>
         </details>

@@ -1,324 +1,231 @@
 # SystemCraft · Developer setup guide
 
-How to prepare a machine for SystemCraft development, and what works at each stage of the plan. The guide links to the standards rather than repeating them: [REPO-AND-STANDARDS.md](./implementation/REPO-AND-STANDARDS.md) remains the source for the layout, environment variables, commands and CI.
+Everything a new developer needs: the tech stack, how to set up a laptop (macOS or Windows) with **one command and no Docker**, how to run and test the app every day, how to switch the AI between simulated, your own OpenAI key and the Crest gateway, and how to run it on the Crest VM.
 
-- **Code lives outside `docs/`.** Application code, tests and configuration belong outside `docs/`. `docs/` holds documentation only, and GitHub Pages publishes it from `main`.
-- **`AGENTS.md` is the agent instruction file.** [AGENTS.md](../AGENTS.md) is the only instruction file for coding agents. It lists the scripts that exist: confirm that a script is in `package.json` before you run it.
-- **Specifications, not results.** The commands here describe the intended setup; they are not records of a run. Never report a check as passing unless it ran.
+> **Status: design phase.** No product code exists yet. Today the repository holds the documentation and an empty tooling scaffold. The setup scripts, `pnpm dev` and the rest of this guide are **specified** and arrive with the platform slices ([PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04), [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13)). See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
 
-## Status labels
+**Contents.** [1 Tech stack](#1-tech-stack) · [2 Quick start](#2-quick-start) · [3 AI configuration](#3-ai-configuration) · [4 Everyday commands](#4-everyday-commands) · [5 Running tests](#5-running-tests) · [6 Run on the Crest VM](#6-run-on-the-crest-vm) · [7 What works today](#7-what-works-today) · [8 Rules for developers](#8-rules-for-developers) · [9 Troubleshooting](#9-troubleshooting)
 
-Every item carries one of these labels, in a Status column or in italics after its lead-in. A label after a lead-in covers the list under it. The first two labels split the **Existing** label of [PLATFORM §0](./PLATFORM-ARCHITECTURE.md#0-document-control).
+## 1. Tech stack
 
-| Label | Meaning |
-|---|---|
-| **Supported on `main`** | On `main` today: the monorepo scaffold and the documentation only |
-| **Supported on the Day 1 line** | On the branch `e4/e4-d1-platform`, not yet merged to `main`. It lands with the Day 1 merge ([modules §7](./implementation/modules/README.md#7-moving-from-the-day-1-line)) |
-| **Planned (hackathon)** | Scheduled in modules 01–15, including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
-| **Proposed (M1)** | Platform milestone M1, after the hackathon: modules 16–22 ([PLATFORM-ARCHITECTURE.md](./PLATFORM-ARCHITECTURE.md)). Nothing in it is scheduled before `release-1` |
+One language (TypeScript) end to end, in one monorepo. Versions marked "pinned" are enforced; the rest are fixed in the lockfile. The design reasons are in [ARCHITECTURE §4.9](./ARCHITECTURE.md#49-technology-stack).
 
-## 1. Prerequisites
-
-| Tool | Version | Why | Status |
-|---|---|---|---|
-| Git | Not pinned | Clone the repository and switch between `main` and the Day 1 line | Supported on `main` |
-| Node.js | 26, pinned in `.nvmrc` and `engines` | Runs pnpm, the tooling and, from the Day 1 line, the server. `nvm install && nvm use` reads `.nvmrc`; a direct install of Node 26 also works | Supported on `main` |
-| pnpm | 12.30.1, pinned in `packageManager` | Installs the workspaces and runs every script. Install it with `npm install -g pnpm@12.30.1`: Node 25 and later no longer bundle Corepack | Supported on `main` |
-| Docker with Compose v2 | Compose v2 | PostgreSQL 16 for development (`pnpm db:up`) and, optionally, the whole stack in containers | Supported on the Day 1 line |
-| Python 3 | Not pinned | Only for previewing the documentation site locally | Supported on `main` |
-| k6 | Not pinned | Optional, for the load tests. An external tool, not a project dependency | Proposed (M1) |
-| psql | Not pinned | Optional database shell on your machine. [REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01) also runs `psql` inside the database container | Proposed (M1) |
-
-- **Public npm registry only** (*Supported on `main`*). Every machine installs from `https://registry.npmjs.org/`. See **Registry** in [REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration) and the checks in [section 3](#3-environment-configuration).
-- **No global installs allowed** (*Supported on `main`*). Keep Node and pnpm in a git-ignored `.toolchain/` folder at the repository root, and source its `env.sh` before every command ([REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration)).
-
-## 2. Get the code and preview the docs
-
-**Clone and install** (*Supported on `main`*). The repository is public: [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft). Check the registry before each install step:
-
-```sh
-git clone <repository-url> systemcraft && cd systemcraft
-nvm install && nvm use          # reads .nvmrc: Node 26
-npm config get registry         # must print https://registry.npmjs.org/
-npm install -g pnpm@12.30.1     # the version pinned in "packageManager"
-pnpm config get registry        # must print the same URL
-pnpm install --frozen-lockfile
-```
-
-**Preview the docs** (*Supported on `main`*). The documentation site needs no install, database or API key. From the repository root:
-
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1 --directory docs   # then open http://127.0.0.1:8080/
-```
-
-The published copy on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/) is built from `main` only.
-
-**Folder layout** (*Supported on `main`*). The repository uses the layer-first layout of [REPO §1](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout): `frontend/`, `backend/`, `database/`, `ai/`, `core/`, `tests/`, `tools/` and `infra/`, with one folder per module inside each. The Day 1 line still uses the old `apps` and `packages` folders until [PLT-08](./implementation/modules/01-platform.md#plt-08) moves its code as it lands; until then, read a Day 1 path through the map in REPO §1.
-
-**Get the Day 1 line** (*Supported on the Day 1 line*). The server, database, web app and end-to-end tests stay on `e4/e4-d1-platform` until the Day 1 merge. To run them before then:
-
-```sh
-git fetch
-git switch e4/e4-d1-platform
-pnpm install --frozen-lockfile  # its lockfile differs from main's
-```
-
-- Install again each time you switch between `main` and the Day 1 line.
-- The Day 1 line lands on `main` once, with a merge commit ([modules §7](./implementation/modules/README.md#7-moving-from-the-day-1-line)).
-
-**Module documents** (*Planned (hackathon)* for modules 01–15; *Proposed (M1)* for modules 16–22). Until they are merged, the module guides and the platform architecture are on the branch `docs/module-wise-plan`. Read them in a local preview of that branch.
-
-**Root scripts by line.** Run only the scripts that exist on your branch; see [A documented script is missing](#a-documented-script-is-missing).
-
-| Scripts | Status |
-|---|---|
-| `build`, `typecheck`, `lint`, `lint:layers`, `format` and `test`, in `package.json` on `main` | Supported on `main` |
-| The six above, plus `dev`, `test:e2e`, `contracts`, `db:up`, `db:down`, `db:generate`, `db:migrate`, `openapi:gen`, `bundles:manifest`, `fixtures:api`, `fixtures:new` and `llm:try` | Supported on the Day 1 line |
-| `test:golden`, `test:property` and the other hackathon scripts in [REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration), such as `samples:build` and `docs:gen` | Planned (hackathon), each with its task |
-| `dev:api`, `dev:worker`, `admin:grant`, `admin:revoke` and `load:run` | Proposed (M1) |
-
-## 3. Environment configuration
-
-**Create `.env`** (*Supported on `main`*; the server that reads it is on the Day 1 line). `.env.example` holds placeholders only. Copy it, then fill in the local values ([REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01)):
-
-```sh
-cp .env.example .env
-```
-
-- `APP_ACCESS_CODE`: any 8 or more characters.
-- `SESSION_SECRET`: 32 random bytes in base64, for example from `openssl rand -base64 32`. `.env.example` also shows a Node one-liner.
-- `POSTGRES_PASSWORD` and `SYSTEMCRAFT_DB_PASSWORD`: local passwords of your choice. `DATABASE_URL` uses the same password as `SYSTEMCRAFT_DB_PASSWORD`.
-
-**Secrets** (*Supported on `main`*). The repository and its Pages site are public, and Git history is permanent ([AGENTS.md](../AGENTS.md#security-and-secrets)).
-
-- `.env` is git-ignored. Commit only `.env.example`, with placeholders.
-- Never print, log or echo a secret value. At startup the server names a broken environment rule without printing any value ([REPO §9](./implementation/REPO-AND-STANDARDS.md#9-logging-redaction-and-debugging-a124)).
-- Real secrets live in the team password manager, host env files (mode 600) and CI secrets managed by E4. Local and preview environments never hold an LLM key.
-- If a secret is committed or pushed, stop and tell the owner. Revoke or rotate it first, then remove it.
-
-**Registry** (*Supported on `main`*). Install only from `https://registry.npmjs.org/` (**Registry** in [REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration)):
-
-- `pnpm-workspace.yaml` commits the registry, and `.npmrc` is git-ignored.
-- If your npm configuration points at a mirror, override it for this project only. Set `npm_config_userconfig` to a file that contains only `registry=https://registry.npmjs.org/`, and set `npm_config_registry` and `pnpm_config_registry` to the same URL.
-- Never run `npm config set`, `pnpm config set` or `npm login`.
-- Before the first install and after every dependency change, `npm config get registry` and `pnpm config get registry` must print the public URL. `pnpm-lock.yaml` must never name a mirror.
-
-**Local variables.** The values a laptop needs. [REPO §5](./implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration) has the full list, with the preview and T1 values. `.env.example` is on `main`, but nothing reads `.env` before the Day 1 line lands.
-
-| Variable | Local value | Notes | Status |
-|---|---|---|---|
-| `APP_ENV` | `local` | The server refuses `spike`, which only `tools/probe` accepts | Supported on the Day 1 line |
-| `ROLE` | `all` | The server also accepts `api` and `worker`, reserved for the M1 split ([section 6](#6-queue-and-workers)) | Supported on the Day 1 line |
-| `PORT`, `LOG_LEVEL` | `3000`, `debug` | | Supported on the Day 1 line |
-| `DATABASE_URL` | `postgres://systemcraft:<local-password>@localhost:5432/systemcraft` | The least-privilege `systemcraft` role ([section 4](#4-database)) | Supported on the Day 1 line |
-| `APP_ACCESS_CODE`, `SESSION_SECRET` | As above | Day 1 sign-in and the session cookie ([section 5](#5-authentication-setup)) | Supported on the Day 1 line |
-| `LLM_TRANSPORT` | `fixture` | Labelled synthetic responses; no model call | Supported on the Day 1 line |
-| `POSTGRES_PASSWORD`, `SYSTEMCRAFT_DB_PASSWORD` | Local passwords | Read only by Docker Compose (`--env-file .env`), never by the app | Supported on the Day 1 line |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `MODEL_ROUTES`, `NODE_EXTRA_CA_CERTS`, `JUDGE_ACCESS_CODE` | Absent | T1 only. The server refuses to start locally when any of them is set | Supported on the Day 1 line |
-
-**Proposed M1 variables.** None of these exists yet ([REPO §5](./implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration)).
-
-| Variable | Local value | Notes | Status |
-|---|---|---|---|
-| `EMAIL_TRANSPORT` | `file` | On `APP_ENV=local` only, writes each email to `.local/mail/`, which is git-ignored and Docker-ignored. It never writes links to the server log. The server refuses to start with `file` anywhere else, where the value is `smtp` ([ACC-01](./implementation/modules/17-accounts.md#acc-01)) | Proposed (M1) |
-| `SMTP_URL` | Absent | Used by the `smtp` transport. A secret, redacted everywhere. Without it, recovery falls back to reset links issued by a platform administrator ([section 5](#5-authentication-setup)) | Proposed (M1) |
-| `EMAIL_FROM` | Any address | The sender of account emails | Proposed (M1) |
-| `PUBLIC_BASE_URL` | `http://localhost:5173` | Absolute links in emails; the token stays in the URL fragment | Proposed (M1) |
-| `WORKER_CONCURRENCY` | `1` | Multiplies each job class's per-process concurrency on `ROLE=worker` ([OPS-01](./implementation/modules/18-operations.md#ops-01)) | Proposed (M1) |
-| `PROVIDER_KEYS_KEK` | 32 random bytes, base64, generated like `SESSION_SECRET` | Seals workspace AI provider keys ([KEY-02](./implementation/modules/22-provider-keys.md#key-02)). A secret. Without it, workspace keys are unavailable; a malformed value stops the server. Changing it makes the keys already stored unreadable | Proposed (M1) |
-| `PROVIDER_KEYS_KEK_ID` | `k1` | The label stored with each sealed key, for rotation | Proposed (M1) |
-
-**Settings, not variables** (*Proposed (M1)*). M1 moves some configuration into platform settings, which platform administrators change in the admin console ([PLATFORM §13](./PLATFORM-ARCHITECTURE.md#13-configuration)):
-
-- model routing moves from the `MODEL_ROUTES` and `OPENAI_MODEL_ROUTES` variables to the setting `ai.routes`, per provider type, seeded on first start: `crest` from `MODEL_ROUTES`, and `openai` from the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment) (`gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.3-astra`; errata 2026-12-21) ([ADM-05](./implementation/modules/16-administration.md#adm-05));
-- feature flags cover only the new M1 features: `features.approaches`, `features.discussions`, `features.approvals`, `features.community`, `features.passwordRecovery` and `features.providerKeys`. Live collaboration and the AI assistant cannot be switched off;
-- `ai.providers` and `ai.platformKey.enabled` decide which workspace AI provider keys are offered and whether the platform key serves workspaces without one ([PLATFORM §13.5](./PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44)).
-
-## 4. Database
-
-**Start and migrate** (*Supported on the Day 1 line*). PostgreSQL 16 runs in Docker Compose, from `infra/docker-compose.yml` with the development override `infra/docker-compose.dev.yml`:
-
-```sh
-pnpm db:up        # PostgreSQL 16, published on 127.0.0.1:5432 only
-pnpm db:migrate   # applies the Drizzle migrations in database/migrations
-```
-
-- `pnpm db:down` stops the database; the data volume stays.
-- On an empty data volume, `database/init` creates the least-privilege `systemcraft` role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`) and its database. `POSTGRES_PASSWORD` belongs to the PostgreSQL superuser and is used only by that script ([REPO §5](./implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration), [§10](./implementation/REPO-AND-STANDARDS.md#10-docker-compose-and-caddy)).
-- The server never migrates on start. Run `pnpm db:migrate` after `pnpm db:up` and after pulling a new migration; until then `/readyz` reports `migrations pending` ([Platform: configuration and startup rules](./implementation/modules/01-platform.md#configuration-and-startup-rules)).
-- After a schema change, `pnpm db:generate` writes the migration. A pull request carries at most one migration ([modules §4.5](./implementation/modules/README.md#45-shared-files-and-composition-roots)).
-
-**Expand, then contract** (*Proposed (M1)*). The hackathon's Drizzle migrations are forward-only. M1 adds this rule so that a deploy can roll back to the previous image tag without a database restore ([OPS-06](./implementation/modules/18-operations.md#ops-06), [PLATFORM §18](./PLATFORM-ARCHITECTURE.md#18-production-readiness)):
-
-- additive migrations (expand) deploy before the code that uses them;
-- destructive steps (contract) follow one release later;
-- a CI check flags destructive SQL, such as `DROP`, `ALTER … TYPE` or `SET NOT NULL` without a default, unless it is labelled as a contract step.
-
-**Row-level security** (*Planned (hackathon)*). Row-level security is the last of three isolation layers, and it holds only under a role that cannot bypass it ([IAM-06](./implementation/modules/07-identity.md#iam-06), [PLATFORM §4.4](./PLATFORM-ARCHITECTURE.md#44-isolation)):
-
-- the application's database role owns no table and has no `BYPASSRLS`;
-- only the job dispatcher, the sweeper and boot reclaim use `withSystem`;
-- keep `DATABASE_URL` on the `systemcraft` role, and never point the app at the superuser.
-
-**Reset** (*Supported on the Day 1 line*). To start again from an empty database, run **Reset the local database** from [REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01). It deletes the data volume and every local row. [Section 9](#the-database-needs-a-reset) lists when you need it.
-
-## 5. Authentication setup
-
-**Day 1: access codes** (*Supported on the Day 1 line*). There are no accounts yet ([Identity: access, sessions and scopes](./implementation/modules/07-identity.md#access-sessions-and-scopes)).
-
-- Open `http://localhost:5173`. Without a session, the app sends you to `/login`.
-- Enter the `APP_ACCESS_CODE` value from your `.env`. A match opens a team session.
-- The session cookie is keyed by `SESSION_SECRET` and expires after 12 hours.
-- `JUDGE_ACCESS_CODE` exists only on T1, so there is no judge sign-in locally.
-
-**Accounts** (*Planned (hackathon)*). Accounts and workspaces are decided (D-31) and arrive with [IAM-03](./implementation/modules/07-identity.md#iam-03) and [IAM-07](./implementation/modules/07-identity.md#iam-07):
-
-- you sign up with an email and a password at `/signup`; `/signin` replaces the Day 1 `/login` page;
-- sign-up is open on `local`. On the preview and T1 it needs an invitation or the team access code (`APP_ACCESS_CODE`), so no new variable is added;
-- sign-up without an invitation creates "<name>'s workspace", with the new user as its owner;
-- judges keep the access-code path, as a guest session in the Judges workspace.
-
-**The sign-up setting** (*Proposed (M1)*). The gate becomes the platform setting `auth.signup`. `auth.signup = open` is allowed only on `APP_ENV=local`. The preview and T1 keep the D-31 gate: an invitation or the team code.
-
-**First platform administrator** (*Proposed (M1)*). An operator with database access grants the role with a bootstrap command ([ADM-03](./implementation/modules/16-administration.md#adm-03)). Locally you are that operator: sign up, then grant the role to your own account.
-
-```sh
-pnpm admin:grant --email <address>    # pnpm admin:revoke --email <address> removes the role
-```
-
-- Every grant and revocation is audited, and the last platform administrator cannot be removed.
-- A platform administrator manages workspaces and settings in the admin console (`/admin`), and sees workspace content only when invited as a member.
-
-**Email and password recovery** (*Proposed (M1)*). The local transport is `EMAIL_TRANSPORT=file`: on `APP_ENV=local` only, the server writes each email to the git-ignored folder `.local/mail/` and never writes links to its log ([ACC-01](./implementation/modules/17-accounts.md#acc-01)). Never use `file` outside `local`; the server refuses to start with it there. To test password recovery ([ACC-02](./implementation/modules/17-accounts.md#acc-02), [PLATFORM §3.3](./PLATFORM-ARCHITECTURE.md#33-authentication-flows)):
-
-1. In `.env`, set `EMAIL_TRANSPORT=file`, `EMAIL_FROM` to any address and `PUBLIC_BASE_URL=http://localhost:5173`, then restart the server. Recovery by email also needs `features.passwordRecovery` (on by default) and `auth.recovery = email`.
-2. Open `/forgot-password` and submit your account's email. The reply is the same whether or not the account exists.
-3. Open the newest file in `.local/mail/` and follow its link, `PUBLIC_BASE_URL/reset-password#<token>`. The token is minted when the email job runs, and only its hash is stored. The link works once, for 30 minutes.
-4. Choose a new password of at least 10 characters. The reset ends every session of the account, so sign in again.
-
-**Reset links without email** (*Proposed (M1)*). When `auth.recovery = admin_link`, only a platform administrator issues a single-use reset link, after verifying the person outside the system. Workspace owners and admins cannot.
-
-## 6. Queue and workers
-
-**No Redis** (*Planned (hackathon)*; unchanged in *Proposed (M1)*). There is no Redis to install. Background jobs use pg-boss inside PostgreSQL, and the `jobs` table is the transactional outbox and the only owner of attempts and leases (GD-17). The job runner arrives with [JOB-01](./implementation/modules/08-jobs.md#job-01); the Day 1 line has none yet. Redis was evaluated for M1 and not selected ([PLATFORM §12.3](./PLATFORM-ARCHITECTURE.md#123-queue-and-persistence-why-postgresql-not-redis)).
-
-**One process locally** (*Supported on the Day 1 line*). `ROLE=all` is the local default, and `pnpm dev` keeps it: one process serves the API and, once the runner lands, also runs the jobs. The server accepts `all`, `api` and `worker`; `api` and `worker` are reserved for M1.
-
-**Separate API and worker processes** (*Proposed (M1)*). Workers are the same image with `ROLE=worker`: they run the dispatcher, the job handlers and the system queues for emails and workspace purges. `ROLE=api` serves HTTP and WebSocket ([OPS-01](./implementation/modules/18-operations.md#ops-01), [PLATFORM §12.4](./PLATFORM-ARCHITECTURE.md#124-workers)). To run the two roles as separate local processes, use two terminals:
-
-```sh
-pnpm dev:api       # the API role
-pnpm dev:worker    # the worker role
-```
-
-- **Concurrency.** It is per process and per job class: by default 2 interactive LLM jobs, 4 search jobs and 1 batch job, each multiplied by `WORKER_CONCURRENCY`. Provider limits are shared across processes, so more workers never mean more gateway calls.
-- **Graceful shutdown.** On SIGTERM a worker stops claiming jobs, finishes or checkpoints its running steps within 30 seconds, then releases its leases. The interrupted job stays resumable; it does not fail.
-- **Heartbeats.** Each worker updates its heartbeat row every 15 seconds. `/readyz` fails for `ROLE=worker` when the heartbeat is stale, and the admin job monitor lists live workers ([OPS-04](./implementation/modules/18-operations.md#ops-04)).
-- **Admission control.** Limits apply before a job is queued; a full queue returns `429 E_QUEUE_FULL` or `503 E_BUSY`, each with `Retry-After` ([PLATFORM §12.5](./PLATFORM-ARCHITECTURE.md#125-fair-scheduling-and-backpressure)). The setting `limits.maxQueueWaitSec` (default 300) refuses a request whose estimated wait exceeds it, with `503 E_BUSY` and `Retry-After`.
-
-## 7. Local development workflow
-
-**Run the app** (*Supported on the Day 1 line*). With `.env` filled in and the database migrated:
-
-```sh
-pnpm dev    # web http://localhost:5173 (proxies /api to :3000); server http://localhost:3000
-```
-
-- `pnpm dev` starts the web app (Vite, port 5173) and the server (`tsx watch`, port 3000) together. Vite proxies `/api` to the server, and SSE passes through ([REPO §2](./implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration)).
-- The server loads the root `.env`; restart `pnpm dev` after you change it.
-- Sign in at `http://localhost:5173` ([section 5](#5-authentication-setup)).
-- To run the built image instead, use **The whole stack in containers** from [REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01).
-
-**AI without a model** (*Supported on the Day 1 line*). With `LLM_TRANSPORT=fixture`, AI requests are answered from labelled fixtures in `ai/fixtures/<task>/<scenarioId>/<attempt>.json`. Nothing calls a model, the "Simulated AI" label stays visible, and nobody needs gateway access to develop.
-
-- `pnpm fixtures:new <task> <scenarioId>` writes a validated fixture skeleton and never overwrites a file.
-- `pnpm llm:try "<requirement>"` runs one extraction through `LLMClient`, with the transport set in `.env`.
-- Never send manual or ad hoc prompts to the gateway. `pnpm probe`, live evaluation runs, `pnpm ledger:opening` and deploys need an explicit request from the owner ([AGENTS.md](../AGENTS.md#commands)).
-
-**OpenAI with your own key** (*Supported on the Day 1 line; routes changed by errata 2026-12-21*). The team uses OpenAI for now. To test the AI code on real models locally, set `LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai`, your own `OPENAI_API_KEY` (your spend, never the team's key) and `OPENAI_MODEL_ROUTES`, as the comments in `.env.example` describe. The routes to use are the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment): `gpt-6-luna` for `extract` and `advisor_plan`; `gpt-6.2-sol` for `topology`, `architect_moves`, `advisor_answer`, `report`, `draft_explain` and `architect_explain`; `gpt-6.3-astra` for `review`. A route is accepted only for a model with a rate in `ai/llm/config/rates.openai.json`. Until the LLM module's next slice adds these models to that file and to the `.env.example` example, the Day 1 line keeps its current example routes.
-
-**Workspace AI provider keys** (*Proposed (M1)*). Owners and admins enter a provider type (Crest gateway or OpenAI), an API endpoint and an API key in Settings → AI provider; there are no model fields ([KEY-04](./implementation/modules/22-provider-keys.md#key-04)). To develop and test the feature locally:
-
-- keep `LLM_TRANSPORT=fixture`. The fixture transport answers the key check (`GET <endpoint>/models`) and every call, and checks only the form of the endpoint, so dummy values work: any `https` URL with a host name, such as `https://fixture.example/v1`, and any key-shaped value, such as `sk-fixture-0000000000000000`;
-- the endpoint rules (public hosts only, no redirects) are tested with the KEY-02 fixtures, not by pointing the app at internal addresses;
-- set `PROVIDER_KEYS_KEK` in `.env` (proposed variables above);
-- never paste a real provider key into a local or preview instance. The preview offers no workspace keys at all, because it makes no live calls, and the Crest option appears only on approved Crest hosts.
-
-**Live editing** (*Planned (hackathon)*). Live collaboration (D-32) runs over a WebSocket at `/api/collab`, inside the API process ([COL-02](./implementation/modules/12-collaboration.md#col-02)). On the preview, Caddy passes WebSockets through. To test it, open the same project in two browsers and check that each shows the other's edits. **Known gap:** the Day 1 Vite proxy forwards HTTP and SSE, not WebSockets. Local live editing through `pnpm dev` will also need WebSocket forwarding for `/api/collab` (`ws: true` in `server.proxy`). The collaboration slices do not specify it yet; add it with COL-02.
-
-**One slice, one branch, one pull request** (*Planned (hackathon)*). The full rules are in [modules §4](./implementation/modules/README.md#4-working-rules):
-
-- a slice is one module and one outcome, with its tests and the documents it changes;
-- branch from `main` as `<module>/<slice-id>-<slug>`, for example `engine/eng-08-queue-fluid`, and keep the branch under a day;
-- rebase with `git rebase origin/main`, and push a rebased branch with `git push --force-with-lease`, never `--force`;
-- keep the pull request under 400 changed lines where possible, with the title `type(<module>): <slice ID> summary`;
-- it is squash-merged once CI is green and the module owner approves.
-
-**When commands change** (*Supported on `main`*). When a change alters setup, commands, paths or validation, update [AGENTS.md](../AGENTS.md) and this guide in the same pull request. `AGENTS.md` lists only scripts that exist; each new script is added in the change that creates it.
-
-## 8. Running tests
-
-Before every pull request, run what CI runs ([AGENTS.md](../AGENTS.md#commands)). [REPO §8](./implementation/REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2) lists every CI stage and the day it starts blocking merges.
-
-| Command | What it runs | Status |
+| Layer | Technology | Used for |
 |---|---|---|
-| `pnpm lint` | ESLint and the Prettier check. `pnpm format` rewrites files with Prettier | Supported on `main` |
-| `pnpm typecheck` | `tsc --noEmit` for each package; the Day 1 line also checks `tests/e2e/` | Supported on `main` |
-| `pnpm lint:layers` | The layer rules, through dependency-cruiser ([REPO §3](./implementation/REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)) | Supported on `main` |
-| `pnpm test` | Vitest unit and integration tests. One package: `pnpm --filter @systemcraft/<package> test` | Supported on `main` |
-| `pnpm build` | Builds every package, as CI does | Supported on `main` |
-| `pnpm contracts` | The CONTRACTS §10 checks that exist so far, including OpenAPI drift | Supported on the Day 1 line |
-| `pnpm openapi:gen`, `pnpm fixtures:api` and `pnpm bundles:manifest`, each with `--check` | Fail when a generated artefact is stale | Supported on the Day 1 line |
-| `pnpm test:e2e` | Playwright journeys against the built server on port 3000, with the fixture transport. Run `pnpm build` first | Supported on the Day 1 line |
-| The T-25 isolation suite, inside `pnpm test` | Two workspaces: every route with an ID, every stream and the live document return 404 across them ([IAM-06](./implementation/modules/07-identity.md#iam-06)) | Planned (hackathon) |
-| `pnpm test:golden` | The oracle goldens (T-01) | Planned (hackathon) |
-| `pnpm test:property` | fast-check properties (T-03, T-07, T-26) | Planned (hackathon) |
-| `pnpm load:run <phase>` | One k6 load-test phase from `tests/load/` against a staging stack, with the fixture transport, injected latency and synthetic `429`s ([OPS-05](./implementation/modules/18-operations.md#ops-05)) | Proposed (M1) |
-| `infra/backup/restore-drill.sh` | The monthly restore drill: restores the nightly dump into a scratch database and reports its timings ([OPS-06](./implementation/modules/18-operations.md#ops-06)) | Proposed (M1) |
+| Runtime and tooling | **Node.js 26** (pinned in `.nvmrc`), **pnpm 12.30.1** (pinned in `packageManager`), Turborepo, TypeScript (strict) | Running everything, installing, building and caching |
+| Frontend | React 19, Vite, React Flow (`@xyflow/react`), elkjs, Zustand + Immer + zundo, TanStack Query, Tailwind CSS + shadcn/ui, Recharts, Comlink, html-to-image, jsPDF | Canvas, palette, panels, undo, the in-browser engine worker, charts, exports |
+| Backend | Fastify, server-sent events, `@fastify/websocket`, Piscina (worker threads), pino (logging), Zod | API, live job progress, heavy calculations off the main thread, validation |
+| Database and jobs | **PostgreSQL 16**, Drizzle ORM, pg-boss (jobs in PostgreSQL, no Redis) | Projects, versions, runs, jobs, traces, budget ledger |
+| Local database | `embedded-postgres` (real PostgreSQL 16 binaries, started by `pnpm dev`) | Local development **without Docker** ([PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13)) |
+| Real-time collaboration | Yjs with Hocuspocus | Several people editing one diagram live |
+| AI | The official `openai` npm SDK behind one `LLMClient` | Any OpenAI-compatible endpoint: the Crest LiteLLM gateway (Claude models) or OpenAI ([09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md)) |
+| Shared | Zod schemas in `core/domain`, `@noble/hashes` (SHA-256) | One data contract for browser and server; identical result hashes |
+| Tests | Vitest, fast-check (property tests), Playwright (end to end) | Unit, property, golden, cross-runtime and journey tests |
+| Code quality | ESLint, Prettier, dependency-cruiser (layer rules) | Enforced in CI on every pull request |
+| Deployment | Docker, Docker Compose, Caddy (HTTPS) | The protected preview and the Crest VM; optional locally |
 
-- **Database tests** (*Supported on the Day 1 line*). They need a migrated database at `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without one they skip locally, visibly, and fail in CI.
-- **End-to-end tests** (*Supported on the Day 1 line*). Install Chromium once with `pnpm exec playwright install chromium`. `pnpm test:e2e` reads `APP_ACCESS_CODE`, `SESSION_SECRET` and the migrated `DATABASE_URL` from the environment or `.env`.
-- **Load tests and restore drills** (*Proposed (M1)*). k6 is an external tool, not a project dependency. The load tests spend nothing and need no gateway, and their results go to `evidence/`, which is never committed. No load test or restore drill has been run.
-- **Validation scenarios** (*Planned (hackathon)* and *Proposed (M1)*). The planned scenarios are in [TEST-SCENARIOS](./implementation/TEST-SCENARIOS.md). None has been executed.
+**Repository layout** ([REPO §1](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout)): `frontend/`, `backend/`, `database/`, `ai/`, `core/` (the pure engine and its data), `tests/`, `tools/`, `infra/` (Docker, Compose, Caddy), `scripts/` (setup and VM scripts) and `docs/` (documentation only). Each module from the [module map](./implementation/modules/README.md#2-module-map) has its own folder inside each layer.
+
+## 2. Quick start
+
+### 2.1 Before you start
+
+| You need | macOS | Windows |
+|---|---|---|
+| Git | Preinstalled, or `xcode-select --install` | [Git for Windows](https://git-scm.com/download/win) |
+| A terminal | Terminal or iTerm | PowerShell 5.1 or 7 (or WSL2, which then follows the macOS steps) |
+| Internet access to `registry.npmjs.org` | Yes | Yes |
+
+You do **not** need Node, pnpm, Docker or PostgreSQL: the setup command installs Node and pnpm into the project if they are missing, and the app runs its own embedded PostgreSQL.
+
+### 2.2 Set up (once)
+
+**macOS or Linux:**
+
+```sh
+git clone https://github.com/meet-sukhadiya-142/systemcraft.git
+cd systemcraft
+./scripts/setup.sh                 # add --with-openai to enter your own OpenAI key
+```
+
+**Windows (PowerShell):**
+
+```powershell
+git clone https://github.com/meet-sukhadiya-142/systemcraft.git
+cd systemcraft
+powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1    # add -WithOpenAI to enter your own OpenAI key
+```
+
+The command is safe to run again; each step is skipped when it is already done ([PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13)):
+
+1. Installs Node 26 and pnpm 12.30.1 if missing (with `fnm`, or into the project's `.toolchain/` folder; no admin rights needed).
+2. Makes this project install from the public npm registry, even if your laptop points npm at a company mirror. Your global npm settings are never changed.
+3. Finds your company's TLS root certificate (for example Zscaler) and saves it in `.toolchain/certs/`, so installs and AI calls work behind the company proxy.
+4. Installs the dependencies.
+5. Creates `.env` with generated secrets and **simulated AI**.
+6. Creates the local database, applies the migrations and loads the sample projects.
+7. Runs `pnpm doctor` and prints the next step.
+
+### 2.3 Run (every day)
+
+```sh
+pnpm dev
+```
+
+- Opens the web app on **http://localhost:5173** and the API on port 3000, and starts the embedded database. `Ctrl+C` stops all three.
+- Sign in with the `APP_ACCESS_CODE` printed by the setup command (it is in your `.env`). Once accounts exist ([06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md)), sign up at `/signup` instead.
+- Open the **I1** sample: PostgreSQL shows 80% Warning. Drag the cache hit ratio to 60% and it turns red. If you see that, your setup works.
+
+### 2.4 Prefer your own PostgreSQL or Docker?
+
+Set `DATABASE_URL` in `.env` and the embedded database is not started:
+
+| Option | How |
+|---|---|
+| Embedded (default) | Leave `DATABASE_URL` unset. Data lives in `.toolchain/pgdata`; `pnpm db:reset` starts again from empty |
+| Your own PostgreSQL 16 | Homebrew `postgresql@16`, Postgres.app, or the Windows installer; set `DATABASE_URL=postgres://systemcraft:<password>@localhost:5432/systemcraft` |
+| Docker | `pnpm db:up` starts the Compose `db` service on `127.0.0.1:5432`; set `DATABASE_URL` as above ([REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-the-platform-slices)) |
+
+### 2.5 Manual setup (if the script cannot run)
+
+```sh
+nvm install && nvm use                       # or install Node 26 directly
+npm install -g pnpm@12.30.1                  # Node 25+ no longer bundles Corepack
+npm config get registry                      # must print https://registry.npmjs.org/
+pnpm install --frozen-lockfile
+cp .env.example .env                         # then fill APP_ACCESS_CODE and SESSION_SECRET (openssl rand -base64 32)
+pnpm db:migrate && pnpm samples:load         # uses the embedded database, or DATABASE_URL if set
+pnpm doctor
+pnpm dev
+```
+
+## 3. AI configuration
+
+The app talks to **any OpenAI-compatible endpoint** through the `openai` SDK. Switching provider is **only a change in `.env`**, never a code change ([09 AI gateway, provider configuration](./implementation/modules/09-ai-gateway-and-providers.md)).
+
+| Variable | Meaning |
+|---|---|
+| `LLM_TRANSPORT` | `fixture` = simulated AI (default, free, no key); `direct` = real model calls |
+| `LLM_BASE_URL` | The provider's origin, without `/v1` (the SDK adds it) |
+| `LLM_API_KEY` | The bearer token |
+| `LLM_MODEL_ROUTES` | JSON: task profile (`fast`, `design`, `explain`, `critic`) → primary and fallback model |
+| `LLM_TOKEN_PARAM` | `max_tokens` for the Crest gateway, `max_completion_tokens` for OpenAI |
+| `LLM_CA_BUNDLE` | Extra CA certificates, **added** to the normal trusted roots: the Crest `CDSYS-CA-bundle.crt`, or your company root on a company laptop |
+| `LLM_BUDGET_USD` | Hard spending cap; required with `direct` |
+
+**Simulated AI (default).** `LLM_TRANSPORT=fixture`. AI answers come from labelled fixtures, nothing is charged, and the "Simulated AI" banner stays visible. This is all you need for most work.
+
+**Your own OpenAI key** (your money, never the team's key). Run the setup with `--with-openai`, or set:
+
+```sh
+LLM_TRANSPORT=direct
+LLM_BASE_URL=https://api.openai.com
+LLM_API_KEY=<your OpenAI key>
+LLM_MODEL_ROUTES=<copy the OpenAI example from .env.example>
+LLM_TOKEN_PARAM=max_completion_tokens
+LLM_BUDGET_USD=10
+# company laptop behind Zscaler: the setup command already set this
+LLM_CA_BUNDLE=.toolchain/certs/corporate-root.pem
+```
+
+**The Crest gateway** (Claude models, the team's $10 budget). Only on the Crest VM (T1) and the approved probe machine, never on a laptop or the preview. It needs the Crest VPN, the gateway host mapping and the CA bundle from [hackathon2_api_sop.md](./hackathon2_api_sop.md). The values below are placeholders; the real ones live in the team password manager, never in Git:
+
+```sh
+LLM_TRANSPORT=direct
+LLM_BASE_URL=<crest-gateway-origin>
+LLM_API_KEY=<team key>
+LLM_MODEL_ROUTES=<the Hack-C-… routes from .env.example>
+LLM_TOKEN_PARAM=max_tokens
+LLM_CA_BUNDLE=/run/secrets/CDSYS-CA-bundle.crt
+LLM_BUDGET_USD=10
+```
+
+`pnpm doctor` checks the connection with the free `GET /v1/models` call. It costs no tokens.
+
+## 4. Everyday commands
+
+| Task | Command |
+|---|---|
+| Start everything | `pnpm dev` |
+| Check your machine | `pnpm doctor` |
+| Apply new migrations after `git pull` | `pnpm db:migrate` |
+| Start the local database from empty | `pnpm db:reset` |
+| Create a migration after a schema change | `pnpm db:generate` (one migration per pull request) |
+| Regenerate committed files | `pnpm openapi:gen && pnpm bundles:manifest && pnpm samples:build && pnpm docs:gen` |
+| New AI fixture skeleton | `pnpm fixtures:new <task> <scenarioId>` |
+| Preview the documentation site | `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`, then open http://127.0.0.1:8080/ |
+| The whole stack in containers | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build` |
+
+## 5. Running tests
+
+Before every pull request, run what CI runs:
+
+```sh
+pnpm lint && pnpm typecheck && pnpm lint:layers && pnpm test && pnpm build
+```
+
+| Command | What it runs |
+|---|---|
+| `pnpm test` | Unit and integration tests. One package: `pnpm --filter @systemcraft/<package> test` |
+| `pnpm test:golden` | The engine's golden cases (T-01) |
+| `pnpm test:property` | Property tests (T-03, T-07, T-26) |
+| `pnpm test:e2e` | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium`; run `pnpm build` first and stop `pnpm dev` |
+| `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) |
+
+Database tests use the same embedded database (or `DATABASE_URL`). The full CI stage list is in [REPO §8](./implementation/REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2).
+
+## 6. Run on the Crest VM
+
+On the VM, always use **Docker Compose**: the same image as CI and the preview, with health checks, restarts and backups. The full step-by-step runbook (prerequisites, env files, CA bundle, host mapping, first start, update, roll back) is [Set up the Crest VM](./implementation/modules/01-platform-and-operations.md#set-up-the-crest-vm). With [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) it becomes one command per operation:
+
+| Task | Command |
+|---|---|
+| First start (after the env files and CA bundle are in place) | `./scripts/vm.sh up` |
+| Deploy a new image | `./scripts/vm.sh update <image>` |
+| Go back to the previous image | `./scripts/vm.sh rollback` |
+| Health and versions | `./scripts/vm.sh status` |
+| Logs | `./scripts/vm.sh logs [service]` |
+
+The first promotion of a release to T1 follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the budget ledger must be opened between migrating and starting the app.
+
+## 7. What works today
+
+| Works now | Arrives with |
+|---|---|
+| The documentation site (section 4, last rows) | — |
+| `pnpm install`, `build`, `typecheck`, `lint`, `lint:layers`, `format` and `test` on the empty scaffold (after installing Node 26 and pnpm 12.30.1 yourself, as in 2.5) | — |
+| `scripts/setup.*`, `pnpm doctor`, the embedded database, `pnpm db:reset`, `pnpm samples:load` | [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13) |
+| `pnpm dev`, `db:migrate`, `db:generate`, `db:up` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04), [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05) |
+| The tests and generators in sections 4 and 5 | The slices that add them ([roadmap](./implementation/ROADMAP.md)) |
+| `scripts/vm.sh` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
+
+If a command in this guide is missing from `package.json`, it has not been built yet: report the check as not run, never as passing.
+
+## 8. Rules for developers
+
+- **Where to start.** Read the [module map](./implementation/modules/README.md), pick a slice from the [roadmap](./implementation/ROADMAP.md), then read its module's **Requirements** section and the slice.
+- **One slice, one branch, one pull request.** Branch from `main` as `<module>/<slice-id>-<slug>` (for example `engine/eng-08-queue-fluid`), keep it short-lived, rebase with `git rebase origin/main`, push with `--force-with-lease` (never `--force`), and keep it under about 400 changed lines ([module rules](./implementation/modules/README.md#4-working-rules)).
+- **Secrets.** The repository and its site are public, and Git history is permanent. `.env` is git-ignored; commit only `.env.example` with placeholders. Never commit a key, the gateway origin or host mapping, or the CA bundle. Never print a secret. If one is pushed, rotate it first, then remove it ([AGENTS.md](../AGENTS.md#security-and-secrets)).
+- **Registry.** Install only from `https://registry.npmjs.org/`; never run `npm config set`, `pnpm config set` or `npm login`, and never disable TLS checks.
+- **No ad hoc AI calls** to the Crest gateway. Live evaluation runs, `pnpm probe` and deploys need an explicit request ([AGENTS.md](../AGENTS.md#commands)).
+- **Keep docs current.** A change to setup, commands or paths updates this guide and `AGENTS.md` in the same pull request.
+- Code lives outside `docs/`; `docs/` is documentation only and is published from `main`.
 
 ## 9. Troubleshooting
 
-### Registry or certificate errors
+Run `pnpm doctor` first: it names the problem and its fix.
 
-*Supported on `main`.*
-
-- Check `npm config get registry`, `pnpm config get registry` and `npm config get userconfig`. Both registries must be `https://registry.npmjs.org/`.
-- If the public registry is unreachable or reports a certificate error, stop and tell the lead.
-- Never fall back to a mirror, disable `strict-ssl` or set `NODE_TLS_REJECT_UNAUTHORIZED=0`. TLS checks always stay on.
-
-### Port clashes
-
-*Supported on the Day 1 line.* The project's ports are server 3000, Vite 5173 and PostgreSQL 5432.
-
-- Stop the other process that holds the port rather than changing SystemCraft's ports. The Vite proxy expects the server on 3000.
-- `pnpm db:up` publishes PostgreSQL on `127.0.0.1:5432`, so another PostgreSQL on that port blocks it.
-- Stop `pnpm dev` before `pnpm test:e2e`. Outside CI, the Day 1 line's `playwright.config.ts` reuses a server that already answers on port 3000, so the tests would run against the development server instead of the build.
-
-### The database needs a reset
-
-*Supported on the Day 1 line.* Run **Reset the local database** from [REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01); it deletes every local row. Reset when:
-
-- you changed `POSTGRES_PASSWORD` or `SYSTEMCRAFT_DB_PASSWORD` after the first `pnpm db:up`, because `database/init` runs only on an empty data volume;
-- `pnpm db:migrate` refuses to run because an applied migration's file has changed or gone (drift), for example after switching between branches whose migrations differ;
-- you want to start again from an empty database.
-
-### The docs preview looks out of date
-
-*Supported on `main`.*
-
-- GitHub Pages publishes `docs/` from `main` only. Changes on any other branch show only in a local preview of that checkout.
-- The local server shows the branch you have checked out. After `git switch`, reload the page, bypassing the browser cache if it still looks old.
-- Keep `docs/.nojekyll`. Without it, Pages runs Jekyll, which mangles the `{{eng:…}}` placeholders and breaks the `.md` links.
-
-### A documented script is missing
-
-*Supported on `main`.* A script named in the docs may not have landed on your branch yet.
-
-- Check `package.json` on your branch and the script's label in [section 2](#2-get-the-code-and-preview-the-docs).
-- Scripts labelled **Supported on the Day 1 line** need that branch until the Day 1 merge.
-- **Planned (hackathon)** and **Proposed (M1)** scripts do not exist yet. Each arrives with its task, which also adds it to `AGENTS.md`. Until then, report the check as not run, never as passing.
+| Problem | Fix |
+|---|---|
+| `npm install` fails with a certificate or `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` error | Your company proxy (for example Zscaler) re-signs HTTPS. Re-run the setup command, which exports the company root to `.toolchain/certs/`. Never set `NODE_TLS_REJECT_UNAUTHORIZED=0` |
+| Packages come from a company mirror, or the lockfile names one | Re-run setup; check `npm config get registry` prints `https://registry.npmjs.org/` |
+| Port 3000, 5173 or 5432 is in use | Stop the other process. For the embedded database only, you may set `EMBEDDED_PG_PORT` in `.env` |
+| `/readyz` says `migrations pending` | `pnpm db:migrate` |
+| `migrations drifted`, or you want a clean database | `pnpm db:reset` (embedded) or reset your own database; this deletes local data |
+| AI calls fail with a certificate error | Set `LLM_CA_BUNDLE` to your company root (laptop) or the Crest CA bundle (VM) |
+| OpenAI returns `Unsupported parameter: 'max_tokens'` | Set `LLM_TOKEN_PARAM=max_completion_tokens` |
+| Crest gateway: `key not allowed to access model` | Use the `Hack-C-` model names in `LLM_MODEL_ROUTES` |
+| Crest gateway: cannot connect | Connect the VPN and check the gateway host mapping on the VM ([SOP](./hackathon2_api_sop.md)) |
+| The server refuses to start | It names the broken rule (never the value); fix `.env` per [configuration and startup rules](./implementation/modules/01-platform-and-operations.md#configuration-and-startup-rules) |
+| The docs preview looks old | GitHub Pages publishes only `main`; locally, reload without cache after switching branches. Keep `docs/.nojekyll` |
+| A command in this guide does not exist | See [What works today](#7-what-works-today) |
