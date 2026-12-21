@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { AppEnv, ServerRole, isSlug, type AiMode } from '@systemcraft/domain';
 
 // REPO-AND-STANDARDS §5 variables and the DEV-4 §3.8 startup rules. A violation names the variable and the rule;
-// values are never printed, because several of them are secrets.
+// values are never printed, because several of them are secrets. The LLM rules match packages/llm's config.ts:
+// LLM_PROVIDER picks where LLM_TRANSPORT=direct goes, the organisers' gateway (crest, only on APP_ENV=crest here) or
+// the OpenAI API with a developer's own key (openai, only on APP_ENV=local); preview stays fixture-only.
 
 const GATEWAY_VARIABLES = [
   'LLM_BASE_URL',
@@ -13,6 +15,7 @@ const GATEWAY_VARIABLES = [
   'MODEL_ROUTES',
   'NODE_EXTRA_CA_CERTS',
 ] as const;
+const OPENAI_VARIABLES = ['OPENAI_API_KEY', 'OPENAI_MODEL_ROUTES'] as const;
 const ACCESS_CODE_MIN = 8;
 const ACCESS_CODE_MAX = 128;
 /** DEV-4 §3.8: preview and T1 use at least 20 random characters. */
@@ -33,6 +36,9 @@ const RawEnv = z.object({
   JUDGE_ACCESS_CODE: z.string().optional(),
   SESSION_SECRET: z.string().optional(),
   LLM_TRANSPORT: z.string().optional(),
+  LLM_PROVIDER: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_MODEL_ROUTES: z.string().optional(),
   LLM_BASE_URL: z.string().optional(),
   LLM_API_KEY: z.string().optional(),
   LLM_API_KEY_DEMO: z.string().optional(),
@@ -58,6 +64,8 @@ export type AppConfig = {
   judgeAccessCode: string | null;
   sessionKey: Buffer;
   llmTransport: 'fixture' | 'direct';
+  /** Where direct calls go: the gateway on crest, the OpenAI API (a developer's own key) on local; null on fixture. */
+  llmProvider: 'crest' | 'openai' | null;
   aiMode: AiMode;
   reviewAutoRun: boolean;
   hostId: string;
@@ -96,6 +104,51 @@ function checkAccessCode(
   }
 }
 
+function checkRoutes(
+  name: 'MODEL_ROUTES' | 'OPENAI_MODEL_ROUTES',
+  value: string | undefined,
+  violations: string[],
+): void {
+  if (!present(value)) {
+    return;
+  }
+  try {
+    const routes: unknown = JSON.parse(value);
+    if (typeof routes !== 'object' || routes === null || Array.isArray(routes)) {
+      violations.push(`${name} must be a JSON object of task → { primary, fallback }`);
+    }
+  } catch {
+    violations.push(`${name} must be valid JSON`);
+  }
+}
+
+/** Local may call the OpenAI API with a developer's own key, never the team's gateway (DEV-3 §1, A§4.7). */
+function checkLocalLlm(raw: RawEnv, violations: string[]): void {
+  if (raw.LLM_PROVIDER === 'crest') {
+    violations.push(
+      'LLM_PROVIDER=crest needs an approved Crest host: APP_ENV=crest (the probe uses spike)',
+    );
+  }
+  if (raw.LLM_TRANSPORT === 'fixture') {
+    return;
+  }
+  if (raw.LLM_TRANSPORT !== 'direct') {
+    violations.push('LLM_TRANSPORT must be fixture or direct when APP_ENV=local');
+    return;
+  }
+  if (raw.LLM_PROVIDER !== 'openai') {
+    violations.push(
+      'LLM_TRANSPORT=direct on APP_ENV=local needs LLM_PROVIDER=openai and your own OPENAI_API_KEY',
+    );
+  }
+  for (const name of OPENAI_VARIABLES) {
+    if (!present(raw[name])) {
+      violations.push(`${name} is required when LLM_PROVIDER=openai`);
+    }
+  }
+  checkRoutes('OPENAI_MODEL_ROUTES', raw.OPENAI_MODEL_ROUTES, violations);
+}
+
 function checkGateway(raw: RawEnv, violations: string[]): void {
   for (const name of [
     'LLM_BASE_URL',
@@ -120,16 +173,7 @@ function checkGateway(raw: RawEnv, violations: string[]): void {
       violations.push('LLM_BASE_URL must be an HTTPS origin with no path, trailing slash or /v1');
     }
   }
-  if (present(raw.MODEL_ROUTES)) {
-    try {
-      const routes: unknown = JSON.parse(raw.MODEL_ROUTES);
-      if (typeof routes !== 'object' || routes === null || Array.isArray(routes)) {
-        violations.push('MODEL_ROUTES must be a JSON object of task → { primary, fallback }');
-      }
-    } catch {
-      violations.push('MODEL_ROUTES must be valid JSON');
-    }
-  }
+  checkRoutes('MODEL_ROUTES', raw.MODEL_ROUTES, violations);
   if (present(raw.NODE_EXTRA_CA_CERTS)) {
     try {
       accessSync(raw.NODE_EXTRA_CA_CERTS, constants.R_OK);
@@ -204,16 +248,40 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (present(raw.HOST_ID) && !isSlug(raw.HOST_ID)) {
     violations.push('HOST_ID must be a slug ([a-z][a-z0-9_-]{0,39})');
   }
+  if (
+    raw.LLM_PROVIDER !== undefined &&
+    raw.LLM_PROVIDER !== 'crest' &&
+    raw.LLM_PROVIDER !== 'openai'
+  ) {
+    violations.push('LLM_PROVIDER must be crest or openai');
+  }
 
   if (appEnv.data === 'crest') {
     if (raw.LLM_TRANSPORT !== 'direct') {
       violations.push('LLM_TRANSPORT must be direct when APP_ENV=crest');
     }
+    if (raw.LLM_PROVIDER === 'openai') {
+      violations.push('LLM_PROVIDER=openai is for local testing; APP_ENV=crest uses the gateway');
+    }
+    for (const name of OPENAI_VARIABLES) {
+      if (raw[name] !== undefined) {
+        violations.push(`${name} must be absent when APP_ENV=crest`);
+      }
+    }
     checkGateway(raw, violations);
     checkAccessCode('JUDGE_ACCESS_CODE', raw.JUDGE_ACCESS_CODE, ACCESS_CODE_MIN_HOSTED, violations);
   } else {
-    if (raw.LLM_TRANSPORT !== 'fixture') {
-      violations.push(`LLM_TRANSPORT must be fixture when APP_ENV=${appEnv.data}`);
+    if (appEnv.data === 'local') {
+      checkLocalLlm(raw, violations);
+    } else {
+      if (raw.LLM_TRANSPORT !== 'fixture') {
+        violations.push(`LLM_TRANSPORT must be fixture when APP_ENV=${appEnv.data}`);
+      }
+      for (const name of [...OPENAI_VARIABLES, 'LLM_PROVIDER'] as const) {
+        if (raw[name] !== undefined) {
+          violations.push(`${name} must be absent when APP_ENV=${appEnv.data}`);
+        }
+      }
     }
     for (const name of GATEWAY_VARIABLES) {
       if (raw[name] !== undefined) {
@@ -229,7 +297,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (violations.length > 0 || !role.success || sessionKey === null || !isLogLevel(logLevel)) {
     throw new ConfigError(violations);
   }
-  const llmTransport = appEnv.data === 'crest' ? 'direct' : 'fixture';
+  const llmTransport =
+    appEnv.data === 'crest' || (appEnv.data === 'local' && raw.LLM_TRANSPORT === 'direct')
+      ? 'direct'
+      : 'fixture';
+  const llmProvider =
+    llmTransport === 'fixture' ? null : appEnv.data === 'crest' ? 'crest' : 'openai';
   return {
     appEnv: appEnv.data,
     role: role.data,
@@ -240,6 +313,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     judgeAccessCode: appEnv.data === 'crest' ? (raw.JUDGE_ACCESS_CODE ?? null) : null,
     sessionKey,
     llmTransport,
+    llmProvider,
     aiMode: llmTransport === 'direct' ? 'live' : 'simulated',
     reviewAutoRun: reviewAutoRun === 'true',
     hostId,

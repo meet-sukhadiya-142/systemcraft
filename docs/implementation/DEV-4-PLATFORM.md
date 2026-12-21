@@ -276,9 +276,9 @@ Check the option names against the pinned pg-boss version.
 
 | `APP_ENV` | `LLM_TRANSPORT` | Gateway variables (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `MODEL_ROUTES`, `NODE_EXTRA_CA_CERTS`) | `JUDGE_ACCESS_CODE` | `LLM_BUDGET_USD` |
 |---|---|---|---|---|
-| `local` | `fixture` only | Must be absent | Must be absent | Exactly `10` if set |
-| `preview` | `fixture` only | Must be absent | Must be absent | Exactly `10` if set |
-| `crest` | `direct` only | All required except `LLM_API_KEY_DEMO`, which is optional; the CA file must be readable | Required | Required, exactly `10` |
+| `local` | `fixture`, or `direct` with `LLM_PROVIDER=openai`, `OPENAI_API_KEY` and `OPENAI_MODEL_ROUTES` (a developer's own key, `aiMode: "live"`); `LLM_PROVIDER=crest` is refused | Must be absent | Must be absent | Exactly `10` if set |
+| `preview` | `fixture` only; `LLM_PROVIDER` and the OpenAI variables must be absent | Must be absent | Must be absent | Exactly `10` if set |
+| `crest` | `direct` only; `LLM_PROVIDER` absent or `crest`; the OpenAI variables must be absent | All required except `LLM_API_KEY_DEMO`, which is optional; the CA file must be readable | Required | Required, exactly `10` |
 | `spike` | — | — | — | — (the server refuses to start: the probe is a separate process, `tools/probe`) |
 
 - **Other checks.** `ROLE ∈ {all, api, worker}`. `SESSION_SECRET` must decode to 32 bytes. `APP_ACCESS_CODE` must be 8–128 characters; use ≥ 20 random characters on preview and T1. `DATABASE_URL` must be reachable. `HOST_ID`, if set, must be a slug; it defaults to the hostname and forms the lease owner with a per-boot random ID (§3.5).
