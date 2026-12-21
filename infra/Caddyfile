@@ -1,0 +1,14 @@
+# infra/Caddyfile (preview: automatic HTTPS for a public DNS name; REPO-AND-STANDARDS §10). Server-sent events are
+# never compressed or buffered.
+{$SITE_ADDRESS} {
+	@events path_regexp events ^/api/jobs/[^/]+/events$
+	handle @events {
+		reverse_proxy app:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy app:3000
+	}
+}

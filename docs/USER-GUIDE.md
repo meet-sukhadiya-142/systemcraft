@@ -1,6 +1,6 @@
 # SystemCraft · User guide
 
-**How to use SystemCraft, task by task, as it is designed.** Status: design phase. No product code exists yet, so this guide describes planned workflows; none of them works today, and no test scenario in it has been run. To run SystemCraft yourself once it is built, follow the [setup guide](./SETUP-GUIDE.md).
+**How to use SystemCraft, task by task, as it is designed.** Status: only the platform (module 01) is built. Its local developer build runs a platform status page and the server API behind the team access code, with the limits in [16.1](#161-default-limits) and the codes in [16.2](#162-messages-and-codes) marked Existing. The screens and workflows in this guide still need their modules, so none of them works yet, and no test scenario in it has been run. To run SystemCraft yourself, follow the [setup guide](./SETUP-GUIDE.md#2-quick-setup-and-testing-guide).
 
 [Platform architecture](./PLATFORM-ARCHITECTURE.md) · [Design authority](./ARCHITECTURE.md) · [Setup guide](./SETUP-GUIDE.md) · [Test scenarios](./implementation/TEST-SCENARIOS.md) · [Planned contracts](./implementation/CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) · [Proposed contracts](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1)
 
@@ -12,7 +12,7 @@ Every workflow section starts with an **Availability** line. It uses the status 
 
 | Label | Meaning |
 |---|---|
-| **Existing** | Built. No workflow in this guide is Existing yet |
+| **Existing** | Built. No workflow in this guide is Existing yet; the Existing items are platform pieces from module 01 (the developer build, the access-code session, limits and codes) |
 | **Planned (hackathon)** | Part of the core release (stages 1–6 of the [roadmap](./implementation/ROADMAP.md)), including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
 | **Proposed (M1)** | The extended release after the hackathon ([roadmap](./implementation/ROADMAP.md#extended-release)) and decisions D-34–D-44. Nothing in M1 starts before the hackathon's `release-1` |
 | **Later (M2+)** | Mentioned only. Not designed in detail |
@@ -27,7 +27,7 @@ Every workflow section starts with an **Availability** line. It uses the status 
 
 | Where | Address | AI |
 |---|---|---|
-| Your own machine | `http://localhost:5173` after `pnpm dev` ([setup guide](./SETUP-GUIDE.md#2-quick-start)) | Simulated by default; your own OpenAI key if you set one |
+| Your own machine | `http://127.0.0.1:5173` after `pnpm dev` ([setup guide](./SETUP-GUIDE.md#2-quick-setup-and-testing-guide)). Existing: a platform status page and the API (reference at `/docs`); the editor arrives with module 04 | Simulated by default; your own OpenAI key if you set one |
 | The team preview | The preview URL from the team password manager | Always simulated, with a "Simulated AI" banner |
 | The Crest host (T1) | The judge URL, over the Crest VPN or the approved route | Live (Claude models through the Crest gateway) |
 
@@ -65,6 +65,8 @@ The requested roles map onto the workspace roles of D-31 without renaming them (
 ## 2. Registering and signing in
 
 **Availability:** Planned (hackathon) for sign-up, sign-in and sign-out. Proposed (M1) for password recovery and email verification.
+
+Until accounts exist, the developer build uses the **team access code** (`APP_ACCESS_CODE` in `.env`): `POST /api/session` with the code starts a 12-hour session cookie, and `DELETE /api/session` ends it. Existing in the API (module 01); there is no sign-in screen yet ([setup guide, scenarios S5–S7 and S18](./SETUP-GUIDE.md#26-test-scenarios)).
 
 ### 2.1 Create an account
 
@@ -538,19 +540,22 @@ These limits apply across several workflows; the others are given where they app
 
 | Limit | Default | Status |
 |---|---|---|
-| Sign-in and API requests | 5 failed sign-ins per network address or email in 10 minutes; 300 requests a minute per user | Planned |
+| Team access code | 5 failed codes per network address in 10 minutes, then `E_RATE_LIMITED` with the seconds to wait | Existing |
+| Sign-in with accounts | 5 failed sign-ins per network address or email in 10 minutes | Planned |
+| API requests | 300 a minute per session (per user once accounts exist) | Existing |
+| Request size | 1 MB per request (`E_PAYLOAD_TOO_LARGE`) | Existing |
 | AI jobs started | 10 per user and 30 per workspace in 10 minutes | Planned |
 | Active AI jobs | 2 per user and 6 per workspace; 200 queued platform-wide | M1 |
 | Estimated wait when you start an AI job | Refused above 5 minutes (`E_BUSY`) | M1 |
 | Waiting for the AI provider | About 10 minutes in total, then the job fails (`E_GATEWAY_UNAVAILABLE`) | M1 |
-| Diagram | 100 nodes, 300 edges, labels of 60 characters | Planned |
+| Diagram | 100 nodes, 300 edges, names and labels of 60 characters (`E_GRAPH_TOO_LARGE`, `E_TEXT_LIMIT`) | Existing in the server; the editor shows them with module 04 |
 | Members and projects per workspace | 50 and 200 | M1 |
 | Per workspace per day | 200 AI jobs, 50 approach sets, $2 of AI spend | M1 |
 | Community posts per user per day | 5 | M1 |
 
 ### 16.2 Messages and codes
 
-Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§11.6](./implementation/CONTRACTS.md#116-errors-and-ids) and [§12.6](./implementation/CONTRACTS.md#126-errors-ids-and-job-kinds). Rows marked M1 are proposed.
+Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§11.6](./implementation/CONTRACTS.md#116-errors-and-ids) and [§12.6](./implementation/CONTRACTS.md#126-errors-ids-and-job-kinds). Rows marked M1 are proposed. The server already returns `E_UNAUTHENTICATED`, `E_ACCESS_DENIED` (a wrong team access code), `E_RATE_LIMITED`, `E_NOT_FOUND`, `E_TEXT_LIMIT`, `E_GRAPH_TOO_LARGE` and `E_PAYLOAD_TOO_LARGE` (Existing, module 01); the screens that show them arrive with their modules.
 
 | Message or code | What it means | What to do |
 |---|---|---|
@@ -567,6 +572,9 @@ Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§
 | `E_UNAUTHENTICATED` (401) | No session, or it expired | Sign in again |
 | `E_ACCESS_DENIED` (401) | Sign-up without an invitation or the team code on the preview or T1, or a wrong access code | Use an invitation link or the team code |
 | `E_RATE_LIMITED` (429) | Too many attempts or requests in a short time | Wait for the time shown, then try again |
+| `E_TEXT_LIMIT` (422) | A name or label is longer than 60 characters | Shorten it |
+| `E_GRAPH_TOO_LARGE` (413) | The diagram has more than 100 nodes or 300 edges | Remove components, or split the design into two projects |
+| `E_PAYLOAD_TOO_LARGE` (413) | A request is larger than 1 MB | Shorten the pasted text or the imported file |
 | `E_TOKEN_INVALID` (400, M1) | A recovery, verification or email-change link is unknown, expired or used | Ask for a new link |
 | `E_WEAK_PASSWORD` (422) | The password is too short or too long, or equals your email | Choose another password |
 | `E_EMAIL_TAKEN` (409) | That email already has an account | Sign in, or recover the password |

@@ -1,0 +1,13 @@
+{
+  "code": "E_HEAD_CHANGED",
+  "message": "Head moved to ver_x2hesrh5olgae3cz; reload first.",
+  "details": [
+    {
+      "field": "/expectedHeadVersionId",
+      "expected": "ver_x2hesrh5olgae3cz",
+      "actual": "ver_lzcynlqsx4delxs4"
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

@@ -9,5 +9,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/eval --passWithNoTests"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
   }
 }

@@ -14,7 +14,7 @@ async function ruleIds(filePath: string, code: string): Promise<(string | null)[
   return (result?.messages ?? []).map((message) => message.ruleId);
 }
 
-describe('E4-D1-01 deterministic-package lint rules', () => {
+describe('PLT-01 deterministic-package lint rules', () => {
   it('Math.random() in core/engine fails lint', async () => {
     const ids = await ruleIds('core/engine/src/x.ts', 'export const r = Math.random();\n');
     expect(ids).toContain('no-restricted-properties');
@@ -78,7 +78,7 @@ function violations(files: Record<string, string>): string[] {
   return result.summary.violations.map((violation) => violation.rule.name);
 }
 
-describe('E4-D1-01 layer rules', () => {
+describe('PLT-01 layer rules', () => {
   it('importing openai in core/engine fails lint:layers', () => {
     const names = violations({ 'core/engine/src/index.ts': "import 'openai';\n" });
     expect(names).toContain('deterministic-no-io-libs');

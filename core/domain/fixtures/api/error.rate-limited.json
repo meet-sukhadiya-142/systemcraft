@@ -1,0 +1,11 @@
+{
+  "code": "E_RATE_LIMITED",
+  "message": "Too many failed access codes; try again later",
+  "details": [
+    {
+      "retryAfterSec": 600
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

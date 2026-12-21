@@ -1,0 +1,437 @@
+{
+  "runId": "run_vrcz3whpjqyhxxbj",
+  "inputHash": "090f462123df87d49be2f9424e827f0a6024207e72725f8199cdf2683554a0d4",
+  "resultHash": "42e2b07323cba4781631d862c52e5ec32903cd2d818ac6eb190b10fe303699ed",
+  "cached": true,
+  "durationMs": 6,
+  "result": {
+    "valid": true,
+    "inputHash": "090f462123df87d49be2f9424e827f0a6024207e72725f8199cdf2683554a0d4",
+    "resultHash": "42e2b07323cba4781631d862c52e5ec32903cd2d818ac6eb190b10fe303699ed",
+    "versions": {
+      "engine": "0.1.0",
+      "catalog": "cat-2026-12-21",
+      "pricingSnapshot": "org-chart-2026-12-18",
+      "assumptions": "asm-2026-12-21"
+    },
+    "inputs": {
+      "workload": {
+        "rps": 1000,
+        "readShare": 0.8,
+        "payloadKB": 2
+      },
+      "constraints": {
+        "monthlyBudgetUsd": 1500,
+        "maxLatencyMs": 200,
+        "feasibilityMode": "no_critical"
+      },
+      "settings": {
+        "provider": "aws",
+        "region": "us-east-1",
+        "pricingSnapshotId": "org-chart-2026-12-18",
+        "availabilityZones": 2,
+        "freeTier": false,
+        "purchaseOption": "onDemand"
+      }
+    },
+    "regimes": {
+      "baseline": {
+        "entryRps": {
+          "offered": 1000,
+          "admitted": 1000,
+          "shed": 0,
+          "waiting": 0
+        },
+        "nodes": {
+          "app": {
+            "offered": {
+              "readRps": 800,
+              "writeRps": 200,
+              "bytesPerSec": 2048000
+            },
+            "capacity": {
+              "cpu": 2000
+            },
+            "utilisation": {
+              "cpu": 0.5
+            },
+            "rho": 0.5,
+            "binding": "cpu",
+            "health": "healthy",
+            "model": "mmc",
+            "servers": 2,
+            "serviceMs": 4,
+            "waitMs": 1.3333333333333335,
+            "latencyMs": {
+              "read": 21.333333333333332,
+              "write": 21.333333333333332
+            },
+            "effectiveReplicas": 4,
+            "ceilingEntryRps": "unresolved"
+          },
+          "cache": {
+            "offered": {
+              "readRps": 800,
+              "writeRps": 0,
+              "opsPerSec": 1200,
+              "bytesPerSec": 1638400
+            },
+            "capacity": {
+              "ops": 30000
+            },
+            "utilisation": {
+              "ops": 0.04
+            },
+            "rho": 0.04,
+            "binding": "ops",
+            "health": "healthy",
+            "model": "mmc",
+            "servers": 1,
+            "serviceMs": 0.03333333333333333,
+            "waitMs": 0.001388888888888889,
+            "latencyMs": {
+              "read": 1.0013888888888889
+            },
+            "ceilingEntryRps": "unresolved"
+          },
+          "client": {
+            "offered": {
+              "readRps": 800,
+              "writeRps": 200,
+              "bytesPerSec": 2048000
+            },
+            "capacity": {},
+            "utilisation": {},
+            "rho": "not_applicable",
+            "health": "elastic",
+            "model": "delay",
+            "latencyMs": {},
+            "ceilingEntryRps": "unbounded"
+          },
+          "db": {
+            "offered": {
+              "readRps": 200,
+              "writeRps": 200,
+              "bytesPerSec": 819200
+            },
+            "capacity": {
+              "readsPerSec": 500,
+              "writesPerSec": 500
+            },
+            "utilisation": {
+              "cpu": 0.8
+            },
+            "rho": 0.8,
+            "binding": "cpu",
+            "health": "warning",
+            "model": "mmc",
+            "servers": 2,
+            "serviceMs": 4,
+            "waitMs": 7.111111111111114,
+            "latencyMs": {
+              "read": 12.111111111111114,
+              "write": 12.111111111111114
+            },
+            "ceilingEntryRps": "unresolved"
+          },
+          "gw": {
+            "offered": {
+              "readRps": 800,
+              "writeRps": 200,
+              "bytesPerSec": 2048000
+            },
+            "capacity": {
+              "quotaRps": 10000
+            },
+            "utilisation": {
+              "quotaRps": 0.1
+            },
+            "rho": 0.1,
+            "binding": "quotaRps",
+            "health": "healthy",
+            "model": "delay",
+            "latencyMs": {
+              "read": 5,
+              "write": 5
+            },
+            "ceilingEntryRps": "unresolved"
+          },
+          "lb": {
+            "offered": {
+              "readRps": 800,
+              "writeRps": 200,
+              "bytesPerSec": 2048000
+            },
+            "capacity": {
+              "rps": 5000
+            },
+            "utilisation": {
+              "rps": 0.2
+            },
+            "rho": 0.2,
+            "binding": "rps",
+            "health": "healthy",
+            "model": "delay",
+            "latencyMs": {
+              "read": 1,
+              "write": 1
+            },
+            "ceilingEntryRps": "unresolved"
+          }
+        },
+        "edges": {
+          "app__cache": {
+            "readRps": 800,
+            "writeRps": 0,
+            "bytesPerSec": 1638400
+          },
+          "app__db": {
+            "readRps": 0,
+            "writeRps": 200,
+            "bytesPerSec": 409600
+          },
+          "cache__db": {
+            "readRps": 200,
+            "writeRps": 0,
+            "bytesPerSec": 409600
+          },
+          "client__gw": {
+            "readRps": 800,
+            "writeRps": 200,
+            "bytesPerSec": 2048000
+          },
+          "gw__lb": {
+            "readRps": 800,
+            "writeRps": 200,
+            "bytesPerSec": 2048000
+          },
+          "lb__app": {
+            "readRps": 800,
+            "writeRps": 200,
+            "bytesPerSec": 2048000
+          }
+        },
+        "queues": {},
+        "latency": {
+          "e2eMs": 40.44583333333333,
+          "readMs": 40.44583333333333,
+          "writeMs": 39.44444444444444,
+          "hitWeightedMs": 31.3625,
+          "confidence": "medium",
+          "criticalPath": ["gw", "lb", "app", "cache", "db"],
+          "paths": [
+            {
+              "pathId": "read:hit",
+              "class": "read",
+              "branch": "hit",
+              "active": true,
+              "nodeIds": ["gw", "lb", "app", "cache"],
+              "edgeIds": ["gw__lb", "lb__app", "app__cache"],
+              "totalMs": 28.334722222222222,
+              "hops": [
+                {
+                  "nodeId": "gw",
+                  "edgeId": null,
+                  "ms": 5,
+                  "pointer": "/regimes/baseline/nodes/gw/latencyMs/read"
+                },
+                {
+                  "nodeId": "lb",
+                  "edgeId": "gw__lb",
+                  "ms": 1,
+                  "pointer": "/regimes/baseline/nodes/lb/latencyMs/read"
+                },
+                {
+                  "nodeId": "app",
+                  "edgeId": "lb__app",
+                  "ms": 21.333333333333332,
+                  "pointer": "/regimes/baseline/nodes/app/latencyMs/read"
+                },
+                {
+                  "nodeId": "cache",
+                  "edgeId": "app__cache",
+                  "ms": 1.0013888888888889,
+                  "pointer": "/regimes/baseline/nodes/cache/latencyMs/read"
+                }
+              ]
+            },
+            {
+              "pathId": "read:miss",
+              "class": "read",
+              "branch": "miss",
+              "active": true,
+              "nodeIds": ["gw", "lb", "app", "cache", "db"],
+              "edgeIds": ["gw__lb", "lb__app", "app__cache", "cache__db"],
+              "totalMs": 40.44583333333333,
+              "hops": [
+                {
+                  "nodeId": "gw",
+                  "edgeId": null,
+                  "ms": 5,
+                  "pointer": "/regimes/baseline/nodes/gw/latencyMs/read"
+                },
+                {
+                  "nodeId": "lb",
+                  "edgeId": "gw__lb",
+                  "ms": 1,
+                  "pointer": "/regimes/baseline/nodes/lb/latencyMs/read"
+                },
+                {
+                  "nodeId": "app",
+                  "edgeId": "lb__app",
+                  "ms": 21.333333333333332,
+                  "pointer": "/regimes/baseline/nodes/app/latencyMs/read"
+                },
+                {
+                  "nodeId": "cache",
+                  "edgeId": "app__cache",
+                  "ms": 1.0013888888888889,
+                  "pointer": "/regimes/baseline/nodes/cache/latencyMs/read"
+                },
+                {
+                  "nodeId": "db",
+                  "edgeId": "cache__db",
+                  "ms": 12.111111111111114,
+                  "pointer": "/regimes/baseline/nodes/db/latencyMs/read"
+                }
+              ]
+            },
+            {
+              "pathId": "write",
+              "class": "write",
+              "branch": "all",
+              "active": true,
+              "nodeIds": ["gw", "lb", "app", "db"],
+              "edgeIds": ["gw__lb", "lb__app", "app__db"],
+              "totalMs": 39.44444444444444,
+              "hops": [
+                {
+                  "nodeId": "gw",
+                  "edgeId": null,
+                  "ms": 5,
+                  "pointer": "/regimes/baseline/nodes/gw/latencyMs/write"
+                },
+                {
+                  "nodeId": "lb",
+                  "edgeId": "gw__lb",
+                  "ms": 1,
+                  "pointer": "/regimes/baseline/nodes/lb/latencyMs/write"
+                },
+                {
+                  "nodeId": "app",
+                  "edgeId": "lb__app",
+                  "ms": 21.333333333333332,
+                  "pointer": "/regimes/baseline/nodes/app/latencyMs/write"
+                },
+                {
+                  "nodeId": "db",
+                  "edgeId": "app__db",
+                  "ms": 12.111111111111114,
+                  "pointer": "/regimes/baseline/nodes/db/latencyMs/write"
+                }
+              ]
+            }
+          ],
+          "criticalPathId": "read:miss",
+          "asyncCompletionSec": {}
+        }
+      }
+    },
+    "ceilings": {
+      "systemMaxRps": "unresolved",
+      "breaksAtRps": "unresolved"
+    },
+    "assumptionsApplied": [
+      {
+        "key": "compute.cpuMsPerRequest",
+        "value": 4,
+        "source": "global"
+      },
+      {
+        "key": "edge.hopLatencyMs",
+        "value": 0,
+        "source": "global"
+      },
+      {
+        "key": "workload.asyncTargetSec",
+        "value": 300,
+        "source": "global"
+      }
+    ],
+    "issues": [],
+    "derivations": {},
+    "timeline": {
+      "horizonSec": 2628000,
+      "peakEverySec": null,
+      "recoveryOverlapsNextPeak": false,
+      "entry": [
+        {
+          "startSec": 0,
+          "endSec": 2628000,
+          "regime": "baseline",
+          "offeredRps": 1000,
+          "admittedRps": 1000,
+          "shedRps": 0
+        }
+      ],
+      "queues": {}
+    },
+    "cost": {
+      "status": "UNAVAILABLE",
+      "reason": {
+        "code": "E_PRICE_MISSING",
+        "item": "chart.compute.medium",
+        "nodeId": "app",
+        "message": "Price chart.compute.medium is not in pricing snapshot org-chart-2026-12-18"
+      }
+    },
+    "verdict": {
+      "overall": "UNAVAILABLE",
+      "reason": {
+        "code": "E_PRICE_MISSING",
+        "item": "chart.compute.medium",
+        "nodeId": "app",
+        "message": "Price chart.compute.medium is not in pricing snapshot org-chart-2026-12-18"
+      },
+      "checks": [
+        {
+          "check": "throughput",
+          "regime": "baseline",
+          "status": "PASS",
+          "actual": 0.8,
+          "target": 0.95,
+          "unit": "ratio",
+          "margin": 0.1499999999999999,
+          "evidencePointer": "/regimes/baseline/nodes/db/rho",
+          "limiting": {
+            "nodeId": "db",
+            "metric": "cpu",
+            "threshold": 0.95
+          }
+        },
+        {
+          "check": "latency",
+          "regime": "baseline",
+          "status": "PASS",
+          "actual": 40.44583333333333,
+          "target": 200,
+          "unit": "ms",
+          "margin": 159.55416666666667,
+          "evidencePointer": "/regimes/baseline/latency/e2eMs"
+        },
+        {
+          "check": "budget",
+          "status": "UNAVAILABLE",
+          "reason": {
+            "code": "E_PRICE_MISSING",
+            "item": "chart.compute.medium",
+            "nodeId": "app",
+            "message": "Price chart.compute.medium is not in pricing snapshot org-chart-2026-12-18"
+          },
+          "target": 1500000000,
+          "unit": "microUSD"
+        }
+      ]
+    }
+  }
+}

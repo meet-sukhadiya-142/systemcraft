@@ -7,12 +7,24 @@
     "node": "26"
   },
   "scripts": {
+    "doctor": "tsx tools/doctor/src/main.ts",
+    "check:api": "tsx tools/setup/src/with-db.ts tsx tools/setup/src/api-check.ts",
+    "dev": "tsx tools/setup/src/dev.ts",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "eslint . && prettier --check .",
     "lint:layers": "depcruise frontend backend database ai core tools --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "tsx tools/setup/src/with-db.ts --if-available vitest run",
+    "contracts": "tsx tools/setup/src/with-db.ts --if-available vitest run core/domain/ backend/test/contracts/ backend/test/editor/versions.db.test.ts database/test/schema-contract.test.ts && pnpm openapi:gen --check && pnpm bundles:manifest --check",
+    "db:up": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db",
+    "db:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down",
+    "db:generate": "pnpm --filter @systemcraft/db db:generate",
+    "db:migrate": "tsx tools/setup/src/with-db.ts pnpm --filter @systemcraft/db migrate",
+    "db:reset": "tsx tools/setup/src/db-reset.ts",
+    "samples:load": "tsx tools/setup/src/with-db.ts pnpm --filter @systemcraft/server samples:load",
+    "openapi:gen": "pnpm --filter @systemcraft/server openapi:gen",
+    "bundles:manifest": "pnpm --filter @systemcraft/server bundles:manifest"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -22,6 +34,7 @@
     "globals": "17.15.0",
     "prettier": "3.10.3",
     "tsup": "9.0.0",
+    "tsx": "4.23.16",
     "turbo": "2.11.17",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",

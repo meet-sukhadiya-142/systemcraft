@@ -1,0 +1,7 @@
+{
+  "code": "E_UNAUTHENTICATED",
+  "message": "Log in with the access code first",
+  "details": [],
+  "nodeId": null,
+  "edgeId": null
+}

@@ -1,0 +1,26 @@
+{
+  "project": {
+    "projectId": "prj_dx6kiqes7iy5fxmo",
+    "name": "Untitled",
+    "accessScope": "team",
+    "headVersionId": "ver_wx4qskjn37q2reqq",
+    "createdAt": "2026-12-19T09:01:00.000Z"
+  },
+  "version": {
+    "versionId": "ver_wx4qskjn37q2reqq",
+    "docHash": "c5e82659e1c22e1d1002a1f2ca0dfc7a7da3c11c9fe56df6d3d6c24a7ad0f13a",
+    "issues": [
+      {
+        "code": "E_NO_ENTRY",
+        "severity": "error",
+        "ruleId": "V2",
+        "message": "The graph has no entry node (client, batch source or scheduler)",
+        "hint": "Add a client or another traffic source"
+      }
+    ],
+    "state": "invalid",
+    "inputHash": null,
+    "runId": null,
+    "resultHash": null
+  }
+}

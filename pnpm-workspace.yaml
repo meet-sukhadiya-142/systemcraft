@@ -10,6 +10,16 @@ packages:
 # Public npm registry only. Windows, CI and Docker cannot reach the corporate mirror.
 registry: https://registry.npmjs.org/
 
-# esbuild's postinstall only verifies its binary, which ships as an optional dependency
+# Dependency install scripts that may run. esbuild's postinstall only verifies its binary, which ships as an optional
+# dependency. The embedded PostgreSQL packages (PLT-13, tools/setup) recreate the relative symlinks of their bundled
+# native libraries, without which the PostgreSQL binaries do not start.
 allowBuilds:
   esbuild: false
+  '@embedded-postgres/darwin-arm64': true
+  '@embedded-postgres/darwin-x64': true
+  '@embedded-postgres/linux-arm': true
+  '@embedded-postgres/linux-arm64': true
+  '@embedded-postgres/linux-ia32': true
+  '@embedded-postgres/linux-ppc64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/windows-x64': true

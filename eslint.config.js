@@ -65,7 +65,8 @@ export default defineConfig([
     rules: { 'no-console': 'error' },
   },
   {
-    files: ['tools/**/*.ts'],
+    // Command-line tools and package scripts report to the terminal; the server logs through pino.
+    files: ['tools/**/*.ts', '**/scripts/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
   {

@@ -1,0 +1,340 @@
+{
+  "scenarioSetId": "scn_c73tp2o627dhgahe",
+  "projectId": "prj_ma4e4ogpkfixildl",
+  "versionId": "ver_pbaw3yuh52njlrb7",
+  "basis": {
+    "basisId": "bas_bybiqazow3mi4gtccygju5pbboklhdxqizojvf3bt4pwfmpd35vq",
+    "versionId": "ver_pbaw3yuh52njlrb7",
+    "docHash": "7c61f642204ecd7d45d6255a38f3aef2693ad01d4082cfb41575c0921be2c7bd",
+    "requirementRev": null,
+    "surge": null,
+    "input": {
+      "doc": {
+        "schemaVersion": "1.0",
+        "id": "i1",
+        "name": "I1",
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "variant": "client.web",
+            "label": "Client",
+            "config": {}
+          },
+          {
+            "id": "gw",
+            "type": "apiGateway",
+            "variant": "apiGateway.http",
+            "label": "API Gateway",
+            "config": {}
+          },
+          {
+            "id": "lb",
+            "type": "loadBalancer",
+            "variant": "loadBalancer.alb",
+            "label": "ALB",
+            "tier": "lb.medium",
+            "config": {
+              "scheme": "internetFacing",
+              "publicIPv4Count": 2
+            }
+          },
+          {
+            "id": "app",
+            "type": "compute",
+            "variant": "compute.fargate",
+            "label": "App",
+            "tier": "compute.medium",
+            "config": {
+              "replicas": 4
+            }
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "variant": "cache.redis",
+            "label": "Redis",
+            "tier": "cache.medium",
+            "config": {
+              "shards": 1,
+              "replicasPerShard": 1,
+              "hitRatio": 0.75,
+              "writePolicy": "invalidate"
+            }
+          },
+          {
+            "id": "db",
+            "type": "rdbms",
+            "variant": "rdbms.postgres",
+            "label": "PostgreSQL",
+            "tier": "sql.small",
+            "config": {
+              "deployment": "singleAz",
+              "storageGB": 100
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "client__gw",
+            "source": "client",
+            "target": "gw",
+            "mode": "sync",
+            "carries": "both"
+          },
+          {
+            "id": "gw__lb",
+            "source": "gw",
+            "target": "lb",
+            "mode": "sync",
+            "carries": "both"
+          },
+          {
+            "id": "lb__app",
+            "source": "lb",
+            "target": "app",
+            "mode": "sync",
+            "carries": "both"
+          },
+          {
+            "id": "app__cache",
+            "source": "app",
+            "target": "cache",
+            "mode": "sync",
+            "carries": "reads"
+          },
+          {
+            "id": "cache__db",
+            "source": "cache",
+            "target": "db",
+            "mode": "sync",
+            "carries": "reads"
+          },
+          {
+            "id": "app__db",
+            "source": "app",
+            "target": "db",
+            "mode": "sync",
+            "carries": "writes"
+          }
+        ],
+        "workload": {
+          "rps": 1000,
+          "readShare": 0.8,
+          "payloadKB": 2
+        },
+        "constraints": {
+          "monthlyBudgetUsd": 1500,
+          "maxLatencyMs": 200,
+          "feasibilityMode": "no_critical"
+        },
+        "settings": {
+          "provider": "aws",
+          "region": "us-east-1",
+          "pricingSnapshotId": "org-chart-2026-12-18",
+          "availabilityZones": 2,
+          "freeTier": false,
+          "purchaseOption": "onDemand"
+        },
+        "layout": {
+          "client": {
+            "x": 0,
+            "y": 80
+          },
+          "gw": {
+            "x": 200,
+            "y": 80
+          },
+          "lb": {
+            "x": 400,
+            "y": 80
+          },
+          "app": {
+            "x": 600,
+            "y": 80
+          },
+          "cache": {
+            "x": 800,
+            "y": 0
+          },
+          "db": {
+            "x": 800,
+            "y": 160
+          }
+        }
+      }
+    },
+    "effectiveWorkload": {
+      "rps": 1000,
+      "readShare": 0.8,
+      "payloadKB": 2
+    },
+    "constraints": {
+      "monthlyBudgetUsd": 1500,
+      "maxLatencyMs": 200,
+      "feasibilityMode": "no_critical"
+    },
+    "versions": {
+      "engine": "fixture-e3-d1-05",
+      "catalog": "fixture-e3-d1-05",
+      "pricingSnapshot": "org-chart-2026-12-18",
+      "assumptions": "fixture-e3-d1-05",
+      "knowledge": "fixture-e3-d1-05"
+    }
+  },
+  "kind": "surge",
+  "spec": {
+    "kind": "surge",
+    "multiplier": 3,
+    "mode": "sustained"
+  },
+  "options": [
+    {
+      "optionId": "A",
+      "kind": "baseline",
+      "label": "1× as built",
+      "patch": {
+        "moves": [],
+        "sizing": []
+      },
+      "runId": "run_j6ur4daaho6e5tbk",
+      "inputHash": "6f0c1bb8dd5192be9d0297d5c97ea203fe06568c4f8bf11e698b949ecfac3b53",
+      "resultHash": "cc552c2447a236ce83ed15057cff0d592e12415497ce3b109024d22e38823dac",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 3341340879,
+      "systemMaxRps": 1250,
+      "e2eMs": 40.44583333333333,
+      "notes": []
+    },
+    {
+      "optionId": "B",
+      "kind": "stressed",
+      "label": "3× unchanged",
+      "spec": {
+        "kind": "surge",
+        "multiplier": 3,
+        "mode": "sustained"
+      },
+      "patch": {
+        "moves": [],
+        "sizing": []
+      },
+      "runId": "run_vqq7gfhtedylryda",
+      "inputHash": "3f8a00275fc9e6549132a284ce219c7c1b3c68a9785efff517c1304e800c2a0d",
+      "resultHash": "7943806e4ce08bd849797f880db719a983e325a15569ff772425d6eeee012d84",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 8793542637,
+      "systemMaxRps": 1250,
+      "e2eMs": "unstable",
+      "notes": ["db writes alone exceed primary capacity (1.20)"]
+    }
+  ],
+  "comparison": {
+    "basis": {
+      "basisId": "bas_bybiqazow3mi4gtccygju5pbboklhdxqizojvf3bt4pwfmpd35vq",
+      "regimes": ["baseline"],
+      "snapshotId": "org-chart-2026-12-18",
+      "constraints": {
+        "monthlyBudgetUsd": 1500,
+        "maxLatencyMs": 200,
+        "feasibilityMode": "no_critical"
+      },
+      "workloadHash": "e8588b41d655f6889619f610602836a83bbafa2bf2eb2b2a9b72e368722acc53"
+    },
+    "outcome": "no_fit",
+    "eligibility": [
+      {
+        "optionId": "A",
+        "eligible": true,
+        "failedPredicates": []
+      },
+      {
+        "optionId": "B",
+        "eligible": true,
+        "failedPredicates": []
+      }
+    ],
+    "ranking": [],
+    "recommendation": null,
+    "noFit": {
+      "closestOptionId": "A",
+      "action": {
+        "kind": "run_architect"
+      },
+      "trials": []
+    },
+    "withheld": null,
+    "sensitivity": {
+      "kind": "none",
+      "reason": "No verified break-even"
+    },
+    "deltas": [
+      {
+        "deltaId": "d1",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": 5452201758,
+        "formula": "B.totalMicroUsd − A.totalMicroUsd",
+        "operands": [
+          {
+            "runId": "run_j6ur4daaho6e5tbk",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "runId": "run_vqq7gfhtedylryda",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "d2",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": null,
+        "formula": "B.e2eMs − A.e2eMs",
+        "operands": [
+          {
+            "runId": "run_j6ur4daaho6e5tbk",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "runId": "run_vqq7gfhtedylryda",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      }
+    ]
+  },
+  "surge": {
+    "newBottlenecks": [
+      {
+        "nodeId": "app",
+        "from": "healthy",
+        "to": "critical",
+        "rhoFrom": 0.5,
+        "rhoTo": 1.5,
+        "dimension": "cpu"
+      },
+      {
+        "nodeId": "db",
+        "from": "warning",
+        "to": "critical",
+        "rhoFrom": 0.8,
+        "rhoTo": 2.4,
+        "dimension": "cpu"
+      }
+    ],
+    "survival": {
+      "status": "not_found",
+      "absoluteMicroUsd": null,
+      "monthlyDeltaMicroUsd": null,
+      "windowOnlyMicroUsd": null,
+      "limitingFigure": "db cpu 2.4 at 3× (1,200 operations/s on 500)"
+    }
+  },
+  "createdAt": "2026-12-21T12:30:00.000Z"
+}

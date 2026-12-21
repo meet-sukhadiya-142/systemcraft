@@ -1,0 +1,22 @@
+{
+  "name": "@systemcraft/doctor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project @systemcraft/doctor --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/db": "workspace:*",
+    "@systemcraft/setup": "workspace:*",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.16"
+  }
+}

@@ -1,0 +1,16 @@
+# infra/Caddyfile.t1 (Crest VM: the organiser-approved certificate; PLT-12). Copy the approved certificate and key to
+# /srv/systemcraft/certs/site.crt and site.key (key mode 600); the folder is mounted read-only at /certs.
+# Server-sent events are never compressed or buffered.
+{$SITE_ADDRESS} {
+	tls /certs/site.crt /certs/site.key
+	@events path_regexp events ^/api/jobs/[^/]+/events$
+	handle @events {
+		reverse_proxy app:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy app:3000
+	}
+}

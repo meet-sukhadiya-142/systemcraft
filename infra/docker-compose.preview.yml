@@ -1,0 +1,62 @@
+# Preview overlay (REPO-AND-STANDARDS §10, PLT-06): the image from CI, Caddy with automatic HTTPS, the database on the
+# internal network only, simulated AI only. Every host command names the interpolation file explicitly:
+#   docker compose --env-file /srv/systemcraft/compose.env \
+#     -f /srv/systemcraft/infra/docker-compose.yml -f /srv/systemcraft/infra/docker-compose.preview.yml up -d
+# Host-only files, chmod 600, never committed:
+#   compose.env  interpolation only: SITE_ADDRESS, IMAGE and the database passwords (keys in compose.env.example)
+#   app.env      the app's variables: APP_ENV=preview, LLM_TRANSPORT=fixture, a fresh APP_ACCESS_CODE and
+#                SESSION_SECRET, and DATABASE_URL=postgres://systemcraft:<SYSTEMCRAFT_DB_PASSWORD>@db:5432/systemcraft.
+#                Any LLM_* provider variable makes the server refuse to start on preview.
+services:
+  migrate:
+    image: ${IMAGE:?set IMAGE in compose.env}
+    env_file: /srv/systemcraft/app.env
+
+  app:
+    image: ${IMAGE:?set IMAGE in compose.env}
+    env_file: /srv/systemcraft/app.env
+    # Readiness, so Caddy (and all traffic) waits for the database, migrations and bundles.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    # Caddy reaches the app over `edge`; the database stays on `internal`, which has no route out.
+    networks: [internal, edge]
+
+  caddy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: '${SITE_ADDRESS:?set SITE_ADDRESS in compose.env}'
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [edge]
+
+networks:
+  edge: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

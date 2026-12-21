@@ -1,0 +1,55 @@
+# Base stack (REPO-AND-STANDARDS §10, PLT-04): db, a one-off migrate and app on an internal network, with no published
+# ports. Overlays add ports (dev), Caddy (preview, T1) and the host env files. Always run with an explicit env file:
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db
+name: systemcraft
+
+services:
+  db:
+    image: postgres:16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the --env-file}
+      SYSTEMCRAFT_DB_PASSWORD: ${SYSTEMCRAFT_DB_PASSWORD:?set SYSTEMCRAFT_DB_PASSWORD in the --env-file}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the least-privilege role `systemcraft` owning database `systemcraft` on an empty volume.
+      - ../database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP, not the socket: the image's init-time server listens on the socket only, so this turns healthy after
+      # database/init has created the systemcraft role and database.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 5432 -U systemcraft -d systemcraft']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks: [internal]
+
+  migrate:
+    image: ${IMAGE:-systemcraft:local}
+    command: ['node', 'dist/core/migrate.js']
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+
+  app:
+    image: ${IMAGE:-systemcraft:local}
+    restart: unless-stopped
+    # More than SHUTDOWN_GRACE_MS (10 s by default) + 5 s, so Docker never SIGKILLs a draining server (PLT-11).
+    stop_grace_period: 20s
+    environment:
+      ROLE: all
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  pgdata: {}

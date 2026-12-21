@@ -1,0 +1,218 @@
+{
+  "version": "cat-2026-12-21",
+  "entries": [
+    {
+      "variant": "client.web",
+      "lfMs": 0,
+      "model": "delay",
+      "baseMs": 0,
+      "sourceType": "benchmark_assumption",
+      "rationale": "The request path starts at the first non-client node; a client round trip counts only when configured (A§8.8)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "cdn.cloudfront",
+      "lfMs": 1,
+      "model": "delay",
+      "baseMs": 1,
+      "sourceType": "benchmark_assumption",
+      "rationale": "CloudFront edge hit (A§5.12)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "apiGateway.http",
+      "lfMs": 5,
+      "model": "delay",
+      "baseMs": 5,
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart rows apigw.tier1 and apigw.tier2: 5 ms unloaded, including the hop [A] (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "loadBalancer.alb",
+      "tier": "lb.small",
+      "lfMs": 1,
+      "model": "delay",
+      "baseMs": 1,
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row lb.small: 1 ms unloaded, including the hop [A] (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "loadBalancer.alb",
+      "tier": "lb.medium",
+      "lfMs": 1,
+      "model": "delay",
+      "baseMs": 1,
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row lb.medium: 1 ms unloaded, including the hop [A] (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "loadBalancer.alb",
+      "tier": "lb.large",
+      "lfMs": 1,
+      "model": "delay",
+      "baseMs": 1,
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row lb.large: 1 ms unloaded, including the hop [A] (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "compute.fargate",
+      "tier": "compute.small",
+      "lfMs": 16,
+      "model": "mmc",
+      "baseMs": 20,
+      "serviceFrom": "cpu",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row compute.small: 20 ms unloaded; L_f = 20 − S₀ with S₀ = 4 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "compute.fargate",
+      "tier": "compute.medium",
+      "lfMs": 16,
+      "model": "mmc",
+      "baseMs": 20,
+      "serviceFrom": "cpu",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row compute.medium: 20 ms unloaded; L_f = 20 − S₀ with S₀ = 4 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "compute.fargate",
+      "tier": "compute.large",
+      "lfMs": 16,
+      "model": "mmc",
+      "baseMs": 20,
+      "serviceFrom": "cpu",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row compute.large: 20 ms unloaded; L_f = 20 − S₀ with S₀ = 4 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "worker.fargate",
+      "tier": "worker",
+      "lfMs": 16,
+      "model": "mmc",
+      "baseMs": 20,
+      "serviceFrom": "cpu",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row worker: 20 ms unloaded [A]; L_f = 20 − S₀ with S₀ = 4 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "serverless.lambda",
+      "lfMs": 2,
+      "model": "mmc",
+      "baseMs": 30,
+      "serviceFrom": "durationMs",
+      "sourceType": "benchmark_assumption",
+      "rationale": "Chart row function: 30 ms = 2 ms invoke overhead + 28 ms execution at 512 MB [A] (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "cache.redis",
+      "tier": "cache.small",
+      "lfMs": 0.9,
+      "model": "mmc",
+      "baseMs": 1,
+      "serviceFrom": "ops",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row cache.small: 1 ms unloaded; L_f = 1 − S₀ with S₀ = 1,000 ÷ 10,000 ms, one server per shard (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "cache.redis",
+      "tier": "cache.medium",
+      "lfMs": 0.9666666666666667,
+      "model": "mmc",
+      "baseMs": 1,
+      "serviceFrom": "ops",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row cache.medium: 1 ms unloaded; L_f = 1 − S₀ with S₀ = 1,000 ÷ 30,000 ms, one server per shard (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "cache.redis",
+      "tier": "cache.large",
+      "lfMs": 0.9833333333333333,
+      "model": "mmc",
+      "baseMs": 1,
+      "serviceFrom": "ops",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row cache.large: 1 ms unloaded; L_f = 1 − S₀ with S₀ = 1,000 ÷ 60,000 ms, one server per shard (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "rdbms.postgres",
+      "tier": "sql.small",
+      "lfMs": 1,
+      "model": "mmc",
+      "baseMs": 5,
+      "serviceFrom": "readsPerSec",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row sql.small: 5 ms unloaded; L_f = 5 − S₀ with S₀ = 1,000 × 2 ÷ 500 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "rdbms.postgres",
+      "tier": "sql.medium",
+      "lfMs": 3.666666666666667,
+      "model": "mmc",
+      "baseMs": 5,
+      "serviceFrom": "readsPerSec",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row sql.medium: 5 ms unloaded; L_f = 5 − S₀ with S₀ = 1,000 × 2 ÷ 1,500 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "rdbms.postgres",
+      "tier": "sql.large",
+      "lfMs": 3.666666666666667,
+      "model": "mmc",
+      "baseMs": 5,
+      "serviceFrom": "readsPerSec",
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart row sql.large: 5 ms unloaded; L_f = 5 − S₀ with S₀ = 1,000 × 4 ÷ 3,000 ms (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "nosql.dynamodb",
+      "lfMs": 5,
+      "model": "delay",
+      "baseMs": 5,
+      "sourceType": "organiser_assumption",
+      "rationale": "Chart rows nosql.read and nosql.write: 5 ms, not an AWS guarantee (A§5.15)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "objectStorage.s3",
+      "lfMs": 100,
+      "model": "delay",
+      "baseMs": 100,
+      "sourceType": "benchmark_assumption",
+      "rationale": "Small-object GET or PUT, 100 ms (verify) (A§5.12)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "queue.sqs",
+      "lfMs": 10,
+      "model": "delay",
+      "baseMs": 10,
+      "sourceType": "benchmark_assumption",
+      "rationale": "Enqueue acknowledgement: the user path stops at the async hop (A§5.12)",
+      "retrievedAt": "2026-12-18"
+    },
+    {
+      "variant": "external.api",
+      "lfMs": 150,
+      "model": "delay",
+      "baseMs": 150,
+      "sourceType": "user_input",
+      "rationale": "Provider base latency from the node configuration (baseLatencyMs, default 150 ms) (A§5.12)",
+      "retrievedAt": "2026-12-18"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+# Laptop overlay (REPO-AND-STANDARDS §7): publishes db (and, under profile `app`, the app) on loopback only, and builds
+# the image locally. The app reads the root .env; DATABASE_URL points at the db service. DB_HOST_PORT moves the
+# published port when 5432 is taken by another PostgreSQL (then set DATABASE_URL in .env to the same port).
+#   pnpm db:up                                   → db only
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up -d --build
+services:
+  db:
+    ports:
+      - '127.0.0.1:${DB_HOST_PORT:-5432}:5432'
+    networks: [internal, loopback]
+
+  migrate:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    image: systemcraft:local
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://systemcraft:${SYSTEMCRAFT_DB_PASSWORD}@db:5432/systemcraft
+
+  app:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    image: systemcraft:local
+    env_file: ../.env
+    environment:
+      APP_ENV: local
+      DATABASE_URL: postgres://systemcraft:${SYSTEMCRAFT_DB_PASSWORD}@db:5432/systemcraft
+    ports:
+      - '127.0.0.1:3000:3000'
+    networks: [internal, loopback]
+
+# Published ports need a non-internal network; the base `internal` network stays isolated.
+networks:
+  loopback: {}

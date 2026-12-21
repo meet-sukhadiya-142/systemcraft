@@ -1,0 +1,22 @@
+{
+  "name": "@systemcraft/setup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project @systemcraft/setup --passWithNoTests"
+  },
+  "dependencies": {
+    "embedded-postgres": "16.16.0-beta.19",
+    "pg": "8.23.1",
+    "@systemcraft/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.16"
+  }
+}

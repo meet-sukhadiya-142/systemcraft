@@ -1,0 +1,81 @@
+# Crest VM (T1) overlay (PLT-12, module 01 §2.7): the tested image, live AI through the Crest gateway, Caddy with the
+# organiser-approved certificate. Placeholders only: every real value comes from the host env files, and `${VAR:?}`
+# makes `docker compose config` fail, naming the variable, when one is missing.
+#   DC="docker compose --env-file /srv/systemcraft/compose.env -f /srv/systemcraft/infra/docker-compose.yml \
+#       -f /srv/systemcraft/infra/docker-compose.t1.yml"
+#   $DC config        (review the interpolated SITE_ADDRESS, IMAGE and extra_hosts on screen; never paste it)
+#   $DC up -d         (db → migrate (exits 0) → app (healthy on /readyz) → caddy)
+# Host-only files, chmod 600: compose.env (IMAGE, SITE_ADDRESS, the database passwords, GATEWAY_HOSTNAME, GATEWAY_IP)
+# and app.env (APP_ENV=crest, LLM_TRANSPORT=direct, the LLM_* set with LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem, the
+# T1-only access codes, SESSION_SECRET, DATABASE_URL, LLM_BUDGET_USD=10, HOST_ID).
+services:
+  db:
+    restart: unless-stopped
+
+  migrate:
+    image: ${IMAGE:?set IMAGE in compose.env}
+    env_file: /srv/systemcraft/app.env
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: ${IMAGE:?set IMAGE in compose.env}
+    env_file: /srv/systemcraft/app.env
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # The gateway host mapping from the private invitation, rendered from compose.env; never a committed value.
+    extra_hosts:
+      - '${GATEWAY_HOSTNAME:?set GATEWAY_HOSTNAME in compose.env}:${GATEWAY_IP:?set GATEWAY_IP in compose.env}'
+    volumes:
+      - /srv/systemcraft/secrets/gateway-ca.pem:/run/secrets/gateway-ca.pem:ro
+    # Readiness (database, migrations, bundles and the ledger opening), so Caddy starts only when T1 can serve.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+    networks: [internal, edge]
+
+  caddy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: '${SITE_ADDRESS:?set SITE_ADDRESS in compose.env}'
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile.t1:/etc/caddy/Caddyfile:ro
+      - /srv/systemcraft/certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks: [edge]
+
+networks:
+  edge: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

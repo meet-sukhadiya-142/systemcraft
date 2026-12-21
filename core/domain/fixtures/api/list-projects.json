@@ -1,0 +1,19 @@
+{
+  "projects": [
+    {
+      "projectId": "prj_ikq2ma7xhsb6vg5g",
+      "name": "I1 sample",
+      "accessScope": "team",
+      "headVersionId": "ver_x2hesrh5olgae3cz",
+      "updatedAt": "2026-12-19T09:05:00.000Z"
+    },
+    {
+      "projectId": "prj_dx6kiqes7iy5fxmo",
+      "name": "Untitled",
+      "accessScope": "team",
+      "headVersionId": "ver_wx4qskjn37q2reqq",
+      "updatedAt": "2026-12-19T09:01:00.000Z"
+    }
+  ],
+  "next": null
+}
