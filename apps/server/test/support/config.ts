@@ -16,6 +16,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     judgeAccessCode: null,
     sessionKey: randomBytes(32),
     llmTransport: 'fixture',
+    llmProvider: null,
     aiMode: 'simulated',
     reviewAutoRun: false,
     hostId: 'test-host',

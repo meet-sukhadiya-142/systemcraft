@@ -155,7 +155,10 @@ Configuration is validated at startup by `apps/server/src/config/env.ts` ([DEV-4
 | `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | Team scope; rotated before the demo (A§12.1) |
 | `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | Judge scope, T1 only |
 | `SESSION_SECRET` | `<openssl rand -base64 32>` | same command, new value | same command, new value | 32 bytes, base64 |
-| `LLM_TRANSPORT` | `fixture` | `fixture` | `direct` | Startup rule (A§4.7) |
+| `LLM_TRANSPORT` | `fixture`, or `direct` to test with your own OpenAI key | `fixture` | `direct` | Startup rule (A§4.7); `fixture` never calls a model |
+| `LLM_PROVIDER` | absent, or `openai` | absent | absent or `crest` (the default) | The one switch between the live targets: `crest`, the organisers' gateway with the team key (approved Crest hosts only: T1, and the probe on `spike`), or `openai`, the OpenAI API with a developer's own key (local only) |
+| `OPENAI_API_KEY` | your own key, only with `LLM_PROVIDER=openai` | absent | absent | A developer's own OpenAI key, never the team's; its spend is outside the team's $10. Redacted everywhere |
+| `OPENAI_MODEL_ROUTES` | `{"extract":{"primary":"gpt-4.1-mini","fallback":null}, …}` | absent | absent | Task → OpenAI model IDs (`.env.example` lists all nine), priced in `packages/llm/config/rates.openai.json` |
 | `LLM_BASE_URL` | absent | absent | `<approved HTTPS origin>` | No path, trailing slash or `/v1`; SDK appends `/v1` once. Never sent to the browser or logged |
 | `LLM_API_KEY` | absent | absent | `<delivered by organisers>` | Redacted everywhere |
 | `LLM_API_KEY_DEMO` | absent | absent | `<capped demo key, only if issued>` | Optional (E4-D1-07 request 7b): `demo`-tagged calls use it under a hard cap (DEV-3 §4 source 2). Absent → every call uses `LLM_API_KEY`. Redacted everywhere, and must be absent on `local` and `preview` (DEV-4 §3.8) |
@@ -172,6 +175,7 @@ Require one confirmed rate pair per model for the accepted range. Enforce the **
 
 | File | Owner | Content |
 |---|---|---|
+| `packages/llm/config/rates.openai.json` | E3 | The same card for `LLM_PROVIDER=openai`: OpenAI's published Standard prices with source and date, a one-attempt bound per model, and `proxyHeaders` set because no proxy sits in front of the OpenAI API. Update it when OpenAI's prices change or before routing a model it lacks |
 | `packages/llm/config/rates.json` | E3 | The rate and bound card (CONTRACTS `RatesCard`; errata 2026-12-19): per model a sourced `rate` and an organiser-confirmed `billingBound` (`overheadTokens`, `maxAttempts`, `servedBy`), each with source and date or `null`; top-level `hardCaps` (`per_class` or `single_key`, `failClosed: true`) or `null`; `proxyHeaders`, the organisers' confirmation that omitted attempt-count headers mean 0, or `null`; `estimateOverheadTokens` 2,048 for estimates only. Every probed or routed model needs a sourced rate, even under hard caps; paid calls are held (`E_RATES_UNCONFIRMED`) unless the model also has a bound, or `hardCaps` is set (DEV-3 §4). Built into the image: rc-1 carries the D5 12:30 commit, and later confirmations reach `release-1` (DEV-3 E3-D5A-02) |
 | `packages/llm/src/routes.ts` defaults | E3 | Output-token caps per task, exactly A§10.2's table (DEV-3 §4) |
 | `apps/server/src/security/rate-limit.ts` | E4 | Login, AI-job and general limits (A§12.1, [GD-16]) |

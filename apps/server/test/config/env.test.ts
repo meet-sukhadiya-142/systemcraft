@@ -36,6 +36,7 @@ describe('loadConfig', () => {
       role: 'all',
       port: 3000,
       llmTransport: 'fixture',
+      llmProvider: null,
       aiMode: 'simulated',
       judgeAccessCode: null,
       trustProxy: false,
@@ -65,7 +66,9 @@ describe('loadConfig', () => {
     expect(violations).toEqual([
       'DATABASE_URL is required',
       'SESSION_SECRET must be base64 that decodes to exactly 32 bytes',
-      'LLM_TRANSPORT must be fixture when APP_ENV=local',
+      'LLM_TRANSPORT=direct on APP_ENV=local needs LLM_PROVIDER=openai and your own OPENAI_API_KEY',
+      'OPENAI_API_KEY is required when LLM_PROVIDER=openai',
+      'OPENAI_MODEL_ROUTES is required when LLM_PROVIDER=openai',
       'LLM_API_KEY must be absent when APP_ENV=local',
     ]);
     expect(violations.join('\n')).not.toContain(secret);
@@ -112,6 +115,58 @@ describe('loadConfig', () => {
     expect(violations).toContain(
       'LLM_BASE_URL must be an HTTPS origin with no path, trailing slash or /v1',
     );
+  });
+
+  it('runs live AI on local only through the OpenAI API with your own key (LLM_PROVIDER=openai)', () => {
+    const openai = {
+      LLM_TRANSPORT: 'direct',
+      LLM_PROVIDER: 'openai',
+      OPENAI_API_KEY: 'sk-own-key',
+      OPENAI_MODEL_ROUTES: '{"extract":{"primary":"gpt-4.1-mini","fallback":null}}',
+    };
+    expect(loadConfig(local(openai))).toMatchObject({
+      llmTransport: 'direct',
+      llmProvider: 'openai',
+      aiMode: 'live',
+    });
+    // The key may stay in .env while fixtures run: only LLM_TRANSPORT makes calls live.
+    expect(loadConfig(local({ ...openai, LLM_TRANSPORT: 'fixture' }))).toMatchObject({
+      llmTransport: 'fixture',
+      llmProvider: null,
+      aiMode: 'simulated',
+    });
+    expect(violationsOf(local({ ...openai, OPENAI_MODEL_ROUTES: 'gpt-4.1' }))).toEqual([
+      'OPENAI_MODEL_ROUTES must be valid JSON',
+    ]);
+    expect(violationsOf(local({ ...openai, LLM_PROVIDER: 'gemini' }))).toContain(
+      'LLM_PROVIDER must be crest or openai',
+    );
+  });
+
+  it('keeps the gateway off local, and OpenAI off preview and T1', () => {
+    expect(violationsOf(local({ LLM_PROVIDER: 'crest' }))).toEqual([
+      'LLM_PROVIDER=crest needs an approved Crest host: APP_ENV=crest (the probe uses spike)',
+    ]);
+    const preview = local({ APP_ENV: 'preview', APP_ACCESS_CODE: HOSTED_CODE });
+    expect(
+      violationsOf({ ...preview, LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-own-key' }),
+    ).toEqual([
+      'OPENAI_API_KEY must be absent when APP_ENV=preview',
+      'LLM_PROVIDER must be absent when APP_ENV=preview',
+    ]);
+    const crest = local({
+      APP_ENV: 'crest',
+      APP_ACCESS_CODE: HOSTED_CODE,
+      LLM_PROVIDER: 'openai',
+      OPENAI_API_KEY: 'sk-own-key',
+    });
+    expect(violationsOf(crest)).toEqual(
+      expect.arrayContaining([
+        'LLM_PROVIDER=openai is for local testing; APP_ENV=crest uses the gateway',
+        'OPENAI_API_KEY must be absent when APP_ENV=crest',
+      ]),
+    );
+    expect(violationsOf(crest).join('\n')).not.toContain('sk-own-key');
   });
 
   it('rejects a judge code outside crest', () => {
