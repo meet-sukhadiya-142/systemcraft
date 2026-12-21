@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router';
 import { Canvas } from '../canvas/Canvas';
+import { Inspector } from '../inspector/Inspector';
 import { Palette } from '../palette/Palette';
 import { useProjectStore } from '../store/projectStore';
 import { useUndoShortcuts } from '../store/useUndoShortcuts';
@@ -43,6 +44,7 @@ export function ProjectPage() {
       <div className="flex min-h-0 flex-1">
         <Palette />
         <Canvas />
+        <Inspector />
       </div>
     </div>
   );
