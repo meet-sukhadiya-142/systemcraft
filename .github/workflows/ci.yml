@@ -165,7 +165,7 @@ jobs:
             echo "| 5 | Unit and integration (PostgreSQL 16) | $(mark "$TEST") |"
             echo "| 6 | Golden B9 (T-01) | $(suite test:golden D2) |"
             echo "| 7 | Data checks (T-04, T-05) | $(suite data:check D2) |"
-            echo "| 8 | Contracts | $(mark "$CONTRACTS"). Covers checks 1, 2, 4, 5, 9, 12 (fixture parse) and 13; check 3 is stages 2 and 3. Not in the suite yet: 6 (SSE stub stream), 7, 8 and 10 (fixture route contracts), 11 (stub adapter) |"
+            echo "| 8 | Contracts | $(mark "$CONTRACTS"). Real: 1, 2, 4 (edgeId and queueWorker; DSL parser from E3-D2-01), 5 (PostgreSQL; pending path by a forced pool timeout), 9 and 13 (PostgreSQL); check 3 is stages 2 and 3. Fixture-level: 6 (replay over a stub stream until E4-D3-02), 7 (export round trip through E1's engine; import route E4-D4-03), 8 (catalog move IDs; fixes table E1-D4-03, checklist predicates E4-D4-02), 10 (stored surge set reloads byte-identical; blocked options and basis walk D4), 11 (stub adapter until E4-D3-01; runReport and the continued search D3–D4), 12 (preview-bundle parse; worker init and policy refresh E2-D2-01) |"
             echo "| 9 | Generated artefacts fresh | $(mark "$FRESH") |"
             echo "| 10 | Property and fuzz (T-03, T-07) | $(suite test:property D2) |"
             echo "| 11 | Cross-runtime (T-02) | not started (D3) |"
@@ -280,6 +280,15 @@ jobs:
           SESSION_SECRET="$(openssl rand -base64 32)"
           export APP_ACCESS_CODE SESSION_SECRET
           pnpm test:e2e
+
+      - name: Upload the Playwright traces of failed tests
+        if: failure() && steps.suite.outputs.defined == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   deploy-preview:
     name: Deploy preview
