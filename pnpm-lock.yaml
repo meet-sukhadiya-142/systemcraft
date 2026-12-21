@@ -309,6 +309,9 @@ importers:
       clsx:
         specifier: 2.1.1
         version: 2.1.1
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       immer:
         specifier: 11.2.15
         version: 11.2.15
@@ -2876,6 +2879,9 @@ packages:
         optional: true
       sqlite3:
         optional: true
+
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   enhanced-resolve@5.27.2:
     resolution: {integrity: sha512-Cpp3nuaI7ZdgEsvVP6zzk08uxrfGTSUnDwijv6PZfe8qHjcUYv5X9bJF71WTt5HwOeaeVandf9zACK4jcWroNw==}
@@ -6170,6 +6176,8 @@ snapshots:
     optionalDependencies:
       '@types/pg': 8.23.1
       pg: 8.23.1
+
+  elkjs@0.12.2: {}
 
   enhanced-resolve@5.27.2:
     dependencies:

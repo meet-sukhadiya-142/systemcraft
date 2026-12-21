@@ -14,12 +14,14 @@ export const SHORTCUTS: [string, string][] = [
   ['Delete / Backspace', 'Delete the selection (a node takes its edges with it)'],
   ['⌘D / Ctrl+D', 'Duplicate the selected nodes'],
   ['S / A', 'Make the selected edge sync / async'],
+  ['L', 'Tidy the layout, left to right (one undo step)'],
   ['F', 'Fit the diagram to the view'],
   ['?', 'Show or hide this help'],
 ];
 
 type Handlers = {
   catalog: CatalogIndex | null;
+  tidy: () => void;
   fitView: () => void;
   toggleHelp: () => void;
   closeHelp: () => void;
@@ -33,7 +35,7 @@ export function useCanvasShortcuts(handlers: Handlers): void {
       if (isEditableTarget(event.target) || event.altKey || getProjectState().sync.frozen) {
         return;
       }
-      const { catalog, fitView, toggleHelp, closeHelp } = latest.current;
+      const { catalog, tidy, fitView, toggleHelp, closeHelp } = latest.current;
       const command = event.metaKey || event.ctrlKey;
       const key = event.key;
       if (command && key.toLowerCase() === 'd') {
@@ -56,6 +58,8 @@ export function useCanvasShortcuts(handlers: Handlers): void {
           event.preventDefault();
           setEdgeMode(edgeIds, key === 's' ? 'sync' : 'async');
         }
+      } else if (key === 'l') {
+        tidy();
       } else if (key === 'f') {
         fitView();
       } else if (key === '?') {
