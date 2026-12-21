@@ -2890,9 +2890,12 @@ validate(doc: ArchitectureDoc, bundles: Bundles): Issue[];                      
 
 // quality (pure); errata 2026-12-18 (recheck): G4 and G5 read the knowledge subset the preview worker also holds, plus the policy
 crossCheckExtraction(text: string, spec: RequirementSpec,
-                     ctx: { answers: ClarificationAnswers | null; profile: DomainProfile | null; requiredInputs: PatternInput[] })
+                     ctx: { answers: ClarificationAnswers | null; profile: DomainProfile | null; requiredInputs: PatternInput[];
+                            clarificationId?: string })
   : G0Report;   // errata 2026-12-21, contract review: a draft with answers re-runs G0 on the same text; the domain profile and
-                // the required pattern inputs decide which missing fields have no default
+                // the required pattern inputs decide which missing fields have no default. contract-change 1.1.0: the caller
+                // passes the server-generated clr_ ID for a clarification G0 may raise; G0Report lists applied profile
+                // defaults in `assumed`
 coverage(spec: RequirementSpec, doc: ArchitectureDoc, result: ValidResult, k: KnowledgeSubset, policy: PolicyContext,
          bundles: Bundles): CoverageReport;                                     // G4: a report over knowledge predicates
 checklist(doc: ArchitectureDoc, result: ValidResult, policy: PolicyContext, k: KnowledgeSubset, bundles: Bundles,
