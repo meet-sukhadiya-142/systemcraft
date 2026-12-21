@@ -6,9 +6,25 @@
 .env.*
 !.env.example
 
-# Dependencies and logs
+# Project-local Node and pnpm toolchain (macOS work laptop); delete the folder to remove it
+.toolchain/
+
+# pnpm keeps credentials here; this repository needs none (registry is set in pnpm-workspace.yaml)
+.npmrc
+
+# Dependencies, build output and logs
 node_modules/
+dist/
+.turbo/
+coverage/
+*.tsbuildinfo
 *.log
+
+# Credentials, CA bundles and database dumps
+*.pem
+*.crt
+*.dump
+tools/pricing-snapshot/cache/
 
 # Operational evidence, logs and recordings stay on approved local storage
 evidence/

@@ -1,0 +1,19 @@
+# Docker matches patterns from the context root, so nested files need **/ (REPO §1: no secrets,
+# dumps, local tooling or build output in the build context).
+.git
+.toolchain
+evidence
+tools/pricing-snapshot/cache
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.npmrc
+**/.env
+**/.env.*
+**/*.log
+**/*.dump
+**/*.pem
+**/*.crt
+**/.DS_Store

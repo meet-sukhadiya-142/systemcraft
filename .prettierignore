@@ -1,0 +1,9 @@
+.toolchain/
+node_modules/
+dist/
+.turbo/
+coverage/
+evidence/
+docs/
+pnpm-lock.yaml
+*.md

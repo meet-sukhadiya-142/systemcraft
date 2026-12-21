@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+
+# Public npm registry only. Windows, CI and Docker cannot reach the corporate mirror.
+registry: https://registry.npmjs.org/
+
+# esbuild's postinstall only verifies its binary, which ships as an optional dependency
+allowBuilds:
+  esbuild: false
