@@ -7,8 +7,8 @@
 | Step | Rule |
 |---|---|
 | Freeze (D1 09:30–12:00) | E4 opens the `domain` PR from this file. E1 reviews engine/scenario/optimizer types, E2 reviews API and worker shapes, E3 reviews AI and job types, E4 reviews DB and errors. Merge = `domain@1.0.0`, tag `contracts-v1` |
-| Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, DAILY-PLAN §2), three engine fixtures: `packages/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `fixtures/llm/**` happy-path files; E4 commits `fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
-| Change after freeze | PR labelled `contract-change`, approved by every owner of an affected package (CODEOWNERS), bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
+| Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, ROADMAP §2), three engine fixtures: `packages/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `fixtures/llm/**` happy-path files; E4 commits `fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
+| Change after freeze | A contract PR of its own, labelled `contract-change`: `packages/domain`, its fixtures and this file only, approved by the owner of every affected module (CODEOWNERS) and merged before the implementations that need it ([module rules](./modules/README.md#43-contracts-and-contract-prs)). It bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
 | Breaking changes | Not allowed after D4 18:00 except to fix a P0 defect; then announced at stand-up with a migration note |
 | Verification | CI job `contracts` (owner E4): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
@@ -619,7 +619,7 @@ type SearchSummary = {
 
 **Retry versus continuation** (finding 15):
 
-- **Retry** is attempt 2 of the same job (DEV-4 §3.5). It resumes from the last persisted `checkpoint` record with the **same** `slice` and the **stored** `remaining`, never refilled, so a crash cannot buy extra work. A position re-evaluated after that checkpoint is recognised by `(job, branch, position)` and is neither stored nor streamed twice.
+- **Retry** is attempt 2 of the same job ([Jobs: job system](./modules/jobs.md#job-system)). It resumes from the last persisted `checkpoint` record with the **same** `slice` and the **stored** `remaining`, never refilled, so a crash cannot buy extra work. A position re-evaluated after that checkpoint is recognised by `(job, branch, position)` and is neither stored nor streamed twice.
 - **Continuation** is a new `continue` job. It inherits every pin of the job it resumes (`resumeOf`): the requirement revision, proposal, basis, baseline run, destination head and scope. It runs under the scope's stored `policy`, never a policy rebuilt from the project, so a search started from an unapplied draft keeps the draft's policy (errata 2026-12-19). It loads `CoverageRecord.continuation` and rejects with `409 E_PROOF_STALE` only if the stored policy no longer hashes to `policyDigest`, `scopeId` or `spaceDigest` differ, `versions` differ (a new engine, catalog, pricing, assumptions or knowledge version), or the running `build.sha` differs from the scope's `buildSha` (a new release). A change to the project's head or requirement since then is caught at apply, as for any Architect result. It runs slice + 1 with fresh `remaining = limits.maxEvaluations`, never revisits a covered position and makes no model call.
 - **G9** accepts a certificate only if the `covered` ranges of all slices tile every branch's positions exactly once and every position has exactly one evidence row.
 - **`stopReason: 'unpriced'`** offers no continuation: the same snapshot cannot price the unresolved candidates.
@@ -668,7 +668,7 @@ type PresetNumber = { value: number; rationale: string } | { input: PatternInput
 type EdgePreset = { share?: { read?: PresetNumber; write?: PresetNumber }; callsPerRequest?: PresetNumber;
                     retry?: { maxRetries: number; failureRate: PresetNumber } };
 type SinkPreset = { rateLimitRps?: PresetNumber; sendRatePerSec?: PresetNumber; baseLatencyMs?: PresetNumber };
-// [GD] Knowledge links (errata 2026-12-19), the only paths retrieve() follows (A§10.4.2, DEV-4 §4.1):
+// [GD] Knowledge links (errata 2026-12-19), the only paths retrieve() follows (A§10.4.2, modules/knowledge.md, knowledge artefacts):
 //   active traits → rules whose `when` traits are all active; confirmed capability → its `ruleIds` (even without the trait)
 //   rule (MUST/SHOULD) → `patternIds` that satisfy it; rule (MUST_NOT) → `patternIds` it excludes; capability → `patternIds`
 //   rule → `factIds`; pattern → its own `facts` + `requiredFactIds` → applicability filter (`variants`, `conditions`)
@@ -923,12 +923,12 @@ type Job = {
   basisId: string | null; requirementRev: number | null;            // pinned at submission [GD-22]
   basis: BasisRequest | null;   // the wire basis the job was submitted with (input.basis), so a reopened editor can compare it with its view
   baselineRunId: string | null; destinationHeadVersionId: string | null;   // Architect baseline and apply target (JobContext)
-  attempt: number;                                                  // current attempt (part of the ownership check, DEV-4 §3.5)
+  attempt: number;                                                  // current attempt (part of the ownership check, modules/jobs.md, job system)
   search?: SearchResult;
   error: { code: string; message: string } | null;
   createdAt: string; startedAt: string | null; finishedAt: string | null;
 };
-// [GD] what the runner hands to a pipeline, and what the pipeline must return (§8, DEV-4 §3.5)
+// [GD] what the runner hands to a pipeline, and what the pipeline must return (§8, modules/jobs.md, job system)
 type JobContext = {
   jobId: string; projectId: string; kind: JobKind; input: JobInput; tags: string[];
   baseVersionId: string | null; basis: ScenarioBasis | null;
@@ -942,7 +942,7 @@ type JobContext = {
   // run; from_proposal → the draft proposal's run; from_numbers → the generic B.1 doc with the given numbers. Never a version.
   baseline: { input: EngineInput; inputHash: string; runId: string; source: 'basis' | 'proposal' | 'generic_b1' } | null;
   destinationHeadVersionId: string | null;                          // the project head pinned at submission (apply target)
-  attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see DEV-4 §3.5 for the recovery rule
+  attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/jobs.md, job system for the recovery rule
   remaining: { llmCalls: number; repairs: number; searchEvaluations: number };   // charged at dispatch, kept across attempts
   checkpoint: Record<string, unknown>;                              // completed step IDs and their stored results
   signal: AbortSignal;                                              // aborted on cancel, lost ownership or deadline
@@ -950,7 +950,7 @@ type JobContext = {
 type JobOutcome = { status: 'succeeded' | 'degraded' | 'failed' | 'blocked';
                     result: Job['result']; search?: SearchResult; error?: { code: string; message: string } };
 // [GD] What a pipeline may yield (finding N3). The runner assigns `seq`, appends inside the job's ownership check and writes
-// `result` and `done` with the terminal status in one transaction (finalise, DEV-4 §3.5). `llm_call`, `engine_run` and
+// `result` and `done` with the terminal status in one transaction (finalise, modules/jobs.md, job system). `llm_call`, `engine_run` and
 // `candidate` are appended by the adapter that stores the underlying row, in the same transaction (§8).
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type PipelineEvent = DistributiveOmit<Extract<JobEvent, { type: 'stage' | 'progress' | 'gate' | 'partial_result' | 'error' }>, 'seq'>;
@@ -986,8 +986,8 @@ type TraceSpan = { spanId: string; traceId: string; parentId: string | null; job
                            attemptedRetries: number | null; attemptedFallbacks: number | null;   // x-litellm-attempted-retries / -fallbacks
                            costSource: 'proxy' | 'usage_rates' | null } };   // proxy = x-litellm-response-cost; null = unknown
 // [GD, errata 2026-12-19] packages/llm/config/rates.json, the rate and bound card. It is built into the image, so rc-1 carries the
-// D5 12:30 commit and later confirmations reach release-1 (DEV-3 E3-D5A-02). Every probed or routed model needs a sourced rate,
-// even under hard caps, but rates alone never authorise a paid call (DEV-3 §4): the model also needs its billingBound (source 1),
+// D5 12:30 commit and later confirmations reach release-1 (LLM-05, was E3-D5A-02). Every probed or routed model needs a sourced rate,
+// even under hard caps, but rates alone never authorise a paid call (modules/llm.md, client specification): the model also needs its billingBound (source 1),
 // or the card needs hardCaps (source 2). Values are organiser-confirmed or read from the proxy's GET /v1/model/info, each with its
 // source and date; null until then.
 type RatesCard = {
@@ -1004,7 +1004,7 @@ type RatesCard = {
           | { mode: 'single_key'; capUsd: number; failClosed: true; source: string; confirmedAt: string }
           | null;                                       // failClosed: LiteLLM's reservation plus fail_closed_budget_enforcement
   // [GD, errata 2026-12-19] The organisers' written confirmation that the proxy omits x-litellm-attempted-retries and
-  // x-litellm-attempted-fallbacks only when they are 0. Without it an omitted header is unknown, never 0 (DEV-3 §4).
+  // x-litellm-attempted-fallbacks only when they are 0. Without it an omitted header is unknown, never 0 (modules/llm.md, client specification).
   proxyHeaders: { omittedAttemptCountsMeanZero: true; source: string; confirmedAt: string } | null;
 };
 type BudgetSummary = { limitMicroUsd: 10000000; spentMicroUsd: number; reservedMicroUsd: number;
@@ -1051,7 +1051,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
                          evidence: ReplayEvidence; traceId: string; createdAt: string };
 ```
 
-**Input ceiling (A§10.2).** A single confirmed, finite, nonnegative USD-per-million input/output pair per model must cover the entire permitted range. Before each dispatch, including probe, retry, repair and fallback, enforce **≤ 100,000 prompt tokens** on the complete request. Over-limit → `E_CONTEXT_LIMIT` before reservation or transport. Do not use an estimate as proof of the ceiling. [DEV-3 §4](./DEV-3-AI.md) defines the separate billing and input checks.
+**Input ceiling (A§10.2).** A single confirmed, finite, nonnegative USD-per-million input/output pair per model must cover the entire permitted range. Before each dispatch, including probe, retry, repair and fallback, enforce **≤ 100,000 prompt tokens** on the complete request. Over-limit → `E_CONTEXT_LIMIT` before reservation or transport. Do not use an estimate as proof of the ceiling. [LLM: client specification](./modules/llm.md#llm-client-specification) defines the separate billing and input checks.
 
 ## 4. Error model
 
@@ -1100,8 +1100,8 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `E_GRAPH_TOO_LARGE`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_ENGINE_TIMEOUT`, `E_ACCESS_DENIED`, `E_UNAUTHENTICATED`, `E_NOT_FOUND`, `E_RATE_LIMITED`, `E_VALIDATION`, `E_GRAPH_INVALID`, `E_BAD_REQUEST`, `E_PAYLOAD_TOO_LARGE`, `E_UNAVAILABLE`, `E_INTERNAL` [GD] | HTTP | server | See the table above |
 | `E_PLAN_INVALID`, `E_SCHEMA_INVALID`, `E_CLAIMS_WITHHELD`, `E_BUDGET_BLOCKED`, `E_GATEWAY_UNAVAILABLE`, `E_REFUSED`, `E_INCOMPLETE_RESPONSE` [GD] | Job error / gate detail | `ai`, `llm`, `quality` | Invalid plan (nothing executes); invalid model output after repairs; withheld claims; budget block; gateway down; refusal; truncation |
 | `E_MOVE_PRECONDITION`, `E_MOVE_BLOCKED`, `E_MOVE_UNKNOWN` [GD] | Candidate reason | `optimizer` | Move not applicable, blocked by a requirement, or unknown |
-| `E_LEASE_EXPIRED`, `E_DEADLINE` [GD] | Job error | server job runner | The lease expired, or an attempt overran its deadline, on the last allowed attempt. The job is finalised explicitly; checked proposals and a search's `INCOMPLETE` frontier are kept (DEV-4 §3.5) |
-| `E_STALE_ATTEMPT` [GD] | Internal (logged) | server job runner | A write, renewal or new unit of work refused because its attempt no longer owns the job (status, owner, lease or deadline, DEV-4 §3.5) |
+| `E_LEASE_EXPIRED`, `E_DEADLINE` [GD] | Job error | server job runner | The lease expired, or an attempt overran its deadline, on the last allowed attempt. The job is finalised explicitly; checked proposals and a search's `INCOMPLETE` frontier are kept ([Jobs: job system](./modules/jobs.md#job-system)) |
+| `E_STALE_ATTEMPT` [GD] | Internal (logged) | server job runner | A write, renewal or new unit of work refused because its attempt no longer owns the job (status, owner, lease or deadline, [Jobs: job system](./modules/jobs.md#job-system)) |
 | `E_UNSAVED_EDITS`, `E_PROOF_STALE` [GD] | HTTP 409 | server apply | Apply needs a saved, current editor state; an Architect proof cannot be reused after its base, requirement or scope changed |
 | `E_RATES_UNCONFIRMED`, `E_LEDGER_UNRECONCILED`, `E_BOUND_EXCEEDED`, `E_ROUTE_UNAVAILABLE` [GD] | Job error (`blocked`) | `llm` budget, ledger, routes | No confirmed bound for a paid call: neither confirmed rates with a confirmed billing bound nor a hard cap that fits (A§10.2); T1 opening balance not reconciled yet; an earlier call cost more than its reservation, so paid calls are held until reviewed; the task's profile has no qualified, listed model, or discovery hasn't succeeded (A§2.2, errata 2026-12-19) |
 | `E_REPLAY_MISMATCH` [GD] | Job error (`failed`); HTTP 409 on publish | server replay | Recorded evidence no longer matches (release, bundles, prompts, the question's digest, or a re-evaluated evidence hash), or a recording of another release is published; never falls back to a live call |
@@ -1227,7 +1227,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
   - **Validation:** `name` is trimmed and control characters are stripped. Empty → `422 E_VALIDATION`; over 60 code points → `422 E_TEXT_LIMIT`.
   - **Scope:** only a project in the caller's own scope. A seeded sample (read-only, [GD-5]) or another scope's project → `404 E_NOT_FOUND`.
   - **No version.** A rename creates no version and changes no hash. The document's `name` follows the project name on the next save and on export.
-- **Duplicate (P1)** has no route of its own. The client runs the leave sequence's drain (DEV-2 §3 step 8) to save pending edits, builds the head's `ArchitectureExport` (§3.1) and calls `POST /api/import` with `projectId: null` and the new name (§5.11).
+- **Duplicate (P1)** has no route of its own. The client runs the leave sequence's drain ([Editor: state and data flow](./modules/editor.md#state-and-data-flow) step 8) to save pending edits, builds the head's `ArchitectureExport` (§3.1) and calls `POST /api/import` with `projectId: null` and the new name (§5.11).
   - **Name:** the original truncated to 53 code points plus " (copy)", so it stays within 60.
   - **State after the drain:** the menu item is already disabled while the diagram is invalid, and the client reads the saved head's state again as the final guard. `invalid` stops with "Fix the graph issues before duplicating", because imports reject invalid graphs. `pending` duplicates with `verification: null`, and the import evaluates the graph itself. `verified` duplicates with its hashes.
   - The copy starts with one version (origin `import`), the head's input origins and the requirement with its confirmed state.
@@ -1256,7 +1256,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
                     "dropped": 0 } }
 ```
 
-- **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision (DEV-2 §3).
+- **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision ([Editor: state and data flow](./modules/editor.md#state-and-data-flow)).
 - **`inputOrigins`** are stored with the version (`graph_versions.input_origins`). They are excluded from the engine hash.
 - **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4).
   - **Durable before acknowledged** (finding 24). The spans are inserted as `trace_spans` (kind `engine`, `attrs.site = "browser"`) **in the same transaction** as the version, so a `201` always means they are stored. A crash before the commit loses the whole save, and the client resends it.
@@ -1455,7 +1455,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 - **Editor generation** (finding 16). Jobs started from the editor send `clientRev` after flushing autosave. The server stores it with the job and its proposal, and the client keeps `{jobId → clientRev, basis}` for the apply checks below.
 - **Rate limits.** LLM-using kinds (not `alternatives`, `continue` or replays): 10 per 10 minutes per session and per IP; at most 2 concurrent LLM jobs per process (A§12.1). The check runs before the insert, so after `429 E_RATE_LIMITED` a client waits for `Retry-After` and resubmits with the same idempotency key (errata 2026-12-19).
 - **Idempotency.** Unique `(projectId, kind, idempotencyKey)`. The same key with the same pinned base, input digest and confirmed-requirement revision → `200` with the existing job. Anything different → `409 E_IDEMPOTENCY_CONFLICT`.
-- **Single insert, durable dispatch.** The job row is inserted once, as `queued`, in the same transaction that pins `basisId` and `requirementRev` [GD-22]. That row is the transactional outbox: a dispatcher sends it to the queue, so a crash between commit and send loses nothing (DEV-4 §3.5).
+- **Single insert, durable dispatch.** The job row is inserted once, as `queued`, in the same transaction that pins `basisId` and `requirementRev` [GD-22]. That row is the transactional outbox: a dispatcher sends it to the queue, so a crash between commit and send loses nothing ([Jobs: job system](./modules/jobs.md#job-system)).
 - **Budget at paid dispatch only.** Submission is never budget-gated. The budget is checked when a paid model attempt is reserved (A§10.2): a reservation that cannot fit moves the job to `blocked` with `E_BUDGET_BLOCKED`, after delivering any deterministic results already produced.
   - `alternatives`, `continue` and replays make no paid calls and never touch the ledger.
   - Jobs created by a `judge` session are tagged `demo` by the server; clients cannot set tags [GD-21].
@@ -1493,7 +1493,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
    - Mark the proposal `applied`.
 5. Undo moves the head back and restores the requirement pointer as in §5.5.
 
-**Client checks around apply** (DEV-2 §3, finding 16). The client records `clientRev` and the effective basis when it starts a job. Before calling apply it flushes autosave and checks again: a changed head, requirement or basis shows the diff instead of calling. On the `201` it compares the echoed `clientRev` with its current one. Edits typed during the call (`rev > clientRev`) are rebased by entity ID onto the new version and stay pending; they are never overwritten. A proof or a scale option computed at another basis is never reused.
+**Client checks around apply** ([Editor: state and data flow](./modules/editor.md#state-and-data-flow), finding 16). The client records `clientRev` and the effective basis when it starts a job. Before calling apply it flushes autosave and checks again: a changed head, requirement or basis shows the diff instead of calling. On the `201` it compares the echoed `clientRev` with its current one. Edits typed during the call (`rev > clientRev`) are rebased by entity ID onto the new version and stay pending; they are never overwritten. A proof or a scale option computed at another basis is never reused.
 
 ### 5.9 AI read models
 
@@ -1564,9 +1564,9 @@ All three are project-scoped (`404` otherwise) and immutable once written. `Spac
 |---|---|
 | Transport | `content-type: text/event-stream`; `cache-control: no-cache`; `x-accel-buffering: no`; Caddy configured not to buffer |
 | Framing | `id: <seq>` · `event: <type>` · `data: <JSON of JobEvent.data>` · blank line |
-| Sequence | `seq` is allocated by one counter per job (`jobs.last_seq`, incremented in the same transaction that inserts the `job_events` row), so writers never collide or leave gaps; a rolled-back append also rolls back its number. Only the attempt that owns the job may append: every append runs inside the ownership check (running status, attempt, owner, unexpired lease and deadline, DEV-4 §3.5) |
+| Sequence | `seq` is allocated by one counter per job (`jobs.last_seq`, incremented in the same transaction that inserts the `job_events` row), so writers never collide or leave gaps; a rolled-back append also rolls back its number. Only the attempt that owns the job may append: every append runs inside the ownership check (running status, attempt, owner, unexpired lease and deadline, [Jobs: job system](./modules/jobs.md#job-system)) |
 | Order and replay | On connect the server authorises the project, **subscribes first**, then catches up from the durable cursor: every event with `seq > Last-Event-ID` (header or `?lastEventId=`). Each wake-up **and each heartbeat** re-queries `seq > lastSent`; events are deduplicated by `seq`, so an event committed between the catch-up query and the subscription is never lost |
-| Terminal state | The final job status, its `result` and its `done` event are written **once**, in one transaction, by `finalise()` (DEV-4 §3.5). A stream whose cursor already includes `done` closes immediately, including a reconnect after the final ID |
+| Terminal state | The final job status, its `result` and its `done` event are written **once**, in one transaction, by `finalise()` ([Jobs: job system](./modules/jobs.md#job-system)). A stream whose cursor already includes `done` closes immediately, including a reconnect after the final ID |
 | Heartbeat | A comment line `: ping` every 15 s (also triggers the re-query above) |
 | Termination | After `done` the server closes the stream; clients must not reconnect after `done` |
 | Content rule | Metadata, verified candidates and validated content only. Never raw model text, tool arguments or unverified prices, including during replay (A§7.4) |
@@ -1865,21 +1865,21 @@ CREATE TABLE budget_ledger (                -- the source of truth for spend; jo
   cleared_reason text,                       -- [GD] set by E4 when an 'exceeded' row is cleared after a reviewed rates.json change
   created_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX budget_ledger_one_opening ON budget_ledger ((tag)) WHERE tag = 'opening';   -- T1 opening balance, once
-CREATE TABLE gateway_keys (                 -- [GD, errata 2026-12-19] per-key state shared by every process on T1 (DEV-3 §4)
+CREATE TABLE gateway_keys (                 -- [GD, errata 2026-12-19] per-key state shared by every process on T1 (modules/llm.md, client specification)
   key_class text PRIMARY KEY CHECK (key_class IN ('main','demo')),
   serialised_since timestamptz,              -- set by the first response without x-litellm-call-id; never cleared automatically
   serialised_reason text);
 ```
 
-- **Queue.** pg-boss creates and owns its own `pgboss` schema. Our `jobs` table is the domain record and the outbox; the pg-boss message carries only `{ jobId }` and is sent by the dispatcher (DEV-4 §3.5).
+- **Queue.** pg-boss creates and owns its own `pgboss` schema. Our `jobs` table is the domain record and the outbox; the pg-boss message carries only `{ jobId }` and is sent by the dispatcher ([Jobs: job system](./modules/jobs.md#job-system)).
 - **Budget reservations.** They take a transaction-scoped advisory lock, so two attempts can never jointly exceed the cap (A§10.2).
-  - Each reservation runs inside the attempt's ownership transaction and decrements `jobs.remaining` there, so the work allowance is charged at dispatch (DEV-4 §3.5).
+  - Each reservation runs inside the attempt's ownership transaction and decrements `jobs.remaining` there, so the work allowance is charged at dispatch ([Jobs: job system](./modules/jobs.md#job-system)).
   - Every row carries the job, attempt and task, so spend stays explainable after a crash.
   - The T1 opening row is an ordinary `settled` or `unknown` row and is counted exactly once.
 
 ## 10. Contract verification (CI job `contracts`, owner E4)
 
-Each check is **enabled on the day its producer delivers**. Before that day the check runs against committed fixtures and route contracts only, and the daily gate matrix in [DAILY-PLAN.md](./DAILY-PLAN.md) §1 says so. From `rc-1` every check runs against the real producers. No hard gate may be missing, empty or quarantined.
+Each check is **enabled on the day its producer delivers**. Before that day the check runs against committed fixtures and route contracts only, and the daily gate matrix in [ROADMAP.md](./ROADMAP.md) §1 says so. From `rc-1` every check runs against the real producers. No hard gate may be missing, empty or quarantined.
 
 | # | Check | Real producer from |
 |---|---|---|
