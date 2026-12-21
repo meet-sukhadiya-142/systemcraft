@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The report, Architect and review pipelines and their prompts, G8 trade-off coverage, the Architect's four modes and the merge with the enumerator, the reviewer R1; the report view, Architect timeline, Architect apply and reviewer findings panels |
-| **Paths** | `packages/ai/src/pipelines/{report, architect, review}.ts`, their prompts in `packages/ai/prompts/`, `packages/quality/src/g8/`, `apps/web/src/ai/{ReportView, ArchitectTimeline, ReviewerFindings}.tsx` |
+| **Paths** | `ai/pipelines/src/pipelines/{report, architect, review}.ts`, their prompts in `ai/pipelines/prompts/`, `core/quality/src/g8/`, `frontend/src/features/ai/{ReportView, ArchitectTimeline, ReviewerFindings}.tsx` |
 | **Not here** | The enumerator, bounds and G9 certificates ([Scenarios](./11-scenarios.md)); claims and the renderer ([AI assistant](./10-ai-assistant.md)); search records and jobs ([Scenarios](./11-scenarios.md), [Jobs](./08-jobs.md)) |
 | **Design authority** | A§10.7, A§10.8, A§10.9, D-07, D-08, D-10, D-29; CONTRACTS §3.4, §3.5, §3.7, §5.8, §5.12, §8 |
 
@@ -32,7 +32,7 @@
 
 ## 3. Working independently
 
-- Pipelines run on fixture LLM responses (`fixtures/llm/report/…`, `architect_moves/…`, `review/…`) and the committed search fixtures; the panels run on static fixtures. Real search replaces the scripted stream without a pipeline change.
+- Pipelines run on fixture LLM responses (`ai/fixtures/report/…`, `architect_moves/…`, `review/…`) and the committed search fixtures; the panels run on static fixtures. Real search replaces the scripted stream without a pipeline change.
 - Nothing changes a design until the user clicks Apply; an Architect result applies only with current G3, G4 and G9 evidence and a matching base (T-23).
 
 ## 4. Slices

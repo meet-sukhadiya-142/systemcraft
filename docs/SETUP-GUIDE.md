@@ -53,6 +53,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs   # then open http
 
 The published copy on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/) is built from `main` only.
 
+**Folder layout** (*Planned (hackathon)*). This guide uses the layer-first layout of [REPO §1](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout): `frontend/`, `backend/`, `database/`, `ai/`, `core/`, `tests/`, `tools/` and `infra/`, with one folder per module inside each. The scaffold on `main` and the Day 1 line still use the old `apps` and `packages` folders until [PLT-08](./implementation/modules/01-platform.md#plt-08) moves them on D2. Until then, read a path in this guide through the map in REPO §1.
+
 **Get the Day 1 line** (*Supported on the Day 1 line*). The server, database, web app and end-to-end tests stay on `e4/e4-d1-platform` until the Day 1 merge. To run them before then:
 
 ```sh
@@ -138,11 +140,11 @@ cp .env.example .env
 
 ```sh
 pnpm db:up        # PostgreSQL 16, published on 127.0.0.1:5432 only
-pnpm db:migrate   # applies the Drizzle migrations in apps/server/src/db/migrations
+pnpm db:migrate   # applies the Drizzle migrations in database/migrations
 ```
 
 - `pnpm db:down` stops the database; the data volume stays.
-- On an empty data volume, `infra/initdb` creates the least-privilege `systemcraft` role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`) and its database. `POSTGRES_PASSWORD` belongs to the PostgreSQL superuser and is used only by that script ([REPO §5](./implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration), [§10](./implementation/REPO-AND-STANDARDS.md#10-docker-compose-and-caddy)).
+- On an empty data volume, `database/init` creates the least-privilege `systemcraft` role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`) and its database. `POSTGRES_PASSWORD` belongs to the PostgreSQL superuser and is used only by that script ([REPO §5](./implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration), [§10](./implementation/REPO-AND-STANDARDS.md#10-docker-compose-and-caddy)).
 - The server never migrates on start. Run `pnpm db:migrate` after `pnpm db:up` and after pulling a new migration; until then `/readyz` reports `migrations pending` ([Platform: configuration and startup rules](./implementation/modules/01-platform.md#configuration-and-startup-rules)).
 - After a schema change, `pnpm db:generate` writes the migration. A pull request carries at most one migration ([modules §4.5](./implementation/modules/README.md#45-shared-files-and-composition-roots)).
 
@@ -227,13 +229,13 @@ pnpm dev    # web http://localhost:5173 (proxies /api to :3000); server http://l
 - Sign in at `http://localhost:5173` ([section 5](#5-authentication-setup)).
 - To run the built image instead, use **The whole stack in containers** from [REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01).
 
-**AI without a model** (*Supported on the Day 1 line*). With `LLM_TRANSPORT=fixture`, AI requests are answered from labelled fixtures in `fixtures/llm/<task>/<scenarioId>/<attempt>.json`. Nothing calls a model, the "Simulated AI" label stays visible, and nobody needs gateway access to develop.
+**AI without a model** (*Supported on the Day 1 line*). With `LLM_TRANSPORT=fixture`, AI requests are answered from labelled fixtures in `ai/fixtures/<task>/<scenarioId>/<attempt>.json`. Nothing calls a model, the "Simulated AI" label stays visible, and nobody needs gateway access to develop.
 
 - `pnpm fixtures:new <task> <scenarioId>` writes a validated fixture skeleton and never overwrites a file.
 - `pnpm llm:try "<requirement>"` runs one extraction through `LLMClient`, with the transport set in `.env`.
 - Never send manual or ad hoc prompts to the gateway. `pnpm probe`, live evaluation runs, `pnpm ledger:opening` and deploys need an explicit request from the owner ([AGENTS.md](../AGENTS.md#commands)).
 
-**OpenAI with your own key** (*Supported on the Day 1 line; routes changed by errata 2026-12-21*). The team uses OpenAI for now. To test the AI code on real models locally, set `LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai`, your own `OPENAI_API_KEY` (your spend, never the team's key) and `OPENAI_MODEL_ROUTES`, as the comments in `.env.example` describe. The routes to use are the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment): `gpt-6-luna` for `extract` and `advisor_plan`; `gpt-6.2-sol` for `topology`, `architect_moves`, `advisor_answer`, `report`, `draft_explain` and `architect_explain`; `gpt-6.3-astra` for `review`. A route is accepted only for a model with a rate in `packages/llm/config/rates.openai.json`. Until the LLM module's next slice adds these models to that file and to the `.env.example` example, the Day 1 line keeps its current example routes.
+**OpenAI with your own key** (*Supported on the Day 1 line; routes changed by errata 2026-12-21*). The team uses OpenAI for now. To test the AI code on real models locally, set `LLM_TRANSPORT=direct`, `LLM_PROVIDER=openai`, your own `OPENAI_API_KEY` (your spend, never the team's key) and `OPENAI_MODEL_ROUTES`, as the comments in `.env.example` describe. The routes to use are the OpenAI routes of [A§2.2](./ARCHITECTURE.md#22-technique-assessment): `gpt-6-luna` for `extract` and `advisor_plan`; `gpt-6.2-sol` for `topology`, `architect_moves`, `advisor_answer`, `report`, `draft_explain` and `architect_explain`; `gpt-6.3-astra` for `review`. A route is accepted only for a model with a rate in `ai/llm/config/rates.openai.json`. Until the LLM module's next slice adds these models to that file and to the `.env.example` example, the Day 1 line keeps its current example routes.
 
 **Workspace AI provider keys** (*Proposed (M1)*). Owners and admins enter a provider type (Crest gateway or OpenAI), an API endpoint and an API key in Settings → AI provider; there are no model fields ([KEY-04](./implementation/modules/22-provider-keys.md#key-04)). To develop and test the feature locally:
 
@@ -261,7 +263,7 @@ Before every pull request, run what CI runs ([AGENTS.md](../AGENTS.md#commands))
 | Command | What it runs | Status |
 |---|---|---|
 | `pnpm lint` | ESLint and the Prettier check. `pnpm format` rewrites files with Prettier | Supported on `main` |
-| `pnpm typecheck` | `tsc --noEmit` for each package; the Day 1 line also checks `e2e/` | Supported on `main` |
+| `pnpm typecheck` | `tsc --noEmit` for each package; the Day 1 line also checks `tests/e2e/` | Supported on `main` |
 | `pnpm lint:layers` | The layer rules, through dependency-cruiser ([REPO §3](./implementation/REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)) | Supported on `main` |
 | `pnpm test` | Vitest unit and integration tests. One package: `pnpm --filter @systemcraft/<package> test` | Supported on `main` |
 | `pnpm build` | Builds every package, as CI does | Supported on `main` |
@@ -271,7 +273,7 @@ Before every pull request, run what CI runs ([AGENTS.md](../AGENTS.md#commands))
 | The T-25 isolation suite, inside `pnpm test` | Two workspaces: every route with an ID, every stream and the live document return 404 across them ([IAM-06](./implementation/modules/07-identity.md#iam-06)) | Planned (hackathon) |
 | `pnpm test:golden` | The oracle goldens (T-01) | Planned (hackathon) |
 | `pnpm test:property` | fast-check properties (T-03, T-07, T-26) | Planned (hackathon) |
-| `pnpm load:run <phase>` | One k6 load-test phase from `tools/load/` against a staging stack, with the fixture transport, injected latency and synthetic `429`s ([OPS-05](./implementation/modules/18-operations.md#ops-05)) | Proposed (M1) |
+| `pnpm load:run <phase>` | One k6 load-test phase from `tests/load/` against a staging stack, with the fixture transport, injected latency and synthetic `429`s ([OPS-05](./implementation/modules/18-operations.md#ops-05)) | Proposed (M1) |
 | `infra/backup/restore-drill.sh` | The monthly restore drill: restores the nightly dump into a scratch database and reports its timings ([OPS-06](./implementation/modules/18-operations.md#ops-06)) | Proposed (M1) |
 
 - **Database tests** (*Supported on the Day 1 line*). They need a migrated database at `DATABASE_URL` (`pnpm db:up && pnpm db:migrate`). Without one they skip locally, visibly, and fail in CI.
@@ -301,7 +303,7 @@ Before every pull request, run what CI runs ([AGENTS.md](../AGENTS.md#commands))
 
 *Supported on the Day 1 line.* Run **Reset the local database** from [REPO §7](./implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-e4-d1-01); it deletes every local row. Reset when:
 
-- you changed `POSTGRES_PASSWORD` or `SYSTEMCRAFT_DB_PASSWORD` after the first `pnpm db:up`, because `infra/initdb` runs only on an empty data volume;
+- you changed `POSTGRES_PASSWORD` or `SYSTEMCRAFT_DB_PASSWORD` after the first `pnpm db:up`, because `database/init` runs only on an empty data volume;
 - `pnpm db:migrate` refuses to run because an applied migration's file has changed or gone (drift), for example after switching between branches whose migrations differ;
 - you want to start again from an empty database.
 

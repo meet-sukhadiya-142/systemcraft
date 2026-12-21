@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | `packages/knowledge` code and data (traits, rules, capabilities, profiles, checklist, judgement items, dimension sets, cards, reference systems), `deriveTraits`, `policyFor`, `policyDigest`, `retrieve`, `evaluatePredicate`; G4 coverage and the G5 evaluator in `packages/quality`; the cards route; G5 findings storage and the findings route; the B8 labels |
-| **Paths** | `packages/knowledge/**` (the `apigw-to-alb` predicate with [Scenarios](./11-scenarios.md)), `packages/quality/src/{g4, g5}/`, `apps/server/src/http/routes/findings.ts`; the cards route is served from `http/routes/catalog.ts` since Day 1 |
+| **Owns** | `core/knowledge` code and data (traits, rules, capabilities, profiles, checklist, judgement items, dimension sets, cards, reference systems), `deriveTraits`, `policyFor`, `policyDigest`, `retrieve`, `evaluatePredicate`; G4 coverage and the G5 evaluator in `core/quality`; the cards route; G5 findings storage and the findings route; the B8 labels |
+| **Paths** | `core/knowledge/**` (the `apigw-to-alb` predicate with [Scenarios](./11-scenarios.md)), `core/quality/src/{g4, g5}/`, `backend/src/modules/knowledge/**` (the findings route), `database/src/schema/knowledge.ts`; the cards route is served by the catalog module since Day 1 |
 | **Not here** | What the model writes ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); claims and citations rendering (G6–G8) |
 | **Design authority** | A§10.4 (all), A§2.6, D-19, D-23, D-25, D-27; CONTRACTS §3.6, §5.3 (cards), §5.9 (findings), §8 |
 
@@ -66,12 +66,12 @@
 Knowledge code and data, the G4 coverage report and the G5 checklist evaluator.
 
 ```text
-packages/knowledge/src/  load.ts, digest.ts, traits.ts (deriveTraits), retrieve.ts, policy.ts (PolicyContext),
+core/knowledge/src/      load.ts, digest.ts, traits.ts (deriveTraits), retrieve.ts, policy.ts (PolicyContext),
                          predicates/<predicateId>.ts + evaluate-predicate.ts (the apigw_to_alb predicate is E1's)
-packages/knowledge/data/ traits.json, rules.json, capabilities.json, profiles.json, checklist.json, judgement.json,
+core/knowledge/data/ traits.json, rules.json, capabilities.json, profiles.json, checklist.json, judgement.json,
                          reference/<id>.dsl + <id>.json, cards/component/*.json, cards/pattern/*.json (E3), dimension-sets.json (E3)
-packages/quality/src/g4/ coverage.ts (a report over evaluatePredicate)
-packages/quality/src/     g5/evaluate.ts (rule predicates; data from knowledge; COST-04/06 read caller-supplied counterfactuals)
+core/quality/src/g4/ coverage.ts (a report over evaluatePredicate)
+core/quality/src/         g5/evaluate.ts (rule predicates; data from knowledge; COST-04/06 read caller-supplied counterfactuals)
                           — G1/G2 live in engine/validate and G9/G10 in optimizer (A§4.4)
 ```
 
@@ -91,7 +91,7 @@ packages/quality/src/     g5/evaluate.ts (rule predicates; data from knowledge; 
 
 **How cards are written** (errata 2026-12-19). Every author (E1, E3, E4) follows the five-step process and worked example in A§10.4.3. An AI assistant may help draft candidate facts from official pages only, and the author checks and rewrites each one (rule 7). Book text never goes into any AI tool (D-27). The reviewer reopens every URL. `load.ts` rejects anything outside rule 4.
 
-**Seeded samples** (`apps/server/seed/`):
+**Seeded samples** (`database/seed/`):
 
 - **I1** uses the pinned B.1 sizes.
 - **B10-01** is the isolated Fargate pool of A§9.8.1: 2 × `compute.medium` as built, with workload 1,000 RPS, 25 ms and $300. It is the positive-recommendation and Architect sample (preset `b10_01`).
@@ -167,7 +167,7 @@ There is no model memory and no embeddings: every step is a lookup in maps built
 
 *Was E1-D2-05 · assignee E1 · due D2*
 
-- **What.** **Family** cards for relational database, NoSQL, API gateway, load balancer and compute (5 of the 13 P0 palette items) in `packages/knowledge/data/cards/component/<cardId>.json` ([CONTRACTS.md](../CONTRACTS.md) §3.6 `ComponentCard`). One card covers every variant of its family; each fact is scoped by `variants` and `conditions`. For example, the RDS card covers `rdbms.postgres`, `.mysql` and `.aurora`, and a Multi-AZ fact carries `conditions: ['deployment=multiAzInstance']`.
+- **What.** **Family** cards for relational database, NoSQL, API gateway, load balancer and compute (5 of the 13 P0 palette items) in `core/knowledge/data/cards/component/<cardId>.json` ([CONTRACTS.md](../CONTRACTS.md) §3.6 `ComponentCard`). One card covers every variant of its family; each fact is scoped by `variants` and `conditions`. For example, the RDS card covers `rdbms.postgres`, `.mysql` and `.aurora`, and a Multi-AZ fact carries `conditions: ['deployment=multiAzInstance']`.
 - **Rules.**
   - Facts are in your own words, from official documentation only, each with `sourceUrl` and `retrievedAt`. D-25: no book text; book chapters may be cited only on pattern cards for trade-offs, never as engine inputs.
   - Follow the five-step writing process and the worked example in A§10.4.3 (errata 2026-12-19). An AI assistant may help draft candidate facts from official pages only; you check each one against the page and rewrite it, and book text never goes into any AI tool (D-27).
@@ -181,7 +181,7 @@ There is no model memory and no embeddings: every step is a lookup in maps built
 
 *Was E3-D2-05 · assignee E3 · due D2*
 
-Author ~8 pattern cards used by the reference systems and trait rules first (cache-aside, queue-based load levelling, waiting room/admission control, idempotency keys, outbox/saga, circuit breaker with timeout and retries, DLQ and redrive, hot-key sharding) and the 8 dimension sets of A§10.4.5 in `packages/knowledge/data/` ([CONTRACTS.md](../CONTRACTS.md) §3.6). Facts in your own words with official sources; book chapters only as trade-off citations in the card's `bookRefs`, never as numbers or as a fact's source (D-25). Follow the five-step writing process and the worked example in A§10.4.3, whose example is the idempotency-keys card. An AI assistant may help draft candidate facts from official pages only, and book text never goes into any AI tool (D-27). Second reviewer: E2 (errata 2026-12-19).
+Author ~8 pattern cards used by the reference systems and trait rules first (cache-aside, queue-based load levelling, waiting room/admission control, idempotency keys, outbox/saga, circuit breaker with timeout and retries, DLQ and redrive, hot-key sharding) and the 8 dimension sets of A§10.4.5 in `core/knowledge/data/` ([CONTRACTS.md](../CONTRACTS.md) §3.6). Facts in your own words with official sources; book chapters only as trade-off citations in the card's `bookRefs`, never as numbers or as a fact's source (D-25). Follow the five-step writing process and the worked example in A§10.4.3, whose example is the idempotency-keys card. An AI assistant may help draft candidate facts from official pages only, and book text never goes into any AI tool (D-27). Second reviewer: E2 (errata 2026-12-19).
 
 <a id="knw-04"></a>
 <a id="e4-d3-04"></a>
@@ -197,7 +197,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 
 *Was E1-D3-05 · assignee E1 · due D3*
 
-- **What.** `quality/src/g5/evaluate.ts`: evaluates the rule catalogue (data from E4, A§10.4.6) as predicate IDs over `(doc, result, policy)`, with the traits taken from `policy.traits`, and returns `ComputedFinding[]` (no ID or target: the server adds them when it stores a finding; CONTRACTS §3.7, errata 2026-12-19) with severity rules (e.g. REL-01 is an error with `high_availability`, otherwise a warning). Implement the predicates for all 31 rules (P1 rules return nothing at P0), including COST-08 using the shared `apigw_to_alb` eligibility predicate in `packages/knowledge/src/predicates/apigw-to-alb.ts` (stub returning "not eligible" until D4). COST-04 and COST-06 need an engine break-even, which `quality` may not compute (A§4.4), so they read the optional `counterfactuals` argument ([CONTRACTS.md](../CONTRACTS.md) §8; the server computes them with your swap and `applyMove` functions after a save) and return nothing when it is absent. Cards batch B: in-memory cache, message queue / event broker, serverless function, external API.
+- **What.** `quality/src/g5/evaluate.ts`: evaluates the rule catalogue (data from E4, A§10.4.6) as predicate IDs over `(doc, result, policy)`, with the traits taken from `policy.traits`, and returns `ComputedFinding[]` (no ID or target: the server adds them when it stores a finding; CONTRACTS §3.7, errata 2026-12-19) with severity rules (e.g. REL-01 is an error with `high_availability`, otherwise a warning). Implement the predicates for all 31 rules (P1 rules return nothing at P0), including COST-08 using the shared `apigw_to_alb` eligibility predicate in `core/knowledge/src/predicates/apigw-to-alb.ts` (stub returning "not eligible" until D4). COST-04 and COST-06 need an engine break-even, which `quality` may not compute (A§4.4), so they read the optional `counterfactuals` argument ([CONTRACTS.md](../CONTRACTS.md) §8; the server computes them with your swap and `applyMove` functions after a save) and return nothing when it is absent. Cards batch B: in-memory cache, message queue / event broker, serverless function, external API.
 - **Tests.** One positive and one negative fixture per P0 rule; findings are not part of `resultHash`.
 
 **Policy checks.** Return G5 findings with severity and evidence for display alongside E4's G4 coverage. Do not merge them into a grade or let an advisory finding override a mandatory check.
@@ -217,7 +217,7 @@ Author ~8 pattern cards used by the reference systems and trait rules first (cac
 *Was E4-D4-01 · assignee E4 · due D4*
 
 - **What.**
-  - **`packages/knowledge/src/predicates/<predicateId>.ts` and `evaluate-predicate.ts`:** `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` ([CONTRACTS.md](../CONTRACTS.md) §3.6), pure. It returns `pass` (with node, edge and pointer evidence), `fail` or `not_applicable`.
+  - **`core/knowledge/src/predicates/<predicateId>.ts` and `evaluate-predicate.ts`:** `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` ([CONTRACTS.md](../CONTRACTS.md) §3.6), pure. It returns `pass` (with node, edge and pointer evidence), `fail` or `not_applicable`.
   - **`policy.ts`:** `policyFor()` builds the `PolicyContext` (§3.5 of CONTRACTS) from a requirement revision, its traits, the MUST/MUST NOT trait rules and the locks; `proposedPolicy()` adds a draft's own extraction to the confirmed rules without weakening them. A policy is built **per request or per job** from its pinned revision, never once at startup (finding 13). `policyDigest()` hashes the canonical JSON of a whole `PolicyContext` (CONTRACTS §3.5); the proposal store, the claim of a proposal-bound job and replay all use it, and a proposal-bound job runs on the stored policy, never a rebuilt one (errata 2026-12-19).
   - **Callers:** the scenarios' eligibility, the sizer, the enumerator, the preview worker and the server all call these same functions with the policy pinned for that request or job.
   - **`quality/g4/coverage.ts`:** `coverage(spec, doc, result, k, policy, bundles)` is a **report** over `evaluatePredicate`, with `mustCoverage` = covered musts ÷ musts. With no musts it returns `mustCoverage: 'not_assessed'` and `status: 'not_assessed'`, and the UI says "no confirmed requirements", never 100%.

@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The settings store and resolver (`req.ctx.config`); the platform administrator role and its bootstrap command; the workspace lifecycle (create for an owner, suspend, reactivate, delete, purge); feature flags; model routing in settings; usage counters and limit checks; the admin console; the workspace policies and usage panels |
-| **Paths** | `apps/server/src/admin/**` (resolver, admin routes, lifecycle, purge, usage), `apps/server/src/db/schema/administration.ts`, `packages/domain/src/schemas/settings.ts` (through contract PRs), `tools/admin/` (`pnpm admin:grant`), `apps/web/src/admin/**` |
+| **Paths** | `backend/src/modules/admin/**` (settings resolver, admin routes, lifecycle, purge, usage), `database/src/schema/admin.ts`, `core/domain/src/schemas/settings.ts` (through contract PRs), `tools/admin/` (`pnpm admin:grant`), `frontend/src/features/admin/**` |
 | **Not here** | Sign-in, sessions, memberships and invitations ([Identity](./07-identity.md)); recovery and profiles ([Accounts](./17-accounts.md)); queue fairness and provider limits, which read these settings ([Operations](./18-operations.md)) |
 | **Design authority** | D-35, D-37 and D-41 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §3](../../PLATFORM-ARCHITECTURE.md#3-authentication-and-authorisation), [§4](../../PLATFORM-ARCHITECTURE.md#4-multi-tenancy) and [§13](../../PLATFORM-ARCHITECTURE.md#13-configuration); [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) |
 
@@ -38,7 +38,7 @@
 
 - **ADM-02 lands first, with code defaults only.** Every module can then read `req.ctx.config` and gets today's values, so nothing waits for the admin screens.
 - **Each consumer adds its own keys to the settings schema in its own contract PR.** The PR carries the schema, the default and the bounds, and this module's owner reviews it.
-- **Screens are built against the fixtures from [ADM-01](#adm-01).** These are `fixtures/api/settings.*.json`, `usage.*.json` and `admin-workspaces.*.json`.
+- **Screens are built against the fixtures from [ADM-01](#adm-01).** These are `core/domain/fixtures/api/settings.*.json`, `usage.*.json` and `admin-workspaces.*.json`.
 
 ## 4. Slices
 
@@ -69,7 +69,7 @@
 
 | Component | Responsibility |
 |---|---|
-| Settings registry | One Zod schema per key in `packages/domain` with its code default, code bounds, tier (platform or workspace) and whether a workspace may override it |
+| Settings registry | One Zod schema per key in `core/domain` with its code default, code bounds, tier (platform or workspace) and whether a workspace may override it |
 | Resolver | `effective = clamp(workspace ?? platform ?? default, bounds)`, once per request onto `req.ctx.config`. Cached in process for up to 30 s; invalidated by `NOTIFY settings_changed` |
 | Admin routes | `/api/admin/*`, behind `requirePlatformAdmin`. They read only the metadata views (`admin_workspace_summary`, `admin_user_summary`, `admin_job_summary`), which have no content columns, and write only through named lifecycle functions |
 | Lifecycle service | Create for an owner (owner invitation), suspend, reactivate, schedule deletion, restore within the grace period. Suspension cancels queued and running jobs; every job write checks that the workspace is `active`. The `tenant_purge` system job locks the workspace row (restore takes the same lock), sets `purge_started_at`, deletes in dependency order (clearing `jobs.proposal_id` first) and leaves a `purged` tombstone row for the ledger, usage and audit |
@@ -116,7 +116,7 @@
 
 *Proposed for platform milestone M1 · assignee E4*
 
-- **What.** One contract PR in `packages/domain` with fixtures:
+- **What.** One contract PR in `core/domain` with fixtures:
   - the settings registry types and the first keys (the catalogue in [PLATFORM §13.4](../../PLATFORM-ARCHITECTURE.md#134-settings-catalogue));
   - `PlatformRole`, `WorkspaceStatus`, `UsageMetric` and `UsageLine`;
   - the admin and workspace-settings route schemas.

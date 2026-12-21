@@ -25,7 +25,7 @@
 | **Errata 2026-12-19 (model list and budget bound)** | The 14 aliases and profile alternatives are recorded in §2.2. Neither `owned_by` nor `created` establishes model identity or pricing. The 2,048-token allowance is a planning estimate only. See §10.2 and [LLM: client specification](./implementation/modules/09-llm.md#llm-client-specification) for the independent input and spending limits. |
 | **Errata 2026-12-19 (bound, routing and reviewer fixes)** | Paid calls require sourced rates and a confirmed billing bound or suitable fail-closed hard caps (§10.2). Qualification covers all nine tasks and counts only attributable attempts. The report must meet G8; the critic needs 3 of 4 probe defects. Rubric scoring moves to Day 5 morning. Reviewer and G10 bind to checked proposals or saved versions; B5 checks requirement mutations directly. Concept retrieval uses the selected cards' variant scope (§10.4.2). |
 | **Errata 2026-12-19 (proposal binding and budget configuration)** | Corrections from the team's review of the bound, routing and reviewer fixes. **Proposal reviews:** a checked proposal is stored with its check run and the effective policy its checks used (`proposals.run_id`, `policy`, `policy_digest`) before G10 or R1 is scheduled (§10.5 steps H, I and K). Every job naming a `proposalId` (review, alternatives and Architect `from_proposal`) pins that stored policy and requirement revision, never the project's current requirement. Findings carry their target (`Finding.target`) and are listed by `versionId` or `proposalId`; a proposal's finding can be fixed only after Apply (§10.9). **Budget configuration:** `rates.json` (CONTRACTS `RatesCard`) stores each model's sourced rate and its confirmed billing bound (allowance, maximum billable attempts and the models the proxy may answer with), plus any hard caps. T1 readiness requires a bound, not just rates. Every billable proxy attempt counts: a call the proxy retried or fell back on settles unknown at its full reservation, and more attempts than confirmed mark the row exceeded (§10.2). **Attribution:** an organiser-confirmed deployment-to-model mapping may replace `/v1/model/info`. Without either, qualification is blocked before any paid call (§2.2). **Preview:** `routesVerified` is `null` in simulated mode, so only live mode disables Run review on it. **Late access:** rc-1 carries the rates and bounds committed by D5 12:30, and later confirmations reach `release-1` on D6 ([E3-D5A-02](./implementation/modules/09-llm.md#e3-d5a-02)). **Wording:** D-27's errata row, the §2.2 Structured RAG row and the §10.4.2 table now describe runtime retrieval as structured lookup; the [LLM guide](./implementation/modules/09-llm.md) places the B5 adjudication at 16:00, and IR-18 the decision at 16:45 |
-| **Errata 2026-12-19 (contract completion and header evidence)** | Corrections from the team's verification of the proposal-binding round. **Proposal storage:** pipelines hand `saveProposal` a `ProposalRecord` (the checked proposal, its stored check run and the effective policy); the store checks the run and computes `policy_digest` with the single `policyDigest()` (implementation CONTRACTS §3.5, §3.8). A proposal-bound job runs on that stored policy, checked against its digest at claim, and never rebuilds it. Replay evidence carries the check run's input hash and the policy, stored on replay with the project's own requirement revision and a recomputed digest. **Findings:** `checklist()`, the preview worker and R1 produce `ComputedFinding`s with no ID or target, because they exist before any version or proposal; the server attaches the target when it stores them, and only persisted `Finding`s can be dismissed or fixed (§11.5). **Headers:** the probe's first paid call checks the attempt-count, deployment and call-ID headers. An omitted attempt count is never read as 0 unless the organisers confirm it (`proxyHeaders`); without those headers, qualification stops before spending more. Without a call ID, paid calls on that key run one at a time and are reconciled from key-spend changes or the organisers' per-key log (§2.2, §10.2). **Rates:** every probed or routed model needs a sourced rate, even under hard caps. **Late access:** the D6 variant moves every D5 live run, including the three B1 drafts for T-10 and T-11, into a priority table outside the rehearsals (implementation ROADMAP Day 6). **Examples:** the contracts' JSON examples are labelled illustrative; `fixtures/api` holds the executable samples |
+| **Errata 2026-12-19 (contract completion and header evidence)** | Corrections from the team's verification of the proposal-binding round. **Proposal storage:** pipelines hand `saveProposal` a `ProposalRecord` (the checked proposal, its stored check run and the effective policy); the store checks the run and computes `policy_digest` with the single `policyDigest()` (implementation CONTRACTS §3.5, §3.8). A proposal-bound job runs on that stored policy, checked against its digest at claim, and never rebuilds it. Replay evidence carries the check run's input hash and the policy, stored on replay with the project's own requirement revision and a recomputed digest. **Findings:** `checklist()`, the preview worker and R1 produce `ComputedFinding`s with no ID or target, because they exist before any version or proposal; the server attaches the target when it stores them, and only persisted `Finding`s can be dismissed or fixed (§11.5). **Headers:** the probe's first paid call checks the attempt-count, deployment and call-ID headers. An omitted attempt count is never read as 0 unless the organisers confirm it (`proxyHeaders`); without those headers, qualification stops before spending more. Without a call ID, paid calls on that key run one at a time and are reconciled from key-spend changes or the organisers' per-key log (§2.2, §10.2). **Rates:** every probed or routed model needs a sourced rate, even under hard caps. **Late access:** the D6 variant moves every D5 live run, including the three B1 drafts for T-10 and T-11, into a priority table outside the rehearsals (implementation ROADMAP Day 6). **Examples:** the contracts' JSON examples are labelled illustrative; `core/domain/fixtures/api` holds the executable samples |
 | **Errata 2026-12-19 (continuation, job pacing and per-key coordination)** | Corrections from the team's review of the contract-completion round. **Continue search:** a `continue` job inherits every pin of the search it resumes (requirement revision, proposal, basis, baseline, destination head and scope) and runs under the policy stored with the search scope, never one rebuilt from the project. A search started from an unapplied draft therefore keeps the draft's policy, and only a changed bundle or release gives `E_PROOF_STALE`; project changes are caught at apply (§10.8). **Job pacing:** live evaluations stay within 10 LLM jobs per 10 minutes per session and IP. Day 5 staggers them (B5 at 15:00, T-24 and B1 at 15:11, B8 at 15:22), the Day 6 late-access table does the same (12:30, 12:45, 12:56), and the eval runner treats `429` as back-pressure. **Missing call ID:** the key enters a serialised mode shared by every process (`gateway_keys`). Each paid call holds the key's PostgreSQL advisory lock and records its starting and ending spend; ambiguous or delayed changes stay unknown until reconciled (§10.2). **Schema summary:** `findings.proposal_id`, `jobs.proposal_id`, the ledger's proxy, key-class and starting-spend columns and `gateway_keys` added to §11.4 |
 | **Errata 2026-12-19 (schema and delayed-charge fixes)** | Corrections from the team's deeper validation. **Schema:** `jobs` and `proposals` reference each other, so `jobs.proposal_id` is declared without a reference and `jobs_proposal_fk` is added once both tables exist. The documented DDL now creates all 20 tables on an empty in-memory PostgreSQL, and the earlier form failed with `42P01`. **Delayed charges:** a proxy spend change settles a call only while every earlier call on that key is resolved. A delayed charge lands in a later call's window, so after one unresolved call every later call on that key keeps its reservation until authoritative reconciliation; in the team's case, committed spend is $0.10 rather than $0.03 against $0.08 actual (§10.2). **Continuation:** the scope records the server's `build.sha`, so a new release can't continue an old search, and the stated guarantee names exactly what invalidates one (§10.8). **Smaller:** the [LLM guide](./implementation/modules/09-llm.md) schedules B8 at 12:56; the continuation test checks the certificate and Apply on D5A, when G9 lands |
 | **Scope decision · 2026-12-20** | [§14.5](#delivery-scope) supersedes earlier priority lists. Five failure tests and the N+1 sweep reuse the analytic engine (§§9.4–9.5). Existing project checks, reports, exports and import → improve cover the product criteria; §3.11 also names those deliberately not provided. The plan retains the original 20 tables and release gates. §10.2 limits every prompt to 100,000 input tokens. |
@@ -36,6 +36,7 @@
 | **Scope decision · 2026-12-21 (tenancy, collaboration and onboarding)** | At the team's direction three capabilities join the Must scope (§14.5). **Multi-tenancy** (D-31): accounts, workspaces as tenants, roles, invitations and tenant isolation. **Real-time collaboration** (D-32): several people editing one diagram live, with presence and per-user undo. **Guided onboarding** (D-33): templates, a tour and a checklist leading to a first verified result within minutes. Collaboration leaves the Won't list; public links, SSO, email delivery and billing stay out. No engine, pricing or AI behaviour changes: every number still comes from the same engine, and versions stay immutable. Access codes become the judges' guest path and the sign-up gate, superseding GD-4, GD-5 and O-5. Design: §6.15, §7.9, §11.6, §12.1. Contracts: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §11. Modules: [identity](./implementation/modules/07-identity.md), [collaboration](./implementation/modules/12-collaboration.md), [onboarding](./implementation/modules/14-onboarding.md). Capacity: [ROADMAP §2](./implementation/ROADMAP.md#new-scope) |
 | **Scope decision · 2026-12-21 (platform milestone M1, proposed)** | At the team's direction, the target architecture now covers a multi-user, multi-tenant platform: a platform administrator, self-service password recovery and account management (D-35, D-36); the tenancy storage evaluation (D-37); shared requirements with review, discussions and approvals (D-38); approach sets and shared optimisation (D-39); community posts (D-40); tiered configuration (D-41); burst handling and scaling (D-42); a production-readiness baseline (D-43); and workspace AI provider keys for the Crest gateway or OpenAI (D-44). It is **post-hackathon milestone M1**: documentation only, with nothing scheduled before `release-1` and no change to this document's hackathon scope. Modules 16–22 hold the work. The design is in [PLATFORM-ARCHITECTURE.md](./PLATFORM-ARCHITECTURE.md), and D-31–D-33 are unchanged. |
 | **Errata 2026-12-21 (OpenAI routes)** | At the team's direction, the OpenAI equivalents of the gateway routes are recorded in §2.2: `gpt-6-luna` for fast (the tier of haiku 5.5), `gpt-6.2-sol` for design and explain (sonnet 5.5) and `gpt-6.3-astra` at medium reasoning effort for the critic (opus 5.5). They apply wherever a call goes to an OpenAI endpoint: a developer's own key on `local` today, and workspace provider keys in M1 (D-44). The team uses OpenAI for now. The gateway routes, constraint C-5 and the $10 budget rules are unchanged. A route may now carry a reasoning effort, which only OpenAI routes use. The prices come from the team's comparison table of 2026-12-21 and still need a named, confirmed source before a paid call (§10.2). The Day 1 line's example `OPENAI_MODEL_ROUTES` and `rates.openai.json` follow in the LLM module's next slice |
+| **Errata 2026-12-21 (repository layout)** | At the team's direction, the repository is organised by layer first, then module (§4.4, [REPO §1](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout)): `frontend/`, `backend/` (a kernel in `core/` and one folder per module in `modules/`), `database/` (a new package for the schema, migrations, tenancy helpers, seed and roles), `ai/` (`llm`, `pipelines`, `fixtures`), `core/` (the pure packages), `tests/` (`e2e`, `load`), `tools/` and `infra/`. Package names do not change, so no import between packages changes, and the layer rules are the same with two additions: only `backend` and `tools` import `database`, and modules import each other only through their `index.ts`. The scaffold and the Day 1 code move in one pull request on D2 (PLT-08) |
 
 **Legend.** **[F]** verified fact, with its source · **[A]** engineering assumption · **[R]** recommendation or decision · **[Q]** open question.
 
@@ -700,51 +701,57 @@ Start with the [interactive architecture](./index.html#architecture). Select a s
 
 ```text
 systemcraft/
-├─ apps/
-│  ├─ web/         React SPA: canvas, panels, preview worker, exporters
-│  └─ server/      Fastify: API role + job-runner role (ROLE=all|api|worker); serves the built SPA
-├─ packages/
-│  ├─ domain/      Zod schemas, types, LLM JSON Schemas, reference-token grammar, error codes
-│  ├─ catalog/     component types, variants, tiers, capacity and latency registries, swap matrix,
-│  │               move definitions, assumptions, pricing snapshots + PricingProvider (data + pure loaders)
-│  ├─ knowledge/   cards, patterns, traits, trait rules, capabilities, dimension sets, domain profiles,
-│  │               reference systems, scenario-suggestion rules + deterministic retrieval
-│  ├─ engine/      evaluate(): canonicalise → validate (G1, G2) → resolve → order → propagate →
-│  │               capacity → latency → cost → verdict → assemble
-│  ├─ quality/     G0, G4, G5, G6, G7, G8 checks
-│  ├─ optimizer/   sizer, latency repair, move application, enumerator, certificates (G9, G10)
-│  ├─ scenarios/   surge, scaling, swap, diagnostic inputs, N+1, compare, deterministic ranking
-│  ├─ llm/         LLMClient port, decorators (router, tracer, cache, budget guard, retry), transports
-│  └─ ai/          pipelines (draft, advise, report, architect, review), context builder (DSL),
-│                  versioned prompts, renderer helpers
-├─ tools/          pricing-snapshot/, docs-gen/, eval/
-├─ infra/          Dockerfile, docker-compose.yml, Caddyfile
-├─ docs/           documentation site (GitHub Pages), design and implementation guides
-└─ AGENTS.md       shared instructions for developers and coding agents
+├─ frontend/      React SPA (@systemcraft/web): app shell, shared code, preview worker, one feature folder per module
+├─ backend/       Fastify (@systemcraft/server): API role + job-runner role (ROLE=all|api|worker); serves the built SPA;
+│                 a kernel (core/) and one folder per module (modules/<module>/)
+├─ database/      PostgreSQL (@systemcraft/db): Drizzle schema per module, client, tenancy helpers, migrations, seed, roles
+├─ ai/
+│  ├─ llm/        LLMClient port, decorators (router, tracer, cache, budget guard, retry), transports
+│  ├─ pipelines/  pipelines (draft, advise, report, architect, review), context builder (DSL), versioned prompts,
+│  │              renderer helpers (@systemcraft/ai)
+│  └─ fixtures/   recorded model responses for the fixture transport
+├─ core/
+│  ├─ domain/     Zod schemas, types, LLM JSON Schemas, reference-token grammar, error codes
+│  ├─ catalog/    component types, variants, tiers, capacity and latency registries, swap matrix,
+│  │              move definitions, assumptions, pricing snapshots + PricingProvider (data + pure loaders)
+│  ├─ knowledge/  cards, patterns, traits, trait rules, capabilities, dimension sets, domain profiles,
+│  │              reference systems, scenario-suggestion rules + deterministic retrieval
+│  ├─ engine/     evaluate(): canonicalise → validate (G1, G2) → resolve → order → propagate →
+│  │              capacity → latency → cost → verdict → assemble
+│  ├─ quality/    G0, G4, G5, G6, G7, G8 checks
+│  ├─ optimizer/  sizer, latency repair, move application, enumerator, certificates (G9, G10)
+│  ├─ scenarios/  surge, scaling, swap, diagnostic inputs, N+1, compare, deterministic ranking
+│  └─ collab/     shared-document model (Yjs)
+├─ tools/         pricing-snapshot/, docs-gen/, eval/, probe/
+├─ tests/         tests/e2e/ (Playwright), load/ (k6)
+├─ infra/         Dockerfile, docker-compose.yml, Caddyfile
+├─ docs/          documentation site (GitHub Pages), design and implementation guides
+└─ AGENTS.md      shared instructions for developers and coding agents
 ```
 
-| Package | Layer | May import | Must not import or use |
+| Folder | Layer | May import | Must not import or use |
 |---|---|---|---|
-| `domain` | Foundation | Nothing internal | Any internal package |
-| `catalog` | Foundation (data) | `domain` | Runtime I/O (loaders take parsed JSON) |
-| `knowledge` | Deterministic | `domain`, `catalog` | `llm`, `ai`, I/O |
-| `engine` | Deterministic | `domain`, `catalog` | `knowledge`, `llm`, `ai`, I/O, clock, randomness, `Math.exp`/`log`/`pow` |
-| `quality` | Deterministic | `domain`, `catalog`, `knowledge` | `llm`, `ai`, I/O |
-| `optimizer` | Deterministic | `domain`, `catalog`, `engine`, `knowledge` | `llm`, `ai`, I/O |
-| `scenarios` | Deterministic | `domain`, `catalog`, `engine`, `optimizer`, `knowledge` | `llm`, `ai`, I/O |
-| `llm` | AI | `domain` | Deterministic packages, apps |
-| `ai` | AI | All packages above | Apps |
-| `apps/web` | UI | `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios` | `ai`, `llm` (all AI goes through the API) |
-| `apps/server` | Application | Everything | — |
-| `tools/*` | Tools | Everything | Shipping in the production bundle |
+| `core/domain` | Foundation | Nothing internal | Any internal package |
+| `core/catalog` | Foundation (data) | `core/domain` | Runtime I/O (loaders take parsed JSON) |
+| `core/knowledge` | Deterministic | `core/domain`, `core/catalog` | `ai/*`, I/O |
+| `core/engine` | Deterministic | `core/domain`, `core/catalog` | `core/knowledge`, `ai/*`, I/O, clock, randomness, `Math.exp`/`log`/`pow` |
+| `core/quality` | Deterministic | `core/domain`, `core/catalog`, `core/knowledge` | `ai/*`, I/O |
+| `core/optimizer` | Deterministic | `core/domain`, `core/catalog`, `core/engine`, `core/knowledge` | `ai/*`, I/O |
+| `core/scenarios` | Deterministic | `core/domain`, `core/catalog`, `core/engine`, `core/optimizer`, `core/knowledge` | `ai/*`, I/O |
+| `ai/llm` | AI | `core/domain` | Deterministic packages, apps, `database` |
+| `ai/pipelines` | AI | All `core/*` packages, `ai/llm` | Apps, `database` |
+| `database` | Data access | `core/domain` (types) | `ai/*`, apps |
+| `frontend` | UI | `core/domain`, `core/catalog`, `core/knowledge`, `core/engine`, `core/quality`, `core/optimizer`, `core/scenarios` | `ai/*` (all AI goes through the API), `database` |
+| `backend` | Application | Everything except `frontend` | — |
+| `tools/*` | Tools | Everything except `frontend` | Shipping in the production bundle |
 
 *Errata 2026-12-18:* `catalog` is a pure dependency of the deterministic packages, so the single `PricingProvider` and the edge-rule resolver have one implementation; requirement predicates live in `knowledge`, so the sizer, the enumerator and comparisons enforce the same pinned policy that G4 reports.
 
 **Rules enforced in CI** (dependency-cruiser plus lint rules):
 
 1. Deterministic packages never import `llm`, `ai`, an app, or any I/O module (file system, network, database drivers), and never use `Date.now`, `Math.random`, `Math.exp`, `Math.log` or `Math.pow`.
-2. `apps/web` never imports the AI layer, so the gateway key can never reach the browser.
-3. Only `packages/llm` talks to the gateway.
+2. `frontend` never imports the AI layer or `database`, so the gateway key and database credentials can never reach the browser.
+3. Only `ai/llm` talks to the gateway, and only `backend` and `tools` import `database`.
 4. Bundles are loaded by apps and tools and passed into pure functions as parameters; tests inject fixture catalogs.
 5. The AI pipeline requests proposals and passes validated move **data** to the optimizer. No callback from a deterministic package can invoke the LLM.
 
@@ -1284,21 +1291,19 @@ The single-meter rows map one to one and keep §5.11's quotas and §5.12's laten
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-| Module (`apps/web/src/…`) | Responsibility |
+| Folder (`frontend/src/…`) | Responsibility |
 |---|---|
 | `app/` | Shell, routes (start screen, project, trace), access-code session |
-| `store/` | Project store (document, selection, view, preview result, sync state) with grouped undo |
-| `canvas/` | React Flow canvas, custom node and edge renderers, overlays, deterministic tidy layout |
-| `palette/` | Catalog-driven palette with filter and capability-level expansion |
-| `inspector/` | Overview, node and edge inspectors; forms generated from config schemas |
-| `workload/` | Workload and constraints bar, advanced peak settings, "Assumed" chips |
-| `results/` | Results dock, verdict and bottleneck banners, cost and latency, peak chart, evidence and Policy checks |
-| `scenarios/`, `compare/` | Scenario bar, scale and swap dialogs, compare view, failure controls and N+1 rows |
-| `ai/` | Draft dialog, advisor chat, decision report view, Architect timeline, reviewer findings |
-| `run-inspector/`, `trace/` | Number provenance sheet, "How the engine works" page, trace view |
-| `export/` | PNG, SVG, PDF and JSON exporters |
+| `shared/store/` | Project store (document, selection, view, preview result, sync state) with grouped undo |
+| `shared/api/`, `shared/ui/` | REST client (TanStack Query) and the shared UI kit |
+| `features/editor/` | `canvas/` (React Flow canvas, custom node and edge renderers, deterministic tidy layout), `palette/` (catalog-driven, with filter and capability-level expansion), `inspector/` (overview, node and edge inspectors; forms generated from config schemas), `workload/` (workload and constraints bar, advanced peak settings, "Assumed" chips), `export/` (PNG, SVG, PDF and JSON exporters) |
+| `features/results/` | Results dock, canvas overlays, verdict and bottleneck banners, cost and latency, peak chart, evidence and Policy checks; `run-inspector/` (number provenance sheet, "How the engine works" page) |
+| `features/scenarios/` | Scenario bar, scale and swap dialogs, `compare/` view, failure controls and N+1 rows |
+| `features/ai/` | Draft dialog, advisor chat, decision report view, Architect timeline, reviewer findings |
+| `features/jobs/` | Job-event stream client (`sse/`), job state chips and the trace view (`trace/`) |
 | `workers/` | Preview engine worker (Comlink) |
-| `api/`, `sse/` | REST client (TanStack Query) and job-event stream client |
+
+The platform modules add their own `features/<module>/` folders (identity, collaboration, onboarding and the rest); [REPO-AND-STANDARDS.md](./implementation/REPO-AND-STANDARDS.md#1-monorepo-layout) §1 lists them all.
 
 <a id="design-canvas"></a>
 ### 6.2 Canvas and palette
@@ -1468,7 +1473,7 @@ Follow [§14.5](#delivery-scope) and the workspace [module guides](./implementat
 
 ## 7. Backend architecture
 
-### 7.1 Server modules (`apps/server`)
+### 7.1 Server modules (`backend`)
 
 | Module | Role | Responsibilities | Main endpoints (§11.3) |
 |---|---|---|---|
@@ -1488,11 +1493,11 @@ Follow [§14.5](#delivery-scope) and the workspace [module guides](./implementat
 | Compute pool | Both | Worker threads for the enumerator, sizing and large scenario sets | — |
 | Event bus | Both | In memory when `ROLE=all`; PostgreSQL `LISTEN/NOTIFY` when roles are split | — |
 
-Source layout: `apps/server/src/{http/(routes, schemas), services/, jobs/(runner, kinds, lease, events), db/(schema, migrations), sse/, security/(access, rate-limit, sanitise), tracing/, config/}`. Pipelines live in `packages/ai`; the server only adapts them to jobs.
+Source layout: `backend/src/core/` (config, HTTP app and errors, security, compute pool), `backend/src/modules/<module>/` (routes with their schemas, services; jobs holds the runner, kinds, leases, events, SSE and tracing), and `database/` (schema per module, migrations). Pipelines live in `ai/pipelines`; the server only adapts them to jobs.
 
 ### 7.2 Request pipeline
 
-Fastify plugins run in this order: request and trace ID → access check → rate limit → body limit (1 MB) → Zod validation (from `packages/domain`) → handler → error mapper (typed codes) → structured log (pino). Errors have the shape `{ code, message, details[], nodeId?, edgeId? }` and map to 400, 401, 404, 409, 413, 422, 429 or 503.
+Fastify plugins run in this order: request and trace ID → access check → rate limit → body limit (1 MB) → Zod validation (from `core/domain`) → handler → error mapper (typed codes) → structured log (pino). Errors have the shape `{ code, message, details[], nodeId?, edgeId? }` and map to 400, 401, 404, 409, 413, 422, 429 or 503.
 
 ### 7.3 Canonical engine service and run cache
 
@@ -2654,7 +2659,7 @@ At the §2.2 assumptions, before repairs, retries, fallbacks or a separately sch
 
 ## 11. Data models and API contracts
 
-### 11.1 Domain schemas (`packages/domain`, Zod → TypeScript types and JSON Schema)
+### 11.1 Domain schemas (`core/domain`, Zod → TypeScript types and JSON Schema)
 
 ```ts
 type MoveId =
@@ -3188,16 +3193,16 @@ The work is organised by module ([implementation/modules](./implementation/modul
 | Person | Role | Owns modules |
 |---|---|---|
 | E1 | Engine lead | Engine (`engine`, G1, G2, capacity and latency registries with E4), Scenarios and optimisation (`scenarios`, `optimizer`: sizer, enumerator, certificates, G9, G10); builds the G5 evaluator and the 13 P0 component cards in Knowledge, and the shared document model in Collaboration |
-| E2 | Frontend lead | Editor and projects (`apps/web` shell, canvas, palette, inspector, store, workload bar, exports), Results and explanations (preview worker, results, peak timeline, run inspector), Real-time collaboration (shared document in the store, presence), Onboarding (start screen, templates, tour, checklist); builds the screens of the other modules |
+| E2 | Frontend lead | Editor and projects (`frontend` shell, canvas, palette, inspector, store, workload bar, exports), Results and explanations (preview worker, results, peak timeline, run inspector), Real-time collaboration (shared document in the store, presence), Onboarding (start screen, templates, tour, checklist); builds the screens of the other modules |
 | E3 | AI lead | LLM gateway and live AI (`llm`, O-2/O-8 evidence, T-24 live trials), AI draft and Advisor (`ai` pipelines, prompts, context, renderer, G0, G6, G7), AI decisions (report with G8, Architect agent and merge, reviewer) |
-| E4 | Platform and knowledge lead | Platform and delivery (`apps/server` kernel, CI and layer rules, preview and T1 deployment), Identity and tenancy (accounts, workspaces, roles, row-level security), Jobs, events and traces, Catalog and pricing (`tools/pricing-snapshot`, data verification), Knowledge and policy (`knowledge`, G4, G5 data), Evaluation and release (`tools/eval`, **the independent engine oracle**, docs and the architecture note) |
+| E4 | Platform and knowledge lead | Platform and delivery (`backend` kernel, CI and layer rules, preview and T1 deployment), Identity and tenancy (accounts, workspaces, roles, row-level security), Jobs, events and traces, Catalog and pricing (`tools/pricing-snapshot`, data verification), Knowledge and policy (`knowledge`, G4, G5 data), Evaluation and release (`tools/eval`, **the independent engine oracle**, docs and the architecture note) |
 
 Knowledge authoring is shared: E1 writes component profile cards, E3 pattern cards and dimension sets, E4 rules, capabilities and reference systems; every card has a second reviewer. E2, who authors no knowledge, reviews the pattern cards and 4 of the P0-lite cards, so no reviewer is pushed below the standard of §10.4.3 (errata 2026-12-19).
 
 ### 14.2 Day 1, first hours: contracts first
 
 - Monorepo scaffold, CI skeleton, dependency-cruiser layer rules.
-- Freeze `packages/domain` v1 (§11.1) and the package interfaces (§11.5); mock `EngineResult` fixtures so the UI and AI streams can start at once.
+- Freeze `core/domain` v1 (§11.1) and the package interfaces (§11.5); mock `EngineResult` fixtures so the UI and AI streams can start at once.
 - Implement the fixture transport (E3) with versioned synthetic success, refusal, truncation, invalid plan and missing-usage cases. Freeze B8 labels before prompt tuning (E4). Prepare live smoke tests without requiring gateway access to start.
 - E4 requests an approved VPN machine for early O-2/O-8 **separately** from T1 provisioning and judge access (O-3, O-11). E3 starts the probe on first approval, even if the final VM is pending. Keep public development independent.
 

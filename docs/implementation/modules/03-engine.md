@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | `evaluate`, `canonicalise`, `validate` (G1, G2), `explain` and the engine semver; the canonical run service and its routes; the I1 engine fixtures; property, metamorphic, fuzz and cross-runtime tests; engine parity on T1 and the demo numbers sheet |
-| **Paths** | `packages/engine/**` (with `test/property/` and `test/fuzz/`), `e2e/cross-runtime.spec.ts`, `packages/domain/fixtures/{engine-result,scenario-computation,scenario-set}.*.json` (with Platform as steward), `apps/server/src/{services/engine-runs.ts, services/runs.ts, services/hash.ts, compute/engine.ts, http/routes/engine.ts}` |
+| **Paths** | `core/engine/**` (with `test/property/` and `test/fuzz/`), `tests/e2e/cross-runtime.spec.ts`, `core/domain/fixtures/{engine-result,scenario-computation,scenario-set}.*.json` (with Platform as steward), `backend/src/modules/engine/**` (engine-run routes and services, the compute-pool task), `database/src/schema/engine.ts` |
 | **Not here** | Data ([Catalog](./02-catalog.md)); scenarios, sizing and search ([Scenarios](./11-scenarios.md)); how results are drawn ([Results](./05-results.md)); golden expected values ([Evaluation](./15-evaluation.md), oracle author only) |
 | **Design authority** | A§8 (all), A§2.8, A§11.5; CONTRACTS §3.3, §5.6, §8 |
 
@@ -34,7 +34,7 @@
 
 - The engine is pure and owns no I/O, so every slice is a package PR plus its unit tests; the server route and the worker are thin adapters that already exist.
 - A formula change bumps the engine version and regenerates recorded hashes in the same PR; golden **expected values** change only through the oracle log ([AGENTS.md](https://github.com/meet-sukhadiya-142/systemcraft/blob/main/AGENTS.md)).
-- Consumers never wait: they build against the I1 fixtures in `packages/domain/fixtures/` and switch to the real engine by changing nothing but the import.
+- Consumers never wait: they build against the I1 fixtures in `core/domain/fixtures/` and switch to the real engine by changing nothing but the import.
 
 ## 4. Slices
 
@@ -74,7 +74,7 @@
 The pure engine. It imports only `domain` and `catalog` ([layer rules](../REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)).
 
 ```text
-packages/engine/src/
+core/engine/src/
   index.ts            evaluate, canonicalise, explain, validate
   canonical/          canonicalise.ts, hash.ts, numeric.ts (finite checks, −0, E_NUMERIC_RANGE)
   validate/           v01-catalog.ts … v11-limits.ts, issues.ts, implied-edges.ts (R-CA before V4/V5)
@@ -149,7 +149,7 @@ Every formula below is documented in A§8 and exposed through `explain()` with a
 *Was E3-D1-05 · assignee E3 · landed on the Day 1 line*
 
 - **What.** Hand-build the mock results that E2 and E3 consume until the engine lands. E1 reviews them for engine correctness by 13:00 ([ENG-01](#eng-01)).
-  - **`packages/domain/fixtures/engine-result.i1.json`:** a complete `ValidResult` for S-I1 from the A§8.12 numbers.
+  - **`core/domain/fixtures/engine-result.i1.json`:** a complete `ValidResult` for S-I1 from the A§8.12 numbers.
     - **Cost:** `PricedCost` with **all eight** priced lines in micro-USD and their `priceRefs` (origin and chart ID, A§5.15): HTTP API 2,395,200,000; `lb.medium` 45,630,000; 4 × `compute.medium` 288,320,000; 2 × `cache.medium` 184,540,000; `sql.small` 47,450,000; `sql.storage` 12,000,000; IPv4 7,300,000 and egress 360,900,879 (both `aws_reference`). Total 3,341,340,879.
     - **Latency:** path witnesses `read:miss` (critical, 40.4458 ms, through `cache`), `write` (39.4444 ms) and `read:hit` (28.3347 ms).
     - **Timeline:** for the I1 regimes.

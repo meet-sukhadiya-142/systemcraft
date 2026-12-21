@@ -8,75 +8,140 @@
 
 Everything committed is public, including history and the Pages site. Never commit a key, the gateway origin or host mapping, the signing CA bundle, invitation details, the original SOP or staging research. Operational evidence belongs in `evidence/` on approved local storage, excluded from Git by `.gitignore`. Share records only through the approved submission channel. If a secret is pushed, revoke it before removing it; history and forks keep it. Enable GitHub secret scanning and push protection in the repository's security settings.
 
-**Target layout.** Create development directories only with their first real implementation or test. Never place the SPA, migrations, scripts or test suites under `docs/`.
+**Target layout: layer first, then module.** Each top-level folder is one layer with one job, and inside each layer every module has its own folder. A slice therefore writes its code directly into its module's folders and touches no other module's files ([module guides, ownership by path](./modules/README.md#ownership-by-path)). The numbers on the right are the owning modules (implementation order). Create a module's folders only with its first real implementation or test. Never place the SPA, migrations, scripts or test suites under `docs/`.
 
+<!-- paths:keep -->
 ```text
 systemcraft/
-├─ apps/
-│  ├─ web/                     React SPA (E2): src/{app, api, sse, store, workers, canvas, palette, inspector, workload, results,
-│  │                           scenarios, compare, ai, run-inspector, trace, export, ui, identity, collab, onboarding;
-│  │                           M1: admin, account, requirements, approaches, community, ai-provider}; vite.config.ts;
-│  │                           index.html
-│  └─ server/                  Fastify API + job runner (E4): src/{config, http, security, services, jobs, sse, events, tracing,
-│                              compute, db, tools, identity, collab, onboarding; M1: admin, accounts, ops, requirements,
-│                              approaches, community, ai-provider}; seed/; bundles.manifest.json; tsup.config.ts
-├─ packages/                   (npm scope @systemcraft/*)
-│  ├─ domain/                  Zod schemas and types, error codes, edgeId(), LLM task schemas, JSON Pointer and text helpers; fixtures/ (E4 steward)
-│  ├─ catalog/                 schemas, loaders (selectable check), PricingProvider, resolveEdgeRule (E1); data/ variants (meters,
-│  │                           deployments), tiers, capacity, latency, swap-matrix, moves, edge-rules, assumptions, price-map,
-│  │                           pricing/<snapshotId>.json and organiser-chart-<date>.tsv (E1 + E4)
-│  ├─ knowledge/               load, digest, deriveTraits, retrieve, policy (PolicyContext), predicates/ + evaluatePredicate (E4;
-│  │                           apigw-to-alb predicate by E1); data/ traits, rules, capabilities, profiles, checklist, judgement,
-│  │                           dimension-sets, reference/, cards/ (one component card per family)
-│  ├─ engine/                  evaluate, canonicalise, validate, explain (E1)
-│  ├─ quality/                 g0 (E3), g4 (E4, a report over the predicates), g5 (E1), g6, g7, g8 (E3)
-│  ├─ optimizer/               sizer (asBuilt), moves, enumerator (policy-aware, resumable), bounds, certificates G9/G10 (E1)
-│  ├─ scenarios/               analytic comparisons, eligibility, ranking and independent failure inputs (E1)
-│  ├─ llm/                     LLMClient, decorators, upper-bound reservations, fixture and direct transports, config/rates.json;
-│  │                           M1: limiter/ (OPS-03), credentials/ (workspace keys, KEY-02) (E3)
-│  ├─ ai/                      pipelines, prompts/<task>@vN.md, context, claims (catalog, bindings), proposal, layout, templates (E3)
-│  └─ collab/                  shared-document schema (Yjs), toArchitectureDoc, applyDocToY, repair (E2; E1 the property tests)
-├─ tools/
-│  ├─ pricing-snapshot/        offline price snapshot: organiser chart first, AWS reference gaps (E4 runs; E1 accountable)
-│  ├─ docs-gen/                reference pages from bundles, including the reference price chart (E4)
-│  ├─ eval/                    golden/, b4/, b8/, b10/, suites/, stats/, report/ (E4)
-│  ├─ probe/                   isolated O-2/O-8 runner, APP_ENV=spike only (E3)
-│  ├─ admin/                   M1: admin:grant and admin:revoke for the platform administrator role (E4)
-│  └─ load/                    M1: k6 load-test phases and the capacity report (E4, E1)
-├─ fixtures/
-│  ├─ api/                     one JSON sample per API response shape, for UI mocks (E4)
-│  └─ llm/                     synthetic LLM responses and index.json (E3)
-├─ e2e/                        Playwright suites, CSP and performance scripts (E2)
-├─ infra/                      Dockerfile, docker-compose.yml (+ .dev.yml, .preview.yml, .t1.yml), compose.env.example, Caddyfile,
-│                              Caddyfile.t1, initdb/, backup.sh, smoke.sh; M1: backup/ (restore-drill.sh) (E4)
+├─ frontend/                   @systemcraft/web · React SPA (Vite)
+│  ├─ index.html, vite.config.ts, tsconfig.json, package.json
+│  └─ src/
+│     ├─ app/                  main.tsx, App.tsx, providers.tsx, routes.tsx (one line per feature)              04
+│     ├─ shared/               api/ (client, queries), store/ (project store, undo), ui/ (design system)        04, 12
+│     ├─ workers/              the engine preview worker                                                         05
+│     └─ features/             one folder per module; index.ts exports its routes and public components
+│        ├─ editor/            canvas, palette, inspector, workload, export                                      04
+│        ├─ results/           results panels, canvas overlays, run inspector                                    05
+│        ├─ identity/          sign-in, workspace switcher, members, invitations                                 07
+│        ├─ jobs/              job stream and state, traces, replay picker                                       08
+│        ├─ ai/                draft, Advisor, report, Architect, reviewer findings                          10, 13
+│        ├─ scenarios/         scenario bar, compare                                                             11
+│        ├─ collab/            presence, cursors, live editing                                                   12
+│        ├─ onboarding/        start screen, samples, welcome, tour, checklist                                   14
+│        └─ admin/, accounts/, requirements/, approaches/, community/, ai-provider/              M1: 16, 17, 19–22
+├─ backend/                    @systemcraft/server · Fastify API and job workers (ROLE=api, worker or all)
+│  ├─ package.json (subpath imports #core/*, #modules/*), tsup.config.ts, bundles.manifest.json
+│  ├─ src/
+│  │  ├─ main.ts               entry: configuration, bundles, the app for ROLE                                   01
+│  │  ├─ core/                 config/, http/ (app, errors, health, meta, static), security/, compute/, migrate.ts 01
+│  │  └─ modules/              index.ts registers one Fastify plugin per module; each folder holds index.ts,
+│  │                           routes/ and its services
+│  │     ├─ catalog/ 02 · engine/ 03 · editor/ 04 · knowledge/ 06 · identity/ 07 · jobs/ 08
+│  │     ├─ scenarios/ 11 · collab/ 12 · onboarding/ 14
+│  │     └─ M1: admin/ 16 · accounts/ 17 · ops/ 18 · requirements/ 19 · approaches/ 20 · community/ 21
+│  │        · ai-provider/ 22
+│  └─ test/                    integration tests against PostgreSQL (app.inject()), one folder per module;
+│                              isolation/ is the T-25 suite                                                     07
+├─ database/                   @systemcraft/db · the only code that talks to PostgreSQL directly
+│  ├─ package.json, drizzle.config.ts
+│  ├─ src/                     client.ts, migrate.ts, migrator.ts (01); tenant.ts: withTenant, withSystem (07)
+│  │  └─ schema/               one file per module (editor.ts, engine.ts, jobs.ts, …), re-exported by index.ts
+│  ├─ migrations/              generated SQL, committed; one migration per pull request                          01
+│  ├─ seed/                    sample projects                                                                   14
+│  ├─ init/                    database roles                                                                    01
+│  └─ test/                    schema contract (contract check 13) and row-level security checks             01, 07
+├─ ai/                         everything that talks to a language model
+│  ├─ llm/                     @systemcraft/llm · LLMClient, transports, budget, limiter, credentials        09, 18, 22
+│  ├─ pipelines/               @systemcraft/ai · draft, Advisor, report, Architect, review, approaches;
+│  │                           prompts/<task>@vN.md                                                      10, 13, 20
+│  └─ fixtures/                recorded model responses: <task>/<scenarioId>/<attempt>.json, index.json          09
+├─ core/                       pure TypeScript shared by frontend and backend: no I/O, no clock, no randomness
+│  ├─ domain/                  @systemcraft/domain · schemas, types, errors, IDs; fixtures/ incl. api/        01 steward
+│  ├─ catalog/                 @systemcraft/catalog · loaders, PricingProvider, edge rules; data/                02
+│  ├─ engine/                  @systemcraft/engine · validate, propagate, capacity, latency, cost, verdict        03
+│  ├─ knowledge/               @systemcraft/knowledge · traits, rules, cards, predicates, patterns; data/    06, 20
+│  ├─ quality/                 @systemcraft/quality · checks G0–G10                                      06, 10, 13
+│  ├─ optimizer/               @systemcraft/optimizer · sizer, moves, enumerator, certificates                   11
+│  ├─ scenarios/               @systemcraft/scenarios · comparisons, ranking, approach matrix                11, 20
+│  └─ collab/                  @systemcraft/collab · shared-document model (Yjs)                                 12
+├─ tools/                      CLIs, never bundled into frontend or backend: pricing-snapshot/ 02 · docs-gen/ 02 ·
+│                              eval/ (golden/, suites/, report/) 15 · probe/ 09 · admin/ M1 16
+├─ tests/                      suites that span layers
+│  ├─ e2e/                     Playwright: each module's journeys, the judge path, cross-runtime, CSP, perf/  04, 15
+│  └─ load/                    k6 load phases and the capacity report (M1)                                       18
+├─ infra/                      Dockerfile, docker-compose.yml (+ .dev.yml, .preview.yml, .t1.yml), compose.env.example,
+│                              Caddyfile, Caddyfile.t1, backup.sh, smoke.sh; M1: backup/ (restore-drill.sh)       01, 18
 ├─ docs/                       index.html (diagram source), pricing.html, site.css, explorer.js, prices.js, source-links.js,
 │                              .nojekyll, ARCHITECTURE.md, hackathon2_api_sop.md (SOP summary), implementation/,
 │                              systemcraft-architecture-note.pdf, systemcraft-architecture.svg (archived baseline)
-├─ README.md                   project entry, local preview and links into the blueprint
-├─ AGENTS.md                   shared instructions for developers and coding agents (state, commands, rules, checks)
 ├─ evidence/                   future local records: daily/, release/, eval/ (not committed or published)
 ├─ .github/                    workflows/ci.yml, CODEOWNERS, pull_request_template.md
+├─ README.md, AGENTS.md        project entry; shared instructions for developers and coding agents
 └─ package.json, pnpm-workspace.yaml, turbo.json, tsconfig.base.json, eslint.config.js, .prettierrc, .dependency-cruiser.cjs,
    vitest.config.ts (one project per package), playwright.config.ts, .nvmrc, .env.example, .gitignore, .gitattributes,
-   .dockerignore, README.md
+   .dockerignore
 ```
+<!-- /paths:keep -->
+
+**Folders and packages.** Package names do not follow folder names, so moving a folder never changes an import between packages.
+
+| Folder | Package | Imported by |
+|---|---|---|
+| `frontend/` | `@systemcraft/web` | Nothing: it is the browser application |
+| `backend/` | `@systemcraft/server` | Nothing: it is the server application |
+| `database/` | `@systemcraft/db` | `backend` and `tools` only |
+| `ai/llm/` | `@systemcraft/llm` | `ai/pipelines`, `backend`, `tools` |
+| `ai/pipelines/` | `@systemcraft/ai` | `backend`, `tools` |
+| `core/<name>/` | `@systemcraft/<name>` | Each other within the layer rules (§3), `frontend`, `backend`, `ai/pipelines`, `tools` |
+| `tools/<name>/` | `@systemcraft/<name>` | Nothing: each tool is a CLI |
+| `ai/fixtures/`, `tests/e2e/`, `tests/load/` | Not packages | Read by the LLM fixture transport, Playwright and k6 |
+
+**Inside each layer.** Every module looks the same wherever it appears:
+
+- **Backend module** (`backend/src/modules/<module>/`). `index.ts` exports the module's Fastify plugin and the service functions other modules may call; `routes/<name>.ts` holds one route group with its Zod schemas; services and helpers sit beside them as plain `.ts` files; unit tests sit beside the code as `*.test.ts`, and tests that need PostgreSQL go in `backend/test/<module>/`. Other modules import only `#modules/<module>` (the `index.ts`), never a file inside the folder. `backend/src/core/` imports no module except through `backend/src/modules/index.ts`.
+- **Frontend feature** (`frontend/src/features/<module>/`). `index.ts` exports the feature's routes and public components; components are `PascalCase.tsx`, hooks `useName.ts`; the feature's API hooks and local state live inside it; tests sit beside the code. A feature imports `frontend/src/shared/`, `core/` packages and other features' `index.ts` only; `shared/` never imports a feature; `app/` composes the features. Imports inside the app use the `@/` alias for `frontend/src/`.
+- **Database** (`database/`). One schema file per module in `src/schema/<module>.ts`, re-exported by `src/schema/index.ts`; `drizzle-kit` generates `migrations/` from `drizzle.config.ts`, one migration per pull request; `src/tenant.ts` is the only way to open a tenant transaction; `seed/` holds sample projects and `init/` the database roles.
+- **Core and AI packages** (`core/<name>/`, `ai/<name>/`). `src/index.ts` is the public API; committed data lives in `data/` (catalog, knowledge) or `config/` (LLM rates cards); generative tests live in `test/property/` and `test/fuzz/`; contract samples live in `core/domain/fixtures/`.
+- **Tests.** Unit tests sit beside the code (`*.test.ts`). Server integration tests are in `backend/test/`, database checks in `database/test/`, browser journeys in `tests/e2e/`, load phases in `tests/load/` and goldens in `tools/eval/golden/`.
+- **Names.** Folders and files use `kebab-case`, React components `PascalCase.tsx`. A module keeps the same folder name in every layer (`frontend/src/features/scenarios/`, `backend/src/modules/scenarios/`, `database/src/schema/scenarios.ts`), as listed in each module guide's **Paths** row.
+
+**Moving today's code.** The scaffold on `main` and the Day 1 line still use the earlier layout. [PLT-08](./modules/01-platform.md#plt-08) moves them on D2, before any D2 branch starts; from then on every slice writes directly into the folders above.
+
+<!-- paths:keep -->
+| Today | Moves to |
+|---|---|
+| `apps/web/src/{app, api, store, ui, workers}` | `frontend/src/{app, shared/api, shared/store, shared/ui, workers}` |
+| `apps/web/src/{canvas, palette, inspector, workload, export}` | `frontend/src/features/editor/` |
+| `apps/web/src/{results, run-inspector}`, `apps/web/src/canvas/overlays` | `frontend/src/features/results/` |
+| `apps/web/src/{sse, trace}`, `apps/web/src/ai/{ReplayPicker, JobStateChip}.tsx` | `frontend/src/features/jobs/` |
+| `apps/web/src/{scenarios, compare, ai, identity, collab, onboarding, samples}` | `frontend/src/features/<module>/` |
+| `apps/server/src/{main.ts, config, http, security, compute}` | `backend/src/main.ts`, `backend/src/core/` |
+| `apps/server/src/{services, jobs, sse, events, tracing, tools}`, `apps/server/src/http/routes/<name>.ts` | `backend/src/modules/<module>/`, with routes in `routes/<name>.ts` |
+| `apps/server/src/db`, `apps/server/seed`, `infra/initdb` | `database/src`, `database/migrations`, `database/seed`, `database/init` |
+| `packages/{domain, catalog, knowledge, engine, quality, optimizer, scenarios, collab}` | `core/<name>` |
+| `packages/llm`, `packages/ai`, `fixtures/llm` | `ai/llm`, `ai/pipelines`, `ai/fixtures` |
+| `fixtures/api` | `core/domain/fixtures/api` |
+| `e2e`, `tools/load` | `tests/e2e`, `tests/load` |
+<!-- /paths:keep -->
 
 **Line endings.** `.gitattributes` sets `* text=auto eol=lf` and forces LF for shell scripts, SQL, YAML, the Dockerfile and Caddyfiles, so Windows checkouts keep the files that run inside Linux containers intact. It is on `main` before anyone clones on Windows. Import paths must match file-name case exactly, because Linux CI is case-sensitive.
 
-`tools/probe`, `fixtures/` and `e2e/` extend the A§4.4 tree; they add no runtime component. Book files, real prompts from live runs, database dumps, `.env` files and `tools/pricing-snapshot/cache/` are git-ignored and never committed.
+The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, `tests/` and `ai/fixtures/` add no runtime component. Book files, real prompts from live runs, database dumps, `.env` files and `tools/pricing-snapshot/cache/` are git-ignored and never committed.
 
 ## 2. Workspace and build configuration
 
 | File | Content |
 |---|---|
 | `package.json` | `"private": true`, `"type": "module"`, `"packageManager": "pnpm@12.30.1"`, `"engines": { "node": "26" }` (the Active LTS major [GD-1], pinned on D1); scripts below |
-| `pnpm-workspace.yaml` | `packages: [apps/*, packages/*, tools/*]` and `registry: https://registry.npmjs.org/` (see **Registry** below); `allowBuilds` records which dependency install scripts may run (`esbuild: false`: its binary ships as an optional dependency) |
-| `vitest.config.ts` | One Vitest project per workspace package (named `@systemcraft/<dir>`), so `pnpm --filter @systemcraft/<package> test` runs one package. Replaces `vitest.workspace.ts`, which current Vitest no longer reads. Package scripts pass `--passWithNoTests`; the root run fails when there are no tests at all |
+| `pnpm-workspace.yaml` | `packages: [frontend, backend, database, ai/llm, ai/pipelines, core/*, tools/*]` and `registry: https://registry.npmjs.org/` (see **Registry** below); `allowBuilds` records which dependency install scripts may run (`esbuild: false`: its binary ships as an optional dependency) |
+| `vitest.config.ts` | One Vitest project per workspace package, named after the package (for example `@systemcraft/web` for `frontend/`), so `pnpm --filter @systemcraft/<package> test` runs one package. Replaces `vitest.workspace.ts`, which current Vitest no longer reads. Package scripts pass `--passWithNoTests`; the root run fails when there are no tests at all |
 | `turbo.json` | Tasks `build` (dependsOn `^build`, outputs `dist/**`), `typecheck`, `lint`, `test`, `dev` (persistent, no cache); `globalDependencies: ["tsconfig.base.json"]`, so a change to the base config invalidates every cached result instead of replaying a stale pass |
-| `tsconfig.base.json` | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `target ES2022`, `module`/`moduleResolution` `NodeNext` (web overrides to `Bundler`) |
+| `tsconfig.base.json` | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `target ES2022`, `module`/`moduleResolution` `NodeNext` (`frontend` overrides to `Bundler`) |
+| Imports inside an app | `frontend`: the `@/` alias for `frontend/src/` (`paths` in `frontend/tsconfig.json` and `resolve.alias` in Vite). `backend`: Node subpath imports `#core/*` and `#modules/*` in `backend/package.json` (`imports`), which `tsx`, `tsup` and TypeScript all resolve. A module is imported only through its `index.ts` (§3) |
 | Package `exports` | Internal packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`): Vite compiles them for the web; `tsx` runs them in development; `tsup` bundles them into the server and tool outputs |
-| `apps/server/tsup.config.ts` | Entries `src/main.ts`, `src/compute/worker.ts`, `src/db/migrate.ts`, `src/tools/ledger-opening.ts`; `noExternal: [/^@systemcraft\//]`; copies `db/migrations/` and data bundles into `dist/` |
-| `apps/web/vite.config.ts` | Dev server on 5173 with `server.proxy: { '/api': 'http://localhost:3000' }` (SSE passes through); worker format `es` |
+| `backend/tsup.config.ts` | Entries `src/main.ts`, `src/core/compute/worker.ts`, `src/core/migrate.ts` (runs the `@systemcraft/db` migrator), `src/modules/jobs/ledger-opening.ts`; `noExternal: [/^@systemcraft\//]`; copies `database/migrations/` and data bundles into `dist/` |
+| `database/drizzle.config.ts` | Schema `src/schema/index.ts`, output `migrations/`, dialect PostgreSQL; `pnpm db:generate` and `pnpm db:migrate` run it through `pnpm --filter @systemcraft/db` |
+| `frontend/vite.config.ts` | Dev server on 5173 with `server.proxy: { '/api': 'http://localhost:3000' }` (SSE passes through); `resolve.alias` `@` → `src`; worker format `es` |
 
 **Registry: public npm only.** Every package is installed from `https://registry.npmjs.org/`, on every machine. Windows laptops, CI and Docker builds cannot reach a corporate mirror, so nothing may depend on one.
 
@@ -94,7 +159,7 @@ systemcraft/
 |---|---|
 | `pnpm dev` | Web (Vite, 5173) and server (`tsx watch`, 3000) together; needs `pnpm db:up` first |
 | `pnpm db:up` / `pnpm db:down` | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db` / `down` |
-| `pnpm db:generate` / `pnpm db:migrate` | `drizzle-kit generate` / apply migrations [GD-19] |
+| `pnpm db:generate` / `pnpm db:migrate` | `drizzle-kit generate` / apply migrations, both in `database/` [GD-19] |
 | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm lint:layers`, `pnpm format` | Build; `tsc --noEmit` per package; ESLint + Prettier check; dependency-cruiser; Prettier write |
 | `pnpm test`, `pnpm test:golden`, `pnpm test:property`, `pnpm test:e2e` | Vitest unit; oracle goldens; fast-check properties; Playwright |
 | `pnpm contracts` | CONTRACTS §10 checks: fixtures parse, OpenAPI drift, LLM schema denylist, move registry |
@@ -103,31 +168,35 @@ systemcraft/
 | `pnpm probe` | Isolated probe; refuses to run unless `APP_ENV=spike` |
 | `pnpm dev:api`, `pnpm dev:worker` | **Proposed (M1, [OPS-01](./modules/18-operations.md#ops-01)):** the API and worker roles as separate local processes; `pnpm dev` keeps `ROLE=all` |
 | `pnpm admin:grant --email <address>`, `pnpm admin:revoke --email <address>` | **Proposed (M1, [ADM-03](./modules/16-administration.md#adm-03)):** grant or remove the platform administrator role; run by an operator with database access; audited |
-| `pnpm load:run <phase>` | **Proposed (M1, [OPS-05](./modules/18-operations.md#ops-05)):** a k6 load-test phase from `tools/load/` against a staging stack (k6 is an external tool, not a dependency) |
+| `pnpm load:run <phase>` | **Proposed (M1, [OPS-05](./modules/18-operations.md#ops-05)):** a k6 load-test phase from `tests/load/` against a staging stack (k6 is an external tool, not a dependency) |
 
 ## 3. Layer rules (A§4.4, enforced in CI from Day 1)
 
-| Package | May import | Must not import or use |
+| Folder (package) | May import | Must not import or use |
 |---|---|---|
-| `domain` | Nothing internal | Any internal package; I/O |
-| `catalog` | `domain` | Runtime I/O (loaders take parsed JSON) |
-| `knowledge` | `domain`, `catalog` | `llm`, `ai`, I/O |
-| `engine` | `domain`, `catalog` (`PricingProvider`, `resolveEdgeRule`) | `knowledge`, `llm`, `ai`, I/O, clock, randomness, non-deterministic maths |
-| `quality` | `domain`, `catalog`, `knowledge` | `engine`, `optimizer`, `scenarios`, `llm`, `ai`, I/O |
-| `optimizer` | `domain`, `catalog`, `engine`, `knowledge` (predicates) | `llm`, `ai`, I/O |
-| `scenarios` | `domain`, `catalog`, `engine`, `optimizer`, `knowledge` (predicates) | `llm`, `ai`, I/O |
-| `llm` | `domain` | Deterministic packages, apps |
-| `ai` | All packages above | Apps |
-| `collab` | `domain`, `yjs` | Every other internal package, apps, I/O |
-| `apps/web` | `domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`, `collab` | `ai`, `llm` |
-| `apps/server` | Everything | — |
-| `tools/*` | Everything | Being bundled into `apps/*` |
+| `core/domain` | Nothing internal | Any internal package; I/O |
+| `core/catalog` | `core/domain` | Runtime I/O (loaders take parsed JSON) |
+| `core/knowledge` | `core/domain`, `core/catalog` | `ai/*`, I/O |
+| `core/engine` | `core/domain`, `core/catalog` (`PricingProvider`, `resolveEdgeRule`) | `core/knowledge`, `ai/*`, I/O, clock, randomness, non-deterministic maths |
+| `core/quality` | `core/domain`, `core/catalog`, `core/knowledge` | `core/engine`, `core/optimizer`, `core/scenarios`, `ai/*`, I/O |
+| `core/optimizer` | `core/domain`, `core/catalog`, `core/engine`, `core/knowledge` (predicates) | `ai/*`, I/O |
+| `core/scenarios` | `core/domain`, `core/catalog`, `core/engine`, `core/optimizer`, `core/knowledge` (predicates) | `ai/*`, I/O |
+| `core/collab` | `core/domain`, `yjs` | Every other internal package, apps, I/O |
+| `ai/llm` | `core/domain` | The deterministic `core/*` packages, `database`, `frontend`, `backend` |
+| `ai/pipelines` | `core/*`, `ai/llm` | `database`, `frontend`, `backend` |
+| `database` | `core/domain` (types only), `drizzle-orm`, `pg` | `ai/*`, `frontend`, `backend` |
+| `frontend` | `core/domain`, `core/catalog`, `core/knowledge`, `core/engine`, `core/quality`, `core/optimizer`, `core/scenarios`, `core/collab` | `ai/*`, `database`, `backend` |
+| `backend` | Everything except `frontend` | `frontend` (it serves the built `frontend/dist` as files, never by import) |
+| `tools/*` | Everything except `frontend` | Being bundled into `frontend` or `backend` |
+| `tests/*` | The packages they exercise | Being imported by anything |
+
+**Module boundaries inside the apps.** In `backend/src/modules/` and `frontend/src/features/`, a module imports another module only through that module's `index.ts`. `backend/src/core/` imports no module except through `backend/src/modules/index.ts`, and `frontend/src/shared/` imports no feature. These keep each module's pull requests inside its own folders.
 
 `catalog` is a pure dependency of the deterministic packages (A§4.4, errata 2026-12-18). There is one `PricingProvider` and one edge-rule resolver, and bundles still arrive as parameters, never through imports of data files.
 
-**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^packages/engine' }, to: { path: '^packages/(knowledge|llm|ai)|^apps/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable`, `llm-only-gateway` (only `packages/llm` may import `openai`, A§4.4 rule 3) and `collab-only-yjs` (only `packages/collab`, `apps/web/src/collab` and `apps/server/src/collab` may import `yjs` or `@hocuspocus/*`; D-32). `pnpm lint:layers` fails on any violation.
+**dependency-cruiser** (`.dependency-cruiser.cjs`) encodes each row as a `forbidden` rule with `from.path` and `to.path` (for example `{ name: 'engine-pure', from: { path: '^core/engine' }, to: { path: '^core/(knowledge|collab)|^ai/|^(frontend|backend|database)/|^node:|^(fs|path|http|https|net|child_process|worker_threads)$|^(openai|pg|pg-boss|drizzle-orm|fastify)' } }`), plus `no-circular`, `not-to-unresolvable`, `llm-only-gateway` (only `ai/llm` may import `openai`, A§4.4 rule 3), `database-only-backend` (only `backend` and `tools` may import `database`), `module-boundaries` (no import of a file inside another module's folder, only its `index.ts`) and `collab-only-yjs` (only `core/collab`, `frontend/src/features/collab` and `backend/src/modules/collab` may import `yjs` or `@hocuspocus/*`; D-32). `pnpm lint:layers` fails on any violation.
 
-**ESLint restrictions for the deterministic packages** (`domain`, `catalog`, `knowledge`, `engine`, `quality`, `optimizer`, `scenarios`), in `eslint.config.js`:
+**ESLint restrictions for the deterministic packages** (`core/{domain, catalog, knowledge, engine, quality, optimizer, scenarios}`), in `eslint.config.js`:
 
 | Rule | Configuration | Why |
 |---|---|---|
@@ -140,13 +209,13 @@ Other rules for every package: `@typescript-eslint/no-explicit-any` (error, exce
 
 ## 4. Shared schemas and type definitions
 
-- **One source.** Every cross-package or cross-process shape is a Zod schema in `packages/domain`; TypeScript types are `z.infer` of the schema. JSON Schemas (OpenAPI, LLM structured output, inspector forms) are generated by the **one pinned converter chosen at the D1 freeze (GD-23)**:
+- **One source.** Every cross-package or cross-process shape is a Zod schema in `core/domain`; TypeScript types are `z.infer` of the schema. JSON Schemas (OpenAPI, LLM structured output, inspector forms) are generated by the **one pinned converter chosen at the D1 freeze (GD-23)**:
   - **preferred:** Zod 4's native `z.toJSONSchema()`, because `zod-to-json-schema` is deprecated;
   - **fallback:** Zod 3 with `zod-to-json-schema`, per A§4.9.
 
   `fastify-type-provider-zod` is pinned to the version its compatibility matrix lists for that Zod major. Never hand-write a duplicate interface in an app.
 - **Files.** `src/schemas/<area>.ts` (graph, catalog, results, scenarios, optimizer, knowledge, ai, jobs, api); `src/errors.ts` (codes and HTTP mapping); `src/ids.ts` (prefixes and the GD-11 pattern, plus the pure `edgeId()` generator; random ID generation lives in the server); `src/text.ts` (code-point length, label sanitiser); `src/pointer.ts`.
-- **Fixtures.** `packages/domain/fixtures/*.json` are the shared examples every team builds against on Day 1: the I1 document, the I1 result with all eight cost lines, the surge computation and set, and job outputs. Each fixture is parsed in CI.
+- **Fixtures.** `core/domain/fixtures/*.json` are the shared examples every team builds against on Day 1: the I1 document, the I1 result with all eight cost lines, the surge computation and set, and job outputs. Each fixture is parsed in CI.
 - **Versioning.** `domain` is `1.0.0` at the `contracts-v1` tag (D1 12:00). After the freeze, a change is a PR labelled `contract-change` with approvals from every affected owner (CODEOWNERS), a fixture update in the same PR and a minor version bump; removing or renaming a field after the freeze needs all four leads ([CONTRACTS.md](./CONTRACTS.md) §1).
 - **Strictness.** Object schemas are `.strict()` at API and LLM boundaries (unknown keys → `E_VALIDATION`), so a malformed document is rejected rather than silently trimmed.
 
@@ -154,7 +223,7 @@ Other rules for every package: `@typescript-eslint/no-explicit-any` (error, exce
 
 Use the [internal gateway setup](../hackathon2_api_sop.md). Never commit the original SOP, host mappings, named contacts, dashboard details or keys. The [infrastructure chart](../pricing.html) and [model list prices](../pricing.html#tokens) are separate references. Neither is a drop-in runtime configuration.
 
-Configuration is validated at startup by `apps/server/src/config/env.ts` ([Platform: configuration and startup rules](./modules/01-platform.md#configuration-and-startup-rules)). Secrets exist only in host-side env files (mode 600) or CI secrets created by E4; `.env.example` contains placeholders only. Values below in angle brackets are **placeholders, never real values**.
+Configuration is validated at startup by `backend/src/core/config/env.ts` ([Platform: configuration and startup rules](./modules/01-platform.md#configuration-and-startup-rules)). Secrets exist only in host-side env files (mode 600) or CI secrets created by E4; `.env.example` contains placeholders only. Values below in angle brackets are **placeholders, never real values**.
 
 | Variable | local | preview | crest (T1) | Notes |
 |---|---|---|---|---|
@@ -189,11 +258,11 @@ Require one confirmed rate pair per model for the accepted range. Enforce the **
 
 | File | Owner | Content |
 |---|---|---|
-| `packages/llm/config/rates.json` | E3 | The rate and bound card (CONTRACTS `RatesCard`; errata 2026-12-19): per model a sourced `rate` and an organiser-confirmed `billingBound` (`overheadTokens`, `maxAttempts`, `servedBy`), each with source and date or `null`; top-level `hardCaps` (`per_class` or `single_key`, `failClosed: true`) or `null`; `proxyHeaders`, the organisers' confirmation that omitted attempt-count headers mean 0, or `null`; `estimateOverheadTokens` 2,048 for estimates only. Every probed or routed model needs a sourced rate, even under hard caps; paid calls are held (`E_RATES_UNCONFIRMED`) unless the model also has a bound, or `hardCaps` is set ([LLM: client specification](./modules/09-llm.md#llm-client-specification)). Built into the image: rc-1 carries the D5 12:30 commit, and later confirmations reach `release-1` ([E3-D5A-02](./modules/09-llm.md#e3-d5a-02)) |
-| `packages/llm/src/routes.ts` defaults | E3 | Output-token caps per task, exactly A§10.2's table ([LLM: client specification](./modules/09-llm.md#llm-client-specification)) |
-| `apps/server/src/security/rate-limit.ts` | E4 | Login, AI-job and general limits (A§12.1, [GD-16]) |
-| `apps/server/src/jobs/kinds.ts` | E4 | Queue, concurrency and attempt deadline per job kind ([Jobs: job system](./modules/08-jobs.md#job-system)) |
-| `packages/knowledge/data/checklist.json` thresholds | E4 | G5 thresholds shown with each finding (D-23) |
+| `ai/llm/config/rates.json` | E3 | The rate and bound card (CONTRACTS `RatesCard`; errata 2026-12-19): per model a sourced `rate` and an organiser-confirmed `billingBound` (`overheadTokens`, `maxAttempts`, `servedBy`), each with source and date or `null`; top-level `hardCaps` (`per_class` or `single_key`, `failClosed: true`) or `null`; `proxyHeaders`, the organisers' confirmation that omitted attempt-count headers mean 0, or `null`; `estimateOverheadTokens` 2,048 for estimates only. Every probed or routed model needs a sourced rate, even under hard caps; paid calls are held (`E_RATES_UNCONFIRMED`) unless the model also has a bound, or `hardCaps` is set ([LLM: client specification](./modules/09-llm.md#llm-client-specification)). Built into the image: rc-1 carries the D5 12:30 commit, and later confirmations reach `release-1` ([E3-D5A-02](./modules/09-llm.md#e3-d5a-02)) |
+| `ai/llm/src/routes.ts` defaults | E3 | Output-token caps per task, exactly A§10.2's table ([LLM: client specification](./modules/09-llm.md#llm-client-specification)) |
+| `backend/src/core/security/rate-limit.ts` | E4 | Login, AI-job and general limits (A§12.1, [GD-16]) |
+| `backend/src/modules/jobs/kinds.ts` | E4 | Queue, concurrency and attempt deadline per job kind ([Jobs: job system](./modules/08-jobs.md#job-system)) |
+| `core/knowledge/data/checklist.json` thresholds | E4 | G5 thresholds shown with each finding (D-23) |
 | `infra/Caddyfile`, `infra/Caddyfile.t1` | E4 | `{$SITE_ADDRESS}` placeholder; TLS per environment |
 | `infra/compose.env.example` | E4 | The Compose interpolation keys with placeholders only |
 
@@ -210,13 +279,13 @@ Work is organised by module; the full rules, with examples, are in [modules/READ
 |---|---|
 | Model | Trunk-based on public `main` (A§14.6), organised by module: one short branch and one pull request per slice, squash-merged as soon as CI is green and the module owner approves. Modules depend on each other only through contracts and fixtures, so no branch waits for another. A merge that changes `docs/` republishes the Pages site, so check the site locally first. Protected application preview has its own build and deployment. Update `AGENTS.md` in the same PR when setup, state, paths or validation change. |
 | Branches | `<module>/<slice-id>-<slug>` from `main`, for example `engine/eng-08-queue-fluid` or `jobs/job-01-runner`; live < 1 day. Keep a branch current with `git rebase origin/main` and push a rebased branch with `git push --force-with-lease`, never `--force`. Stack pull requests only inside one module; across modules, use the contract and its fixture |
-| Pull requests | One slice, one module: < 400 changed lines where possible, not counting generated artefacts, fixtures and the lockfile; one approving review from the module owner; engine and scenario slices also need E4 (oracle author). A **contract PR** carries only `packages/domain`, its fixtures and CONTRACTS.md, is labelled `contract-change` and needs every affected module owner. The PR template asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and screenshots for UI |
+| Pull requests | One slice, one module: < 400 changed lines where possible, not counting generated artefacts, fixtures and the lockfile; one approving review from the module owner; engine and scenario slices also need E4 (oracle author). A **contract PR** carries only `core/domain`, its fixtures and CONTRACTS.md, is labelled `contract-change` and needs every affected module owner. The PR template asks for the module, slice ID, contracts and fixtures used, tests run, thresholds affected and screenshots for UI |
 | Merging | **Squash and merge** when CI is green; there are no merge windows. `main` stays deployable: a red `main` is fixed first, by reverting the pull request that broke it. The Day 1 shared line lands once with **Create a merge commit**, so its commits and `contracts-v1` stay reachable ([modules/README.md §7](./modules/README.md#7-moving-from-the-day-1-line)). On D5 nothing merges between the 12:30 candidate cutoff and the 14:00 `rc-1` tag ([ROADMAP.md](./ROADMAP.md) §1) |
 | Commit format | The pull request title becomes the squash commit: `type(scope): <slice ID> summary`, for example `feat(engine): ENG-08 queue and stream fluid model` · types `feat`, `fix`, `test`, `data` (catalog, pricing, knowledge, fixtures), `docs`, `refactor`, `perf`, `build`, `ci`, `chore` · scopes = module names, which are the guide file names without their numbers, in implementation order: `platform`, `catalog`, `engine`, `editor`, `results`, `knowledge`, `identity`, `jobs`, `llm`, `ai-assistant`, `scenarios`, `collaboration`, `ai-decisions`, `onboarding`, `evaluation`, and for M1 `administration`, `accounts`, `operations`, `requirements`, `approaches`, `community`, `provider-keys` · a title and an optional body, with no `Co-authored-by` or other trailers |
 | Engine versions | A formula change bumps the engine semver and, in the same PR, updates recorded result hashes; golden **expected values** change only through the oracle log with E4's approval |
 | Prompt and schema versions | A prompt or LLM-schema change bumps `prompts@vN` / the schema version and reruns fixture contracts; after D5 PM it also needs fresh affected live cases before promotion (A§14.6) |
-| Tags | `contracts-v1` (D1, on the commit that froze `packages/domain` 1.0.0; it reaches `main` with the Day 1 merge), `day-1` … `day-5` (on the `main` commit each day's 18:00 checkpoint passed on), `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |
-| CODEOWNERS | By module: each module's paths with its owner ([ownership by path](./modules/README.md#ownership-by-path)), so a pull request inside one module needs that owner only · `packages/domain/` every module owner (contract PRs) · `tools/eval/golden/` E4 only |
+| Tags | `contracts-v1` (D1, on the commit that froze `core/domain` 1.0.0; it reaches `main` with the Day 1 merge), `day-1` … `day-5` (on the `main` commit each day's 18:00 checkpoint passed on), `rc-0` (D4 18:30, overnight suite), `rc-1` (D5 14:00, on the 12:30 candidate commit, only with every CI hard gate green on that exact commit), `release-1` (D6 10:30 code freeze; both rehearsals run on it) |
+| CODEOWNERS | By module: each module's paths with its owner ([ownership by path](./modules/README.md#ownership-by-path)), so a pull request inside one module needs that owner only · `core/domain/` every module owner (contract PRs) · `tools/eval/golden/` E4 only |
 
 ## 7. Local development setup (after E4-D1-01)
 
@@ -280,7 +349,7 @@ Target: stages 1–9 under 10 minutes on a pull request (ROADMAP D1 acceptance);
 
 **Log line** (pino JSON): `time`, `level`, `msg`, `reqId`, `traceId`, `workspaceId`, `userId`, `projectId`, `jobId`, `route`, `status`, `durationMs`, plus event-specific fields. The session `sid` is logged only as a short hash.
 
-**Redaction list** (`apps/server/src/http/app.ts` pino `redact.paths`, censor `[REDACTED]`): `req.headers.cookie`, `req.headers.authorization`, `res.headers["set-cookie"]`, `*.accessCode`, `*.apiKey`, `*.LLM_API_KEY`, `*.LLM_API_KEY_DEMO`, `*.SESSION_SECRET`, `*.DATABASE_URL`, `*.password`, `*.token`, `*.invitationToken`, `*.messages`, `*.prompt`, `*.rawResponse`, `*.requirement`, `*.question`. User text (requirements, questions, labels) is logged only as length and SHA-256 prefix, and an email address only as a SHA-256 prefix. Never logged anywhere: access codes, passwords and their hashes, invitation tokens, cookies, the gateway URL and key, prompts, raw model output, book text.
+**Redaction list** (`backend/src/core/http/app.ts` pino `redact.paths`, censor `[REDACTED]`): `req.headers.cookie`, `req.headers.authorization`, `res.headers["set-cookie"]`, `*.accessCode`, `*.apiKey`, `*.LLM_API_KEY`, `*.LLM_API_KEY_DEMO`, `*.SESSION_SECRET`, `*.DATABASE_URL`, `*.password`, `*.token`, `*.invitationToken`, `*.messages`, `*.prompt`, `*.rawResponse`, `*.requirement`, `*.question`. User text (requirements, questions, labels) is logged only as length and SHA-256 prefix, and an email address only as a SHA-256 prefix. Never logged anywhere: access codes, passwords and their hashes, invitation tokens, cookies, the gateway URL and key, prompts, raw model output, book text.
 
 **Debugging recipes**
 
@@ -300,11 +369,11 @@ Target: stages 1–9 under 10 minutes on a pull request (ROADMAP D1 acceptance);
 
 ## 10. Docker, Compose and Caddy
 
-**Dockerfile** (`infra/Dockerfile`, multi-stage): `deps` (install the pinned pnpm with `npm install -g pnpm@<pinned>`, copy lockfile and manifests, `pnpm fetch`) → `build` (`pnpm install --offline --frozen-lockfile`, `pnpm build`, `pnpm bundles:manifest` check) → `runtime` (Node LTS slim **pinned by digest**, non-root `node` user, `apps/server/dist`, `apps/web/dist` as static files, data bundles, production dependencies only; `HEALTHCHECK CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`; `CMD ["node", "dist/main.js"]`).
+**Dockerfile** (`infra/Dockerfile`, multi-stage): `deps` (install the pinned pnpm with `npm install -g pnpm@<pinned>`, copy lockfile and manifests, `pnpm fetch`) → `build` (`pnpm install --offline --frozen-lockfile`, `pnpm build`, `pnpm bundles:manifest` check) → `runtime` (Node LTS slim **pinned by digest**, non-root `node` user, `backend/dist`, `frontend/dist` as static files, data bundles, production dependencies only; `HEALTHCHECK CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`; `CMD ["node", "dist/main.js"]`).
 
 | Compose file | Services and differences |
 |---|---|
-| `infra/docker-compose.yml` (base) | `db` (`postgres:16`, health check `pg_isready`, named volume, `initdb/` creates the `systemcraft` role NOSUPERUSER NOCREATEDB NOCREATEROLE), `migrate` (one-off `node dist/db/migrate.js`), `app` (`ROLE=all`); internal network; **no published ports** |
+| `infra/docker-compose.yml` (base) | `db` (`postgres:16`, health check `pg_isready`, named volume, `database/init/` mounted as `/docker-entrypoint-initdb.d` creates the `systemcraft` role NOSUPERUSER NOCREATEDB NOCREATEROLE), `migrate` (one-off `node dist/core/migrate.js`), `app` (`ROLE=all`); internal network; **no published ports** |
 | `infra/docker-compose.dev.yml` | Publishes `db` on `127.0.0.1:5432` and `app` on `127.0.0.1:3000`; builds the image locally; `app` and `migrate` under profile `app` |
 | `infra/docker-compose.preview.yml` | `app` and `migrate` use `${IMAGE}`; adds `caddy` (`caddy:2`, ports 80/443, `infra/Caddyfile`, `caddy_data` volume, `environment: { SITE_ADDRESS: "${SITE_ADDRESS}" }`) |
 | `infra/docker-compose.t1.yml` | Same as preview but `infra/Caddyfile.t1`, organiser certificate files mounted read-only, the gateway CA mounted at `/run/secrets/gateway-ca.pem`; `env_file: /srv/systemcraft/app.env`; caddy gets `SITE_ADDRESS` the same way. Always run with `--env-file /srv/systemcraft/compose.env` |
@@ -331,17 +400,17 @@ Target: stages 1–9 under 10 minutes on a pull request (ROADMAP D1 acceptance);
 
 - `@fastify/swagger` builds OpenAPI 3.1 from the Zod route schemas (`fastify-type-provider-zod`'s JSON Schema transform); every route has `tags`, `summary`, its success schema and the shared error envelope for each documented status.
 - Swagger UI is served at `/docs` only when `APP_ENV` is `local` or `preview`.
-- `pnpm openapi:gen` writes `docs/openapi.json`; CI fails when it drifts from the routes (CONTRACTS §10 check 2). Response examples come from `fixtures/api/`.
+- `pnpm openapi:gen` writes `docs/openapi.json`; CI fails when it drifts from the routes (CONTRACTS §10 check 2). Response examples come from `core/domain/fixtures/api/`.
 
 ## 12. Code conventions specific to this project
 
 | Topic | Convention |
 |---|---|
 | Errors | Throw only `AppError(code, status, details)` in the server; deterministic packages never throw for invalid input — they return `Issue[]` |
-| Money | Integer micro-USD with a `…MicroUsd` suffix; `bigint` inside cost arithmetic; formatting only in `apps/web/src/ui/MoneyLink.tsx` [GD-12] |
+| Money | Integer micro-USD with a `…MicroUsd` suffix; `bigint` inside cost arithmetic; formatting only in `frontend/src/shared/ui/MoneyLink.tsx` [GD-12] |
 | Time and units | ISO 8601 UTC strings in APIs; suffixes `…Ms`, `…Sec`, `…Rps`, `…KB`, `…GB` on every quantity field |
 | IDs | [GD-11] prefixes; generated only in the server with `crypto`; hashes are never used as IDs |
-| Tests | Colocated `*.test.ts`; property tests in `packages/*/test/property/`; goldens in `tools/eval/golden/`; E2E in `e2e/`. Test names cite the case or threshold they prove (`B9-07`, `T-23`) |
+| Tests | Colocated `*.test.ts`; property tests in `core/*/test/property/`; goldens in `tools/eval/golden/`; E2E in `tests/e2e/`. Test names cite the case or threshold they prove (`B9-07`, `T-23`) |
 | Comments | Only where needed: each formula cites its A§ section; no `TODO` without an issue number and owner |
 | Feature priority | P1 and P2 items are driven by catalog/knowledge data (`priority` fields), not runtime feature flags; a P1 item that is not ready is simply not listed |
 | Text from users or models | Rendered as plain text through React; never `dangerouslySetInnerHTML`; AI text only through the renderer (A§12.1) |

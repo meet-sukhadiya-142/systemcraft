@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | `packages/catalog` code and data, the price-ID map, the pricing snapshots and the organiser-chart transcription, `tools/pricing-snapshot`, the catalog, preview-bundle, pricing and reference routes, `tools/docs-gen` (capacity, latency, pricing and assumptions pages, including the reference price chart) |
-| **Paths** | `packages/catalog/**`, `tools/pricing-snapshot/**`, `tools/docs-gen/**`, `apps/server/src/http/routes/catalog.ts`, `apps/server/src/config/bundles.ts` (with Platform) |
+| **Owns** | `core/catalog` code and data, the price-ID map, the pricing snapshots and the organiser-chart transcription, `tools/pricing-snapshot`, the catalog, preview-bundle, pricing and reference routes, `tools/docs-gen` (capacity, latency, pricing and assumptions pages, including the reference price chart) |
+| **Paths** | `core/catalog/**`, `tools/pricing-snapshot/**`, `tools/docs-gen/**`, `backend/src/modules/catalog/**` (catalog, cards and preview-bundle routes), `backend/src/core/config/bundles.ts` (with Platform) |
 | **Not here** | Formulas that use the data ([Engine](./03-engine.md)); knowledge cards ([Knowledge](./06-knowledge.md)); the palette UI ([Editor](./04-editor.md)) |
 | **Design authority** | A§5 (taxonomy, capacity and latency registries, swap matrix, A§5.15 base price chart), A§8.9; CONTRACTS §3.2, §5.3; [COMPONENT-TAXONOMY.md](../COMPONENT-TAXONOMY.md) |
 
@@ -58,7 +58,7 @@
 Catalog code and data, the offline price snapshot tool and the generated reference pages.
 
 ```text
-packages/catalog/src/
+core/catalog/src/
   schemas.ts          catalog-internal file shapes only (the price map, data-file wrappers); the CONTRACTS §3.2 schemas (VariantDef, TierDef,
                       CapacityEntry, LatencyEntry, PriceEntry, PricingSnapshot, AssumptionEntry, SwapRule, EdgeRule, MoveDef,
                       CatalogFamily) are imported from @systemcraft/domain
@@ -66,7 +66,7 @@ packages/catalog/src/
   pricing.ts          createPricingProvider(pricing) → PricingProvider: price(priceId), walkTiers(qty, tiers), extendLine(qty, unitPriceUsd) → bigint micro-USD
   data/               variants/*.json, tiers/*.json, capacity.json, latency.json, swap-matrix.json, moves.json,
                       edge-rules.json, assumptions.json, price-map.json, pricing/<snapshotId>.json   (data owned with E4)
-packages/catalog/src/     resolve-edge-rule.ts (the single first-match resolver, CONTRACTS §3.2), pricing.ts (PricingProvider)
+core/catalog/src/         resolve-edge-rule.ts (the single first-match resolver, CONTRACTS §3.2), pricing.ts (PricingProvider)
 tools/pricing-snapshot/  chart.ts (organiser chart transcription), fetch.ts (reference gaps), map.ts (E1's price-ID mapping), build.ts, verify.ts
 tools/docs-gen/          renders the capacity, latency, pricing and assumptions reference pages from the bundles
 ```
@@ -97,7 +97,7 @@ tools/docs-gen/          renders the capacity, latency, pricing and assumptions 
   - Zero-priced first tiers: `chart.scheduler` at 14,000,000 runs = 0, at 14,000,001 runs = 1 micro-USD, at 15,000,000 runs = 1,000,000; `chart.auth` at 10,000 users = 0, at 10,001 = 20,000, at 12,500 = 50,000,000.
   - `resolveEdgeRule` returns the first matching rule even when a later rule would accept the mode. The canvas, V3 and the DSL parser share one fixture table of (source, target, mode) → verdict.
 - **Output.**
-  - `packages/catalog` with 13 P0 variant stubs: IDs, family, archetype, role, config schema skeleton, `meters` and `deployments` skeletons, chart tiers (A§5.15) with organiser-assumption capacity and latency but no prices yet, plus the palette families (`CatalogBundle.families`). They are **labelled fixture data** (finding 30): each stub carries `fixture: true`, so `/api/catalog` serves it labelled and the palette may drag it (CONTRACTS §3.2 "Fixture entries"). From D2 the derived `selectable` flag applies to entries marked delivered, and from D4 to every entry, once the family cards are complete.
+  - `core/catalog` with 13 P0 variant stubs: IDs, family, archetype, role, config schema skeleton, `meters` and `deployments` skeletons, chart tiers (A§5.15) with organiser-assumption capacity and latency but no prices yet, plus the palette families (`CatalogBundle.families`). They are **labelled fixture data** (finding 30): each stub carries `fixture: true`, so `/api/catalog` serves it labelled and the palette may drag it (CONTRACTS §3.2 "Fixture entries"). From D2 the derived `selectable` flag applies to entries marked delivered, and from D4 to every entry, once the family cards are complete.
   - `data/price-map.json` by 18:00, so E4 can run `tools/pricing-snapshot` on D2 ([CAT-02](#e4-d2-01)). For every `priceId` the P0 meters and deployments reference, give either `{ origin: 'organiser_chart', chartIds, unit, sourceUrl }` (the default: every meter with a chart row, A§5.15; its `basis` comes from the fixed chart-unit table in A§8.9) or, for gaps only, `{ origin: 'aws_reference', offerCode, filters: { productFamily, usagetype, operation, … }, unit, basis: UnitBasis, sourceUrl, gap }` ([CONTRACTS.md](../CONTRACTS.md) §3.2; for example `{ kind: 'perCount', size: 10000 }` for CloudFront HTTPS requests). Map I1's two reference lines (public IPv4, egress) exactly as in A§8.12.1.
 
 <a id="cat-02"></a>
@@ -107,11 +107,11 @@ tools/docs-gen/          renders the capacity, latency, pricing and assumptions 
 *Was E4-D2-01 · assignee E4 · due D2*
 
 - **What.** Implement and run `tools/pricing-snapshot`, **chart first** (A§5.15):
-  1. **Transcribe the chart.** Commit the organisers' "Base prices for teams" exactly as received as `packages/catalog/data/pricing/organiser-chart-2026-12-18.tsv`: ID, component, size or type, price, unit, capacity RPS and latency ms. E1 checks every row against the original. Its SHA-256 becomes the `organiser_chart` source.
-  2. **Mapping.** Read E1's `packages/catalog/data/price-map.json`. An `organiser_chart` entry names its chart rows; its `basis` comes from the fixed chart-unit table (step 3). An `aws_reference` entry gives `{offerCode, filters (productFamily, usagetype, operation, …), unit, basis: UnitBasis, sourceUrl, gap}`, and `verify.ts` checks that basis against the offer's AWS unit.
+  1. **Transcribe the chart.** Commit the organisers' "Base prices for teams" exactly as received as `core/catalog/data/pricing/organiser-chart-2026-12-18.tsv`: ID, component, size or type, price, unit, capacity RPS and latency ms. E1 checks every row against the original. Its SHA-256 becomes the `organiser_chart` source.
+  2. **Mapping.** Read E1's `core/catalog/data/price-map.json`. An `organiser_chart` entry names its chart rows; its `basis` comes from the fixed chart-unit table (step 3). An `aws_reference` entry gives `{offerCode, filters (productFamily, usagetype, operation, …), unit, basis: UnitBasis, sourceUrl, gap}`, and `verify.ts` checks that basis against the offer's AWS unit.
   3. **Chart entries.** Copy each printed price as a decimal string with the chart's unit, and set `basis` from that unit by the fixed table in A§8.9 (only "-month" units are `resourceMonth`; `instance-hour`, `vCPU-hour`, `DPU-hour` and `RPU-hour` are `resourceHour`). `chart.apigw` gets two tiers from `apigw.tier1` and `apigw.tier2` (`from` 0 and 300, in millions of requests). The two printed free allowances become a zero-priced first tier: `chart.scheduler` `[{ from: 0, unitPriceUsd: "0" }, { from: 14, unitPriceUsd: "1.00" }]` in millions of runs and `chart.auth` `[{ from: 0, unitPriceUsd: "0" }, { from: 10000, unitPriceUsd: "0.02" }]` in monthly active users. Fail on an unknown or duplicated chart ID.
   4. **Reference entries, for gaps only.** Fetch from the AWS Price List bulk files: the offer index `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/index.json` → each offer's region index → the us-east-1 file. Pin the offer versions in `tools/pricing-snapshot/pins.json` so the golden numbers stay stable: AmazonVPC and AWSDataTransfer for I1's reference lines (A§8.12.1), and AmazonApiGateway for T-06's cross-check (A§8.9). Other offers use the version current on the run date, which is recorded. Select exactly one SKU per `priceId` and fail on zero or several matches. Copy the OnDemand dimensions as decimal strings. Cache downloads in `tools/pricing-snapshot/cache/` (git-ignored) with their SHA-256.
-  5. **Write.** Write `packages/catalog/data/pricing/org-chart-2026-12-18.json` (`PricingSnapshot`) with `sources[]` (the chart file and each offer: kind, code, version, URL, SHA-256), `retrievedAt` and `effectiveDate`.
+  5. **Write.** Write `core/catalog/data/pricing/org-chart-2026-12-18.json` (`PricingSnapshot`) with `sources[]` (the chart file and each offer: kind, code, version, URL, SHA-256), `retrievedAt` and `effectiveDate`.
   6. **Verify.** `verify.ts` checks that every chart entry equals its transcribed row, that its `basis` matches its unit, that only the scheduler and auth entries have a zero-priced tier, and that every chart ID named by a catalog tier exists. It reproduces I1's two reference rates (public IPv4 $0.005 per hour, egress $0.09 per GB) and checks T-04 (URL, date, region, unit and pricing model) on every entry. It also writes the data for the **reference price chart**: every `aws_reference` entry and derived quantity rule, which `tools/docs-gen` renders for the submission.
 - **Edge cases.** An unreadable chart row or an offer that cannot be downloaded stops the run with the row or offer named; partial snapshots are never written. Never edit a price by hand. A corrected or revised chart is a new snapshot with a new ID and digest (A§16.3 O-13).
 - **Acceptance.** C2.3: `PricingProvider.price("chart.apigw")` returns both tiers with origin `organiser_chart`, the chart IDs and the URL, and `price("aws.vpc.publicIPv4")` returns its SKU and offer. T-04 is green in CI. The snapshot digest is in the manifest.

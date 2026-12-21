@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The provider-type registry for workspace keys; the endpoint rules; the encrypted key store and its key check; the active-provider choice; per-job key selection and its errors; the AI provider settings screen and the "AI is not set up" states |
-| **Paths** | `apps/server/src/ai-provider/**`, `apps/server/src/db/schema/ai-provider.ts`, `packages/llm/src/credentials/**`, `packages/domain/src/schemas/ai-provider.ts` (through contract PRs), `apps/web/src/ai-provider/**` |
+| **Paths** | `backend/src/modules/ai-provider/**`, `database/src/schema/ai-provider.ts`, `ai/llm/src/credentials/**`, `core/domain/src/schemas/ai-provider.ts` (through contract PRs), `frontend/src/features/ai-provider/**` |
 | **Not here** | The platform key, model routes and rates cards ([LLM](./09-llm.md), [Administration](./16-administration.md)); the shared limiter and deferrals ([Operations](./18-operations.md)); job admission ([Jobs](./08-jobs.md)) |
 | **Design authority** | D-44 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §13.5](../../PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44); [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) |
 
@@ -21,14 +21,14 @@
 |---|---|---|
 | AI provider routes: state, add or replace, check, remove, choose the active provider | CONTRACTS §12.5 | Settings screens |
 | `resolveJobKey(ctx)` at admission → `{ keySource, credentialId, provider }`, or `409 E_PROVIDER_KEY_REQUIRED` | CONTRACTS §12.4 (`jobs.key_source`, `credential_id`) | [Jobs](./08-jobs.md) admission and every route that starts an AI job |
-| `openCredential(job)` on the call path → a per-call setup: origin, key, routes, rates card | The Day 1 provider split in `packages/llm` | [LLM](./09-llm.md) `LLMClient` |
+| `openCredential(job)` on the call path → a per-call setup: origin, key, routes, rates card | The Day 1 provider split in `ai/llm` | [LLM](./09-llm.md) `LLMClient` |
 | `aiAvailable` for the active workspace | `AiProviderState` | AI entry points in [AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md) and [Approaches](./20-approaches.md) |
 
 **Consumes**
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| The provider split: origins, routes, rates cards, the token-limit parameter | [LLM](./09-llm.md) | `packages/llm/src/provider.ts` | Existing on the Day 1 line |
+| The provider split: origins, routes, rates cards, the token-limit parameter | [LLM](./09-llm.md) | `ai/llm/src/provider.ts` | Existing on the Day 1 line |
 | `ai.routes`, `ai.providers`, `ai.platformKey.enabled`, `features.providerKeys`, the audit helper | [Administration](./16-administration.md) | PLATFORM §13.4 | The code defaults of ADM-02 |
 | Limiter buckets per key; deferral on `429` | [Operations](./18-operations.md) | OPS-03 | One bucket for the platform key |
 | Admission, where each job pins its key | [Jobs](./08-jobs.md), [Operations](./18-operations.md) | CONTRACTS §12.4 | Every job uses the platform key |
@@ -112,7 +112,7 @@
 
 - **What.**
   - Migration: `provider_credentials` with RLS, and `workspaces.ai_provider`.
-  - The endpoint rules in `packages/llm/src/credentials/`: the URL checks, and an HTTP agent whose DNS lookup refuses non-public addresses on every connection, with no redirects.
+  - The endpoint rules in `ai/llm/src/credentials/`: the URL checks, and an HTTP agent whose DNS lookup refuses non-public addresses on every connection, with no redirects.
   - The sealing helper: AES-256-GCM with Node's `crypto`, a fresh nonce per write, the workspace ID, credential ID and endpoint as associated data, and `kek_id`. Startup validation of `PROVIDER_KEYS_KEK`.
   - The key check: `GET <endpoint>/models`, a 10 s timeout, every internal model of the type required, with fixture answers and no model names in responses.
   - Routes: state, add or replace, check, remove, and choose the active provider. The check limit. Audit events with the provider and the last four characters only. Redaction of `apiKey` in logs.

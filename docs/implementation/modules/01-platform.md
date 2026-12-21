@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | Workspace and build configuration, CI and the layer rules; stewardship of `packages/domain` (the contract-PR process, not the content of each module's schemas); the server kernel: entry point, environment validation, bundle verification, plugin order, error mapper, security headers, compute pool, database client and migrator; Docker, Compose and Caddy; the protected preview, T1 pre-staging and promotion |
-| **Paths** | Root configuration files, `.github/`, `infra/`, `apps/server/src/{main.ts, build-info.ts, logger.ts, config/, http/app.ts, http/errors.ts, http/paths.ts, http/static.ts, http/routes/health.ts, security/headers.ts, security/rate-limit.ts, security/text.ts, compute/pool.ts, compute/worker.ts, db/client.ts, db/migrate.ts, db/migrator.ts}`, `apps/server/bundles.manifest.json`, `docs/openapi.json` (generated) |
+| **Owns** | Workspace and build configuration, CI and the layer rules; stewardship of `core/domain` (the contract-PR process, not the content of each module's schemas); the server kernel: entry point, environment validation, bundle verification, plugin order, error mapper, security headers, compute pool, database client and migrator; Docker, Compose and Caddy; the protected preview, T1 pre-staging and promotion |
+| **Paths** | Root configuration files, `.github/`, `infra/`; `backend/src/main.ts` and `backend/src/core/**` (configuration, logger, build info, HTTP app, error mapper, static files, health and meta routes, security headers, rate and text limits, compute pool and worker, the migrate command); `backend/src/modules/index.ts` (the composition root); `backend/bundles.manifest.json`; the database kernel: `database/src/{client.ts, migrate.ts, migrator.ts}`, `database/src/schema/index.ts`, `database/migrations/` (journal and order), `database/init/`, `database/test/schema-contract.test.ts` (contract check 13); `docs/openapi.json` (generated) |
 | **Not here** | Routes and tables of a feature (each module owns its own), accounts, sessions and tenancy ([Identity](./07-identity.md)), jobs and SSE ([Jobs](./08-jobs.md)), release evidence and the eval report ([Evaluation](./15-evaluation.md)) |
 | **Design authority** | [ARCHITECTURE.md](../../ARCHITECTURE.md) A§4.3–§4.7, A§7.1–§7.2, A§7.5, A§7.7, A§12; [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) |
 
@@ -29,8 +29,8 @@
 
 ## 3. Working independently
 
-- **Seams, not shared edits.** After [PLT-08](#plt-08), a module adds a route file, a schema file and a migration without touching another module's files. The only shared lines are one registration line per module in the app factory and in `db/schema/index.ts`.
-- **Migrations in order.** Two modules can add migrations on the same day: rebase on `main` just before merging and regenerate the journal (`pnpm db:generate`) if it conflicts. A migration PR updates the CONTRACTS §9 DDL in the same PR, because contract check 13 compares the two; a new table also raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
+- **Seams, not shared edits.** After [PLT-08](#plt-08), a module adds a route file, a schema file and a migration without touching another module's files. The only shared lines are one registration line per module in `backend/src/modules/index.ts`, `frontend/src/app/routes.tsx` and `database/src/schema/index.ts`.
+- **Migrations in order.** Two modules can add migrations on the same day: rebase on `main` just before merging and regenerate the journal (`pnpm db:generate`) if it conflicts. A migration PR updates the CONTRACTS §9 DDL in the same PR, because contract check 13 compares the two; a new table also raises `TABLE_COUNT` in `database/test/schema-contract.test.ts`.
 - **Generated files.** A route change regenerates `docs/openapi.json` (`pnpm openapi:gen`) in the PR that changes the route; CI fails on drift.
 - **Environments stay boring.** No feature flag is added to switch a module on. A feature becomes reachable only in the slice that adds its entry point, so `main` is always deployable.
 
@@ -39,13 +39,13 @@
 | Slice | Title | Assignee | Estimate | Due | Status | Was |
 |---|---|---|---|---|---|---|
 | [PLT-01](#plt-01) | Monorepo scaffold | E4 | 1.5 h | D1 | landed (Day 1 line) | E4-D1-01 |
-| [PLT-02](#plt-02) | `packages/domain` PR and freeze | E4 | 1.5 h | D1 | landed (Day 1 line) | E4-D1-02 |
+| [PLT-02](#plt-02) | `core/domain` PR and freeze | E4 | 1.5 h | D1 | landed (Day 1 line) | E4-D1-02 |
 | [PLT-03](#plt-03) | CI pipeline | E4 | 1 h | D1 | landed (Day 1 line) | E4-D1-03 |
 | [PLT-04](#plt-04) | Database, Drizzle, migrations and local Compose | E4 | 1.5 h | D1 | landed (Day 1 line) | E4-D1-04 |
 | [PLT-05](#plt-05) | Fastify skeleton and core routes | E4 | 2.5 h | D1 | landed (Day 1 line) | E4-D1-05 |
 | [PLT-06](#plt-06) | Protected preview deployment | E4 | 1.5 h | D1 | landed (Day 1 line) | E4-D1-06 |
 | [PLT-07](#plt-07) | Access requests and bundle manifest | E4 | 0.5 h | D1 | landed (Day 1 line) | E4-D1-07 |
-| [PLT-08](#plt-08) | Module seams: schema files, route registration and migration order | E1 | 0.5 h | D2 | planned | — |
+| [PLT-08](#plt-08) | Layer-first layout and module seams: folders, schema files, route registration and migration order | E1 | 2.5 h | D2 | planned | — |
 | [PLT-09](#plt-09) | `rc-1`, T1 pre-staging and the readiness checklist | E4 | 1.5 h | D5 12:30 | planned | E4-D5A-03 |
 | [PLT-10](#plt-10) | Promotion to T1 | E4 | 1.5 h | D5 19:00 | planned | E4-D5P-01 |
 
@@ -60,37 +60,43 @@
 <a id="code-layout"></a>
 ### Code layout
 
-The server tree as a whole: Platform owns the kernel (entry point, configuration, plugin order, error mapper, security headers, compute pool, database client and migrator), the infrastructure and the deployment; each feature module owns its own routes, services and tables inside it ([ownership by path](./README.md#ownership-by-path)).
+The server and database trees as a whole: Platform owns the kernel (entry point, configuration, plugin order, error mapper, security headers, compute pool, database client and migrator), the infrastructure and the deployment; each feature module owns its own folder under `backend/src/modules/`, its schema file in `database/src/schema/` and its tests ([ownership by path](./README.md#ownership-by-path), [REPO §1](../REPO-AND-STANDARDS.md#1-monorepo-layout)).
 
 ```text
-apps/server/src/
+backend/src/
   main.ts                read config → verify bundles → build the app for ROLE → listen and/or start the runner; --check-config
-  config/env.ts          Zod schema for every variable (REPO-AND-STANDARDS §5) and the startup rules (configuration and startup rules, below)
-  config/bundles.ts      read apps/server/bundles.manifest.json, verify each bundle's SHA-256, expose versions (A§7.7)
-  http/app.ts            Fastify instance and plugin order (request pipeline, below)
-  http/errors.ts         error mapper → envelope and HTTP status (CONTRACTS §4)
-  http/routes/           session, meta, catalog, preview-bundle, projects, versions, engine, scenarios, jobs, sse, readmodels,
-                         traces (incl. prompt), budget, import, search, recordings
-  security/              access.ts (cookie, scope), rate-limit.ts, headers.ts (CSP), text.ts (code-point limits, label sanitising)
-  services/              versions.ts (save transaction, three states), runs.ts (canonical run cache by input hash), basis.ts
-                         (BasisRequest → ScenarioBasis), scenarios.ts (persist ScenarioComputation), samples.ts, diff.ts,
-                         apply.ts (proposal → the single version), proposals.ts, search.ts (scope, coverage, certificate), recordings.ts
-  jobs/                  submit.ts (single insert), dispatcher.ts (outbox → pg-boss), runner.ts (claim, attempt),
-                         ownership.ts (withOwnership, finalise), lease.ts,
-                         sweeper.ts (expired leases, undispatched jobs), boot.ts (reclaim jobs of this host's previous boot),
-                         kinds.ts (kind → pipeline, queue, attempt deadline), deps.ts (PipelineDeps adapter, fenced writes),
-                         checkpoint.ts, events.ts (append with jobs.last_seq), fixture-tags.ts, replay.ts
-  sse/stream.ts          subscribe first, catch up from the durable cursor, re-query on wake-up and heartbeat
-  events/bus.ts          in-memory (ROLE=all) or PostgreSQL LISTEN/NOTIFY (split roles)
-  tracing/               span.ts (open spans inserted synchronously; others batched), ledger.ts (reservations with job and attempt),
-                         prompts.ts (llm_prompts, redacted, 7-day retention), llm-cache.ts (llm_cache port)
-  compute/               pool.ts (Piscina, max(2, cores − 1) threads), worker.ts (loads bundles once per thread), tasks/
-  db/                    schema.ts (Drizzle, CONTRACTS §9), client.ts, migrate.ts, migrations/ (generated SQL, committed)
-  tools/ledger-opening.ts   the one idempotent T1 opening entry (jobs.md: tracing and budget ledger)
-apps/server/seed/        i1.json, b3.json, b4.json, b5.json, b6.json, b10-01.json (sample projects; B.3–B.6 sized offline, knowledge.md: knowledge artefacts)
-apps/server/bundles.manifest.json   generated by `pnpm bundles:manifest`, committed, checked in CI
+  core/                  the kernel, owned by Platform
+    config/env.ts        Zod schema for every variable (REPO-AND-STANDARDS §5) and the startup rules (configuration and startup rules, below)
+    config/bundles.ts    read backend/bundles.manifest.json, verify each bundle's SHA-256, expose versions (A§7.7)
+    http/app.ts          Fastify instance and plugin order (request pipeline, below); registers modules/index.ts
+    http/errors.ts       error mapper → envelope and HTTP status (CONTRACTS §4)
+    http/health.ts       /healthz and /readyz; http/meta.ts serves /api/meta
+    security/            rate-limit.ts, headers.ts (CSP), text.ts (code-point limits, label sanitising)
+    compute/             pool.ts (Piscina, max(2, cores − 1) threads), worker.ts (loads bundles once per thread), tasks/
+    migrate.ts           the migrate command, which runs the database package's migrator
+  modules/               one folder per module: index.ts (the module's Fastify plugin), routes/, services; tests beside the code
+    index.ts             registers every module plugin in request-pipeline order, one line per module
+    identity/            access.ts (cookie, scope), routes/session.ts, then accounts and workspaces (07)
+    catalog/             routes/catalog.ts, routes/preview-bundle.ts (02)
+    editor/              routes/projects.ts, routes/versions.ts, routes/import.ts; versions.ts (save transaction, three states),
+                         diff.ts, apply.ts (proposal → the single version) (04)
+    engine/              routes/engine.ts; runs.ts (canonical run cache by input hash), compute.ts (the pool task) (03)
+    scenarios/           routes/scenarios.ts, routes/search.ts; basis.ts (BasisRequest → ScenarioBasis), scenarios.ts
+                         (persist ScenarioComputation), search.ts (scope, coverage, certificate) (11)
+    jobs/                runner, queue, SSE, event bus, tracing and ledger (jobs.md: code layout); proposals.ts, recordings.ts,
+                         routes/ for jobs, sse, readmodels, traces (incl. prompt), budget and recordings (08)
+    knowledge/           routes/findings.ts (06)
+    onboarding/          samples.ts, then the onboarding state (14)
+    collab/              the Hocuspocus sync server and its persistence (12); in M1 also admin/, accounts/, ops/,
+                         requirements/, approaches/, community/ and ai-provider/ (16–22), each with the same shape
+backend/bundles.manifest.json   generated by `pnpm bundles:manifest`, committed, checked in CI
+database/src/            client.ts, migrate.ts and migrator.ts (Platform), tenant.ts (withTenant, withSystem; Identity),
+                         schema/<module>.ts re-exported by schema/index.ts (Drizzle, CONTRACTS §9)
+database/migrations/     generated SQL, committed; one migration per pull request
+database/seed/           i1.json, b3.json, b4.json, b5.json, b6.json, b10-01.json (sample projects; B.3–B.6 sized offline, knowledge.md: knowledge artefacts)
+database/init/           database roles for the application and for migrations
 infra/                   Dockerfile, docker-compose.yml, docker-compose.dev.yml, docker-compose.preview.yml, docker-compose.t1.yml,
-                         compose.env.example (interpolation keys only, placeholders), Caddyfile, Caddyfile.t1, initdb/, backup.sh,
+                         compose.env.example (interpolation keys only, placeholders), Caddyfile, Caddyfile.t1, backup.sh,
                          smoke.sh (image smoke test)
 docs/                    private local site, architecture and implementation guides; reviewed openapi.json and reference/ later
 evidence/                private, excluded from Git: daily/, release/ (access, cutover, trials and submission records), eval/
@@ -114,7 +120,7 @@ Set `trustProxy: true` only when `APP_ENV` is `preview` or `crest`, where Caddy 
 
 | Limit | Rule | Implementation |
 |---|---|---|
-| Login | 5 failed `POST /api/session` per IP per 10 minutes → `429 E_RATE_LIMITED` with `Retry-After` | Custom failure counter in `security/rate-limit.ts` (successes do not count) |
+| Login | 5 failed `POST /api/session` per IP per 10 minutes → `429 E_RATE_LIMITED` with `Retry-After` | Custom failure counter in `backend/src/core/security/rate-limit.ts` (successes do not count) |
 | LLM job creation | 10 per 10 minutes per session **and** per IP (A§12.1) | Custom sliding window keyed `s:<sid>` and `ip:<addr>`; both must pass |
 | General API | 300 requests per minute per session, excluding SSE streams and health checks [GD-16] | `@fastify/rate-limit` keyed by `sid` |
 | Concurrency | At most 2 LLM-using jobs and 4 `alternatives` jobs running per process (A§7.4) | Worker concurrency of the two queues ([Jobs: job system](./08-jobs.md#job-system)) |
@@ -141,13 +147,13 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 - **Loading.** Each thread loads the bundles once, from the committed data built into the server bundle (`@systemcraft/catalog/data` is imported statically, so the image carries it with the code), and verifies them against the manifest passed in `workerData`. Tasks receive only inputs, never bundles.
 - **Tasks.** `evaluate` (2 s), `sizeAll` (5 s), `scenarioSet` (5 s), `enumerate` (bounded by the job deadline; candidate events stream over a transferred `MessagePort`).
 - **Timeouts.** Enforced with an `AbortSignal` passed to `pool.run`; an aborted task's thread is replaced.
-- **Development.** Workers load through the same `tsx` loader (`execArgv: ['--import', <tsx resolved from apps/server>]`, so any working directory works); the image uses compiled `dist/compute/worker.js`.
-- **Startup.** `config/bundles.ts` reads `bundles.manifest.json`, recomputes each bundle digest with E1's `loadBundles`, and exits with code 1 on any mismatch or missing bundle (`E_BUNDLE_MISSING`). It takes `palettePrices` from `loadBundles` (tiered rows at the default tier × 730 h via `PricingProvider`, usage-priced rows labelled; CONTRACTS §3.2 and §5.3 `PalettePrice`) and exposes versions and digests at `/api/meta`.
+- **Development.** Workers load through the same `tsx` loader (`execArgv: ['--import', <tsx resolved from backend>]`, so any working directory works); the image uses compiled `dist/core/compute/worker.js`.
+- **Startup.** `backend/src/core/config/bundles.ts` reads `bundles.manifest.json`, recomputes each bundle digest with E1's `loadBundles`, and exits with code 1 on any mismatch or missing bundle (`E_BUNDLE_MISSING`). It takes `palettePrices` from `loadBundles` (tiered rows at the default tier × 730 h via `PricingProvider`, usage-priced rows labelled; CONTRACTS §3.2 and §5.3 `PalettePrice`) and exposes versions and digests at `/api/meta`.
 
 <a id="configuration-and-startup-rules"></a>
 ### Configuration and startup rules (A§4.7)
 
-`config/env.ts` parses the variables in [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) §5 with Zod and enforces these rules before anything listens. A violation prints the rule and exits with code 1. Values are never printed.
+`backend/src/core/config/env.ts` parses the variables in [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) §5 with Zod and enforces these rules before anything listens. A violation prints the rule and exits with code 1. Values are never printed.
 
 | `APP_ENV` | `LLM_TRANSPORT` | Gateway variables (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `MODEL_ROUTES`, `NODE_EXTRA_CA_CERTS`) | `JUDGE_ACCESS_CODE` | `LLM_BUDGET_USD` |
 |---|---|---|---|---|
@@ -158,7 +164,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 
 - **Other checks.** `ROLE ∈ {all, api, worker}`. `SESSION_SECRET` must decode to 32 bytes. `APP_ACCESS_CODE` must be 8–128 characters; use ≥ 20 random characters on preview and T1. `DATABASE_URL` must be reachable. `HOST_ID`, if set, must be a slug; it defaults to the hostname and forms the lease owner with a per-boot random ID ([Jobs: job system](./08-jobs.md#job-system)).
 - **CA bundle.** `NODE_EXTRA_CA_CERTS` is read by Node at process start, so it must be in the container environment, not set at runtime. TLS verification is never disabled.
-- **Migrations** run only as an explicit step, `node dist/db/migrate.js` (`pnpm db:migrate` locally) [GD-19]. The server never migrates on start; `/readyz` reports `migrations pending` with a 503, or `migrations drifted` when an applied migration's committed file has changed or gone, which the migrator also refuses to run past (errata 2026-12-21).
+- **Migrations** run only as an explicit step, `node dist/core/migrate.js` (`pnpm db:migrate` locally) [GD-19]. The server never migrates on start; `/readyz` reports `migrations pending` with a 503, or `migrations drifted` when an applied migration's committed file has changed or gone, which the migrator also refuses to run past (errata 2026-12-21).
 - **Readiness on `crest`.** `/readyz` also reports `ledgerOpening` and stays `503` until the opening row exists. It never depends on the gateway: if model discovery fails, the server stays ready with `routesVerified: false` (`null` only in simulated mode), and only AI jobs are blocked ([LLM: client specification](./09-llm.md#llm-client-specification), errata 2026-12-19). Caddy is started only after `/readyz` is green ([PLT-10](#plt-10)), so no request can arrive while the balance is understated.
 - **`--check-config`.** `node dist/main.js --check-config` validates the environment, the bundles and `rates.json` (printing each routed model's bound source: `billing_bound`, `hard_caps` or `none`) and exits without listening. It is cutover step 3 and part of the image smoke test.
 
@@ -179,12 +185,12 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   Push before 10:00 so everyone branches from it.
 - **Acceptance.**
   - On a clean clone, `npm install -g pnpm@<pinned version> && pnpm install --frozen-lockfile && pnpm build && pnpm test && pnpm lint` passes in under 3 minutes. Corepack is not assumed: Node 25 and later no longer bundle it (GD-23), so local, CI and Docker all install the pinned pnpm explicitly.
-  - A scratch commit importing `openai` in `packages/engine` fails `pnpm lint:layers`.
-  - `Math.random()` in `packages/engine` fails `pnpm lint`.
+  - A scratch commit importing `openai` in `core/engine` fails `pnpm lint:layers`.
+  - `Math.random()` in `core/engine` fails `pnpm lint`.
 
 <a id="plt-02"></a>
 <a id="e4-d1-02"></a>
-### PLT-02 · `packages/domain` PR and freeze (1.5 h, 09:30–12:00)
+### PLT-02 · `core/domain` PR and freeze (1.5 h, 09:30–12:00)
 
 *Was E4-D1-02 · assignee E4 · landed on the Day 1 line*
 
@@ -192,10 +198,10 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   - the error-code registry (§4) and typed `AppError` codes;
   - JSON Pointer helpers;
   - text helpers: code-point length via `[...s].length`, so non-BMP characters count once; label sanitiser with NFC, control characters removed and whitespace collapsed;
-  - the GD-11 ID prefixes and pattern (generation lives in `apps/server`, because it needs `crypto`);
+  - the GD-11 ID prefixes and pattern (generation lives in `backend`, because it needs `crypto`);
   - the LLM task schemas authored by E3 (A§4.4).
 
-  Add fixtures in `packages/domain/fixtures/`: the I1 document, E3's I1 result and scenario fixtures (reviewed by E1), and E3's sample job outputs. Request reviews per section: E1 §3.1–§3.5, E3 §3.6–§3.8 and the LLM schemas, E2 the §5 response shapes. Merge and tag `contracts-v1` at 12:00, version `1.0.0`.
+  Add fixtures in `core/domain/fixtures/`: the I1 document, E3's I1 result and scenario fixtures (reviewed by E1), and E3's sample job outputs. Request reviews per section: E1 §3.1–§3.5, E3 §3.6–§3.8 and the LLM schemas, E2 the §5 response shapes. Merge and tag `contracts-v1` at 12:00, version `1.0.0`.
 - **Toolchain decision (GD-23, at the freeze).**
   - **Preferred:** Zod 4 with its native `z.toJSONSchema()`; the `zod-to-json-schema` package is deprecated.
   - **Otherwise:** if the leads do not approve Zod 4 at the freeze, pin Zod 3 and `zod-to-json-schema` per A§4.9 and verify both.
@@ -223,14 +229,14 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   8. `pnpm audit --prod --audit-level high`: reported on pull requests, blocking on release tags [GD-15].
   9. **Image smoke test** (`infra/smoke.sh`, on `main` and release tags). Build the image, then `docker save` and `docker load` it on the runner, so the packaging round trip is tested. Then, from the **runtime image**:
      - `node dist/main.js --check-config` with a preview-shaped env;
-     - `node dist/db/migrate.js` against a fresh PostgreSQL;
+     - `node dist/core/migrate.js` against a fresh PostgreSQL;
      - start the app and check `/healthz` and `/readyz`;
      - fetch the static `index.html`;
      - an engine run through the API, which exercises a worker thread;
      - a fixture job through to `done`, which exercises the fixture lookup (enabled on D3, when the job runner lands);
      - each CLI entry point (`ledger-opening --help`, `migrate`, `--check-config`).
 
-  On `main`, also deploy the preview ([PLT-06](#plt-06)). Branch protection: required checks, one approving review, and CODEOWNERS for `packages/domain`, `packages/engine` and `tools/eval/golden`.
+  On `main`, also deploy the preview ([PLT-06](#plt-06)). Branch protection: required checks, one approving review, and CODEOWNERS for `core/domain`, `core/engine` and `tools/eval/golden`.
 - **Acceptance.** A clean run finishes in under 10 minutes; the image job runs in parallel. A pull request with a layer violation, a failing test or a stale `docs/openapi.json` cannot merge.
 
 <a id="plt-04"></a>
@@ -240,15 +246,15 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 *Was E4-D1-04 · assignee E4 · landed on the Day 1 line*
 
 - **What.**
-  - `db/schema.ts`: all 20 tables in [CONTRACTS.md](../CONTRACTS.md) §9, including the jobs outbox and fencing fields, `proposals`, `search_records`, `replay_recordings`, `llm_prompts`, `gateway_keys` and the unique opening index on `budget_ledger`. Add the back-reference from jobs only after both tables exist.
-  - `drizzle-kit generate` → `migrations/0000_init.sql`, committed. **Until a persistent database applies it**, a schema change regenerates `0000_init.sql` and its `meta/` in place (delete `src/db/migrations/`, then run `pnpm db:generate --name init`); the contract review of 2026-12-21 did so, because only throwaway CI and test schemas had applied it. After that, every change is a new migration (`0001_…`).
-  - `db/migrate.ts`: applies pending migrations under an advisory lock, so two migrators never race. It compares each applied migration's stored hash with the committed file and refuses to run (`migrations drifted`) when one has changed or disappeared, because an edited migration is never re-applied (errata 2026-12-21).
+  - `database/src/schema/`: all 20 tables in [CONTRACTS.md](../CONTRACTS.md) §9, including the jobs outbox and fencing fields, `proposals`, `search_records`, `replay_recordings`, `llm_prompts`, `gateway_keys` and the unique opening index on `budget_ledger`. Add the back-reference from jobs only after both tables exist.
+  - `drizzle-kit generate` → `database/migrations/0000_init.sql`, committed. **Until a persistent database applies it**, a schema change regenerates `0000_init.sql` and its `meta/` in place (delete `database/migrations/`, then run `pnpm db:generate --name init`); the contract review of 2026-12-21 did so, because only throwaway CI and test schemas had applied it. After that, every change is a new migration (`0001_…`).
+  - `database/src/migrate.ts`: applies pending migrations under an advisory lock, so two migrators never race. It compares each applied migration's stored hash with the committed file and refuses to run (`migrations drifted`) when one has changed or disappeared, because an edited migration is never re-applied (errata 2026-12-21).
   - `infra/docker-compose.yml` (base, no published ports):
     - `db`: `postgres:16` with a `pg_isready` health check and a named volume;
     - `migrate`: a one-off service;
     - `app`.
   - `infra/docker-compose.dev.yml`: publishes `db` on `127.0.0.1:5432` (and `app` on `127.0.0.1:3000` under profile `app`) for laptops ([REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) §10).
-  - An `infra/initdb/` script that creates role `systemcraft` (NOSUPERUSER, NOCREATEDB, NOCREATEROLE) owning database `systemcraft`.
+  - An `database/init/` script that creates role `systemcraft` (NOSUPERUSER, NOCREATEDB, NOCREATEROLE) owning database `systemcraft`.
   - A test helper `withTestDb()` that creates a fresh schema per test file and drops it afterwards.
 - **Acceptance.**
   - `pnpm db:up && pnpm db:migrate` creates every table, and a second run is a no-op.
@@ -261,18 +267,18 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 *Was E4-D1-05 · assignee E4 · landed on the Day 1 line*
 
 - **What.**
-  - **Foundations.** `http/app.ts` with the §3.1 order; config and startup rules ([configuration and startup rules](#configuration-and-startup-rules)); bundle verification ([compute pool and bundles](#compute-pool-and-bundles), using E1's stub bundles until D2); the Piscina pool with the `evaluate` task.
+  - **Foundations.** `backend/src/core/http/app.ts` with the §3.1 order; config and startup rules ([configuration and startup rules](#configuration-and-startup-rules)); bundle verification ([compute pool and bundles](#compute-pool-and-bundles), using E1's stub bundles until D2); the Piscina pool with the `evaluate` task.
   - **Routes.**
     - [CONTRACTS.md](../CONTRACTS.md) §5.1 session and §5.2 health and meta.
     - §5.3 catalog (ETag = SHA-256 of its canonical body, CONTRACTS §2, errata 2026-12-21; with the derived `selectable` flag), capacity, latency, pricing, reference (assumptions and registries now, E1's formula list when it lands), cards and `GET /api/preview-bundle`.
-    - §5.4 projects: blank, and `sample: "I1"` from `packages/domain/fixtures/doc.i1.json`. The other samples return `422 E_VALIDATION` until [ONB-02](./14-onboarding.md#onb-02). The list returns only the caller's scope, ordered by `(updatedAt DESC, projectId DESC)` with keyset paging (`cursor`, `limit`, `next`), and `PATCH /api/projects/:id` renames (errata 2026-12-19). Every save, head move and rename sets `projects.updated_at`.
+    - §5.4 projects: blank, and `sample: "I1"` from `core/domain/fixtures/doc.i1.json`. The other samples return `422 E_VALIDATION` until [ONB-02](./14-onboarding.md#onb-02). The list returns only the caller's scope, ordered by `(updatedAt DESC, projectId DESC)` with keyset paging (`cursor`, `limit`, `next`), and `PATCH /api/projects/:id` renames (errata 2026-12-19). Every save, head move and rename sets `projects.updated_at`.
     - §5.5 versions: the save transaction from §3.3 (three states, `clientRev` echo, `inputOrigins`, preview spans with gap markers), list, get (state resolved through the input hash), diff and head (with the requirement pointer).
     - §5.6 engine runs and derivations.
   - **Tooling.**
     - pino with the redaction list in [REPO-AND-STANDARDS.md](../REPO-AND-STANDARDS.md) §9;
     - `@fastify/swagger`, and `pnpm openapi:gen` writing `docs/openapi.json`;
     - static SPA serving, where a non-`/api` GET falls back to `index.html`, with the §3.1 headers;
-    - `fixtures/api/*.json`, one sample per response shape for E2's mocks, parsed in the contracts job.
+    - `core/domain/fixtures/api/*.json`, one sample per response shape for E2's mocks, parsed in the contracts job.
 - **Tests** (`app.inject()` against a real database):
   - right and wrong access codes; a sixth failure → 429; a foreign project → 404;
   - **projects:** a rename → 200 with no new version and unchanged hashes; a 61-code-point name → 422 `E_TEXT_LIMIT`; renaming a sample or a foreign project → 404; after a save in project A, A is first in the list; 120 projects page as 50, 50 and 20 in `(updatedAt, projectId)` order with no gaps, and a malformed cursor → 400;
@@ -333,17 +339,31 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 
        If (b) is granted, add `LLM_API_KEY_DEMO` to T1's `app.env` (REPO §5).
   - **Tracking.** Track each request in `evidence/release/ACCESS.md`: request, date, owner, status and next follow-up.
-  - **Manifest.** `pnpm bundles:manifest` writes `apps/server/bundles.manifest.json` (`BundleManifest`), and a CI step fails if it is stale.
+  - **Manifest.** `pnpm bundles:manifest` writes `backend/bundles.manifest.json` (`BundleManifest`), and a CI step fails if it is stale.
 - **Acceptance.** Requests sent by 10:30 with a follow-up time; the server verifies the manifest at start.
 
 <a id="plt-08"></a>
-### PLT-08 · Module seams: schema files, route registration and migration order (0.5 h)
+### PLT-08 · Layer-first layout and module seams: folders, schema files, route registration and migration order (2.5 h)
 
 *New in the module-wise plan · assignee E1 · due D2*
 
-- **Why.** Module PRs must not collide on shared files. Today one `db/schema.ts` holds all 20 tables and one app factory registers every route, so two modules adding a table or a route on the same day conflict in the same lines.
-- **What.**
-  - **Schema files per module.** Split `apps/server/src/db/schema.ts` into `db/schema/<module>.ts`, re-exported by `db/schema/index.ts`. Tables do not change:
+- **Why.** From D2 every slice writes its code directly into its module's folders in the layer-first layout ([REPO §1](../REPO-AND-STANDARDS.md#1-monorepo-layout)), and module PRs must not collide on shared files. Today the scaffold and the Day 1 code still use the old top-level folders, one schema file holds all 20 tables, and one app factory registers every route.
+- **What.** One pull request, merged right after the Day 1 line lands on `main` and before any D2 branch starts. Move files with `git mv`, so each keeps its history:
+
+  <!-- paths:keep -->
+  | Today | Moves to |
+  |---|---|
+  | `apps/web` | `frontend` (package `@systemcraft/web`): `src/app/`, `src/shared/{api, store, ui}/`, `src/workers/` and `src/features/<module>/` |
+  | `apps/server` | `backend` (package `@systemcraft/server`): `src/main.ts`, the kernel in `src/core/`, and `src/modules/<module>/` for routes and services |
+  | `apps/server/src/db`, `apps/server/seed`, `infra/initdb` | `database` (new package `@systemcraft/db`): `src/`, `migrations/`, `seed/`, `init/` |
+  | `packages/{domain, catalog, knowledge, engine, quality, optimizer, scenarios, collab}` | `core/<name>` |
+  | `packages/llm`, `packages/ai`, `fixtures/llm` | `ai/llm`, `ai/pipelines` (still `@systemcraft/ai`), `ai/fixtures` |
+  | `fixtures/api` | `core/domain/fixtures/api` |
+  | `e2e` | `tests/e2e` |
+  <!-- /paths:keep -->
+
+  - **Package names stay**, so no import between packages changes. Inside the apps, add the `@/` alias (Vite and `tsconfig`) for `frontend/src/` and the subpath imports `#core/*` and `#modules/*` in `backend/package.json`, so moved files keep short imports.
+  - **Schema files per module.** Split the single schema file into `database/src/schema/<module>.ts`, re-exported by `database/src/schema/index.ts`. Tables do not change:
 
     | File | Tables |
     |---|---|
@@ -353,15 +373,18 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
     | `jobs.ts` | `jobs`, `job_events`, `proposals`, `advisor_threads`, `advisor_messages`, `reports`, `trace_spans`, `replay_recordings`, `llm_cache`, `llm_prompts`, `budget_ledger`, `gateway_keys` |
     | `knowledge.ts` | `findings` |
 
-  - **Route registration.** `http/routes/index.ts` exports one Fastify plugin per module, and the app factory registers them in the order of the [request pipeline](#request-pipeline). Adding a route touches the module's own route file only; a new module adds one line.
-  - **Web routes.** `apps/web/src/app/routes.tsx` composes the route arrays that each module's folder exports, one line per module.
-  - **Migration order.** One migration per PR. Rebase on `main` just before merging; if `db/migrations/meta/_journal.json` conflicts, drop the local migration, regenerate it with `pnpm db:generate`, update the CONTRACTS §9 DDL in the same PR and rerun contract check 13.
-  - **Code owners.** Check that `.github/CODEOWNERS`, already organised by module ([REPO §6](../REPO-AND-STANDARDS.md#6-git-workflow-and-commit-conventions)), matches the new schema and route files. E4 replaces the username placeholders before enabling branch protection.
-- **Who.** E1 takes this slice in the D2 hours freed when [ENG-07](./03-engine.md#eng-07) (latency) was pulled into Day 1; E4 reviews it as the module owner.
+  - **Route registration.** `backend/src/modules/index.ts` registers one Fastify plugin per module, each exported by `backend/src/modules/<module>/index.ts`, in the order of the [request pipeline](#request-pipeline). Adding a route touches the module's own folder only; a new module adds one line.
+  - **Web routes.** `frontend/src/app/routes.tsx` composes the route arrays that each `frontend/src/features/<module>/index.ts` exports, one line per module.
+  - **Configuration.** `pnpm-workspace.yaml`, `vitest.config.ts` (one project per package, named after the package), `.dependency-cruiser.cjs` (the layer and boundary rules of [REPO §3](../REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)), `eslint.config.js` (the deterministic globs), `tsconfig` files, the Dockerfile and Compose mounts, the `tsup` and `drizzle-kit` configs, root scripts, CI and the tests that name paths.
+  - **Migration order.** One migration per PR in `database/migrations/`. Rebase on `main` just before merging; if `database/migrations/meta/_journal.json` conflicts, drop the local migration, regenerate it with `pnpm db:generate`, update the CONTRACTS §9 DDL in the same PR and rerun contract check 13.
+  - **Code owners.** `.github/CODEOWNERS` already follows this layout ([REPO §6](../REPO-AND-STANDARDS.md#6-git-workflow-and-commit-conventions)). E4 replaces the username placeholders before enabling branch protection.
+- **Who.** E1 takes this slice in the D2 hours freed when [ENG-07](./03-engine.md#eng-07) (latency) was pulled into Day 1; E4 reviews it as the module owner, and E2 reviews the `frontend/` part.
 - **Acceptance.**
-  - `pnpm db:generate` produces no migration after the split, and contract check 13 passes unchanged.
-  - `pnpm openapi:gen --check` reports no drift, and every existing route and web test passes unchanged.
-  - A scratch route added for the review touches only its own file and one registration line.
+  - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm lint:layers`, `pnpm test` and `pnpm test:e2e` pass, and no test changes except for the paths it names.
+  - `pnpm db:generate` produces no migration after the move and split, and contract check 13 passes unchanged.
+  - `pnpm openapi:gen --check` reports no drift, and the image builds and passes the smoke test.
+  - `git log --follow` shows the history of moved files, and no file is left in the old top-level folders.
+  - A scratch route and a scratch screen added for the review each touch only their module's folder and one registration line.
 
 <a id="plt-09"></a>
 <a id="e4-d5a-03"></a>
@@ -387,7 +410,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   | 3 | Image transfer path: registry reachable from T1, or a `docker save` tarball through an approved channel | Image ID after load equals RC-1 [GD-20] |
   | 4 | TLS ingress approved: organiser hostname and certificate, or an approved alternative; `infra/Caddyfile.t1` prepared | `curl -v` from a team machine over the VPN |
   | 5 | Judge route reachable through the approved path | Test from the route the judges will use, if the organisers allow it |
-  | 6 | Gateway details: base URL, key delivered through the approved channel, CA bundle, and `MODEL_ROUTES` from route qualification ([LLM-04](./09-llm.md#llm-04)), every routed model present in `GET /v1/models`. `packages/llm/config/rates.json` in rc-1 (CONTRACTS `RatesCard`; errata 2026-12-19): for every routed primary and fallback: **sourced `rate` AND (organiser-confirmed `billingBound` OR confirmed `hardCaps`)**. The billing bound needs `overheadTokens`, `maxAttempts` and `servedBy`, with a rate for every served model; hard caps need `failClosed: true` and a cap that fits the call's class. Confirmed rates alone don't pass; without a bound, paid calls stay held (`E_RATES_UNCONFIRMED`). `--check-config` prints each routed model's bound source (`billing_bound`, `hard_caps` or `none`) | Probe report (E3) and organiser confirmation |
+  | 6 | Gateway details: base URL, key delivered through the approved channel, CA bundle, and `MODEL_ROUTES` from route qualification ([LLM-04](./09-llm.md#llm-04)), every routed model present in `GET /v1/models`. `ai/llm/config/rates.json` in rc-1 (CONTRACTS `RatesCard`; errata 2026-12-19): for every routed primary and fallback: **sourced `rate` AND (organiser-confirmed `billingBound` OR confirmed `hardCaps`)**. The billing bound needs `overheadTokens`, `maxAttempts` and `servedBy`, with a rate for every served model; hard caps need `failClosed: true` and a cap that fits the call's class. Confirmed rates alone don't pass; without a bound, paid calls stay held (`E_RATES_UNCONFIRMED`). `--check-config` prints each routed model's bound source (`billing_bound`, `hard_caps` or `none`) | Probe report (E3) and organiser confirmation |
   | 7 | T1 env files complete, mode 600, outside the repository: `app.env` (`APP_ENV=crest`, `LLM_TRANSPORT=direct`, gateway variables, new T1-only `APP_ACCESS_CODE`, `JUDGE_ACCESS_CODE`, `SESSION_SECRET`, `DATABASE_URL`, `LLM_BUDGET_USD=10`, `HOST_ID`) and `compose.env` (`SITE_ADDRESS`, image tag) | `--check-config` passes on T1; `docker compose --env-file /srv/systemcraft/compose.env … config` shows the interpolated `SITE_ADDRESS` |
   | 8 | Opening balance prepared: the probe's settled charges plus outstanding reservations, or the full $1.00 as `unknown` | The `ledger-opening` command line written in `T1-CUTOVER.md` |
   | 9 | Private PostgreSQL on T1 with a volume and a restricted backup directory | `pg_isready` inside the Compose network only |
@@ -417,7 +440,7 @@ $DC run --rm app node dist/main.js --check-config
 # 4. migrate
 $DC run --rm migrate
 # 5. the one idempotent opening balance; a second run prints the existing row and inserts nothing
-$DC run --rm app node dist/tools/ledger-opening.js --micro-usd <n> --status settled|unknown --source <probe report ref>
+$DC run --rm app node dist/modules/jobs/ledger-opening.js --micro-usd <n> --status settled|unknown --source <probe report ref>
 # 6. start the app only, then wait for readiness on the internal network (ledgerOpening must be "ok")
 $DC up -d app
 $DC exec app node -e "fetch('http://localhost:3000/readyz').then(r=>r.json()).then(j=>{console.log(j);process.exit(j.status==='ready'?0:1)})"

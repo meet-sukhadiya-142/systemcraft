@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The `ROLE=worker` deployment, job classes and graceful shutdown; fair dispatch and admission control; the provider limiter and circuit breaker; Prometheus metrics, the admin job monitor and alerts; the load-test suite and capacity report; backups, the restore drill and migration checks; dependency and image scanning |
-| **Paths** | `apps/server/src/ops/**` (metrics, heartbeats, job monitor routes), the dispatcher in `apps/server/src/jobs/dispatch/` (with [Jobs](./08-jobs.md)), the limiter in `packages/llm/src/limiter/` (with [LLM](./09-llm.md)), `tools/load/**`, `infra/backup/**`, CI scanning jobs |
+| **Paths** | `backend/src/modules/ops/**` (metrics, heartbeats, job-monitor routes), the dispatcher in `backend/src/modules/jobs/dispatch/` (with [Jobs](./08-jobs.md)), the limiter in `ai/llm/src/limiter/` (with [LLM](./09-llm.md)), `tests/load/**`, `infra/backup/**`, CI scanning jobs |
 | **Not here** | Job semantics, leases and events ([Jobs](./08-jobs.md)); the LLM client itself ([LLM](./09-llm.md)); the settings that hold every limit ([Administration](./16-administration.md)) |
 | **Design authority** | D-42 and D-43 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §12](../../PLATFORM-ARCHITECTURE.md#12-background-jobs-and-burst-handling), [§17](../../PLATFORM-ARCHITECTURE.md#17-deployment-scaling-and-capacity) and [§18](../../PLATFORM-ARCHITECTURE.md#18-production-readiness) |
 
@@ -144,7 +144,7 @@
 *Proposed for platform milestone M1 · assignee E3*
 
 - **What.**
-  - The limiter tables and `limiter.acquire` / `release` around every gateway attempt, inside `packages/llm`: key-wide limits first, then per-model limits.
+  - The limiter tables and `limiter.acquire` / `release` around every gateway attempt, inside `ai/llm`: key-wide limits first, then per-model limits.
   - Provider `429` and `Retry-After` handling: defer the job (`Running → Queued` with `not_before`, lease released, checkpoints kept, no attempt consumed), counting `deferred_ms` up to 10 minutes, then `E_GATEWAY_UNAVAILABLE`.
   - The circuit breaker, with its state in metrics and the admin monitor.
 - **Tests.**

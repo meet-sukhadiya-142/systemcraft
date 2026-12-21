@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | `tools/eval` (golden, B4, B5, B8, B10, suites, statistics, report), the oracle spreadsheet and its log, `--suite all` and the release gates, the judge-path end-to-end suite, performance and accessibility measurement, T-06 reconciliation, spend reconciliation for the report, rehearsals, the eval report, the one-page note, recordings, backups and the submission |
-| **Paths** | `tools/eval/**` (`tools/eval/golden/` changes only through the oracle author), `e2e/judge-path*.spec.ts`, `e2e/perf/`, `docs/systemcraft-architecture-note.pdf` (printed from `docs/index.html#note`), `evidence/` (local only, never committed) |
+| **Paths** | `tools/eval/**` (`tools/eval/golden/` changes only through the oracle author), `tests/e2e/judge-path*.spec.ts`, `tests/e2e/perf/`, `docs/systemcraft-architecture-note.pdf` (printed from `docs/index.html#note`), `evidence/` (local only, never committed) |
 | **Not here** | Each module's own unit, property and feature end-to-end tests (they ship with the module's slices) |
 | **Design authority** | A§2 (quality assurance), A§13, A§15; [INTEGRATION-AND-TESTING.md](../INTEGRATION-AND-TESTING.md); [RISKS-AND-DELIVERY.md](../RISKS-AND-DELIVERY.md) §5 |
 

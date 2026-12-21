@@ -8,7 +8,7 @@
 
 ## Contracts and fixtures
 
-<!-- The contracts this slice consumes or provides (CONTRACTS §…), and the fixture it was built against if the producer is not on `main` yet. Write "contract PR" if this changes `packages/domain`. -->
+<!-- The contracts this slice consumes or provides (CONTRACTS §…), and the fixture it was built against if the producer is not on `main` yet. Write "contract PR" if this changes `core/domain`. -->
 
 ## Tests run
 
@@ -33,4 +33,4 @@
 - [ ] One slice in one module, under about 400 changed lines (not counting generated files, fixtures and the lockfile)
 - [ ] The slice's status is updated in its module guide, and `AGENTS.md` and the affected guides are updated for any change to commands, paths, setup or scope
 - [ ] No secrets, `.env` files or gateway details committed
-- [ ] `contract-change` label added if `packages/domain` changed after `contracts-v1`, with only domain, fixtures and CONTRACTS.md in this PR
+- [ ] `contract-change` label added if `core/domain` changed after `contracts-v1`, with only domain, fixtures and CONTRACTS.md in this PR

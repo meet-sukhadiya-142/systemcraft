@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | Approach sets and the `approaches` job; pattern-set selection; the trade-off matrix and its recommendation; the comparison and apply screens; optimisation of shared versions (an entry point to the existing Architect); the lineage view |
-| **Paths** | `packages/ai/src/pipelines/approaches.ts`, `packages/knowledge/src/patterns/select.ts` (`selectPatternSets`, with [Knowledge](./06-knowledge.md)), `packages/scenarios/src/approach-matrix.ts` (`approachMatrix`, with [Scenarios](./11-scenarios.md)), `apps/server/src/approaches/**`, `apps/server/src/db/schema/approaches.ts`, `packages/domain/src/schemas/approaches.ts` (through contract PRs), `apps/web/src/approaches/**` |
+| **Paths** | `ai/pipelines/src/pipelines/approaches.ts`, `core/knowledge/src/patterns/select.ts` (`selectPatternSets`, with [Knowledge](./06-knowledge.md)), `core/scenarios/src/approach-matrix.ts` (`approachMatrix`, with [Scenarios](./11-scenarios.md)), `backend/src/modules/approaches/**`, `database/src/schema/approaches.ts`, `core/domain/src/schemas/approaches.ts` (through contract PRs), `frontend/src/features/approaches/**` |
 | **Not here** | The draft pipeline's steps themselves ([AI assistant](./10-ai-assistant.md)); the Architect search and certificates ([AI decisions](./13-ai-decisions.md), [Scenarios](./11-scenarios.md)); requirement documents and questions ([Requirements](./19-requirements.md)); queue fairness ([Operations](./18-operations.md)) |
 | **Design authority** | D-39 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §7](../../PLATFORM-ARCHITECTURE.md#7-ai-architecture-generation) and [§8](../../PLATFORM-ARCHITECTURE.md#8-architecture-optimisation); A§10.5 step L; [CONTRACTS §12](../CONTRACTS.md#12-proposed-contracts-platform-milestone-m1) |
 
@@ -113,7 +113,7 @@
 
 *Proposed for platform milestone M1 · assignee E1*
 
-- **What.** `selectPatternSets` in `packages/knowledge` (pure, layer rules unchanged), with the decisive dimensions and the "fewer than requested" reason.
+- **What.** `selectPatternSets` in `core/knowledge` (pure, layer rules unchanged), with the decisive dimensions and the "fewer than requested" reason.
 - **Tests.**
   - Reference requirements (I1, flash-sale, B.4) give stable, distinct sets.
   - Ties break by stable ID.
@@ -143,7 +143,7 @@
 *Proposed for platform milestone M1 · assignee E1*
 
 - **What.**
-  - `approachMatrix` in `packages/scenarios` (pure): every dimension as a claim with its pointer, dominance, and `compare()` (§9.7) over the produced approaches.
+  - `approachMatrix` in `core/scenarios` (pure): every dimension as a claim with its pointer, dominance, and `compare()` (§9.7) over the produced approaches.
   - Explanation inputs: claim catalogue entries only.
 - **Tests.**
   - Golden matrices for the reference requirements.

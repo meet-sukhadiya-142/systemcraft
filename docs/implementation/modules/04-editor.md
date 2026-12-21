@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | The SPA shell and routes, the shared UI kit (`ui/`), the API client, the store (document, selection, view, sync and job pins), canvas, palette, inspector and workload bar; projects, versions, history, diff and head; requirement revisions through the project routes; exports and import |
-| **Paths** | `apps/web/src/{app/, api/, store/, canvas/, palette/, inspector/, workload/, export/, ui/}`; `apps/server/src/{services/versions.ts, services/projects.ts, services/project-rows.ts, services/diff.ts, services/apply.ts, http/routes/projects.ts, http/routes/versions.ts, http/routes/import.ts}` |
+| **Owns** | The SPA shell and routes, the shared UI kit (`frontend/src/shared/ui/`), the API client, the store (document, selection, view, sync and job pins), canvas, palette, inspector and workload bar; projects, versions, history, diff and head; requirement revisions through the project routes; exports and import |
+| **Paths** | `frontend/src/app/` (shell, providers, route composition), `frontend/src/shared/{api, store, ui}/`, `frontend/src/features/editor/**` (canvas, palette, inspector, workload, export); `backend/src/modules/editor/**` (projects, versions, diff, import, apply), `database/src/schema/editor.ts` |
 | **Not here** | Health colours, panels and the run inspector ([Results](./05-results.md)); scenario and compare screens ([Scenarios](./11-scenarios.md)); AI panels ([AI assistant](./10-ai-assistant.md), [AI decisions](./13-ai-decisions.md)); live co-editing and presence ([Collaboration](./12-collaboration.md)); the start screen, samples and first-run guidance ([Onboarding](./14-onboarding.md)); sign-in and workspaces ([Identity](./07-identity.md)) |
 | **Design authority** | A§6.1–§6.5, A§6.10–§6.11, A§6.14, A§7.3, A§7.6; CONTRACTS §3.1, §5.4, §5.5, §5.11 |
 
@@ -28,13 +28,13 @@
 
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
-| Catalog, preview bundle | [Catalog](./02-catalog.md) | CONTRACTS §5.3 | `fixtures/api/catalog.json`, `fixtures/api/preview-bundle.json` |
+| Catalog, preview bundle | [Catalog](./02-catalog.md) | CONTRACTS §5.3 | `core/domain/fixtures/api/catalog.json`, `core/domain/fixtures/api/preview-bundle.json` |
 | Preview results and verification hashes | [Results](./05-results.md), [Engine](./03-engine.md) | CONTRACTS §5.6, §7 | The I1 result fixture |
 | Job state and apply | [Jobs](./08-jobs.md) | CONTRACTS §5.8 | The scripted SSE fixture stream |
 
 ## 3. Working independently
 
-- Every UI slice runs against `fixtures/api/*.json` through the API client's fixture mode, so no slice waits for a server route.
+- Every UI slice runs against `core/domain/fixtures/api/*.json` through the API client's fixture mode, so no slice waits for a server route.
 - The store's public actions are the seam: other modules call actions, never mutate slices directly; [Collaboration](./12-collaboration.md) swaps the document writer behind the same actions.
 - Server routes here change together with their CONTRACTS §5 section and `docs/openapi.json` in one PR.
 
@@ -68,31 +68,34 @@
 **Workspace (A§6.14).** Reuse the same project shell, typography, spacing, input labels and status components across editing, simulation and comparison. Keep toolbar actions task-specific. Narrow screens use one drawer at a time and a stacked comparison, with focus returned on close. Pair drag with keyboard placement and named source/target connection actions. Keep formulas, limits and prices out of view code.
 
 ```text
-apps/web/src/
-  app/            main.tsx, App.tsx, routes.tsx (/ = projects start screen, /login, /p/:projectId, /p/:projectId/runs/:runId?pointer=…,
-                  /p/:projectId/trace/:traceId, /reference), providers.tsx
-  api/            client.ts (fetch wrapper, error envelope → ApiError), queries.ts (TanStack Query hooks per CONTRACTS §5), session.ts
-  sse/            jobStream.ts (EventSource with Last-Event-ID resume + backoff), jobStore.ts (events → job state)
-  store/          projectStore.ts (slices: doc as ID-keyed maps, selection, view, preview, policy, sync), undo.ts (zundo grouping),
-                  pendingEdits.ts (ID-path Immer patches stamped with clientRev; prefix acknowledgement; rebase on 409), toDoc.ts
-  workers/        engine.worker.ts (Comlink, CONTRACTS §7), previewClient.ts (seq, debounce, dedupe, stale drop, setPolicy)
-  canvas/         Canvas.tsx, nodes/ComponentNode.tsx, edges/FlowEdge.tsx, overlays/{CriticalPath,MissPath}.tsx,
-                  connect.ts (edgeId() + resolveEdgeRule), tidy.ts (elkjs)
-  palette/        Palette.tsx, PaletteItem.tsx, groups.ts (family order), search.tsx (⌘K)
-  inspector/      Inspector.tsx, OverviewPanel.tsx, NodePanel.tsx, EdgePanel.tsx, SchemaForm.tsx (JSON Schema → fields), TierSelect.tsx
-  workload/       WorkloadBar.tsx, AdvancedPopover.tsx, AssumedChip.tsx (reads inputOrigins)
-  results/        VerdictBanner.tsx, BottleneckBanner.tsx, StatusBar.tsx (Invalid / Unverified / Verified), CostPanel.tsx,
-                  LatencyPanel.tsx (path witnesses), PeakTimeline.tsx (engine intervals), EvidencePanel.tsx, Findings.tsx
-  scenarios/      ScenarioBar.tsx, basis.ts (view basis → toBasisRequest()), ScaleDialog.tsx, SwapDialog.tsx, SurgeSummary.tsx
-  compare/        CompareView.tsx, rows.ts (row definitions and "best value" rules)
-  ai/             DraftDialog.tsx, ClarificationForm.tsx, RequirementsChecklist.tsx, AdvisorChat.tsx, ReportView.tsx,
-                  ArchitectTimeline.tsx, ApplyFlow.ts (flush → apply → drift dialogs), ReplayPicker.tsx, ReviewerFindings.tsx,
-                  JobStateChip.tsx, Rendered.tsx
-  run-inspector/  RunInspector.tsx (derivation sheet, deep-linkable), EngineReference.tsx
-  trace/          TraceList.tsx, TraceTimeline.tsx, PromptInspector.tsx
-  export/         exportImage.ts, exportPdf.ts, exportJson.ts (ArchitectureExport), ImportDialog.tsx
-  samples/        SampleMenu.tsx ("Load a sample", D3)
-  ui/             shadcn components, HealthBadge.tsx, MoneyLink.tsx, MetricChip.tsx, OriginLabel.tsx
+frontend/src/
+  app/                    main.tsx, App.tsx, providers.tsx, routes.tsx (/ = projects start screen, /login, /p/:projectId,
+                          /p/:projectId/runs/:runId?pointer=…, /p/:projectId/trace/:traceId, /reference), composed from each
+                          feature's index.ts, one line per module
+  shared/                 used by every feature; never imports a feature
+    api/                  client.ts (fetch wrapper, error envelope → ApiError), queries.ts (TanStack Query hooks per CONTRACTS §5), session.ts
+    store/                projectStore.ts (slices: doc as ID-keyed maps, selection, view, preview, policy, sync), undo.ts (zundo grouping),
+                          pendingEdits.ts (ID-path Immer patches stamped with clientRev; prefix acknowledgement; rebase on 409), toDoc.ts
+    ui/                   shadcn components, HealthBadge.tsx, MoneyLink.tsx, MetricChip.tsx, OriginLabel.tsx
+  workers/                engine.worker.ts (Comlink, CONTRACTS §7), previewClient.ts (seq, debounce, dedupe, stale drop, setPolicy)
+  features/               one folder per module; index.ts exports its routes and public components
+    editor/               canvas/ (Canvas.tsx, nodes/ComponentNode.tsx, edges/FlowEdge.tsx, connect.ts (edgeId() + resolveEdgeRule),
+                          tidy.ts (elkjs)); palette/ (Palette.tsx, PaletteItem.tsx, groups.ts (family order), search.tsx (⌘K));
+                          inspector/ (Inspector.tsx, OverviewPanel.tsx, NodePanel.tsx, EdgePanel.tsx, SchemaForm.tsx (JSON Schema
+                          → fields), TierSelect.tsx); workload/ (WorkloadBar.tsx, AdvancedPopover.tsx, AssumedChip.tsx (reads
+                          inputOrigins)); export/ (exportImage.ts, exportPdf.ts, exportJson.ts (ArchitectureExport), ImportDialog.tsx)
+    results/              VerdictBanner.tsx, BottleneckBanner.tsx, StatusBar.tsx (Invalid / Unverified / Verified), CostPanel.tsx,
+                          LatencyPanel.tsx (path witnesses), PeakTimeline.tsx (engine intervals), EvidencePanel.tsx, Findings.tsx;
+                          overlays/ (CriticalPath.tsx, MissPath.tsx, drawn on the canvas through its hooks);
+                          run-inspector/ (RunInspector.tsx (derivation sheet, deep-linkable), EngineReference.tsx)
+    jobs/                 sse/ (jobStream.ts (EventSource with Last-Event-ID resume + backoff), jobStore.ts (events → job state));
+                          trace/ (TraceList.tsx, TraceTimeline.tsx, PromptInspector.tsx); ReplayPicker.tsx, JobStateChip.tsx
+    scenarios/            ScenarioBar.tsx, basis.ts (view basis → toBasisRequest()), ScaleDialog.tsx, SwapDialog.tsx, SurgeSummary.tsx;
+                          compare/ (CompareView.tsx, rows.ts (row definitions and "best value" rules))
+    ai/                   DraftDialog.tsx, ClarificationForm.tsx, RequirementsChecklist.tsx, AdvisorChat.tsx, ReportView.tsx,
+                          ArchitectTimeline.tsx, ApplyFlow.ts (flush → apply → drift dialogs), ReviewerFindings.tsx, Rendered.tsx
+    onboarding/           samples/SampleMenu.tsx ("Load a sample", D3); the start screen and first-run journey (Onboarding guide)
+    identity/, collab/    sign-in and workspaces (Identity guide); presence and live editing (Collaboration guide)
 ```
 
 <a id="state-and-data-flow"></a>
@@ -152,7 +155,7 @@ apps/web/src/
 <a id="versions-runs-and-apply"></a>
 ### Versions, canonical runs and apply (A§7.3, A§7.6)
 
-**Save** (`services/versions.ts`, [CONTRACTS.md](../CONTRACTS.md) §5.5):
+**Save** (`backend/src/modules/editor/versions.ts`, [CONTRACTS.md](../CONTRACTS.md) §5.5):
 
 ```text
 1. Zod-parse the body (labels and text limits enforced by the domain schema); graph limits → 413 E_GRAPH_TOO_LARGE
@@ -180,7 +183,7 @@ apps/web/src/
 - **Explicit runs** (finding N1). `POST /api/engine/runs` uses the same lookup-or-evaluate path, keyed by the hash of the **resolved** input (`canonicalise({doc, scenario})`). `versionId` together with `scenario` is rejected with `422 E_VALIDATION`, so a 3× evaluation can never be stored under, or verify, a pending 1× version. An invalid graph returns `422 E_GRAPH_INVALID` with `Issue[]` and creates no `engine_runs` row.
 - **Derivations.** Served by `engine.explain(result, pointer)` on the stored result; an unknown pointer returns 404.
 
-**Apply** (`services/apply.ts`, `POST /api/jobs/:id/apply`, [CONTRACTS.md](../CONTRACTS.md) §5.8 apply rules). One transaction locks the job row, then the project row:
+**Apply** (`backend/src/modules/editor/apply.ts`, `POST /api/jobs/:id/apply`, [CONTRACTS.md](../CONTRACTS.md) §5.8 apply rules). One transaction locks the job row, then the project row:
 
 1. **Unsaved edits.** `dirty: true` → `409 E_UNSAVED_EDITS`.
 2. **Proposal state.** The job's proposal must be `checked`; the job itself may still be running its explanation or review. A missing proposal, or an `applied` or `superseded` one, → `409 E_JOB_STATE`.
@@ -209,7 +212,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 
 *Was E2-D1-01 · assignee E2 · landed on the Day 1 line*
 
-- **What.** Vite + React 19 + TS app; Tailwind + shadcn setup; routes; `api/client.ts` that maps non-2xx responses to `ApiError {status, code, message, details, nodeId, edgeId, requestId, retryAfterSec}` ([CONTRACTS.md](../CONTRACTS.md) §4: the envelope plus the `x-request-id` header and, on `429`, the `Retry-After` wait); login screen calling `POST /api/session`; `GET /api/meta` on start.
+- **What.** Vite + React 19 + TS app; Tailwind + shadcn setup; routes; `frontend/src/shared/api/client.ts` that maps non-2xx responses to `ApiError {status, code, message, details, nodeId, edgeId, requestId, retryAfterSec}` ([CONTRACTS.md](../CONTRACTS.md) §4: the envelope plus the `x-request-id` header and, on `429`, the `Retry-After` wait); login screen calling `POST /api/session`; `GET /api/meta` on start.
 - **Behaviour.** No session → `/login`; wrong code shows the server message; `aiMode === 'simulated'` shows a persistent banner "Simulated AI — responses are synthetic and are not evidence of model quality" on every page; `appEnv` and versions shown in the footer.
 - **Edge cases.** `429` on login shows the retry delay; expired session mid-work redirects to login and preserves the unsaved document in memory.
 - **Acceptance.** Playwright: login with the team code reaches the start screen; banner visible on preview.
@@ -259,7 +262,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 
 *Was E2-D1-04 · assignee E2 · landed on the Day 1 line*
 
-- **What.** `Palette` from `GET /api/catalog`, which serves E1's catalog through `loadBundles` ([CAT-01](./02-catalog.md#cat-01), wired by [PLT-05](./01-platform.md#plt-05)); component tests use `fixtures/api/catalog.json`, generated from the same data: the 13 P0 stub variants labelled `fixture: true`.
+- **What.** `Palette` from `GET /api/catalog`, which serves E1's catalog through `loadBundles` ([CAT-01](./02-catalog.md#cat-01), wired by [PLT-05](./01-platform.md#plt-05)); component tests use `core/domain/fixtures/api/catalog.json`, generated from the same data: the 13 P0 stub variants labelled `fixture: true`.
   - Groups by family in A§5.2 order; each family expands into its capability levels (e.g. Load balancer ▸ DNS · L4 NLB · L7 ALB · Global).
   - A filter box and ⌘K search over label, family and variant ID.
   - Dragging to the canvas creates a node with `defaults` and `defaultTier`.
@@ -280,7 +283,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
   - `SchemaForm` turns the variant's JSON Schema into fields: number with min/max/step and unit, enum → select, boolean → switch, nested objects → sections.
   - `TierSelect` lists tiers with vCPU, memory, per-instance capacity and a price link.
   - `EdgePanel` offers mode, carries, routing (split weight / fan-out share), calls per request, retry policy (advanced), hop latency, payload override, Reverse and Delete. **Reverse** replaces the edge with a new one whose ID is `edgeId(target, source, taken)`, in one undo step; an edge ID is never edited in place.
-- **Validation.** Client-side Zod (from the same schema) shows the error under the field (`E_CONFIG_RANGE`); the value is still stored so the user can fix it (the graph becomes invalid, not the form). Label and name inputs pass through `sanitiseLabel()` (`packages/domain`) before entering `doc`, because the schema rejects control characters ([CONTRACTS.md](../CONTRACTS.md) §3.1).
+- **Validation.** Client-side Zod (from the same schema) shows the error under the field (`E_CONFIG_RANGE`); the value is still stored so the user can fix it (the graph becomes invalid, not the form). Label and name inputs pass through `sanitiseLabel()` (`core/domain`) before entering `doc`, because the schema rejects control characters ([CONTRACTS.md](../CONTRACTS.md) §3.1).
 - **Acceptance.** Editing replicas, tier and hit ratio updates `doc`; invalid values show inline errors; the Node panel's "Load", "Latency" and "Cost" sections render placeholders until D2–D3.
 
 <a id="edt-06"></a>

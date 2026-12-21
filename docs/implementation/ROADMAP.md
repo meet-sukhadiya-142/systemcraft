@@ -19,7 +19,7 @@ D1–D4 use 09:00–19:30 with 30 minutes for breaks. The ten owner-hours includ
 
 **Rules that keep the modules integrated.**
 
-1. **Contracts first.** `packages/domain` was frozen as `contracts-v1` on Day 1 ([CONTRACTS.md](./CONTRACTS.md) §1). Every cross-module call goes through a typed contract with a committed fixture. A change is its own small contract PR, merged before the implementations that need it ([module rules](./modules/README.md#43-contracts-and-contract-prs)).
+1. **Contracts first.** `core/domain` was frozen as `contracts-v1` on Day 1 ([CONTRACTS.md](./CONTRACTS.md) §1). Every cross-module call goes through a typed contract with a committed fixture. A change is its own small contract PR, merged before the implementations that need it ([module rules](./modules/README.md#43-contracts-and-contract-prs)).
 2. **Fixtures before producers.** Each consumer starts against fixtures (`ValidResult` for I1, scenario sets, fixture LLM responses, API samples) and switches to the real producer once it is on `main`. Nobody waits.
 3. **`main` is always deployable.** CI (lint, types, unit, layer rules, contracts, and each eval suite from the day the gate matrix below enables it) blocks merges. A red `main` is fixed before any new work, first by reverting the pull request that broke it.
 4. **The checkpoint is binary.** Each item passes on the preview (or T1) or it is listed as failing with its module, owner and fix time. A failing P0 item takes priority the next morning over new slices.
@@ -59,18 +59,18 @@ Slices are timeboxed at **10 h per day** per person (GD-14). The Day 5 morning w
 | Day | E1 | E2 | E3 | E4 |
 |---|---|---|---|---|
 | D1 (landed) | 12.5 | 10 | 10 | 10 |
-| D2 | 8 + **2** | 10 + **0.5** | 10 | 10 + **2.5** |
+| D2 | 10 + **2** | 10 + **0.5** | 10 | 10 + **2.5** |
 | D3 | 10 | 10 + **4.5** | 10 | 10 + **6.5** |
 | D4 | 10 | 10 + **8.25** | 10 | 10 + **6.75** |
 | D5 AM | 5 | 4.75 + **2** | 5 | 5 |
 | D5 PM | 5 | 5 | 5 | 5 |
 | D6 | 8 | 7 | 5 | 6 |
 | Any day | — | — | LLM-04 ≤ 1 h inside a booked slot | — |
-| **Slice hours** | **58.5** + **2** | **56.75** + **15.25** | **55** | **56** + **15.75** |
+| **Slice hours** | **60.5** + **2** | **56.75** + **15.25** | **55** | **56** + **15.75** |
 
 Cells show existing-scope hours + **new-scope hours**. D6 includes the fix buffers as their ceilings.
 
-- **Day 1** is above 10 h for E1 because [ENG-07](./modules/03-engine.md#eng-07) (latency) was pulled forward from D2. E1 uses the freed D2 time for [PLT-08](./modules/01-platform.md#plt-08), the module seams that let modules add tables and routes without sharing files and for [COL-01](./modules/12-collaboration.md#col-01), the shared document model.
+- **Day 1** is above 10 h for E1 because [ENG-07](./modules/03-engine.md#eng-07) (latency) was pulled forward from D2. E1 uses the freed D2 time for [PLT-08](./modules/01-platform.md#plt-08), which moves the code into the layer-first layout and adds the module seams that let modules add tables and routes without sharing files. [COL-01](./modules/12-collaboration.md#col-01), the shared document model, is E1's new-scope work on top.
 - **Fix buffers** on D6 ([ENG-19](./modules/03-engine.md#eng-19) ≤ 4 h, [EVR-15](./modules/15-evaluation.md#evr-15) ≤ 3 h) are ceilings, not bookings.
 - **New scope.** The identity, collaboration and onboarding modules add the hours in the second figure of each cell. They do not fit into the existing ten-hour days; see [New scope: capacity and the decision it needs](#new-scope).
 
@@ -157,7 +157,7 @@ At the team's direction (2026-12-21) the plan adds three modules: [Identity and 
 | Time | Step | Who |
 |---|---|---|
 | 09:00–10:00 | Monorepo scaffold pushed (workspaces, Turborepo, TS strict, ESLint, Prettier, Vitest, dependency-cruiser) | E4 ([PLT-01](./modules/01-platform.md#plt-01)) |
-| 09:30–12:00 | `packages/domain` v1 written from [CONTRACTS.md](./CONTRACTS.md) §3; reviews in parallel by package owner; merge and tag `contracts-v1` at 12:00 | E4 ([PLT-02](./modules/01-platform.md#plt-02)) with E1, E2, E3 ([ENG-01](./modules/03-engine.md#eng-01), [LLM-01](./modules/09-llm.md#llm-01)) |
+| 09:30–12:00 | `core/domain` v1 written from [CONTRACTS.md](./CONTRACTS.md) §3; reviews in parallel by package owner; merge and tag `contracts-v1` at 12:00 | E4 ([PLT-02](./modules/01-platform.md#plt-02)) with E1, E2, E3 ([ENG-01](./modules/03-engine.md#eng-01), [LLM-01](./modules/09-llm.md#llm-01)) |
 | 10:00 | Stand-up; access requests sent to organisers (VPN machine for the probe, T1 host, judge route) | E4 ([PLT-07](./modules/01-platform.md#plt-07)) |
 | 12:00–13:00 | Fixtures committed: the I1 `ValidResult` (all eight cost lines, path witnesses, timeline) and the surge `ScenarioComputation` (E3, reviewed by E1); fixture LLM happy paths (E3); API samples (E4) | E3, E1, E4 |
 
@@ -165,18 +165,18 @@ At the team's direction (2026-12-21) the plan adds three modules: [Identity and 
 
 | Module | Slices on the Day 1 line |
 |---|---|
-| [01 · Platform and delivery](./modules/01-platform.md) | [PLT-01](./modules/01-platform.md#plt-01) Monorepo scaffold (E4, 1.5 h) · [PLT-02](./modules/01-platform.md#plt-02) `packages/domain` PR and freeze (E4, 1.5 h) · [PLT-03](./modules/01-platform.md#plt-03) CI pipeline (E4, 1 h) · [PLT-04](./modules/01-platform.md#plt-04) Database, Drizzle, migrations and local Compose (E4, 1.5 h) · [PLT-05](./modules/01-platform.md#plt-05) Fastify skeleton and core routes (E4, 2.5 h) · [PLT-06](./modules/01-platform.md#plt-06) Protected preview deployment (E4, 1.5 h) · [PLT-07](./modules/01-platform.md#plt-07) Access requests and bundle manifest (E4, 0.5 h) |
+| [01 · Platform and delivery](./modules/01-platform.md) | [PLT-01](./modules/01-platform.md#plt-01) Monorepo scaffold (E4, 1.5 h) · [PLT-02](./modules/01-platform.md#plt-02) `core/domain` PR and freeze (E4, 1.5 h) · [PLT-03](./modules/01-platform.md#plt-03) CI pipeline (E4, 1 h) · [PLT-04](./modules/01-platform.md#plt-04) Database, Drizzle, migrations and local Compose (E4, 1.5 h) · [PLT-05](./modules/01-platform.md#plt-05) Fastify skeleton and core routes (E4, 2.5 h) · [PLT-06](./modules/01-platform.md#plt-06) Protected preview deployment (E4, 1.5 h) · [PLT-07](./modules/01-platform.md#plt-07) Access requests and bundle manifest (E4, 0.5 h) |
 | [02 · Catalog and pricing](./modules/02-catalog.md) | [CAT-01](./modules/02-catalog.md#cat-01) Catalog schemas, loaders, `PricingProvider` and the edge-rule resolver (E1, 2 h) |
 | [03 · Engine](./modules/03-engine.md) | [ENG-01](./modules/03-engine.md#eng-01) Contract review and mock review (E1, 0.5 h) · [ENG-02](./modules/03-engine.md#eng-02) I1 result and scenario fixtures (E3, 1 h) · [ENG-03](./modules/03-engine.md#eng-03) Engine skeleton, canonicalisation and hashing (E1, 1.5 h) · [ENG-04](./modules/03-engine.md#eng-04) Validation V1–V11 (G1, G2) (E1, 2 h) · [ENG-05](./modules/03-engine.md#eng-05) Resolve, order and propagate (E1, 2.5 h) · [ENG-06](./modules/03-engine.md#eng-06) Capacity, utilisation and health for core archetypes (E1, 1.5 h) · [ENG-07](./modules/03-engine.md#eng-07) Latency: Erlang C, delay model, slowest active sync path (E1, 2.5 h) |
 | [04 · Editor and projects](./modules/04-editor.md) | [EDT-01](./modules/04-editor.md#edt-01) App scaffold, session and "Simulated AI" banner (E2, 2 h) · [EDT-02](./modules/04-editor.md#edt-02) Project store with grouped undo (E2, 2 h) · [EDT-03](./modules/04-editor.md#edt-03) Canvas: nodes, edges, connect and delete (E2, 3 h) · [EDT-04](./modules/04-editor.md#edt-04) Catalog-driven palette with drag and drop (E2, 1.5 h) · [EDT-05](./modules/04-editor.md#edt-05) Inspector shell with schema-generated forms (E2, 1.5 h) |
-| [09 · LLM gateway and live AI](./modules/09-llm.md) | [LLM-01](./modules/09-llm.md#llm-01) AI and job contract review (E3, 1 h) · [LLM-02](./modules/09-llm.md#llm-02) `packages/llm`: port, decorators and transports (E3, 3 h) · [LLM-03](./modules/09-llm.md#llm-03) Fixture library v1 (E3, 2 h) |
+| [09 · LLM gateway and live AI](./modules/09-llm.md) | [LLM-01](./modules/09-llm.md#llm-01) AI and job contract review (E3, 1 h) · [LLM-02](./modules/09-llm.md#llm-02) `ai/llm`: port, decorators and transports (E3, 3 h) · [LLM-03](./modules/09-llm.md#llm-03) Fixture library v1 (E3, 2 h) |
 | [10 · AI draft and Advisor](./modules/10-ai-assistant.md) | [AIA-01](./modules/10-ai-assistant.md#aia-01) G0 quantity parser and the extraction task (E3, 3 h) |
 
 ### Integration checkpoints (18:00)
 
 | ID | Producer → consumer (modules) | Must work |
 |---|---|---|
-| C1.1 | Platform (CI) → every module | `contracts-v1` tag on `main`; CI green with the D1 column of the gate matrix (§1.1), where SSE and import are route contracts on fixtures until D3/D4; a deliberate `import 'openai'` in `packages/engine` fails the layer check |
+| C1.1 | Platform (CI) → every module | `contracts-v1` tag on `main`; CI green with the D1 column of the gate matrix (§1.1), where SSE and import are route contracts on fixtures until D3/D4; a deliberate `import 'openai'` in `core/engine` fails the layer check |
 | C1.2 | Platform (preview) → Editor | `https://<preview>/` asks for the access code; after login `/api/meta` shows `aiMode: "simulated"` and the banner is visible |
 | C1.3 | Catalog (route) → Editor (palette) | Palette shows the 13 P0 items grouped by family from the **labelled D1 stub catalog** (fixture data: `fixture: true` on each stub variant; chart tiers with organiser-assumption capacity and latency, no prices yet; P0-lite may still be missing); dragging an item creates a node; connecting two nodes creates a slug edge ID from `edgeId()`. Selectability is enforced from D2 for delivered entries and from D4 for all (finding 30) |
 | C1.4 | Editor (store) → Editor (versions API) | Edit → autosave or Save → `201` with `versionId`, `state` and the echoed `clientRev`; reload restores the graph; a stale `parentId` returns `409 E_STALE_PARENT`, and the rebase keeps the edit |
@@ -194,7 +194,7 @@ At the team's direction (2026-12-21) the plan adds three modules: [Identity and 
 
 ### Deliverables
 
-`packages/domain@1.0.0`; `packages/catalog` loaders with 13 P0 variant stubs; engine stages for validate, propagate and core capacity; `apps/web` shell with canvas, palette, store and inspector; `packages/llm` with fixture transport; `apps/server` with session, meta, catalog, projects, versions and engine-run routes; PostgreSQL migrations; Dockerfile and Compose files; preview URL; `evidence/daily/DAY-1.md`.
+`core/domain@1.0.0`; `core/catalog` loaders with 13 P0 variant stubs; engine stages for validate, propagate and core capacity; `frontend` shell with canvas, palette, store and inspector; `ai/llm` with fixture transport; `backend` with session, meta, catalog, projects, versions and engine-run routes; PostgreSQL migrations; Dockerfile and Compose files; preview URL; `evidence/daily/DAY-1.md`.
 
 ### Definition of done (demonstrated at 18:00)
 
@@ -210,7 +210,7 @@ Log in to the preview → open a blank project → drag API gateway, load balanc
 
 | Module | Slices due on `main` by the checkpoint (assignee, estimate) |
 |---|---|
-| [01 · Platform and delivery](./modules/01-platform.md) | [PLT-08](./modules/01-platform.md#plt-08) Module seams: schema files, route registration and migration order (E1, 0.5 h) |
+| [01 · Platform and delivery](./modules/01-platform.md) | [PLT-08](./modules/01-platform.md#plt-08) Layer-first layout and module seams: folders, schema files, route registration and migration order (E1, 2.5 h) |
 | [02 · Catalog and pricing](./modules/02-catalog.md) | [CAT-02](./modules/02-catalog.md#cat-02) Pricing snapshot v1 (E4, 3 h) · [CAT-03](./modules/02-catalog.md#cat-03) Registries verified against sources (E4, 1.5 h) |
 | [03 · Engine](./modules/03-engine.md) | [ENG-08](./modules/03-engine.md#eng-08) Queue and stream fluid model (E1, 3 h) · [ENG-09](./modules/03-engine.md#eng-09) Batch sources, file units and schedules (E1, 1.5 h) · [ENG-10](./modules/03-engine.md#eng-10) DynamoDB, Lambda, replicas, connections, sinks, fan-out and limiter wait mode (E1, 2 h) |
 | [04 · Editor and projects](./modules/04-editor.md) | [EDT-06](./modules/04-editor.md#edt-06) Workload bar with peaks and "Assumed" chips (E2, 2 h) · [EDT-07](./modules/04-editor.md#edt-07) Verdict banner, status bar, autosave, verification states and history (E2, 2 h) |
@@ -357,7 +357,7 @@ Exit criterion of A§14.3 Day 3: on the preview, generate a draft from the flash
 
 ### Deliverables
 
-`packages/scenarios` (surge, scaling, swap, compare, no-fit and N+1 over independent engine runs); `packages/optimizer` enumerator with `ContinuationRecord` resume and G10; compare view, failure controls, dialogs, report view, Architect timeline with the apply flow, findings cards, fixture-backed replay picker, basic trace list and reference page; report, Architect (four modes) and reviewer pipelines; predicates, `PolicyContext`, G4 and G5 data; trace, search and read-model endpoints, `alternatives`/`continue` jobs and the import route; golden 1–25; B4 (6 cases + 2 controls), B10; eval harness; `rc-0` with the overnight suite; `evidence/daily/DAY-4.md`. **Escalation rule:** if T1 access is still unconfirmed at the 18:00 checkpoint, E4 escalates to the organisers for an approved alternative host the same evening (RK-6).
+`core/scenarios` (surge, scaling, swap, compare, no-fit and N+1 over independent engine runs); `core/optimizer` enumerator with `ContinuationRecord` resume and G10; compare view, failure controls, dialogs, report view, Architect timeline with the apply flow, findings cards, fixture-backed replay picker, basic trace list and reference page; report, Architect (four modes) and reviewer pipelines; predicates, `PolicyContext`, G4 and G5 data; trace, search and read-model endpoints, `alternatives`/`continue` jobs and the import route; golden 1–25; B4 (6 cases + 2 controls), B10; eval harness; `rc-0` with the overnight suite; `evidence/daily/DAY-4.md`. **Escalation rule:** if T1 access is still unconfirmed at the 18:00 checkpoint, E4 escalates to the organisers for an approved alternative host the same evening (RK-6).
 
 ### Definition of done (demonstrated at 18:00)
 

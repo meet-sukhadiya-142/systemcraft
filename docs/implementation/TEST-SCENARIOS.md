@@ -106,7 +106,7 @@ Every scenario uses the same cast. Each scenario starts from this baseline, and 
 - **Checkout** (in Acme). Eli created it from the I1 template, so its verified result is the I1 reference: $3,341.34 a month (3,341,340,879 µUSD), a 40.45 ms slowest path and PostgreSQL at 80%. Requirement revision 1 is confirmed. Version v1 is verified (it has a canonical run) and is the head.
 - **Ledger** (in Beta). Bo created it. It has a confirmed revision, a verified head version, and a finished AI job with events, a trace and an LLM cache entry.
 - **Templates.** The seeded I1, B3, B4, B5, B6 and B10-01: global and read-only.
-- **AI.** `LLM_TRANSPORT=fixture`, with labelled fixtures in `fixtures/llm/<task>/<scenarioId>/<attempt>.json`. An approach set uses one recorded response per pattern set. No scenario makes a paid call, and the "Simulated AI" label stays visible.
+- **AI.** `LLM_TRANSPORT=fixture`, with labelled fixtures in `ai/fixtures/<task>/<scenarioId>/<attempt>.json`. An approach set uses one recorded response per pattern set. No scenario makes a paid call, and the "Simulated AI" label stays visible.
 - **Providers** (BYOK). The fixture transport also answers `GET <endpoint>/models` for each provider type: a full list, a list missing one internal model, a `401` and a timeout. A test resolver maps host names to chosen addresses, records every connection attempt, and never reaches a real network.
 - **Settings.** Both settings tables start empty, so every value is its code default. `features.community` is off by default, so the community scenarios start with Pat turning it on.
 - **Time.** Expiry, grace periods and deferral caps are tested on a simulated clock, never by waiting.

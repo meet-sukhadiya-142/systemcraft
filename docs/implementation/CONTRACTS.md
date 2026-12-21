@@ -1,14 +1,14 @@
 # Contracts · shared models, API, events, interfaces and database
 
-> **Planned freeze: Day 1 by 12:00.** This document specifies `packages/domain` v1.0.0 (Zod schemas + inferred TypeScript types); it is not an implemented API. Types marked **[A§11.1]** are copied from ARCHITECTURE.md §11.1; **[GD]** fills in guide-level details. [A§14.5](../ARCHITECTURE.md#delivery-scope) sets delivery scope. A change to any contract follows §1.
+> **Planned freeze: Day 1 by 12:00.** This document specifies `core/domain` v1.0.0 (Zod schemas + inferred TypeScript types); it is not an implemented API. Types marked **[A§11.1]** are copied from ARCHITECTURE.md §11.1; **[GD]** fills in guide-level details. [A§14.5](../ARCHITECTURE.md#delivery-scope) sets delivery scope. A change to any contract follows §1.
 
 ## 1. Freeze and change process
 
 | Step | Rule |
 |---|---|
 | Freeze (D1 09:30–12:00) | E4 opens the `domain` PR from this file. E1 reviews engine/scenario/optimizer types, E2 reviews API and worker shapes, E3 reviews AI and job types, E4 reviews DB and errors. Merge = `domain@1.0.0`, tag `contracts-v1` |
-| Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, ROADMAP §2), three engine fixtures: `packages/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `fixtures/llm/**` happy-path files; E4 commits `fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
-| Change after freeze | A contract PR of its own, labelled `contract-change`: `packages/domain`, its fixtures and this file only, approved by the owner of every affected module (CODEOWNERS) and merged before the implementations that need it ([module rules](./modules/README.md#43-contracts-and-contract-prs)). It bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
+| Mocks (D1 by 13:00) | E3 commits, and E1 reviews for engine correctness (capacity rebalancing, ROADMAP §2), three engine fixtures: `core/domain/fixtures/engine-result.i1.json` (a hand-built `ValidResult` for I1 from A§8.12 and A§8.12.1 with **all eight** priced lines in exact micro-USD, path witnesses and the timeline; CI asserts `total = sum(lines)`), `…/scenario-computation.surge.i1.json` (a pure `ScenarioComputation`) and `…/scenario-set.surge.i1.json` (the server record built from it). E3 also commits the `ai/fixtures/**` happy-path files; E4 commits `core/domain/fixtures/api/*.json` request/response samples. Every fixture validates against its Zod schema in CI |
+| Change after freeze | A contract PR of its own, labelled `contract-change`: `core/domain`, its fixtures and this file only, approved by the owner of every affected module (CODEOWNERS) and merged before the implementations that need it ([module rules](./modules/README.md#43-contracts-and-contract-prs)). It bumps `domain` minor (additive) or major (breaking), updates this file and A§11.1 when an [A§11.1] type changes, and updates fixtures in the same PR |
 | Breaking changes | Not allowed after D4 18:00 except to fix a P0 defect; then announced at stand-up with a migration note |
 | Verification | CI job `contracts` (owner E4): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
@@ -98,7 +98,7 @@ type TierId = string;            // catalog tier: the organisers' chart ID where
 type GroupSpec = { id: string; kind: 'subsystem' | 'az'; label: string; nodeIds: string[] };   // P1 UI only, excluded from hashes
 type EngineInput = { doc: ArchitectureDoc; scenario?: ScenarioSpec };                         // A§8.1 comment
 
-// [GD] the only edge-ID generator (packages/domain/src/ids.ts), used by the canvas, the DSL parser, applyMove and swaps.
+// [GD] the only edge-ID generator (core/domain/src/ids.ts), used by the canvas, the DSL parser, applyMove and swaps.
 // Deterministic: same (source, target, taken) → same ID. Always matches the slug pattern and is ≤ 40 characters.
 //   1. base = `${source}__${target}` if it is ≤ 40 characters, else `e_` + first 10 base32 chars of SHA-256(source + '\u0000' + target)
 //   2. if base is taken, try `${base.slice(0, 40 - 1 - String(n).length)}_${n}` for n = 2, 3, … (truncate before suffixing)
@@ -227,7 +227,7 @@ type EdgeRule = { from: NodeRole; to: NodeRole; modes: ('sync' | 'async')[];    
 type MoveDef = { moveId: MoveId; precondition: string; addresses: string[]; searchedBy: ('enumerator' | 'agent' | 'sizer' | 'checklist')[];
                  inProof: boolean; params: Record<string, 'int' | 'tier' | 'variant' | 'bool'> };
 
-// The single first-match resolver (packages/catalog), shared by the canvas, V3 in the engine, the DSL parser and the fixtures:
+// The single first-match resolver (core/catalog), shared by the canvas, V3 in the engine, the DSL parser and the fixtures:
 // the FIRST rule whose roles and variant filters match decides; the edge is valid only if that rule lists its mode.
 declare function resolveEdgeRule(rules: EdgeRule[], source: VariantDef, target: VariantDef, mode?: 'sync' | 'async')
   : { ok: true; rule: EdgeRule; defaultMode: 'sync' | 'async' } | { ok: false; code: 'E_EDGE_PAIR'; allowedModes: ('sync' | 'async')[] };
@@ -245,7 +245,7 @@ type BundleManifest = { engine: string; catalog: string; pricingSnapshot: string
 
 - **Chart units (A§5.15, A§8.9).** A chart entry's `unit` is the chart's "Per" column (`instance-month`, `instance-hour`, `1M requests`, `GB-month`, …), and its `basis` says how a meter converts usage into that unit before `walkTiers`. **Only `resourceMonth` divides resource-hours by 730.** `resourceHour` (`batch`, `pooler`, `etl`, `warehouse`) bills hours as they are. `perCount` divides counts by its size. `gb` and `gbMonth` bill GB as they are. CI checks every chart entry's `basis` against a fixed table of chart units. A reference entry takes its `basis` from E1's price map, checked against its AWS unit; for example, CloudFront HTTPS requests are `perCount` with size 10,000. A deployment's `billingFactor` multiplies the instance and storage quantities. A chart line therefore equals price × quantity exactly, which T-06 checks.
 - **Free allowances.** Only `chart.scheduler` (first 14 million runs) and `chart.auth` (first 10,000 monthly active users) have one, written as a zero-priced first tier: `[{ from: 0, unitPriceUsd: "0" }, { from: 14, unitPriceUsd: "1.00" }]` in millions of runs and `[{ from: 0, unitPriceUsd: "0" }, { from: 10000, unitPriceUsd: "0.02" }]` in users. Usage is aggregated per project before the walk, so the allowance applies once.
-- **One `PricingProvider`.** `PricingProvider` (`price`, `walkTiers`, `extendLine`, all `bigint` micro-USD) lives in `packages/catalog`. It is the single implementation used by the engine, optimizer, scenarios, quality (G7) and the server's palette prices. A§4.4 (errata 2026-12-18) lets those pure packages import `catalog`; bundles still arrive as parameters.
+- **One `PricingProvider`.** `PricingProvider` (`price`, `walkTiers`, `extendLine`, all `bigint` micro-USD) lives in `core/catalog`. It is the single implementation used by the engine, optimizer, scenarios, quality (G7) and the server's palette prices. A§4.4 (errata 2026-12-18) lets those pure packages import `catalog`; bundles still arrive as parameters.
 - **Selectable variants.** A variant is selectable in the palette only if the catalog data check passes for it:
   - default tier (if tiered);
   - capacity entries;
@@ -401,7 +401,7 @@ type SurgeRequest = { multiplier: number; mode: 'sustained' }                   
                   | { multiplier: number; mode: 'burst'; durationSec?: number };    // durationSec > 0 when present
 type BasisRequest = { versionId: string; surge?: SurgeRequest };                    // absent surge = 1×
 declare function toBasisRequest(view: { versionId: string; multiplier: number; mode: 'sustained' | 'burst';
-                                        durationSec?: number }): BasisRequest;      // packages/domain, used by every request
+                                        durationSec?: number }): BasisRequest;      // core/domain, used by every request
 type ScenarioBasis = {
   basisId: string;                              // 'bas_' + all 52 base32 characters of SHA-256(canonical JSON below), §2
   versionId: string; docHash: string; requirementRev: number | null;
@@ -527,7 +527,7 @@ type SizingResult = {
 };
 
 // [GD] The pinned requirement policy that every eligibility decision uses: sizing, enumeration, scenario options and
-// comparison (A§9.7 step 4, A§10.8). Predicates live in packages/knowledge, so search and compare can enforce them while
+// comparison (A§9.7 step 4, A§10.8). Predicates live in core/knowledge, so search and compare can enforce them while
 // searching (a cheaper disqualified design never hides a qualified runner-up); G4 is a report over the same predicates.
 type PolicyContext = {
   requirementRev: number | null;
@@ -537,7 +537,7 @@ type PolicyContext = {
   locks: SearchSpace['locks'];
   knowledgeDigest: string;
 };
-// [GD] Built per request or per job from the pinned revision and locks (packages/knowledge/src/policy.ts), never a startup
+// [GD] Built per request or per job from the pinned revision and locks (core/knowledge/src/policy.ts), never a startup
 // singleton (finding 13). A draft checks its own proposal against proposedPolicy(): the confirmed MUST / MUST NOT rules stay
 // unchanged and the extracted capabilities and traits are added; an extracted rule that contradicts a confirmed one is a G0
 // `conflict` item, never an override. The extraction becomes the project's policy only when the user applies the draft
@@ -685,7 +685,7 @@ type DomainProfile = { domain: DomainId; workload: Partial<Workload>; peak?: Wor
                        traits: TraitId[] };
 type ReferenceSystem = { id: string; title: string; domain: DomainId; traits: TraitId[]; scaleBand: 'S' | 'M' | 'L';
                          dsl: string; rationale: string; expectedInsights: string[] };
-// [GD] Requirement predicates (packages/knowledge/src/predicates, pure). Used by G4 reports, scenario eligibility, the
+// [GD] Requirement predicates (core/knowledge/src/predicates, pure). Used by G4 reports, scenario eligibility, the
 // sizer, the enumerator and the preview worker, all with the same PolicyContext (§3.5).
 type PredicateOutcome = { predicateId: string; status: 'pass' | 'fail' | 'not_applicable';
                           evidence: { nodeIds: string[]; edgeIds: string[]; pointers: string[] }; reason?: string };
@@ -985,7 +985,7 @@ type TraceSpan = { spanId: string; traceId: string; parentId: string | null; job
                            servedDeploymentId: string | null;   // [GD] x-litellm-model-id; upstream model via /v1/model/info?litellm_model_id=
                            attemptedRetries: number | null; attemptedFallbacks: number | null;   // x-litellm-attempted-retries / -fallbacks
                            costSource: 'proxy' | 'usage_rates' | null } };   // proxy = x-litellm-response-cost; null = unknown
-// [GD, errata 2026-12-19] packages/llm/config/rates.json, the rate and bound card. It is built into the image, so rc-1 carries the
+// [GD, errata 2026-12-19] ai/llm/config/rates.json, the rate and bound card. It is built into the image, so rc-1 carries the
 // D5 12:30 commit and later confirmations reach release-1 (LLM-05, was E3-D5A-02). Every probed or routed model needs a sourced rate,
 // even under hard caps, but rates alone never authorise a paid call (modules/09-llm.md, client specification): the model also needs its billingBound (source 1),
 // or the card needs hardCaps (source 2). Values are organiser-confirmed or read from the proxy's GET /v1/model/info, each with its
@@ -1108,9 +1108,9 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 
 ## 5. REST API (`/api`)
 
-**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/session`, `/api/meta` and the health checks requires a valid session cookie. Every project-scoped route checks the session's scope against `projects.access_scope` and answers `404 E_NOT_FOUND` for foreign IDs [GD-5]. Route schemas are Zod objects from `packages/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). **Route owner: E4** for every endpoint; the service column names the package that does the work. TanStack Query keys used by `apps/web` are given per endpoint.
+**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/session`, `/api/meta` and the health checks requires a valid session cookie. Every project-scoped route checks the session's scope against `projects.access_scope` and answers `404 E_NOT_FOUND` for foreign IDs [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). **Route owner: E4** for every endpoint; the service column names the package that does the work. TanStack Query keys used by `frontend` are given per endpoint.
 
-**Examples are illustrative, not fixtures** (errata 2026-12-19). In the JSON blocks below, `//` lines annotate, one block may hold several examples, and an unquoted `…` marks abridged fields or values, so some examples don't parse as written. The planned executable samples belong in `fixtures/api/*.json`, parsed with their Zod schemas by the contracts job (§10 check 1).
+**Examples are illustrative, not fixtures** (errata 2026-12-19). In the JSON blocks below, `//` lines annotate, one block may hold several examples, and an unquoted `…` marks abridged fields or values, so some examples don't parse as written. The planned executable samples belong in `core/domain/fixtures/api/*.json`, parsed with their Zod schemas by the contracts job (§10 check 1).
 
 | # | Method and path | Service (owner) | Query key (web) |
 |---|---|---|---|
@@ -1196,7 +1196,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
 - **`GET /api/pricing/:snapshotId`** → `PricingSnapshot & { digest }`; unknown ID → `404 E_NOT_FOUND`.
 - **`GET /api/reference`** → `{ "formulas": [{ "formulaId": "util.primaryReplica", "title": "Primary utilisation", "expression": "λw/μw + λr/μr", "section": "A§8.7" }], "assumptions": AssumptionEntry[], "capacity": CapacityEntry[], "latency": LatencyEntry[], "pricing": { "snapshotId": "…", "retrievedAt": "…", "entries": 312 } }` (generated by `tools/docs-gen` data, E4).
 - **`GET /api/knowledge/cards/:id`** → `ComponentCard | PatternCard` (facts include `sourceUrl`); unknown → 404.
-- **`GET /api/preview-bundle`** (ETag = combined digest) → exactly the worker's `PreviewBundle` (§7), versioned as one unit: `{ "version": "pb-…", "digest": "…", "bundles": { "catalog": CatalogBundle, "pricing": PricingSnapshot & { digest }, "assumptions": AssumptionsBundle }, "knowledge": KnowledgeSubset }`. The route's Zod schema **is** `PreviewBundle`, so the committed `fixtures/api/preview-bundle.json` passes `init()` unchanged (finding 14). The worker checks the digests against `/api/meta`. Server-only and never in the bundle: COST-04/06 counterfactuals, G10 search, reviewer R1, scenario persistence and anything that needs another run (§7).
+- **`GET /api/preview-bundle`** (ETag = combined digest) → exactly the worker's `PreviewBundle` (§7), versioned as one unit: `{ "version": "pb-…", "digest": "…", "bundles": { "catalog": CatalogBundle, "pricing": PricingSnapshot & { digest }, "assumptions": AssumptionsBundle }, "knowledge": KnowledgeSubset }`. The route's Zod schema **is** `PreviewBundle`, so the committed `core/domain/fixtures/api/preview-bundle.json` passes `init()` unchanged (finding 14). The worker checks the digests against `/api/meta`. Server-only and never in the bundle: COST-04/06 counterfactuals, G10 search, reviewer R1, scenario persistence and anything that needs another run (§7).
 
 ### 5.4 Projects
 
@@ -1570,7 +1570,7 @@ All three are project-scoped (`404` otherwise) and immutable once written. `Spac
 | Heartbeat | A comment line `: ping` every 15 s (also triggers the re-query above) |
 | Termination | After `done` the server closes the stream; clients must not reconnect after `done` |
 | Content rule | Metadata, verified candidates and validated content only. Never raw model text, tool arguments or unverified prices, including during replay (A§7.4) |
-| Client | `apps/web/src/sse/` uses `EventSource`; on error it reconnects with backoff 1 s → 2 s → 4 s (max 10 s), resumes from the last seen `id` and ignores duplicate `seq` values |
+| Client | `frontend/src/features/jobs/sse/` uses `EventSource`; on error it reconnects with backoff 1 s → 2 s → 4 s (max 10 s), resumes from the last seen `id` and ignores duplicate `seq` values |
 
 Example stream for a draft job:
 
@@ -1596,7 +1596,7 @@ event: done
 data: {"status":"succeeded"}
 ```
 
-## 7. Preview worker contract (Comlink, `apps/web/src/workers/engine.worker.ts`)
+## 7. Preview worker contract (Comlink, `frontend/src/workers/engine.worker.ts`)
 
 ```ts
 // [GD] the worker is initialised from one versioned preview bundle; GET /api/preview-bundle returns exactly this type (§5.3)
@@ -1674,7 +1674,7 @@ declare function coverage(spec: RequirementSpec, doc: ArchitectureDoc, result: V
 declare function checklist(doc: ArchitectureDoc, result: ValidResult, policy: PolicyContext, k: KnowledgeSubset,
                            bundles: Bundles, counterfactuals?: Counterfactual[]): ComputedFinding[];      // G5
 
-// [GD] Server adapters (apps/server/src/jobs/deps.ts), built per job by buildDeps(job). Every port that computes in the pool
+// [GD] Server adapters (backend/src/modules/jobs/deps.ts), built per job by buildDeps(job). Every port that computes in the pool
 // or persists is asynchronous. A port that stores a row appends its event (engine_run, candidate, llm_call) inside the same
 // ownership transaction, so a claim can cite only a stored run and an event never names a missing row.
 type RunRef = { runId: string; inputHash: string; resultHash: string; result: ValidResult };
@@ -1731,7 +1731,7 @@ type Pipeline = (job: JobContext, deps: PipelineDeps) => AsyncGenerator<Pipeline
 declare const runDraft: Pipeline, runAdvise: Pipeline, runReport: Pipeline, runArchitect: Pipeline, runReview: Pipeline;
 ```
 
-- **Pipelines** never import `apps/server` or the database driver. Only `POST /api/jobs/:id/apply` turns a proposal into a graph version.
+- **Pipelines** never import `backend` or the database driver. Only `POST /api/jobs/:id/apply` turns a proposal into a graph version.
 - **Pool boundary.** Pure functions stay synchronous and run in Piscina. A port awaits the pool task, persists, appends its event and only then resolves.
 - **Search port.** `search()` consumes the pool task's `SearchEvent` stream over a `MessagePort`:
   - it stores each candidate, deduplicated by `(job, branch, position)`;
@@ -1883,9 +1883,9 @@ Each check is **enabled on the day its producer delivers**. Before that day the 
 
 | # | Check | Real producer from |
 |---|---|---|
-| 1 | Parse every file in `packages/domain/fixtures/**`, `fixtures/api/**` and `fixtures/llm/**` with its Zod schema; the I1 fixture's total equals the sum of its eight line items in micro-USD | D1 |
+| 1 | Parse every file in `core/domain/fixtures/**`, `core/domain/fixtures/api/**` and `ai/fixtures/**` with its Zod schema; the I1 fixture's total equals the sum of its eight line items in micro-USD | D1 |
 | 2 | Generate OpenAPI from the Fastify route schemas and fail on drift against the committed `docs/openapi.json` (regenerated in the same PR) | D1 |
-| 3 | Type-check the server routes against `packages/domain` (no `any` at route boundaries; ESLint rule) | D1 |
+| 3 | Type-check the server routes against `core/domain` (no `any` at route boundaries; ESLint rule) | D1 |
 | 4 | Edge IDs: `edgeId()` on two 40-character node IDs, collisions and the DSL parser always yields slugs ≤ 40 characters; a node swap target `queueWorker` is rejected | D1 |
 | 5 | Save round trip: verified, invalid and pending (forced timeout → explicit run → reload shows `verified`, no second version) | D1 (pending path D2) |
 | 6 | SSE replay: a scripted job emits 10 events; reconnecting with `Last-Event-ID: 4` yields 5–10 exactly once; a terminal commit during connection is delivered; reconnecting after the final ID closes at once | D3 (route contract with a stub from D1) |
@@ -1893,8 +1893,8 @@ Each check is **enabled on the day its producer delivers**. Before that day the 
 | 8 | Registry check: every `MoveId` in the move library and in the §9.7.1 `fixes` table exists in the union; every `FixKey` is valid (A§13.1); every checklist `predicateId` exists | D4 |
 | 9 | LLM schema check: every task schema compiles with the pinned JSON Schema converter [GD-23] and contains no numeric metric, verdict, ranking or URL fields (a denylist of property names: `cost`, `price`, `rps`, `utilisation`, `latency`, `verdict`, `rank`, `url`, …) | D1 |
 | 10 | Scenario persistence: a stored `ScenarioSet` reloads byte-identical with blocked, unpriced and resized options; a basis at 3× is applied once (1× → 3× → scale → swap → 1×) | D4 |
-| 11 | Pipeline adapters (finding N3): `apps/server/src/jobs/deps.ts` implements `PipelineDeps`; the runner drives `runReport` and an Architect search interrupted after two B10-01 sizings and continued in a fresh process. All of it type-checks with no `as` casts (`@typescript-eslint/consistent-type-assertions: never` in `jobs/**` and `packages/ai/**`) | D3 (report), D4 (search) |
-| 12 | Preview bundle (finding 14): `fixtures/api/preview-bundle.json` parses as `PreviewBundle` and initialises the worker unchanged; a policy-only refresh (`setPolicy` + `recheckPolicy`) changes findings but neither `inputHash` nor `resultHash` | D2 |
+| 11 | Pipeline adapters (finding N3): `backend/src/modules/jobs/deps.ts` implements `PipelineDeps`; the runner drives `runReport` and an Architect search interrupted after two B10-01 sizings and continued in a fresh process. All of it type-checks with no `as` casts (`@typescript-eslint/consistent-type-assertions: never` in `backend/src/modules/jobs/**` and `ai/pipelines/**`) | D3 (report), D4 (search) |
+| 12 | Preview bundle (finding 14): `core/domain/fixtures/api/preview-bundle.json` parses as `PreviewBundle` and initialises the worker unchanged; a policy-only refresh (`setPolicy` + `recheckPolicy`) changes findings but neither `inputHash` nor `resultHash` | D2 |
 | 13 | Schema (errata 2026-12-19): the §9 DDL, extracted from this document, runs on an empty PostgreSQL 16 database (the CI service container) and creates every table and foreign key, including `jobs_proposal_fk` after both `jobs` and `proposals` exist; the Drizzle migrations create the same tables and columns | D1 |
 
 ## 11. Planned contracts: identity, tenancy, collaboration and onboarding
@@ -1957,7 +1957,7 @@ Existing routes keep their shapes. They resolve projects through `requireProject
 - **Document name:** `project:<projectId>`, checked against the GD-11 pattern before authentication completes.
 - **Transport:** the Hocuspocus 4 protocol over a same-origin WebSocket (`wss://<site>/api/collab`). The session cookie authenticates the upgrade, the Origin header must match the site, and viewers are read-only. Close codes: 4401 not authenticated or another workspace, 4403 role lost, 4413 message over 1 MB.
 - **Shared document:** the keys in the [Collaboration design](./modules/12-collaboration.md#shared-document) (`nodes`, `edges`, `layout`, `workload`, `constraints`, `settings`, `meta`, `inputOrigins`).
-- **Pure functions** in `packages/collab`:
+- **Pure functions** in `core/collab`:
 
 ```ts
 toArchitectureDoc(ydoc: Y.Doc): { doc: ArchitectureDoc; issues: Issue[] };   // sorted by ID; never throws
@@ -1983,7 +1983,7 @@ type CollabMessage =
 
 ### 11.4 Planned tables
 
-These tables join the §9 DDL with their migrations, and each of those PRs raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts` (20 today) by the tables it adds. This block is a review copy only: contract check 13 reads the first SQL block of §9, never this one.
+These tables join the §9 DDL with their migrations, and each of those PRs raises `TABLE_COUNT` in `database/test/schema-contract.test.ts` (20 today) by the tables it adds. This block is a review copy only: contract check 13 reads the first SQL block of §9, never this one.
 
 ```sql
 CREATE TABLE workspaces (
@@ -2066,7 +2066,7 @@ New ID prefixes for GD-11: `usr_` user, `wsp_` workspace, `mbr_` membership, `in
 
 ## 12. Proposed contracts: platform milestone M1
 
-**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (16–22) after the hackathon, with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `apps/server/test/db/schema-contract.test.ts`.
+**Status: proposed (D-34–D-43, [PLATFORM-ARCHITECTURE.md](../PLATFORM-ARCHITECTURE.md)).** Nothing here is frozen or built. Each part becomes a contract PR in its module (16–22) after the hackathon, with fixtures, like every other contract change (§1). Like §11.4, the DDL in §12.4 is a review copy: contract check 13 reads only the first SQL block of §9. Each table joins §9 with its migration, and that migration raises `TABLE_COUNT` in `database/test/schema-contract.test.ts`.
 
 ### 12.1 Entity catalogue
 
@@ -2119,7 +2119,7 @@ type PlatformRole = 'none' | 'admin';
 type MeV2 = Me & { platformRole: PlatformRole; emailVerified: boolean };        // Me from §11.1
 type WorkspaceStatus = 'active' | 'suspended' | 'deleting' | 'purged';   // purged = the tombstone left by tenant_purge
 
-// Settings: one Zod schema per key in packages/domain, with the code default and the code bounds
+// Settings: one Zod schema per key in core/domain, with the code default and the code bounds
 type SettingValue = boolean | number | string | string[] | Record<string, unknown>;
 type EffectiveSettings = { values: Record<string, SettingValue>;                   // after resolution (PLATFORM §13.2)
                            source: Record<string, 'code' | 'platform' | 'workspace' | 'override'>;

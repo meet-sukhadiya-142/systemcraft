@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The preview worker and its client, health visuals on nodes and edges, critical-path and miss-path overlays, cost and latency panels, the evidence panel, the peak timeline, the run inspector (derivations, deep links) and the `/reference` page |
-| **Paths** | `apps/web/src/{workers/, results/, run-inspector/}`, `apps/web/src/canvas/overlays/`; node and edge health rendering through hooks the canvas calls |
+| **Paths** | `frontend/src/workers/` (the preview worker), `frontend/src/features/results/**` (panels, canvas overlays, run inspector); node and edge health rendering through hooks the canvas calls |
 | **Not here** | The numbers themselves ([Engine](./03-engine.md)); the verdict banner, status bar and autosave states ([Editor](./04-editor.md), `EDT-07`); scenario deltas and compare rows ([Scenarios](./11-scenarios.md)) |
 | **Design authority** | A§6.3, A§6.6, A§6.9, A§6.11 (preview worker), A§8.11; CONTRACTS §3.3, §5.6, §7 |
 
@@ -28,12 +28,12 @@
 | What | From | Contract | Until it is on `main` |
 |---|---|---|---|
 | `evaluate` in the worker; runs and derivations | [Engine](./03-engine.md) | CONTRACTS §5.6, §8 | The I1 result fixture (all eight cost lines, path witnesses, timeline) |
-| Preview bundle | [Catalog](./02-catalog.md) | CONTRACTS §7, check 12 | `fixtures/api/preview-bundle.json` |
+| Preview bundle | [Catalog](./02-catalog.md) | CONTRACTS §7, check 12 | `core/domain/fixtures/api/preview-bundle.json` |
 
 ## 3. Working independently
 
 - Every panel renders a stored `ValidResult`, so each slice is built and reviewed against the I1 fixture and switches to live data with no code change.
-- Money is formatted only in `apps/web/src/ui/MoneyLink.tsx`, health always as colour, icon and text ([AGENTS.md](https://github.com/meet-sukhadiya-142/systemcraft/blob/main/AGENTS.md)).
+- Money is formatted only in `frontend/src/shared/ui/MoneyLink.tsx`, health always as colour, icon and text ([AGENTS.md](https://github.com/meet-sukhadiya-142/systemcraft/blob/main/AGENTS.md)).
 
 ## 4. Slices
 
@@ -74,7 +74,7 @@
   - Commit-to-paint p95 < 50 ms on a 100-node generated graph, measured with `performance.mark` around submit and React commit.
   - Typing in RPS for 2 s never queues more than one pending evaluation.
   - A requirement-only edit changes coverage without changing `inputHash`.
-  - `fixtures/api/preview-bundle.json` passes `init()` unchanged, and a policy-only refresh changes findings but neither `inputHash` nor `resultHash` (CONTRACTS §10 check 12).
+  - `core/domain/fixtures/api/preview-bundle.json` passes `init()` unchanged, and a policy-only refresh changes findings but neither `inputHash` nor `resultHash` (CONTRACTS §10 check 12).
 
 <a id="res-02"></a>
 <a id="e2-d2-02"></a>

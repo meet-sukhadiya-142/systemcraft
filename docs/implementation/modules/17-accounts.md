@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Owns** | The email port (`file` and `smtp` transports, plain-text templates); account tokens (password reset, email verification, email change); password recovery; profile, password and email changes; account deletion and data export; the account screens |
-| **Paths** | `apps/server/src/accounts/**`, `apps/server/src/db/schema/accounts.ts`, `packages/domain/src/schemas/accounts.ts` (through contract PRs), `apps/web/src/account/**` |
+| **Paths** | `backend/src/modules/accounts/**`, `database/src/schema/accounts.ts`, `core/domain/src/schemas/accounts.ts` (through contract PRs), `frontend/src/features/accounts/**` |
 | **Not here** | Sign-up, sign-in, sign-out, sessions, the session list and admin reset links ([Identity](./07-identity.md), IAM-03 and IAM-09); platform roles ([Administration](./16-administration.md)) |
 | **Design authority** | D-36 in [A§1.3](../../ARCHITECTURE.md#13-decision-register); [PLATFORM §3.3–§3.6](../../PLATFORM-ARCHITECTURE.md#33-authentication-flows); [CONTRACTS §12.5](../CONTRACTS.md#125-proposed-routes) |
 

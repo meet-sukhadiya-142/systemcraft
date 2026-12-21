@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| **Owns** | The shared document model and its projection to `ArchitectureDoc` (`packages/collab`), the sync server inside the API process, document persistence, versions created from the shared document, presence (avatars, cursors, selections, "editing" markers), per-user undo, collaborative apply, restore and repair, and the connection status in the UI |
-| **Paths** | `packages/collab/**`, `apps/server/src/collab/**`, `apps/server/src/db/schema/collab.ts`, `apps/web/src/collab/**`, and the document-writer seam in `apps/web/src/store/` (with [Editor](./04-editor.md)) |
+| **Owns** | The shared document model and its projection to `ArchitectureDoc` (`core/collab`), the sync server inside the API process, document persistence, versions created from the shared document, presence (avatars, cursors, selections, "editing" markers), per-user undo, collaborative apply, restore and repair, and the connection status in the UI |
+| **Paths** | `core/collab/**`, `backend/src/modules/collab/**`, `database/src/schema/collab.ts`, `frontend/src/features/collab/**`, and the document-writer seam in `frontend/src/shared/store/` (with [Editor](./04-editor.md)) |
 | **Not here** | Canvas, store actions and history UI ([Editor](./04-editor.md)); accounts and roles ([Identity](./07-identity.md)); the apply rules themselves ([Editor: versions, canonical runs and apply](./04-editor.md#versions-runs-and-apply), [Jobs](./08-jobs.md)) |
 | **Design authority** | D-32 in [A§1.3](../../ARCHITECTURE.md#13-decision-register), [A§7.9](../../ARCHITECTURE.md#79-identity-tenancy-and-collaboration), A§7.6; [CONTRACTS §11.3](../CONTRACTS.md#113-collaboration-protocol) |
 
@@ -19,7 +19,7 @@
 
 | What | Contract | Used by |
 |---|---|---|
-| `toArchitectureDoc(ydoc)`, `applyDocToY(ydoc, doc, origin)`, `repair(ydoc)` (pure, in `packages/collab`) | CONTRACTS §11.3 | Editor (store), the server snapshotter, Jobs (apply) |
+| `toArchitectureDoc(ydoc)`, `applyDocToY(ydoc, doc, origin)`, `repair(ydoc)` (pure, in `core/collab`) | CONTRACTS §11.3 | Editor (store), the server snapshotter, Jobs (apply) |
 | `GET /api/collab` (WebSocket, Hocuspocus protocol) for the document `project:<projectId>` | CONTRACTS §11.2, §11.3 | The web provider |
 | `CollabDocs.applyVersion(projectId, doc, origin)` server port | CONTRACTS §11.3 | Jobs (apply), Editor (restore) |
 | Stateless messages `head`, `repair` and `applied`; the presence state | CONTRACTS §11.3 | Editor (status bar), Results (Verified badge) |
@@ -54,7 +54,7 @@
 ## 5. Tests and thresholds
 
 - **Owns:** T-26 (new, hard): replicas converge to the same `docHash` in every concurrent-edit script, and the projection always validates or carries the expected issues; median propagation under 300 ms on the preview is measured and reported.
-- Property tests in `packages/collab` (round trip and convergence), server tests for authentication, read-only viewers and persistence, and the two-browser journeys in [COL-07](#col-07).
+- Property tests in `core/collab` (round trip and convergence), server tests for authentication, read-only viewers and persistence, and the two-browser journeys in [COL-07](#col-07).
 
 ## 6. Reference
 
@@ -110,10 +110,10 @@ The order arrays are not shared: the projection sorts by ID, as canonical JSON a
 *New in the module-wise plan · assignee E1 · due D2*
 
 - **What.**
-  - A new pure package, `packages/collab`: the document schema in the [design](#shared-document), `toArchitectureDoc(ydoc)`, `applyDocToY(ydoc, doc, origin)` (the smallest diff, in one transaction) and `repair(ydoc)` (dangling edges, limits). Layer rule: it imports `domain` and `yjs` only, and only `apps/web` and `apps/server` import it; add the `collab` row and the `collab-only-yjs` rule to `.dependency-cruiser.cjs` ([REPO §3](../REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)).
-  - A contract PR first: `CollabDocName`, `PresenceState`, the stateless message schemas and `graph_versions.author_ids` in `packages/domain` ([CONTRACTS §11.3](../CONTRACTS.md#113-collaboration-protocol)).
+  - A new pure package, `core/collab`: the document schema in the [design](#shared-document), `toArchitectureDoc(ydoc)`, `applyDocToY(ydoc, doc, origin)` (the smallest diff, in one transaction) and `repair(ydoc)` (dangling edges, limits). Layer rule: it imports `domain` and `yjs` only, and only `frontend` and `backend` import it; add the `collab` row and the `collab-only-yjs` rule to `.dependency-cruiser.cjs` ([REPO §3](../REPO-AND-STANDARDS.md#3-layer-rules-a44-enforced-in-ci-from-day-1)).
+  - A contract PR first: `CollabDocName`, `PresenceState`, the stateless message schemas and `graph_versions.author_ids` in `core/domain` ([CONTRACTS §11.3](../CONTRACTS.md#113-collaboration-protocol)).
   - Pin `yjs` 13.6.33 (MIT); the commit body justifies the dependency ([A§4.9](../../ARCHITECTURE.md#49-technology-stack)).
-- **Tests** (fast-check, in `packages/collab/test/property/`):
+- **Tests** (fast-check, in `core/collab/test/property/`):
   - for any valid document, `toArchitectureDoc(applyDocToY(empty, doc))` has the same `docHash`;
   - random concurrent operation sequences on three replicas converge to the same projection after sync, and the projection validates or carries the expected issues (T-26 at unit level).
 - **Who.** E1 takes this slice in the rest of the D2 time freed by [ENG-07](./03-engine.md#eng-07); E2 reviews as the module owner.
