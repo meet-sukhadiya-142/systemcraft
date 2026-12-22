@@ -1,0 +1,193 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/style.css' layer(base);
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* K7: dark-first tokens shared with the docs site (docs/site.css); a light theme swaps the variables. */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0b1016;
+  --surface: #111923;
+  --tile: #16212e;
+  --tile-hover: #1c2a3a;
+  --line: #2a3644;
+  --line-strong: #3a4a5c;
+  --text: #f0f5fa;
+  --muted: #abbbcd;
+  --subtle: #7d8fa3;
+  --accent: #68e6c1;
+  --accent-strong: #3fd3a8;
+  --accent-ink: #052a20;
+  --info: #7cb7ff;
+  --healthy: #4ade80;
+  --warning: #fbbf24;
+  --critical: #f87171;
+  --idle: #94a3b8;
+  --elastic: #a78bfa;
+  --danger: #f87171;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
+  --grid: rgb(171 187 205 / 0.09);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --page: #f4f7fa;
+  --surface: #ffffff;
+  --tile: #f7f9fc;
+  --tile-hover: #eef3f8;
+  --line: #d9e1ea;
+  --line-strong: #c3cfdc;
+  --text: #0f1b28;
+  --muted: #4a5c70;
+  --subtle: #6b7d91;
+  --accent: #0f9e78;
+  --accent-strong: #0b7f60;
+  --accent-ink: #ffffff;
+  --info: #2563eb;
+  --healthy: #15803d;
+  --warning: #b45309;
+  --critical: #c62828;
+  --idle: #64748b;
+  --elastic: #7c3aed;
+  --danger: #c62828;
+  --shadow: 0 1px 2px rgb(15 27 40 / 0.08), 0 8px 24px rgb(15 27 40 / 0.08);
+  --grid: rgb(15 27 40 / 0.07);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-tile: var(--tile);
+  --color-tile-hover: var(--tile-hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-info: var(--info);
+  --color-healthy: var(--healthy);
+  --color-warning: var(--warning);
+  --color-critical: var(--critical);
+  --color-idle: var(--idle);
+  --color-elastic: var(--elastic);
+  --color-danger: var(--danger);
+  --shadow-panel: var(--shadow);
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--page);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings:
+      'tnum' 1,
+      'cv11' 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* React Flow: theme the built-in chrome with our tokens. */
+.react-flow {
+  --xy-background-color: var(--page);
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-edge-stroke: var(--line-strong);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-handle-background-color: var(--accent);
+  --xy-handle-border-color: var(--page);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--page) 65%, transparent);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--tile-hover);
+  --xy-controls-button-color: var(--muted);
+  --xy-controls-button-border-color: var(--line);
+  --xy-selection-background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+  --xy-selection-border: 1px dashed var(--accent);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__node {
+  padding: 0;
+  border-radius: 12px;
+}
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  transition: transform 120ms ease;
+}
+.react-flow__handle:hover {
+  transform: scale(1.35);
+}
+/* A 10 px dot is a small target once the canvas is zoomed out; grow the hit area, not the dot. */
+.react-flow__handle::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 9999px;
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke-width: 2.5;
+}
+@keyframes dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.edge-async .react-flow__edge-path {
+  stroke-dasharray: 6 5;
+  animation: dash 1s linear infinite;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.98);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0.6;
+    transform: translateX(24px);
+  }
+}

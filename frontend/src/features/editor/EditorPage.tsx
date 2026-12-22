@@ -1,0 +1,340 @@
+import type { ArchitectureDoc } from '@systemcraft/domain';
+import { useQuery } from '@tanstack/react-query';
+import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
+import { FileWarning, PanelLeft, PanelRight, ServerCrash } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import {
+  ResultsDock,
+  VerdictBar,
+  initPreview,
+  requestPreview,
+  resetPreview,
+  usePreview,
+} from '@/features/results';
+import type { ProjectRole } from '@systemcraft/domain';
+import {
+  fetchVersion,
+  keys,
+  useCatalog,
+  useMe,
+  useProject,
+  usePreviewBundle,
+} from '@/shared/api/queries';
+import { Tour } from '@/shared/tour';
+import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
+import { Canvas } from './canvas/Canvas';
+import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
+import { EditorHeader } from './chrome/EditorHeader';
+import { HistoryPanel } from './chrome/HistoryPanel';
+import { StatusBar } from './chrome/StatusBar';
+import { EditorKeys } from './EditorKeys';
+import { EditorSkeleton } from './EditorSkeleton';
+import { Inspector } from './inspector/Inspector';
+import { indexCatalog } from './model/catalog';
+import { CatalogContext } from './model/context';
+import { useEditor } from './model/store';
+import { useView } from './model/view';
+import { Palette } from './palette/Palette';
+import { schedule } from './sync/autosave';
+import { useAutosave } from './sync/useAutosave';
+import { EDITOR_TOUR, VIEWER_TOUR } from './tour';
+import { useNarrow } from './useNarrow';
+import { WorkloadBar } from './workload/WorkloadBar';
+
+/** Only these parts of the document change the engine's answer; moving a node never re-runs it. */
+const computeInputsChanged = (a: ArchitectureDoc, b: ArchitectureDoc) =>
+  a.nodes !== b.nodes ||
+  a.edges !== b.edges ||
+  a.workload !== b.workload ||
+  a.constraints !== b.constraints ||
+  a.settings !== b.settings ||
+  a.groups !== b.groups;
+
+export function EditorPage() {
+  const { projectId = '' } = useParams();
+  const project = useProject(projectId);
+  const { data: me } = useMe();
+  const userId = me?.user.userId ?? null;
+  const role = project.data?.project.role;
+  const catalog = useCatalog();
+  const bundle = usePreviewBundle();
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const headId = project.data?.head?.versionId;
+  const version = useQuery({
+    queryKey: keys.version(headId ?? 'none'),
+    queryFn: () => fetchVersion(headId!),
+    enabled: Boolean(headId) && loadedFor !== projectId,
+    staleTime: Infinity,
+  });
+  const index = useMemo(() => (catalog.data ? indexCatalog(catalog.data) : null), [catalog.data]);
+
+  useEffect(() => {
+    if (bundle.data) initPreview(bundle.data.digest, bundle.data.bundles);
+  }, [bundle.data]);
+
+  useEffect(() => {
+    if (loadedFor === projectId) return;
+    // A draft that could not be saved (the session ended mid-work) outlives the editor; keep it and
+    // save it on top of its own parent, rebasing if the head moved meanwhile.
+    const local = useEditor.getState();
+    if (!userId || !role) return;
+    if (
+      local.projectId === projectId &&
+      local.userId === userId &&
+      role !== 'viewer' &&
+      local.rev !== local.savedRev
+    ) {
+      local.patchSync({ saving: false, saveError: null, verifying: false, readOnly: false });
+      setLoadedFor(projectId);
+      resetPreview();
+      requestPreview(local.doc);
+      schedule(0);
+      return;
+    }
+    if (!version.data || version.data.projectId !== projectId) return;
+    useEditor.getState().load({
+      projectId,
+      userId,
+      readOnly: role === 'viewer',
+      versionId: version.data.versionId,
+      doc: version.data.doc,
+      inputOrigins: version.data.inputOrigins,
+      state: version.data.state,
+      at: version.data.createdAt,
+    });
+    setLoadedFor(projectId);
+    resetPreview();
+    requestPreview(version.data.doc);
+  }, [version.data, projectId, loadedFor, userId, role]);
+
+  // An owner can change someone's role while they have the project open; follow it on the next refetch.
+  useEffect(() => {
+    if (!role || loadedFor !== projectId) return;
+    const readOnly = role === 'viewer';
+    if (useEditor.getState().readOnly !== readOnly) useEditor.getState().patchSync({ readOnly });
+  }, [role, loadedFor, projectId]);
+
+  useEffect(
+    () =>
+      useEditor.subscribe((s, prev) => {
+        if (s.doc !== prev.doc && computeInputsChanged(s.doc, prev.doc)) requestPreview(s.doc);
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    document.title = project.data ? `${project.data.project.name} · SystemCraft` : 'SystemCraft';
+    return () => void (document.title = 'SystemCraft');
+  }, [project.data]);
+
+  const failed = project.error ?? catalog.error ?? version.error ?? bundle.error;
+  if (failed) {
+    const missing = 'status' in failed && failed.status === 404;
+    return (
+      <EmptyState
+        icon={missing ? <FileWarning className="h-6 w-6" /> : <ServerCrash className="h-6 w-6" />}
+        title={missing ? 'Project not found' : 'Could not open the project'}
+        className="h-full"
+        action={
+          <div className="flex gap-2">
+            {!missing && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void project.refetch();
+                  void catalog.refetch();
+                  void bundle.refetch();
+                  void version.refetch();
+                }}
+              >
+                Retry
+              </Button>
+            )}
+            <Button asChild variant="secondary">
+              <Link to="/">All projects</Link>
+            </Button>
+          </div>
+        }
+      >
+        {missing ? 'It may have been deleted, or you no longer have access.' : failed.message}
+      </EmptyState>
+    );
+  }
+  if (project.data && !project.data.head) {
+    return (
+      <EmptyState
+        icon={<FileWarning className="h-6 w-6" />}
+        title="This project has no saved version"
+        className="h-full"
+        action={
+          <Button asChild variant="secondary">
+            <Link to="/">All projects</Link>
+          </Button>
+        }
+      >
+        Create a new project from the projects page.
+      </EmptyState>
+    );
+  }
+  if (!project.data || !index || loadedFor !== projectId) return <EditorSkeleton />;
+
+  return (
+    <CatalogContext.Provider value={index}>
+      <ReactFlowProvider>
+        <Workspace
+          projectId={projectId}
+          name={project.data.project.name}
+          role={project.data.project.role}
+        />
+      </ReactFlowProvider>
+    </CatalogContext.Provider>
+  );
+}
+
+function Workspace({
+  projectId,
+  name,
+  role,
+}: {
+  projectId: string;
+  name: string;
+  role: ProjectRole;
+}) {
+  const readOnly = role === 'viewer';
+  const leaving = useAutosave();
+  const narrow = useNarrow();
+  const flow = useReactFlow();
+  const view = useView();
+  const result = usePreview((s) => s.result);
+  const status = usePreview((s) => s.status);
+  const nodes = useEditor((s) => s.doc.nodes);
+  const select = useEditor((s) => s.select);
+  const hasSelection = useEditor((s) => s.selection.nodes.length + s.selection.edges.length > 0);
+
+  // One drawer at a time on narrow screens; the inspector starts closed there.
+  useEffect(() => {
+    if (narrow) useView.getState().set({ paletteOpen: false, inspectorOpen: false });
+    else useView.getState().set({ paletteOpen: !readOnly, inspectorOpen: true });
+  }, [narrow, readOnly]);
+  useEffect(() => {
+    if (!narrow) return;
+    useView
+      .getState()
+      .set(hasSelection ? { inspectorOpen: true, paletteOpen: false } : { inspectorOpen: false });
+  }, [narrow, hasSelection]);
+
+  const labelOf = useCallback((id: string) => nodes.find((n) => n.id === id)?.label ?? id, [nodes]);
+  const focusNode = useCallback(
+    (id: string) => {
+      select({ nodes: [id], edges: [] });
+      void flow.fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: '30%' });
+    },
+    [flow, select],
+  );
+
+  const togglePalette = () =>
+    view.set({ paletteOpen: !view.paletteOpen, ...(narrow ? { inspectorOpen: false } : {}) });
+  const toggleInspector = () =>
+    view.set({ inspectorOpen: !view.inspectorOpen, ...(narrow ? { paletteOpen: false } : {}) });
+
+  return (
+    <div className="flex h-full flex-col bg-page text-text">
+      <EditorHeader projectId={projectId} name={name} role={role} />
+      <WorkloadBar />
+      <VerdictBar
+        result={result}
+        status={status}
+        regime={view.regime}
+        onRegime={(regime) => view.set({ regime })}
+        labelOf={labelOf}
+        onFocusNode={focusNode}
+        onShowIssues={() => view.set({ dockOpen: true, dockTab: 'issues' })}
+        extra={
+          <div className="flex items-center gap-1">
+            {!readOnly && (
+              <Tooltip content={view.paletteOpen ? 'Hide components' : 'Show components'}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Components panel"
+                  aria-pressed={view.paletteOpen}
+                  onClick={togglePalette}
+                >
+                  <PanelLeft className="h-4 w-4" />
+                </Button>
+              </Tooltip>
+            )}
+            <Tooltip content={view.inspectorOpen ? 'Hide inspector' : 'Show inspector'}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Inspector panel"
+                aria-pressed={view.inspectorOpen}
+                onClick={toggleInspector}
+              >
+                <PanelRight className="h-4 w-4" />
+              </Button>
+            </Tooltip>
+          </div>
+        }
+      />
+      <div className="relative flex min-h-0 flex-1">
+        {view.paletteOpen && !readOnly && (
+          <div
+            data-tour="palette"
+            className={cn(
+              'flex w-64 shrink-0 flex-col border-r border-line bg-surface',
+              narrow &&
+                'absolute inset-y-0 left-0 z-20 w-72 shadow-panel motion-safe:animate-[fade-up_150ms_ease-out]',
+            )}
+          >
+            <Palette />
+          </div>
+        )}
+        <main className="relative min-w-0 flex-1" aria-label="Design canvas">
+          <Canvas />
+        </main>
+        {view.inspectorOpen && (
+          <div
+            data-tour="inspector"
+            className={cn(
+              'flex w-80 shrink-0 flex-col border-l border-line bg-surface',
+              narrow &&
+                'absolute inset-y-0 right-0 z-20 w-[min(88vw,340px)] shadow-panel motion-safe:animate-[fade-up_150ms_ease-out]',
+            )}
+          >
+            <Inspector />
+          </div>
+        )}
+      </div>
+      <ResultsDock
+        result={result}
+        regime={view.regime}
+        open={view.dockOpen}
+        onOpenChange={(dockOpen) => view.set({ dockOpen })}
+        tab={view.dockTab}
+        onTab={(dockTab) => view.set({ dockTab })}
+        labelOf={labelOf}
+        onSelectNode={focusNode}
+        onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
+        highlightedPath={view.highlightedPath}
+        onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
+      />
+      <StatusBar />
+      <EditorKeys />
+      <ShortcutsDialog />
+      <ConflictDialog />
+      <HistoryPanel projectId={projectId} />
+      <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />
+      {leaving && (
+        <div
+          role="status"
+          className="fixed inset-x-0 top-14 z-50 mx-auto flex w-fit items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs shadow-panel"
+        >
+          <Spinner className="h-3.5 w-3.5" /> Saving before you leave…
+        </div>
+      )}
+    </div>
+  );
+}
