@@ -62,6 +62,8 @@ jobs:
         run: pnpm lint:layers
       - name: Unit, integration and contract tests
         run: pnpm test
+      - name: Data check (T-04 prices, T-05 registry sources, delivered entries)
+        run: pnpm data:check
       - name: Generated files are fresh
         run: pnpm ci:generated
       - name: Audit (reports on pull requests, blocks release tags)

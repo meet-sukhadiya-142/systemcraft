@@ -16,15 +16,18 @@
     "migrate": "tsx --env-file-if-exists=../.env src/core/migrate.ts",
     "db:reset": "tsx --env-file-if-exists=../.env src/core/reset-local.ts",
     "openapi:gen": "tsx src/core/openapi-gen.ts",
-    "llm": "tsx --env-file-if-exists=../.env src/core/llm.ts"
+    "llm": "tsx --env-file-if-exists=../.env src/core/llm.ts",
+    "bundles:manifest": "tsx src/core/bundles-gen.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.6",
     "@fastify/rate-limit": "11.3.0",
     "@fastify/static": "11.0.0",
     "@fastify/swagger": "9.10.0",
+    "@systemcraft/catalog": "workspace:*",
     "@systemcraft/db": "workspace:*",
     "@systemcraft/domain": "workspace:*",
+    "@systemcraft/engine": "workspace:*",
     "@systemcraft/llm": "workspace:*",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",

@@ -7,8 +7,15 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const tracked = ['docs/openapi.json', 'database/migrations'];
+const tracked = [
+  'docs/openapi.json',
+  'database/migrations',
+  'core/catalog/data/pricing',
+  'backend/bundles.manifest.json',
+];
 const generators = [
+  ['pricing:build', 'the pricing snapshot from the organiser chart and AWS reference record'],
+  ['bundles:manifest', 'backend/bundles.manifest.json from the catalog data'],
   ['openapi:gen', 'docs/openapi.json from the server routes'],
   ['db:generate', 'database/migrations from the Drizzle schema'],
 ];

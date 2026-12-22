@@ -197,7 +197,7 @@ cmd_init() {
   else
     next+=("Then: scripts/vm.sh preview update <ref>   (a tag, a branch such as main, or a commit)")
   fi
-  next+=("The sign-in code is APP_ACCESS_CODE in $APP_ENV_FILE; read it on the VM, never paste it")
+  next+=("The team code for sign-up is APP_ACCESS_CODE in $APP_ENV_FILE; read it on the VM, never paste it")
   ui_box "$env_name is set up" "${next[@]}"
 }
 

@@ -9,5 +9,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/catalog --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/domain": "workspace:*",
+    "zod": "4.6.7"
   }
 }

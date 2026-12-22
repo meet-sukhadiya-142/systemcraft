@@ -8,6 +8,15 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project @systemcraft/eval --passWithNoTests"
+    "test": "vitest run --root ../.. --project @systemcraft/eval --passWithNoTests",
+    "data:check": "tsx src/data-check.ts"
+  },
+  "dependencies": {
+    "@systemcraft/catalog": "workspace:*",
+    "@systemcraft/domain": "workspace:*",
+    "@systemcraft/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
   }
 }

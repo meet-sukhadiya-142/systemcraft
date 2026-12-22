@@ -28,3 +28,6 @@ tools/pricing-snapshot/cache/
 
 # Operational evidence, logs and recordings stay on approved local storage
 evidence/
+
+# Playwright MCP session output (exploratory UI testing)
+.playwright-mcp/

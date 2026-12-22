@@ -21,12 +21,17 @@ const projects = [
 ]
   .filter((dir) => existsSync(new URL(`${dir}/package.json`, root)))
   .map((dir) => ({
+    // The web app runs its tests in jsdom with its own Vite config (aliases, React plugin).
+    ...(dir === 'frontend' ? { extends: './frontend/vite.config.ts' } : {}),
     test: {
       name: (
         JSON.parse(readFileSync(new URL(`${dir}/package.json`, root), 'utf8')) as { name: string }
       ).name,
       root: `./${dir}`,
       include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
+      ...(dir === 'frontend'
+        ? { environment: 'jsdom', setupFiles: ['./test/setup.ts'], css: false }
+        : {}),
     },
   }));
 
