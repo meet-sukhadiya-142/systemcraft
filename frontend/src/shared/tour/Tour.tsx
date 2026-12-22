@@ -7,7 +7,7 @@ import { Button, cn } from '@/shared/ui';
 import { type Rect, type TourStep, nextAvailable, placeCard } from './logic';
 
 const PAD = 6;
-const CARD_WIDTH = 320;
+const CARD_WIDTH = 352;
 
 /** The first visible anchor: some controls render once per breakpoint and hide the other copy. */
 const find = (target: string) => {
@@ -16,6 +16,16 @@ const find = (target: string) => {
     if (box.width > 0 && box.height > 0) return { element, box };
   }
   return null;
+};
+
+/** Scroll containers the tour moved, with their position before the tour, so the end can put them back. */
+type ScrollMemory = Map<HTMLElement, number>;
+
+const rememberScroll = (memory: ScrollMemory, element: HTMLElement) => {
+  for (let el = element.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && /(auto|scroll)/.test(getComputedStyle(el).overflowY))
+      if (!memory.has(el)) memory.set(el, el.scrollTop);
+  }
 };
 
 const sameRect = (a: Rect | null, b: Rect | null) =>
@@ -37,6 +47,7 @@ export function Tour({ id, steps, ready }: { id: TourId; steps: TourStep[]; read
   const update = useUpdateTour();
   const status = me?.onboarding.tours[id];
   const [index, setIndex] = useState<number | null>(null);
+  const scrolled = useRef<ScrollMemory>(new Map());
 
   useEffect(() => {
     if (!ready || status !== 'not_started' || index !== null) return;
@@ -48,6 +59,8 @@ export function Tour({ id, steps, ready }: { id: TourId; steps: TourStep[]; read
   const end = useCallback(
     (outcome: 'completed' | 'dismissed') => {
       setIndex(null);
+      for (const [element, top] of scrolled.current) element.scrollTo({ top, behavior: 'smooth' });
+      scrolled.current.clear();
       update.mutate({ tour: id, status: outcome });
     },
     [id, update],
@@ -68,6 +81,7 @@ export function Tour({ id, steps, ready }: { id: TourId; steps: TourStep[]; read
   return (
     <TourStepView
       step={steps[index]}
+      scrolled={scrolled.current}
       position={steps.slice(0, index + 1).length}
       total={steps.length}
       isFirst={nextAvailable(steps, index - 1, -1, (t) => !!find(t)) === null}
@@ -81,6 +95,7 @@ export function Tour({ id, steps, ready }: { id: TourId; steps: TourStep[]; read
 
 function TourStepView({
   step,
+  scrolled,
   position,
   total,
   isFirst,
@@ -90,6 +105,7 @@ function TourStepView({
   onSkip,
 }: {
   step: TourStep;
+  scrolled: ScrollMemory;
   position: number;
   total: number;
   isFirst: boolean;
@@ -106,7 +122,11 @@ function TourStepView({
 
   // Bring the target into view once per step, then follow it while it moves or resizes.
   useLayoutEffect(() => {
-    if (step.target) find(step.target)?.element.scrollIntoView({ block: 'nearest' });
+    const target = step.target ? find(step.target)?.element : undefined;
+    if (target) {
+      rememberScroll(scrolled, target);
+      target.scrollIntoView({ block: 'nearest' });
+    }
     let frame = 0;
     const measure = () => {
       const found = step.target ? find(step.target) : null;
@@ -132,7 +152,7 @@ function TourStepView({
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [step]);
+  }, [step, scrolled]);
 
   useEffect(() => next.current?.focus({ preventScroll: true }), [step]);
 
@@ -191,8 +211,12 @@ function TourStepView({
         <p id="tour-body" className="mt-1.5 text-sm leading-relaxed text-muted">
           {step.body}
         </p>
-        <div className="mt-4 flex items-center gap-2">
-          <div className="flex items-center gap-1" aria-label={`Step ${position} of ${total}`}>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-3">
+          <div
+            role="img"
+            className="flex shrink-0 items-center gap-1"
+            aria-label={`Step ${position} of ${total}`}
+          >
             {Array.from({ length: total }, (_, i) => (
               <span
                 key={i}
@@ -203,19 +227,20 @@ function TourStepView({
               />
             ))}
           </div>
-          <div className="flex-1" />
-          {isFirst ? (
-            <Button variant="ghost" size="sm" onClick={onSkip}>
-              Skip tour
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {isFirst ? (
+              <Button variant="ghost" size="sm" onClick={onSkip}>
+                Skip tour
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={onBack}>
+                Back
+              </Button>
+            )}
+            <Button ref={next} variant="primary" size="sm" onClick={onNext}>
+              {isLast ? 'Done' : isFirst ? 'Show me around' : 'Next'}
             </Button>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={onBack}>
-              Back
-            </Button>
-          )}
-          <Button ref={next} variant="primary" size="sm" onClick={onNext}>
-            {isLast ? 'Done' : isFirst ? 'Show me around' : 'Next'}
-          </Button>
+          </div>
         </div>
       </div>
     </div>,

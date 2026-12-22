@@ -187,7 +187,7 @@ export function VerdictBar({
               type="button"
               role="radio"
               aria-checked={r === regime}
-              aria-label={`${r}${failing.has(r) ? ', has failing checks' : ''}`}
+              aria-label={`${r.charAt(0).toUpperCase()}${r.slice(1)}${failing.has(r) ? ', has failing checks' : ''}`}
               onClick={() => onRegime(r)}
               className={cn(
                 'flex h-6 items-center gap-1.5 rounded-md px-2 text-xs capitalize',

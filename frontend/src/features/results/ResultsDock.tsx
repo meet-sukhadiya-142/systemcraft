@@ -50,7 +50,14 @@ export function ResultsDock(props: Props) {
       className="flex min-h-0 flex-col border-t border-line bg-surface"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-        <Tabs.List aria-label="Results" className="flex items-center gap-1">
+        {/* Clicking the active tab of a collapsed dock opens it too (Radix reports no change then). */}
+        <Tabs.List
+          aria-label="Results"
+          className="flex items-center gap-1"
+          onClick={(e) => {
+            if (!open && (e.target as HTMLElement).closest('[role=tab]')) onOpenChange(true);
+          }}
+        >
           <DockTrigger value="cost" icon={<Wallet className="h-3.5 w-3.5" />}>
             Cost{' '}
             {total !== null && (
@@ -243,8 +250,8 @@ function LatencyTab({ result, regime, labelOf, highlightedPath, onHighlightPath 
         <Stat label="Read" value={ms(latency.readMs)} />
         <Stat label="Write" value={ms(latency.writeMs)} />
         <Stat label="Hit-weighted" value={ms(latency.hitWeightedMs)} />
-        <Badge tone="neutral" className="self-center capitalize">
-          {latency.confidence} confidence
+        <Badge tone="neutral" className="self-center">
+          {latency.confidence.charAt(0).toUpperCase() + latency.confidence.slice(1)} confidence
         </Badge>
       </div>
       <ul className="flex flex-col gap-1.5" aria-label="Request paths">

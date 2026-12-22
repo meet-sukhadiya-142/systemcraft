@@ -24,6 +24,7 @@ import {
 import { Tour } from '@/shared/tour';
 import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
 import { Canvas } from './canvas/Canvas';
+import { viewport } from './canvas/viewport';
 import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
 import { EditorHeader } from './chrome/EditorHeader';
 import { HistoryPanel } from './chrome/HistoryPanel';
@@ -228,6 +229,7 @@ function Workspace({
   const focusNode = useCallback(
     (id: string) => {
       select({ nodes: [id], edges: [] });
+      viewport.fitted = false;
       void flow.fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: '30%' });
     },
     [flow, select],

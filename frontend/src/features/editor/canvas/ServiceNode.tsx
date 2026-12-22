@@ -106,9 +106,25 @@ export const ServiceNode = memo(function ServiceNode({
           >
             {data.spec.label}
           </div>
-          <div className="flex items-center gap-1 truncate text-[11px] leading-4 text-subtle">
-            <span className="truncate">{data.variantLabel}</span>
-            {data.tierLabel && <span className="truncate">· {data.tierLabel}</span>}
+          <div
+            className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-subtle"
+            title={[data.variantLabel, data.tierLabel].filter(Boolean).join(' · ')}
+          >
+            {/* The label already names the variant until the user renames it: show the size (or the
+                ID when there is no size) instead of repeating it. */}
+            {data.variantLabel !== data.spec.label ? (
+              <span className="min-w-0 truncate">{data.variantLabel}</span>
+            ) : (
+              !data.tierLabel && (
+                <span className="min-w-0 truncate font-mono text-[10.5px]">{data.spec.id}</span>
+              )
+            )}
+            {data.tierLabel && (
+              <span className="shrink-0 font-mono text-[10.5px]">
+                {data.variantLabel !== data.spec.label && '· '}
+                {data.tierLabel}
+              </span>
+            )}
           </div>
         </div>
         {data.utilisation !== null && health && (

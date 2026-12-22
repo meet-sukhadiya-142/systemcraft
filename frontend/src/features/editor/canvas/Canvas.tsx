@@ -13,7 +13,7 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import { LayoutGrid, Maximize, MousePointerClick, Route, ZoomIn, ZoomOut } from 'lucide-react';
-import { type DragEvent, useCallback, useMemo, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { HEALTH, usePreview } from '@/features/results';
 import { Button, Kbd, Tooltip, cn } from '@/shared/ui';
@@ -26,7 +26,8 @@ import { deriveCanvas } from './derive';
 import { FlowEdge } from './FlowEdge';
 import { tidyLayout } from './layout';
 import { ServiceNode } from './ServiceNode';
-import { FIT_VIEW, type FlowEdgeType, NODE_WIDTH, type ServiceNodeType } from './types';
+import { type FlowEdgeType, NODE_WIDTH, type ServiceNodeType } from './types';
+import { fitAll, fitOptions, viewport } from './viewport';
 
 export const VARIANT_MIME = 'application/x-systemcraft-variant';
 
@@ -51,6 +52,30 @@ export function Canvas() {
   const flow = useReactFlow();
   const [overlay, setOverlay] = useState<Record<string, { x: number; y: number }>>({});
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({});
+  const frame = useRef<HTMLDivElement>(null);
+  const [roomy, setRoomy] = useState(true);
+
+  // Refit while the user has not moved the view, so opening the dock or resizing keeps the design in
+  // sight. The minimap only shows when there is room for it beside the design.
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    viewport.fitted = true;
+    let last: { width: number; height: number } | null = null;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry!.contentRect;
+      const room = width >= 640 && height >= 400;
+      viewport.compact = !room;
+      setRoomy(room);
+      const changed = last ? last.width !== width || last.height !== height : !room;
+      if (changed && viewport.fitted) {
+        void fitAll(flow.fitView, 0);
+      }
+      last = { width, height };
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [flow]);
 
   const derived = useMemo(
     () => deriveCanvas(doc, index, result, regime, highlightedPath),
@@ -71,31 +96,30 @@ export function Canvas() {
     [doc.nodes, doc.layout, overlay, derived, selection.nodes, measured],
   );
 
-  const edges = useMemo<FlowEdgeType[]>(
-    () =>
-      doc.edges.map((spec) => {
-        const data = derived.edges.get(spec.id)!;
-        const selected = selection.edges.includes(spec.id);
-        const color = data.problem
-          ? 'var(--critical)'
-          : selected
-            ? 'var(--accent)'
-            : data.onPath
-              ? 'var(--warning)'
-              : 'var(--line-strong)';
-        return {
-          id: spec.id,
-          source: spec.source,
-          target: spec.target,
-          type: 'flow',
-          data,
-          selected,
-          markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
-          ariaLabel: `${spec.mode} connection from ${spec.source} to ${spec.target}`,
-        };
-      }),
-    [doc.edges, derived, selection.edges],
-  );
+  const edges = useMemo<FlowEdgeType[]>(() => {
+    const names = new Map(doc.nodes.map((n) => [n.id, n.label || n.id]));
+    return doc.edges.map((spec) => {
+      const data = derived.edges.get(spec.id)!;
+      const selected = selection.edges.includes(spec.id);
+      const color = data.problem
+        ? 'var(--critical)'
+        : selected
+          ? 'var(--accent)'
+          : data.onPath
+            ? 'var(--warning)'
+            : 'var(--line-strong)';
+      return {
+        id: spec.id,
+        source: spec.source,
+        target: spec.target,
+        type: 'flow',
+        data,
+        selected,
+        markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
+        ariaLabel: `${spec.mode === 'sync' ? 'Sync' : 'Async'} connection from ${names.get(spec.source) ?? spec.source} to ${names.get(spec.target) ?? spec.target}`,
+      };
+    });
+  }, [doc.nodes, doc.edges, derived, selection.edges]);
 
   const onNodesChange = useCallback((changes: NodeChangeset<ServiceNodeType>) => {
     let positions: Record<string, { x: number; y: number }> | null = null;
@@ -183,6 +207,7 @@ export function Canvas() {
 
   return (
     <div
+      ref={frame}
       className="relative h-full w-full"
       data-tour="canvas"
       onDragOver={(e) => {
@@ -214,17 +239,21 @@ export function Canvas() {
         snapToGrid
         snapGrid={[10, 10]}
         fitView
-        fitViewOptions={FIT_VIEW}
+        fitViewOptions={fitOptions(0)}
+        onMoveStart={(event) => {
+          // Only user gestures carry an event; fits and focus animations do not.
+          if (event) viewport.fitted = false;
+        }}
         minZoom={0.2}
         maxZoom={2}
         aria-label="Architecture canvas"
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.4} color="var(--grid)" />
-        {doc.nodes.length > 0 && (
+        {doc.nodes.length > 0 && roomy && (
           <MiniMap
             pannable
             zoomable
-            className="!m-3 !overflow-hidden !rounded-lg !border !border-line !shadow-panel max-lg:!hidden"
+            className="!m-3 !overflow-hidden !rounded-lg !border !border-line !shadow-panel"
             width={168}
             height={108}
             nodeColor={(n) => {
@@ -247,7 +276,7 @@ export function Canvas() {
             <ToolButton
               label="Fit to screen"
               shortcut="F"
-              onClick={() => void flow.fitView({ ...FIT_VIEW, duration: 250 })}
+              onClick={() => void fitAll(flow.fitView)}
             >
               <Maximize className="h-4 w-4" />
             </ToolButton>
@@ -288,9 +317,7 @@ export async function tidy(fitView?: (options?: FitViewOptions) => Promise<boole
     const positions = await tidyLayout(doc);
     useEditor.getState().moveNodes(positions);
     // Two frames: React Flow applies the new positions on the commit after the store update.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => void fitView?.({ ...FIT_VIEW, duration: 300 })),
-    );
+    requestAnimationFrame(() => requestAnimationFrame(() => fitView && void fitAll(fitView, 300)));
   } catch (error) {
     toast.error('Could not tidy the layout', {
       description: error instanceof Error ? error.message : String(error),

@@ -4,7 +4,9 @@ import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Kbd, Tooltip, cn } from '@/shared/ui';
 import { VARIANT_MIME } from '../canvas/Canvas';
-import { NODE_WIDTH } from '../canvas/types';
+import { freeSpot, rightOf } from '../canvas/placement';
+import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
+import { fitAll, viewport } from '../canvas/viewport';
 import { addVariant } from '../model/actions';
 import { type CatalogVariant, priceHint } from '../model/catalog';
 import { useCatalogIndex } from '../model/context';
@@ -44,16 +46,56 @@ export function Palette() {
 
   const place = (variant: CatalogVariant) => {
     const rect = document.querySelector('.react-flow')?.getBoundingClientRect();
-    const offset = (placed.current % 6) * 24;
-    placed.current += 1;
-    const center = rect
-      ? flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
-      : { x: 0, y: 0 };
-    const id = addVariant(index, variant.id, {
-      x: center.x - NODE_WIDTH / 2 + offset,
-      y: center.y - 48 + offset,
+    const nodes = flow.getNodes();
+    const box = (n: (typeof nodes)[number]) => ({
+      ...n.position,
+      width: n.measured?.width ?? NODE_WIDTH,
+      height: n.measured?.height ?? NODE_HEIGHT,
     });
-    if (id) toast.success(`Added ${variant.label}`, { duration: 1500 });
+    const occupied = nodes.map(box);
+    // Continue the flow from a single selected component (the one just added); otherwise use the view.
+    const selected = nodes.filter((n) => n.selected);
+    const center =
+      selected.length === 1
+        ? rightOf(box(selected[0]!))
+        : rect
+          ? flow.screenToFlowPosition({
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+            })
+          : { x: 0, y: 0 };
+    const at = freeSpot(center, occupied, placed.current);
+    placed.current += 1;
+    const id = addVariant(index, variant.id, at);
+    if (!id) return;
+    toast.success(`Added ${variant.label}`, { duration: 1500 });
+    if (!rect) return;
+    const inView = () => {
+      const topLeft = flow.screenToFlowPosition({ x: rect.left, y: rect.top });
+      const bottomRight = flow.screenToFlowPosition({ x: rect.right, y: rect.bottom });
+      return (
+        at.x >= topLeft.x &&
+        at.y >= topLeft.y &&
+        at.x + NODE_WIDTH <= bottomRight.x &&
+        at.y + NODE_HEIGHT <= bottomRight.y
+      );
+    };
+    const reveal = () => {
+      if (!inView()) {
+        viewport.fitted = false;
+        void flow.setCenter(at.x + NODE_WIDTH / 2, at.y + NODE_HEIGHT / 2, {
+          zoom: flow.getZoom(),
+          duration: 200,
+        });
+      }
+    };
+    if (inView()) return;
+    // A view that still shows the whole design keeps doing so; the newest node is always revealed.
+    if (viewport.fitted) {
+      requestAnimationFrame(() => void fitAll(flow.fitView, 200).then(reveal));
+    } else {
+      reveal();
+    }
   };
 
   const count = useEditor((s) => s.doc.nodes.length);
@@ -182,7 +224,7 @@ function PaletteItem({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] leading-4 text-text">{variant.label}</span>
-          <span className="block truncate text-[11px] leading-4 text-subtle">
+          <span className={cn('block text-[11px] leading-4 text-subtle', !disabled && 'truncate')}>
             {disabled ? (variant.unselectableReason ?? 'Not yet modelled') : (price ?? variant.id)}
           </span>
         </span>

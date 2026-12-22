@@ -15,14 +15,13 @@ export function deleteSelection() {
       ? doc.nodes.find((n) => n.id === selection.nodes[0])?.label
       : undefined;
   removeSelection();
-  toast(
-    only
-      ? `Deleted ${only}`
-      : `Deleted ${plural(count, count === selection.edges.length ? 'connection' : 'item')}`,
-    {
-      action: { label: 'Undo', onClick: undo },
-    },
-  );
+  const parts = [
+    selection.nodes.length ? plural(selection.nodes.length, 'component') : null,
+    selection.edges.length ? plural(selection.edges.length, 'connection') : null,
+  ].filter(Boolean);
+  toast(only ? `Deleted ${only}` : `Deleted ${parts.join(' and ')}`, {
+    action: { label: 'Undo', onClick: undo },
+  });
 }
 
 /** `S` / `A`: sets every selected connection to sync or async in one undo step. */

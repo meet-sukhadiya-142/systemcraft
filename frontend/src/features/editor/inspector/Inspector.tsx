@@ -9,7 +9,7 @@ import { ArrowRight, Copy, MousePointer2, OctagonAlert, Trash2, TriangleAlert } 
 import { type ReactNode, useEffect, useState } from 'react';
 import { HEALTH, ceiling, dimension, usePreview } from '@/features/results';
 import { ms, pct, rps, usd, usdShort } from '@/shared/format';
-import { Badge, Button, Select, cn } from '@/shared/ui';
+import { Badge, Button, Select, type SelectOption, cn } from '@/shared/ui';
 import { bindingUtilisation } from '../canvas/derive';
 import { checkEdge } from '../model/catalog';
 import { deleteSelection, duplicateSelection } from '../model/commands';
@@ -21,6 +21,20 @@ import { ConfigForm } from './ConfigForm';
 import { Field, NumberInput, Segmented, Toggle } from './fields';
 
 /** The inspector (EDT-05): the design overview, or the selected component or connection. */
+const CARRIES_OPTIONS: SelectOption<EdgeSpec['carries']>[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'both', label: 'Reads and writes' },
+  { value: 'reads', label: 'Reads only' },
+  { value: 'writes', label: 'Writes only' },
+];
+
+const CARRIES_HINT: Record<EdgeSpec['carries'], string> = {
+  auto: 'Auto follows the read/write split set by the workload.',
+  both: 'Every read and write from the caller goes over this connection.',
+  reads: 'Only reads go over this connection; writes need another one.',
+  writes: 'Only writes go over this connection; reads need another one.',
+};
+
 export function Inspector() {
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
@@ -273,19 +287,22 @@ function NodeInspector({ node }: { node: NodeSpec }) {
             <Field label="Size" htmlFor={`tier-${node.id}`}>
               <Select
                 id={`tier-${node.id}`}
-                className="h-8 text-[13px]"
-                value={node.tier ?? ''}
-                onChange={(e) => updateNode(node.id, (n) => void (n.tier = e.target.value))}
-              >
-                {!node.tier && <option value="">Choose a size…</option>}
-                {tiers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.id}
-                    {t.vcpu !== undefined ? ` · ${t.vcpu} vCPU` : ''}
-                    {t.memoryGB !== undefined ? ` · ${t.memoryGB} GB` : ''}
-                  </option>
-                ))}
-              </Select>
+                size="sm"
+                value={node.tier}
+                placeholder="Choose a size…"
+                onValueChange={(tier) => updateNode(node.id, (n) => void (n.tier = tier))}
+                options={tiers.map((t) => ({
+                  value: t.id,
+                  label: t.id,
+                  hint:
+                    [
+                      t.vcpu !== undefined ? `${t.vcpu} vCPU` : '',
+                      t.memoryGB !== undefined ? `${t.memoryGB} GB` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined,
+                }))}
+              />
             </Field>
           )}
           <ConfigForm node={node} variant={variant} />
@@ -361,9 +378,13 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
           Connection
         </div>
         <div className="mt-1.5 flex items-center gap-2 text-[14px] font-semibold text-text">
-          <span className="truncate">{source?.label ?? edge.source}</span>
+          <span className="truncate" title={source?.label ?? edge.source}>
+            {source?.label ?? edge.source}
+          </span>
           <ArrowRight className="h-4 w-4 shrink-0 text-subtle" />
-          <span className="truncate">{target?.label ?? edge.target}</span>
+          <span className="truncate" title={target?.label ?? edge.target}>
+            {target?.label ?? edge.target}
+          </span>
         </div>
         <div className="mt-0.5 font-mono text-[11px] text-subtle">{edge.id}</div>
       </div>
@@ -406,9 +427,12 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
           <Field
             label="Mode"
             hint={
-              edge.mode === 'async'
+              (edge.mode === 'async'
                 ? 'The caller does not wait; the message is processed later.'
-                : 'The caller waits for the response.'
+                : 'The caller waits for the response.') +
+              (allowed.size === 1 && allowed.has(edge.mode)
+                ? ` Only ${edge.mode} is allowed between these components.`
+                : '')
             }
           >
             <Segmented
@@ -429,24 +453,14 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               ]}
             />
           </Field>
-          <Field
-            label="Carries"
-            htmlFor={`carries-${edge.id}`}
-            hint="Auto follows the read/write split set by the workload."
-          >
-            <Select
+          <Field label="Carries" htmlFor={`carries-${edge.id}`} hint={CARRIES_HINT[edge.carries]}>
+            <Select<EdgeSpec['carries']>
               id={`carries-${edge.id}`}
-              className="h-8 text-[13px]"
+              size="sm"
               value={edge.carries}
-              onChange={(e) =>
-                updateEdge(edge.id, (x) => void (x.carries = e.target.value as EdgeSpec['carries']))
-              }
-            >
-              <option value="auto">Auto</option>
-              <option value="both">Reads and writes</option>
-              <option value="reads">Reads only</option>
-              <option value="writes">Writes only</option>
-            </Select>
+              onValueChange={(carries) => updateEdge(edge.id, (x) => void (x.carries = carries))}
+              options={CARRIES_OPTIONS}
+            />
           </Field>
           <Field
             label="Calls per request"
@@ -573,7 +587,9 @@ function Overview() {
                       <HIcon className="h-3.5 w-3.5" />
                     </span>
                     <span className="sr-only">{h.label}</span>
-                    <span className="min-w-0 flex-1 truncate text-text">{node.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-text" title={node.label}>
+                      {node.label}
+                    </span>
                     <span className="text-subtle">{dimension(m!.binding)}</span>
                     <span className="w-10 text-right font-mono text-text tabular-nums">
                       {pct(util!)}
@@ -587,7 +603,11 @@ function Overview() {
           <p className="text-xs text-subtle">
             {doc.nodes.length === 0
               ? 'Add components to see where load concentrates.'
-              : 'Computing…'}
+              : result && !result.valid
+                ? 'Fix the issues to see where load concentrates.'
+                : valid
+                  ? 'No component reports a utilisation yet.'
+                  : 'Computing…'}
           </p>
         )}
       </Section>

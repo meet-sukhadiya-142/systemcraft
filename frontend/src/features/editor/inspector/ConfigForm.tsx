@@ -89,18 +89,15 @@ function ConfigInput({
     return (
       <Select
         id={id}
-        className="h-8 text-[13px]"
-        value={typeof value === 'string' ? value : ''}
-        onChange={(e) => onChange(e.target.value)}
+        size="sm"
+        value={typeof value === 'string' ? value : undefined}
+        onValueChange={onChange}
         aria-label={label}
-      >
-        {value === undefined && <option value="">Choose…</option>}
-        {prop.enum.map((option, i) => (
-          <option key={option} value={option}>
-            {prop.enumLabels?.[i] ?? option}
-          </option>
-        ))}
-      </Select>
+        options={prop.enum.map((option, i) => ({
+          value: option,
+          label: prop.enumLabels?.[i] ?? option,
+        }))}
+      />
     );
   }
   if (prop.type === 'number' || prop.type === 'integer') {

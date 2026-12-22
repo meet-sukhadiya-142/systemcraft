@@ -3,6 +3,8 @@ import { type Draft, enableMapSet } from 'immer';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { freeShift } from '../canvas/placement';
+import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { edgeId, nodeId } from './ids';
 import { familySlug } from './meta';
 
@@ -253,6 +255,16 @@ export const useEditor = create<EditorState>()(
             if (picked.length === 0) return;
             const taken = new Set(s.doc.nodes.map((n) => n.id));
             const renamed = new Map<string, string>();
+            const box = (id: string) => ({
+              ...(s.doc.layout[id] ?? { x: 0, y: 0 }),
+              width: NODE_WIDTH,
+              height: NODE_HEIGHT,
+            });
+            // The copies keep their arrangement and land in the nearest clear space.
+            const shift = freeShift(
+              picked.map((n) => box(n.id)),
+              s.doc.nodes.map((n) => box(n.id)),
+            );
             for (const node of picked) {
               const id = nodeId(familySlug(node.type), taken);
               taken.add(id);
@@ -262,7 +274,7 @@ export const useEditor = create<EditorState>()(
               copy.label = `${node.label} copy`.slice(0, 60);
               s.doc.nodes.push(copy);
               const at = s.doc.layout[node.id] ?? { x: 0, y: 0 };
-              s.doc.layout[id] = { x: at.x + 40, y: at.y + 40 };
+              s.doc.layout[id] = { x: at.x + shift.x, y: at.y + shift.y };
             }
             // Edges between duplicated nodes are copied too, so a duplicated subsystem stays wired.
             const edgeIds = new Set(s.doc.edges.map((e) => e.id));

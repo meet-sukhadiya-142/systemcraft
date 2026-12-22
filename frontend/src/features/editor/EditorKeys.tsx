@@ -1,7 +1,7 @@
 import { useReactFlow } from '@xyflow/react';
 import { useEffect } from 'react';
 import { tidy } from './canvas/Canvas';
-import { FIT_VIEW } from './canvas/types';
+import { fitAll } from './canvas/viewport';
 import {
   deleteSelection,
   duplicateSelection,
@@ -73,7 +73,7 @@ export function EditorKeys() {
         });
         requestAnimationFrame(() => document.getElementById(PALETTE_SEARCH_ID)?.focus());
       } else if (key === 'f') {
-        void flow.fitView({ ...FIT_VIEW, duration: 250 });
+        void fitAll(flow.fitView);
       } else if (key === 'l') {
         void tidy(flow.fitView);
       } else if (key === 's' || key === 'a') {

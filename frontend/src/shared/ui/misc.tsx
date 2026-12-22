@@ -67,7 +67,7 @@ export function EmptyState({
     >
       {icon && <div className="rounded-2xl border border-line bg-tile p-3 text-accent">{icon}</div>}
       <div className="text-[15px] font-semibold text-text">{title}</div>
-      {children && <div className="max-w-sm text-sm text-muted">{children}</div>}
+      {children && <div className="max-w-md text-sm text-balance text-muted">{children}</div>}
       {action}
     </div>
   );

@@ -37,11 +37,16 @@ export function Providers({ children }: { children: ReactNode }) {
           theme={theme}
           position="bottom-right"
           closeButton
+          // Clear of the editor's results dock and status bar.
+          offset={{ bottom: 84 }}
+          mobileOffset={{ bottom: 84 }}
           toastOptions={{
             classNames: {
-              toast: '!bg-surface !border-line !text-text !shadow-panel !rounded-xl',
+              toast: '!bg-surface !border-line !text-text !shadow-panel !rounded-xl !pr-9',
               description: '!text-muted',
               actionButton: '!bg-accent !text-accent-ink',
+              closeButton:
+                '!top-1/2 !right-2 !left-auto !-translate-y-1/2 !transform-none !border-0 !bg-transparent !text-muted hover:!text-text',
             },
           }}
         />

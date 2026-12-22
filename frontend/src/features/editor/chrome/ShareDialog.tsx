@@ -15,13 +15,28 @@ import {
   useRemoveMember,
   useUpdateMember,
 } from '@/shared/api/queries';
-import { Avatar, Button, Dialog, Input, Select, Skeleton, Spinner, Tooltip } from '@/shared/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  Input,
+  Select,
+  type SelectOption,
+  Skeleton,
+  Spinner,
+  Tooltip,
+} from '@/shared/ui';
 
 const ROLE_LABEL: Record<ProjectRole, string> = {
   owner: 'Owner',
   editor: 'Can edit',
   viewer: 'Can view',
 };
+
+const ROLE_OPTIONS: SelectOption<ShareRole>[] = [
+  { value: 'editor', label: 'Can edit', description: 'Change the design and its workload' },
+  { value: 'viewer', label: 'Can view', description: 'Open and inspect, read only' },
+];
 
 /** The header's Share button and its dialog: owners invite and manage people, others see who has access. */
 export function ShareButton({
@@ -170,15 +185,13 @@ function InviteForm({ projectId }: { projectId: string }) {
           className="min-w-0 flex-1"
         />
         <div className="flex gap-2">
-          <Select
+          <Select<ShareRole>
             aria-label="Role"
             value={role}
-            onChange={(e) => setRole(e.target.value as ShareRole)}
-            className="w-auto"
-          >
-            <option value="editor">Can edit</option>
-            <option value="viewer">Can view</option>
-          </Select>
+            onValueChange={setRole}
+            options={ROLE_OPTIONS}
+            className="w-[112px] shrink-0"
+          />
           <Button
             type="submit"
             variant="primary"
@@ -270,16 +283,15 @@ function MemberRow({
         <span className="px-2 text-xs font-medium text-muted">Owner</span>
       ) : canManage ? (
         <>
-          <Select
+          <Select<ShareRole>
             aria-label={`Role for ${name}`}
+            size="sm"
             value={member.role}
             disabled={busy}
-            onChange={(e) => changeRole(e.target.value as ShareRole)}
-            className="h-8 w-auto text-xs"
-          >
-            <option value="editor">Can edit</option>
-            <option value="viewer">Can view</option>
-          </Select>
+            onValueChange={changeRole}
+            options={ROLE_OPTIONS}
+            className="w-[104px]"
+          />
           <Tooltip content={`Remove ${name}`}>
             <Button
               variant="ghost"

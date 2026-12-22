@@ -100,9 +100,18 @@ function AssumptionsChip() {
     <Popover
       className="w-80 p-3"
       trigger={
-        <Button variant="ghost" size="sm" className="gap-1.5 text-warning">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-warning"
+          aria-label={`${applied.length} ${applied.length === 1 ? 'assumption' : 'assumptions'}`}
+          title="Values the engine assumed"
+        >
           <Lightbulb className="h-3.5 w-3.5" />
-          {applied.length} {applied.length === 1 ? 'assumption' : 'assumptions'}
+          {applied.length}
+          <span className="hidden min-[1400px]:inline">
+            {applied.length === 1 ? 'assumption' : 'assumptions'}
+          </span>
         </Button>
       }
     >

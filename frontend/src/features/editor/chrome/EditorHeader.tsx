@@ -54,7 +54,7 @@ export function EditorHeader({
           /
         </span>
       </div>
-      <div className="flex min-w-0 flex-1 items-center sm:flex-none">
+      <div className="flex min-w-0 items-center">
         <ProjectName projectId={projectId} name={name} inputRef={nameRef} readOnly={readOnly} />
         <ProjectMenu
           projectId={projectId}
@@ -65,7 +65,7 @@ export function EditorHeader({
           }}
         />
       </div>
-      <SaveStatus className="hidden sm:flex" />
+      <SaveStatus className="hidden shrink-0 sm:flex" />
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {!readOnly && (
@@ -198,6 +198,7 @@ function ProjectName({
         value={text}
         readOnly={readOnly}
         aria-label="Project name"
+        title={text}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${projectId}-name-error` : undefined}
         onChange={(e) => setText(e.target.value)}

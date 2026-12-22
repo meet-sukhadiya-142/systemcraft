@@ -88,8 +88,10 @@ export function NumberInput({
     <div className={cn('flex flex-col gap-1', floatError && 'relative', className)}>
       <div
         className={cn(
-          'flex h-8 items-center rounded-lg border bg-tile transition-colors focus-within:border-accent',
-          error ? 'border-critical' : 'border-line hover:border-line-strong',
+          'flex h-8 items-center rounded-lg border bg-tile transition-colors',
+          error
+            ? 'border-critical focus-within:ring-2 focus-within:ring-critical/25'
+            : 'border-line hover:border-line-strong focus-within:border-accent',
         )}
       >
         <input
