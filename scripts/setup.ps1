@@ -32,15 +32,23 @@ if ($args.Count -gt 0) { Stop-Ui "Unknown option: $($args -join ' ')" 'See .\scr
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor
   [Net.SecurityProtocolType]::Tls12
 
+# Windows' own curl.exe and tar.exe (bsdtar, which also reads .zip). PATH can hold others first,
+# for example Git's GNU tar, which cannot unpack a .zip and reads "D:\..." as a remote host.
+function Get-SystemTool([string]$Name) {
+  $path = Join-Path $env:SystemRoot "System32\$Name"
+  if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+  return $null
+}
+
 function Get-Url([string]$Url, [string]$OutFile) {
-  $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
+  $curl = Get-SystemTool 'curl.exe'
   if ($OutFile -and $curl) {
     # curl.exe ships with Windows 10 and later and draws a progress bar. Some curl.exe builds fail
     # where .NET succeeds (for example a revocation check), so fall back rather than stop.
     # The progress bar goes to stderr, which some hosts turn into an error record; treat that as a failure.
     $curlFailure = $null
     try {
-      & $curl.Source -fSL --retry 2 --progress-bar -o $OutFile $Url
+      & $curl -fSL --retry 2 --progress-bar -o $OutFile $Url
       if ($LASTEXITCODE -eq 0) { return }
       $curlFailure = "exited with $LASTEXITCODE"
     } catch { $curlFailure = $_.Exception.Message }
@@ -126,9 +134,9 @@ try {
       $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $file)).Hash.ToLowerInvariant()
       if ($actual -ne $expected) { Stop-Ui "Checksum mismatch for $file; not installing it." }
       Write-UiOk 'SHA-256 checksum verified'
-      $tar = Get-Command tar.exe -CommandType Application -ErrorAction SilentlyContinue
+      $tar = Get-SystemTool 'tar.exe'
       if ($tar) {
-        $code = Invoke-UiSpin 'Unpacking into .toolchain\node' $tar.Source "-xf `"$(Join-Path $tmp $file)`" -C `"$tmp`""
+        $code = Invoke-UiSpin 'Unpacking into .toolchain\node' $tar "-xf `"$(Join-Path $tmp $file)`" -C `"$tmp`""
         if ($code -ne 0) { Stop-Ui "Cannot unpack $file" }
       } else {
         Write-UiInfo 'Unpacking into .toolchain\node'
