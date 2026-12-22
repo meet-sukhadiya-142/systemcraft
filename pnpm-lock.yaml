@@ -243,13 +243,9 @@ importers:
 
   frontend: {}
 
-  tools/docs-gen: {}
-
   tools/eval: {}
 
   tools/pricing-snapshot: {}
-
-  tools/probe: {}
 
 packages:
 
