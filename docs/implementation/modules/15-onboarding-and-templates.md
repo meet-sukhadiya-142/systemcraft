@@ -400,7 +400,7 @@ database/src/schema/onboarding.ts   onboarding_progress
 | # | Deviation | Why |
 |---|---|---|
 | D1 | **Two tours instead of one five-step tour.** A home tour on `/` (6 steps: welcome, new project, sample, My projects, Shared with me, account menu) and an editor tour on the first project opened (9 steps for owners and editors, 5 for viewers). Each runs once per account; **Take the tour** in the account menu replays it. | Covers the start screen and the editor without a template |
-| D2 | **Coach marks.** A spotlight with a small card anchored to `data-tour` targets; a step whose target is hidden (a closed drawer on a narrow screen) is skipped. Esc skips the tour, → moves on, and reduced motion is respected. | Fewer moving parts than a popover per step |
+| D2 | **Coach marks.** A spotlight with a small card anchored to `data-tour` targets; a step whose target is hidden (a closed drawer on a narrow screen) is skipped. Esc skips the tour, → moves on, and reduced motion is respected. The page scrolls each target into view and back to where it was when the tour ends; the card stays inside the viewport from 390 px wide to 1920 px. | Fewer moving parts than a popover per step |
 
 ## 4. Testing
 
