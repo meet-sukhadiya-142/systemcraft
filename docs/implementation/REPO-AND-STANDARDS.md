@@ -73,7 +73,7 @@ systemcraft/
 │                              Caddyfile, Caddyfile.t1, backup.sh, smoke.sh; extended: backup/ (restore-drill.sh) 01
 ├─ docs/                       index.html (diagram source), pricing.html, site.css, explorer.js, prices.js, source-links.js,
 │                              .nojekyll, ARCHITECTURE.md, hackathon2_api_sop.md (SOP summary), implementation/,
-│                              systemcraft-architecture-note.pdf, systemcraft-architecture.svg (archived baseline)
+│                              systemcraft-architecture-note.pdf
 ├─ evidence/                   future local records: stages/, release/, eval/ (not committed or published)
 ├─ .github/                    workflows/ci.yml, CODEOWNERS, pull_request_template.md
 ├─ README.md, AGENTS.md        project entry; shared instructions for developers and coding agents

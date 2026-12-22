@@ -186,7 +186,7 @@ cp .env.example .env                       # fill local placeholders only (REPO 
 
 - `docs/` holds documentation only. Pushing it to `main` republishes the Pages site, so check the site locally first.
 - Keep `docs/.nojekyll`. Without it, Pages runs Jekyll, which mangles the `{{eng:…}}` placeholders and breaks the `.md` links. On Pages, `docs/source-links.js` points Markdown links to GitHub's rendered view.
-- `docs/index.html` is the only diagram source. When the note content changes, regenerate the one-page PDF from `index.html#note` ([§15.4](docs/ARCHITECTURE.md#154-one-page-architecture-note)). `docs/systemcraft-architecture.svg` is an archived baseline; don't update it.
+- `docs/index.html` is the only diagram source. When the note content changes, regenerate the one-page PDF from `index.html#note` ([§15.4](docs/ARCHITECTURE.md#154-one-page-architecture-note)).
 - The setup and user guides mark each item as supported, planned or proposed; update the status when something lands.
 - When behaviour, commands, paths or scope change, update the affected guide and this file in the same change. Match the docs' British spelling: organiser, utilisation, optimise.
 
