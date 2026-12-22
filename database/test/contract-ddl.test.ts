@@ -56,7 +56,7 @@ describe.skipIf(!testDatabaseUrl())('contract check 13: §9 DDL matches the migr
     await runMigrations(fromMigrations.url, migrations);
 
     const [ddl, drizzle] = await Promise.all([columns(fromDdl.url), columns(fromMigrations.url)]);
-    expect(new Set(ddl.columns.map((c) => c.split('.')[0])).size).toBe(20);
+    expect(new Set(ddl.columns.map((c) => c.split('.')[0])).size).toBe(23);
     expect(drizzle.columns).toEqual(ddl.columns);
     expect(drizzle.fkCount).toBe(ddl.fkCount);
   });

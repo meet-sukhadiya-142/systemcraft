@@ -8,6 +8,7 @@ import { MigrationDriftError, migrationStatus, runMigrations } from '../src/migr
 import { type TestDb, testDatabaseUrl, withTestDb } from '../src/testing.js';
 
 const migrations = fileURLToPath(new URL('../migrations', import.meta.url));
+const ALL = ['0000_init', '0001_accounts'];
 
 async function status(url: string, folder = migrations) {
   const client = new pg.Client({ connectionString: url });
@@ -27,9 +28,9 @@ describe.skipIf(!testDatabaseUrl())('migrator', () => {
   afterAll(async () => testDb?.drop());
 
   it('reports pending, applies once, then is a no-op', async () => {
-    expect(await status(testDb.url)).toMatchObject({ state: 'pending', pending: ['0000_init'] });
-    expect(await runMigrations(testDb.url, migrations)).toEqual(['0000_init']);
-    expect(await status(testDb.url)).toEqual({ state: 'ok', applied: 1 });
+    expect(await status(testDb.url)).toMatchObject({ state: 'pending', pending: ALL });
+    expect(await runMigrations(testDb.url, migrations)).toEqual(ALL);
+    expect(await status(testDb.url)).toEqual({ state: 'ok', applied: ALL.length });
     expect(await runMigrations(testDb.url, migrations)).toEqual([]);
   });
 
@@ -52,8 +53,8 @@ describe.skipIf(!testDatabaseUrl())('migrator', () => {
         runMigrations(fresh.url, migrations),
         runMigrations(fresh.url, migrations),
       ]);
-      expect(results.flat()).toEqual(['0000_init']);
-      expect(await status(fresh.url)).toEqual({ state: 'ok', applied: 1 });
+      expect(results.flat()).toEqual(ALL);
+      expect(await status(fresh.url)).toEqual({ state: 'ok', applied: ALL.length });
     } finally {
       await fresh.drop();
     }
