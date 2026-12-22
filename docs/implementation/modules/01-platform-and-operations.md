@@ -904,7 +904,7 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
   - The tool prints no secret value, including generated ones (it says where they were written).
 - **Edge cases.** Port 5432 in use → suggest `EMBEDDED_PG_PORT` and stop. No network to the public registry → stop with the registry fix; never fall back to a mirror. Re-running after a partial failure resumes from the failed step.
 - **Tests.**
-  - CI runs the setup tool on `macos-latest`, `ubuntu-latest` and `windows-latest` from a clean checkout, then `pnpm run doctor` and one engine run through the API; all three pass.
+  - CI runs the setup tool on `macos-15`, `ubuntu-latest` and `windows-latest` from a clean checkout, then `pnpm run doctor` and one engine run through the API; all three pass.
   - A second run changes nothing (no new secrets, no new migrations).
   - With `DATABASE_URL` set, no embedded database starts.
 - **Done when.** On a clean macOS and a clean Windows laptop, `git clone` plus one setup command plus `pnpm dev` opens the app at `http://localhost:5173`, and the I1 sample shows PostgreSQL at 80% Warning.
