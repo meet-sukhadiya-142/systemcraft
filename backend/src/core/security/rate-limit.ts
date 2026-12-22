@@ -43,7 +43,7 @@ export const rateLimited = (retryAfterSec: number) =>
 
 const TEN_MINUTES = 10 * 60 * 1000;
 
-/** Failed POST /api/session per IP (successes don't count). */
+/** Failed sign-ins per IP and per email, and wrong sign-up access codes per IP (successes don't count). */
 export const createLoginLimiter = (env: Env) =>
   new SlidingWindow(env.rateLimits.loginFailures, TEN_MINUTES);
 
@@ -69,7 +69,7 @@ export async function registerApiRateLimit(app: FastifyInstance, env: Env): Prom
     max: env.rateLimits.apiPerMin,
     timeWindow: 60_000,
     allowList: (request) => !request.url.startsWith('/api/'),
-    keyGenerator: (request) => request.session?.sid ?? `ip:${request.ip}`,
+    keyGenerator: (request) => request.auth?.sessionId ?? `ip:${request.ip}`,
     errorResponseBuilder: (_request, context) => {
       const error = rateLimited(Math.ceil(context.ttl / 1000));
       return Object.assign(error, { statusCode: 429 });

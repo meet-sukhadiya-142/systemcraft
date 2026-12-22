@@ -1,5 +1,5 @@
-import type { DbHandle } from '@systemcraft/db';
-import type { SessionScope } from '@systemcraft/domain';
+import type { Database, DbHandle } from '@systemcraft/db';
+import { AppError } from '@systemcraft/domain';
 import type { Env } from '../config/env.js';
 import type { AiStatus } from '../llm/discovery.js';
 import type { VerifiedBundles } from '../config/bundles.js';
@@ -8,19 +8,20 @@ import type { Lifecycle } from '../lifecycle/shutdown.js';
 import type { createAiJobLimiter, createLoginLimiter } from '../security/rate-limit.js';
 import type { Readiness } from './readiness.js';
 
-/** What the access check puts on each request (module 06 owns the full model). */
-export interface SessionClaims {
-  sid: string;
-  scope: SessionScope;
-  issuedAt: number;
+/** The signed-in account behind a request (module 06 core subset), set by the identity module's hook. */
+export interface RequestAuth {
+  sessionId: string;
+  userId: string;
+  expiresAt: Date;
 }
 
 declare module 'fastify' {
   interface FastifyRequest {
-    session: SessionClaims | null;
+    /** Null on public routes and before sign-in; every other /api route has it. */
+    auth: RequestAuth | null;
   }
   interface FastifyContextConfig {
-    /** Exempt from the access check: session, /api/meta and the health checks. */
+    /** Exempt from the sign-in check: sign-up, sign-in, sign-out, /api/meta and the health checks. */
     public?: boolean;
   }
 }
@@ -40,4 +41,15 @@ export interface ModuleContext {
     login: ReturnType<typeof createLoginLimiter>;
     aiJobs: ReturnType<typeof createAiJobLimiter>;
   };
+}
+
+export function requireDb(ctx: ModuleContext): Database {
+  if (!ctx.db) throw new AppError('E_UNAVAILABLE', 'The database is not configured.');
+  return ctx.db.db;
+}
+
+/** `request.auth` on a route the sign-in check guards. */
+export function authOf(request: { auth: RequestAuth | null }): RequestAuth {
+  if (!request.auth) throw new AppError('E_UNAUTHENTICATED', 'Sign in first.');
+  return request.auth;
 }

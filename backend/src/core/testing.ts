@@ -1,4 +1,8 @@
-import type { DbHandle } from '@systemcraft/db';
+import { randomBytes } from 'node:crypto';
+import { createDb, type DbHandle, runMigrations } from '@systemcraft/db';
+import { withTestDb } from '@systemcraft/db/testing';
+import type { Me } from '@systemcraft/domain';
+import type { ComputePool } from './compute/pool.js';
 import type { FastifyInstance } from 'fastify';
 import { verifyBundles } from './config/bundles.js';
 import { type Env, readEnv } from './config/env.js';
@@ -28,6 +32,7 @@ export async function testApp(
     webDist?: string;
     migrationsFolder?: string;
     ai?: AiStatus;
+    compute?: ComputePool | null;
   } = {},
 ): Promise<{ app: FastifyInstance; lifecycle: Lifecycle }> {
   const lifecycle = createLifecycle({ graceMs: 1000, log: () => app.log });
@@ -36,7 +41,7 @@ export async function testApp(
     db: options.db ?? null,
     bundles: verifyBundles(paths.bundlesManifest),
     lifecycle,
-    compute: null,
+    compute: options.compute ?? null,
     webDist: options.webDist ?? '/nonexistent',
     migrationsFolder: options.migrationsFolder,
     ai: options.ai,
@@ -44,14 +49,43 @@ export async function testApp(
   return { app, lifecycle };
 }
 
-/** Signs in and returns the cookie header for later requests. */
-export async function signIn(app: FastifyInstance, accessCode = TEST_ACCESS_CODE): Promise<string> {
+/**
+ * An app on a fresh, migrated test database (needs `testDatabaseUrl()`; wrap suites in
+ * `describe.skipIf(!testDatabaseUrl())`). `close()` stops the app and drops the database.
+ */
+export async function dbTestApp(options: Parameters<typeof testApp>[0] = {}) {
+  const testDb = await withTestDb();
+  await runMigrations(testDb.url, paths.migrations);
+  const db = createDb(testDb.url, { max: 4 });
+  const { app, lifecycle } = await testApp({ ...options, db });
+  return {
+    app,
+    lifecycle,
+    db,
+    close: async () => {
+      await app.close();
+      await db.close();
+      await testDb.drop();
+    },
+  };
+}
+
+export const TEST_PASSWORD = 'correct-horse-battery';
+
+/** Creates an account and returns its cookie header and `Me`. The email is unique unless given. */
+export async function signUp(
+  app: FastifyInstance,
+  account: Partial<{ firstName: string; lastName: string; email: string; password: string }> = {},
+): Promise<{ cookie: string; me: Me; email: string }> {
+  const email = account.email ?? `user-${randomBytes(4).toString('hex')}@example.com`;
   const response = await app.inject({
     method: 'POST',
-    url: '/api/session',
-    payload: { accessCode },
+    url: '/api/auth/signup',
+    payload: { firstName: 'Test', lastName: 'User', password: TEST_PASSWORD, ...account, email },
   });
-  if (response.statusCode !== 204) throw new Error(`sign-in failed: ${response.statusCode}`);
+  if (response.statusCode !== 201) {
+    throw new Error(`sign-up failed: ${response.statusCode} ${response.body}`);
+  }
   const cookie = response.cookies.find((c) => c.name === 'sc_session');
-  return `sc_session=${cookie!.value}`;
+  return { cookie: `sc_session=${cookie!.value}`, me: response.json<Me>(), email };
 }

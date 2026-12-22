@@ -4,14 +4,16 @@ import { join } from 'node:path';
 import { errorEnvelopeSchema, labelSchema, metaSchema } from '@systemcraft/domain';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { afterEach, describe, expect, it } from 'vitest';
+import { testDatabaseUrl } from '@systemcraft/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { signIn, testApp, testEnv } from '../testing.js';
+import { dbTestApp, signUp, testApp, testEnv } from '../testing.js';
 import { BODY_LIMIT } from './app.js';
 import { CONTENT_SECURITY_POLICY } from '../security/headers.js';
 
 let app: FastifyInstance;
 afterEach(async () => app?.close());
+const withDb = describe.skipIf(!testDatabaseUrl());
 
 /** Adds a route that exercises the validation and error paths (registered before ready). */
 function withProbeRoute(instance: FastifyInstance) {
@@ -87,7 +89,12 @@ describe('request pipeline', () => {
     const response = await app.inject('/api/meta');
     expect(response.statusCode).toBe(200);
     const meta = metaSchema.parse(response.json());
-    expect(meta).toMatchObject({ appEnv: 'local', aiMode: 'live', routesVerified: false });
+    expect(meta).toMatchObject({
+      appEnv: 'local',
+      aiMode: 'live',
+      routesVerified: false,
+      signup: { accessCodeRequired: false },
+    });
     expect(response.body).not.toMatch(/secret-gateway|sk-secret|LLM_/);
   });
 
@@ -100,14 +107,19 @@ describe('request pipeline', () => {
   });
 });
 
-describe('error envelope', () => {
-  const setup = async () => {
-    ({ app } = await testApp());
-    withProbeRoute(app);
-    return signIn(app);
-  };
+withDb('error envelope', () => {
+  // One app and account for the suite; `shared` is not the per-test `app` that afterEach closes.
+  let shared: Awaited<ReturnType<typeof dbTestApp>>;
+  let signedIn: string;
+  beforeAll(async () => {
+    shared = await dbTestApp();
+    withProbeRoute(shared.app);
+    ({ cookie: signedIn } = await signUp(shared.app));
+  });
+  afterAll(async () => shared?.close());
+  const setup = async () => signedIn;
   const post = (cookie: string, url: string, payload: unknown, headers = {}) =>
-    app.inject({
+    shared.app.inject({
       method: 'POST',
       url,
       payload: payload as string,
@@ -116,7 +128,7 @@ describe('error envelope', () => {
 
   it('answers unknown /api routes with 404 E_NOT_FOUND', async () => {
     const cookie = await setup();
-    const response = await app.inject({ url: '/api/nope', headers: { cookie } });
+    const response = await shared.app.inject({ url: '/api/nope', headers: { cookie } });
     expect(response.statusCode).toBe(404);
     expect(errorEnvelopeSchema.parse(response.json())).toMatchObject({ code: 'E_NOT_FOUND' });
   });
@@ -179,64 +191,34 @@ describe('error envelope', () => {
   });
 });
 
-describe('session and access check', () => {
-  it('refuses /api routes without a session', async () => {
+describe('sign-in check', () => {
+  it('refuses /api routes without a session, even without a database', async () => {
     ({ app } = await testApp());
     withProbeRoute(app);
     const response = await app.inject({ method: 'POST', url: probeUrl, payload: {} });
     expect([response.statusCode, response.json().code]).toEqual([401, 'E_UNAUTHENTICATED']);
   });
 
-  it('signs in, reports the session and signs out', async () => {
+  it('rejects a forged cookie without reaching the database', async () => {
     ({ app } = await testApp());
-    const login = await app.inject({
-      method: 'POST',
-      url: '/api/session',
-      payload: { accessCode: 'test-access-code' },
-    });
-    expect(login.statusCode).toBe(204);
-    const cookie = login.cookies.find((c) => c.name === 'sc_session')!;
-    expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 43200 });
-    expect(cookie.secure).toBeFalsy();
-
-    const info = await app.inject({
-      url: '/api/session',
-      headers: { cookie: `sc_session=${cookie.value}` },
-    });
-    expect(info.statusCode).toBe(200);
-    expect(info.json().scope).toBe('team');
-
-    const logout = await app.inject({ method: 'DELETE', url: '/api/session' });
-    expect(logout.statusCode).toBe(204);
-    expect(logout.cookies.find((c) => c.name === 'sc_session')?.value).toBe('');
+    const response = await app.inject({ url: '/api/me', headers: { cookie: 'sc_session=forged' } });
+    expect([response.statusCode, response.json().code]).toEqual([401, 'E_UNAUTHENTICATED']);
   });
+});
 
-  it('rejects a tampered cookie', async () => {
-    ({ app } = await testApp());
-    const cookie = await signIn(app);
-    const tampered = `${cookie.slice(0, -2)}${cookie.endsWith('A') ? 'B' : 'A'}A`;
-    const response = await app.inject({ url: '/api/session', headers: { cookie: tampered } });
-    expect(response.json().code).toBe('E_UNAUTHENTICATED');
-  });
-
-  it('answers a wrong code with 401 and the sixth failure with 429 and Retry-After', async () => {
-    ({ app } = await testApp());
-    const attempt = () =>
-      app.inject({ method: 'POST', url: '/api/session', payload: { accessCode: 'wrong-code' } });
-    for (let i = 0; i < 5; i++) expect((await attempt()).json().code).toBe('E_ACCESS_DENIED');
-    const blocked = await attempt();
-    expect([blocked.statusCode, blocked.json().code]).toEqual([429, 'E_RATE_LIMITED']);
-    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
-  });
-
-  it('applies the general API limit per session', async () => {
-    ({ app } = await testApp({ env: testEnv({ RATE_LIMIT_API_PER_MIN: '60' }) }));
-    const cookie = await signIn(app);
-    let last;
-    for (let i = 0; i < 61; i++)
-      last = await app.inject({ url: '/api/session', headers: { cookie } });
-    expect([last!.statusCode, last!.json().code]).toEqual([429, 'E_RATE_LIMITED']);
-    expect((await app.inject('/healthz')).statusCode).toBe(200);
+withDb('general API limit', () => {
+  it('applies per session', async () => {
+    const shared = await dbTestApp({ env: testEnv({ RATE_LIMIT_API_PER_MIN: '60' }) });
+    try {
+      const { cookie } = await signUp(shared.app);
+      let last;
+      for (let i = 0; i < 61; i++)
+        last = await shared.app.inject({ url: '/api/me', headers: { cookie } });
+      expect([last!.statusCode, last!.json().code]).toEqual([429, 'E_RATE_LIMITED']);
+      expect((await shared.app.inject('/healthz')).statusCode).toBe(200);
+    } finally {
+      await shared.close();
+    }
   });
 });
 

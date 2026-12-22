@@ -30,7 +30,8 @@ if (process.argv.includes('--check-config')) {
   process.stdout.write(
     `config ok: APP_ENV=${env.appEnv} ROLE=${env.role} LLM_TRANSPORT=${env.llm.transport} ` +
       `LLM_PRESET=${env.llm.preset} ` +
-      `bundles=${bundles.stub ? 'stub' : 'verified'}\n`,
+      `bundles=verified catalog=${bundles.manifest.catalog} pricing=${bundles.manifest.pricingSnapshot}` +
+      `${bundles.stub ? ' (knowledge, prompts: stub)' : ''}\n`,
   );
   process.exit(0);
 }

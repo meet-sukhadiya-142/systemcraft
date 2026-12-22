@@ -1,0 +1,118 @@
+import {
+  AppError,
+  derivationResponseSchema,
+  engineRunRequestSchema,
+  engineRunResponseSchema,
+  idSchema,
+  storedRunSchema,
+} from '@systemcraft/domain';
+import { schema } from '@systemcraft/db';
+import { and, eq } from 'drizzle-orm';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { authOf, type ModuleContext, requireDb } from '#core/http/context.js';
+import { requireProject } from '#modules/identity/index.js';
+import type { RunService } from './service.js';
+
+const { graphVersions } = schema;
+
+// CONTRACTS §5.6: explicit canonical runs, stored runs and derivations by JSON Pointer.
+
+export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: RunService }> = async (
+  app,
+  { ctx, runs },
+) => {
+  const tags = ['engine'];
+
+  app.post(
+    '/api/engine/runs',
+    { schema: { tags, body: engineRunRequestSchema, response: { 200: engineRunResponseSchema } } },
+    async (request) => {
+      const db = requireDb(ctx);
+      const body = request.body;
+      // Running stores a canonical run in the project, so it needs edit access.
+      await requireProject(db, body.projectId, authOf(request).userId, 'write');
+      let doc = body.doc;
+      if (body.versionId) {
+        const [version] = await db
+          .select({ doc: graphVersions.doc })
+          .from(graphVersions)
+          .where(
+            and(eq(graphVersions.id, body.versionId), eq(graphVersions.projectId, body.projectId)),
+          );
+        if (!version)
+          throw new AppError('E_NOT_FOUND', 'No such version.', {
+            details: [{ field: '/versionId' }],
+          });
+        doc = version.doc as typeof doc;
+      }
+      const input = { doc: doc!, ...(body.scenario ? { scenario: body.scenario } : {}) };
+      const outcome = await runs.run(db, body.projectId, input);
+      if (outcome.kind === 'invalid') {
+        throw new AppError('E_GRAPH_INVALID', 'The graph has validation errors.', {
+          details: outcome.issues,
+        });
+      }
+      return {
+        runId: outcome.run.runId,
+        inputHash: outcome.result.inputHash,
+        resultHash: outcome.run.resultHash,
+        cached: outcome.cached,
+        durationMs: outcome.run.durationMs,
+        result: outcome.result,
+      };
+    },
+  );
+
+  const runParams = z.strictObject({ runId: idSchema('run') });
+
+  app.get(
+    '/api/engine/runs/:runId',
+    { schema: { tags, params: runParams, response: { 200: storedRunSchema } } },
+    async (request) => {
+      const { runId, input, result, durationMs } = await runs.get(
+        requireDb(ctx),
+        request.params.runId,
+        authOf(request).userId,
+      );
+      return { runId, input, result, durationMs };
+    },
+  );
+
+  app.get(
+    '/api/engine/runs/:runId/derivations',
+    {
+      schema: {
+        tags,
+        params: runParams,
+        querystring: z.strictObject({ pointer: z.string().min(1).max(500) }),
+        response: { 200: derivationResponseSchema },
+      },
+    },
+    async (request) => {
+      const { result } = await runs.get(
+        requireDb(ctx),
+        request.params.runId,
+        authOf(request).userId,
+      );
+      const pointer = request.query.pointer;
+      const derivation = Object.hasOwn(result.derivations, pointer)
+        ? result.derivations[pointer]
+        : undefined;
+      if (!derivation) {
+        throw new AppError('E_NOT_FOUND', `No derivation at ${pointer}.`, {
+          details: [{ field: 'pointer' }],
+        });
+      }
+      const resolvedInputs = Object.entries(derivation.inputs).flatMap(([name, value]) => {
+        if (typeof value === 'number') return [{ name, value }];
+        if (typeof value !== 'string') return [];
+        const linked = Object.hasOwn(result.derivations, value)
+          ? result.derivations[value]
+          : undefined;
+        return [{ name, value: linked ? linked.value : value }];
+      });
+      return { pointer, derivation, resolvedInputs };
+    },
+  );
+};

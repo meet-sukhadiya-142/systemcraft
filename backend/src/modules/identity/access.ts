@@ -1,59 +1,71 @@
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
-import cookie from '@fastify/cookie';
-import { AppError, type SessionScope } from '@systemcraft/domain';
-import type { ModuleContext, SessionClaims } from '#core/http/context.js';
-import type { FastifyInstance } from 'fastify';
+import { type Database, schema } from '@systemcraft/db';
+import { AppError, type Person, type ProjectRole } from '@systemcraft/domain';
+import { and, eq, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
-// Core-release stand-in for module 06: an access code buys an encrypted, stateless session cookie.
-// The server keeps no session table, so any instance with the same SESSION_SECRET accepts it.
+// Per-project sharing (module 06 core subset): every project has one owner, who can add editors and
+// viewers by email. Reading needs any role, changing the design needs owner or editor, and sharing needs
+// the owner. A project the caller is not a member of answers 404, so its existence never leaks.
 
-export const SESSION_COOKIE = 'sc_session';
-export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const { projects, projectMembers, users } = schema;
 
-export function sealSession(claims: SessionClaims, key: Buffer): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const body = Buffer.concat([cipher.update(JSON.stringify(claims), 'utf8'), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
-}
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Executor = Database | Tx;
 
-/** The claims, or null when the value is forged, corrupted, from another key or expired. */
-export function openSession(value: string, key: Buffer, now = Date.now()): SessionClaims | null {
-  try {
-    const raw = Buffer.from(value, 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
-    decipher.setAuthTag(raw.subarray(12, 28));
-    const text = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString(
-      'utf8',
-    );
-    const claims = JSON.parse(text) as SessionClaims;
-    return now - claims.issuedAt < SESSION_TTL_MS ? claims : null;
-  } catch {
-    return null;
-  }
-}
+export type ProjectAction = 'read' | 'write' | 'manage';
 
-const sameCode = (given: string, expected: string | undefined): boolean => {
-  if (!expected) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+const ALLOWED: Record<ProjectAction, readonly ProjectRole[]> = {
+  read: ['owner', 'editor', 'viewer'],
+  write: ['owner', 'editor'],
+  manage: ['owner'],
 };
 
-/** The scope an access code grants, compared in constant time; null when it matches neither. */
-export function scopeFor(code: string, ctx: ModuleContext): SessionScope | null {
-  if (sameCode(code, ctx.env.accessCode)) return 'team';
-  if (sameCode(code, ctx.env.judgeAccessCode)) return 'judge';
-  return null;
+/** Aliases for joining each project's owner next to the caller's own membership row. */
+export const ownerMember = alias(projectMembers, 'owner_member');
+export const ownerUser = alias(users, 'owner_user');
+export const ownerMemberOn: SQL = and(
+  eq(ownerMember.projectId, projects.id),
+  eq(ownerMember.role, 'owner'),
+)!;
+export const ownerUserOn: SQL = eq(ownerUser.id, ownerMember.userId);
+export const ownerColumns = {
+  userId: ownerUser.id,
+  firstName: ownerUser.firstName,
+  lastName: ownerUser.lastName,
+  email: ownerUser.email,
+};
+
+export interface ProjectAccess {
+  project: typeof projects.$inferSelect;
+  role: ProjectRole;
+  owner: Person;
 }
 
-/** Registered on the root instance, before routes, so the check covers every module's /api route. */
-export async function registerAccessCheck(app: FastifyInstance, ctx: ModuleContext): Promise<void> {
-  await app.register(cookie);
-  app.addHook('onRequest', async (request) => {
-    const value = request.cookies[SESSION_COOKIE];
-    request.session = value ? openSession(value, ctx.env.sessionKey) : null;
-    if (!request.url.startsWith('/api/') || request.routeOptions.config?.public) return;
-    if (!request.session) throw new AppError('E_UNAUTHENTICATED', 'Sign in with the access code.');
-  });
+/** The project and the caller's role, or 404 for non-members and 403 when the role is not enough. */
+export async function requireProject(
+  db: Executor,
+  projectId: string,
+  userId: string,
+  action: ProjectAction,
+): Promise<ProjectAccess> {
+  const [row] = await db
+    .select({ project: projects, role: projectMembers.role, owner: ownerColumns })
+    .from(projects)
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
+    )
+    .innerJoin(ownerMember, ownerMemberOn)
+    .innerJoin(ownerUser, ownerUserOn)
+    .where(eq(projects.id, projectId));
+  if (!row) {
+    throw new AppError('E_NOT_FOUND', 'No such project.', { details: [{ field: 'projectId' }] });
+  }
+  const role = row.role as ProjectRole;
+  if (!ALLOWED[action].includes(role)) {
+    const need = action === 'manage' ? 'the owner' : 'an owner or editor';
+    const you = role === 'editor' ? 'an editor' : 'a viewer';
+    throw new AppError('E_FORBIDDEN_ROLE', `Only ${need} can do this; you are ${you}.`);
+  }
+  return { project: row.project, role, owner: row.owner };
 }

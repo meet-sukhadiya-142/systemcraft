@@ -1,22 +1,56 @@
 import { readFileSync } from 'node:fs';
-import { type BundleManifest, bundleManifestSchema } from '@systemcraft/domain';
+import { defaultRawBundles, loadBundles, type LoadResult } from '@systemcraft/catalog';
+import { type BundleManifest, bundleManifestSchema, hashCanonical } from '@systemcraft/domain';
+import { VERSION as ENGINE_VERSION } from '@systemcraft/engine';
 
-// ARCHITECTURE §7.7: read backend/bundles.manifest.json and verify every bundle digest at startup.
-// Module 02's loadBundles() supplies the recomputed digests; until it lands (D8), the manifest is a stub
-// with no digests and verification only checks its shape.
+// ARCHITECTURE §7.7: load the catalog, pricing and assumptions bundles through module 02's loadBundles(),
+// then check their versions and SHA-256 digests against backend/bundles.manifest.json (written by
+// `pnpm bundles:manifest`). Any difference stops the server: a silently changed price never ships.
 
 export class BundleError extends Error {
   readonly code = 'E_BUNDLE_MISSING';
 }
 
+export type LoadedCatalog = Extract<LoadResult, { ok: true }>;
+
 export interface VerifiedBundles {
   manifest: BundleManifest;
+  /** True while a bundle family (knowledge, prompts) is still a stub. */
   stub: boolean;
+  catalog: LoadedCatalog;
+  /** The combined digest of the browser worker's preview bundle (CONTRACTS §5.3, §7). */
+  previewDigest: string;
+}
+
+export function loadCatalog(): LoadedCatalog {
+  const loaded = loadBundles(defaultRawBundles());
+  if (!loaded.ok) {
+    throw new BundleError(`catalog data is invalid: ${loaded.issues.slice(0, 5).join('; ')}`);
+  }
+  return loaded;
+}
+
+/** The manifest the committed data should have; `pnpm bundles:manifest` writes exactly this. */
+export function expectedManifest(loaded: LoadedCatalog): BundleManifest {
+  const { catalog, pricing, assumptions } = loaded.bundles;
+  return {
+    engine: ENGINE_VERSION,
+    catalog: catalog.version,
+    pricingSnapshot: pricing.snapshotId,
+    assumptions: assumptions.version,
+    knowledge: 'stub',
+    prompts: 'stub',
+    digests: {
+      assumptions: assumptions.digest,
+      catalog: catalog.digest,
+      pricingSnapshot: pricing.digest,
+    },
+  };
 }
 
 export function verifyBundles(
   manifestPath: string,
-  computed: Record<string, string> = {},
+  loaded: LoadedCatalog = loadCatalog(),
 ): VerifiedBundles {
   let manifest: BundleManifest;
   try {
@@ -24,8 +58,24 @@ export function verifyBundles(
   } catch {
     throw new BundleError('bundles.manifest.json is missing or malformed');
   }
-  for (const [bundle, digest] of Object.entries(manifest.digests)) {
-    if (computed[bundle] !== digest) throw new BundleError(`bundle "${bundle}" digest mismatch`);
+  const expected = expectedManifest(loaded);
+  for (const key of ['engine', 'catalog', 'pricingSnapshot', 'assumptions'] as const) {
+    if (manifest[key] !== expected[key]) {
+      throw new BundleError(
+        `bundle "${key}" version is ${manifest[key]}, data is ${expected[key]}; run pnpm bundles:manifest`,
+      );
+    }
   }
-  return { manifest, stub: Object.keys(manifest.digests).length === 0 };
+  const names = new Set([...Object.keys(manifest.digests), ...Object.keys(expected.digests)]);
+  for (const name of names) {
+    if (manifest.digests[name] !== expected.digests[name]) {
+      throw new BundleError(`bundle "${name}" digest mismatch; run pnpm bundles:manifest`);
+    }
+  }
+  return {
+    manifest,
+    stub: manifest.knowledge === 'stub' || manifest.prompts === 'stub',
+    catalog: loaded,
+    previewDigest: hashCanonical(expected.digests),
+  };
 }
