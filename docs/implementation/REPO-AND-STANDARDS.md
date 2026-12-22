@@ -70,7 +70,7 @@ systemcraft/
 │  ├─ e2e/                     Playwright: each module's journeys, the judge path, cross-runtime, CSP, perf/  04, 18
 │  └─ load/                    k6 load phases and the capacity report (extended)                                 01
 ├─ infra/                      Dockerfile, docker-compose.yml (+ .dev.yml, .preview.yml, .t1.yml), compose.env.example,
-│                              Caddyfile, Caddyfile.t1, backup.sh, smoke.sh; extended: backup/ (restore-drill.sh) 01
+│                              app.env.*.example, Caddyfile, backup.sh, smoke.sh; extended: backup/ (restore-drill.sh) 01
 ├─ docs/                       index.html (diagram source), pricing.html, site.css, explorer.js, prices.js, source-links.js,
 │                              .nojekyll, ARCHITECTURE.md, hackathon2_api_sop.md (SOP summary), implementation/,
 │                              systemcraft-architecture-note.pdf
@@ -153,18 +153,21 @@ The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, 
 
 **Project-local toolchain (the default on laptops).** `scripts/setup.sh` and `scripts/setup.ps1` always install the pinned Node and pnpm into `.toolchain/` at the repository root, even when nvm or a system Node exists ([PLT-13](./modules/01-platform-and-operations.md#plt-13)). The folder is git-ignored and Docker-ignored and also holds the npm and pnpm caches, the pnpm store, the Playwright browsers, an optional corporate root (`certs/extra-ca.pem`) and the embedded database (`pgdata/`); `scripts/teardown.*` deletes it. `.toolchain/env.sh` (`env.ps1` on Windows) sets `PATH`, those caches and the registry variables above for one shell; `scripts/dev.* --run <command>` uses it for one command. ESLint, Prettier, TypeScript, Vitest, Turborepo and dependency-cruiser ignore it. CI and Docker install Node and pnpm their own way (§7, §10).
 
-**Root scripts** (all run through Turborepo where it applies). `dev`, `doctor`, `build`, `typecheck`, `lint`, `lint:layers`, `format` and `test` exist; the others arrive with their slices:
+**Root scripts** (all run through Turborepo where it applies). `dev`, `start`, `doctor`, `build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `openapi:gen`, `llm:check`, `llm:try`, the `db:*` and the `ci:*` scripts exist; the others arrive with their slices. Scripts that need a database run through `tools/setup/with-db.mjs`, which uses `DATABASE_URL` or starts and stops the embedded PostgreSQL around the command:
 
 | Script | Does |
 |---|---|
 | `pnpm dev` | `tools/setup/dev.mjs`: starts the embedded PostgreSQL when `DATABASE_URL` is unset ([PLT-13](./modules/01-platform-and-operations.md#plt-13)), then web (Vite, 5173) and server (`tsx watch`, 3000) through `turbo run dev`; `Ctrl+C` stops all of them |
-| `pnpm doctor` | `tools/setup/doctor.mjs`: checks the toolchain, `.env`, the database and the ports, with a fix for each failure; exits non-zero on any failure |
-| `pnpm db:up` / `pnpm db:down` | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db` / `down` |
-| `pnpm db:generate` / `pnpm db:migrate` | `drizzle-kit generate` / apply migrations, both in `database/` [GD-19] |
+| `pnpm start` | The built server (`backend/dist/main.js`), which also serves `frontend/dist`; `pnpm start --check-config` validates the configuration and exits |
+| `pnpm run doctor` | `tools/setup/doctor.mjs`: checks the toolchain, `.env`, the database, pending migrations and the ports, with a fix for each failure; exits non-zero on any failure. (`pnpm doctor` alone runs pnpm's own command) |
+| `pnpm db:up` / `pnpm db:down` | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d --wait db` / `down` (Docker only) |
+| `pnpm db:generate` / `pnpm db:migrate` / `pnpm db:status` / `pnpm db:reset` | `drizzle-kit generate` in `database/` [GD-19] / apply migrations under an advisory lock / report (exit 0 ok, 2 pending, 1 drifted) / drop every table and re-migrate (local databases only) |
 | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm lint:layers`, `pnpm format` | Build; `tsc --noEmit` per package; ESLint + Prettier check; dependency-cruiser; Prettier write |
 | `pnpm test`, `pnpm test:golden`, `pnpm test:property`, `pnpm test:e2e` | Vitest unit; oracle goldens; fast-check properties; Playwright |
-| `pnpm contracts` | CONTRACTS §10 checks: fixtures parse, OpenAPI drift, LLM schema denylist, move registry |
-| `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale) |
+| `pnpm llm:check` / `pnpm llm:try "<prompt>"` | `backend/src/core/llm.ts` with `APP_ENV` and the `LLM_*` variables only: the free `GET /v1/models` check of every routed model (exit 0 verified, 2 a model missing, 1 cannot connect, with the reason) / one prompt through `createLlmClient` with reservation and settlement (`--task`, `--max-tokens`, `--system`). Never prints the key or a private origin ([SETUP-GUIDE §3](../SETUP-GUIDE.md#3-ai-configuration)) |
+| `pnpm contracts` | CONTRACTS §10 checks, each added with its producer: today check 13 (migrations against the §9 DDL); later fixtures parse, OpenAPI drift, LLM schema denylist, move registry |
+| `pnpm ci:checks`, `pnpm ci:generated`, `pnpm ci:audit` | What CI runs: lint, typecheck, layers, tests and fresh generated files; regenerate `docs/openapi.json` and the migrations and fail on a diff; `pnpm audit --prod --audit-level high` |
+| `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale); `openapi:gen` exists, the others arrive with their slices |
 | `pnpm pricing:snapshot`, `pnpm fixtures:new <task> <scenarioId>`, `pnpm eval <command>`, `pnpm ledger:opening` | Tools ([Catalog](./modules/02-component-catalog-and-pricing.md), [AI gateway](./modules/09-ai-gateway-and-providers.md), [Evaluation](./modules/18-evaluation-and-release.md), [Jobs](./modules/08-jobs-events-and-tracing.md)) |
 | `pnpm probe` | Isolated probe; refuses to run unless `APP_ENV=spike` |
 | `pnpm dev:api`, `pnpm dev:worker` | **Proposed (extended release, [OPS-01](./modules/01-platform-and-operations.md#ops-01)):** the API and worker roles as separate local processes; `pnpm dev` keeps `ROLE=all` |
@@ -230,21 +233,27 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | Variable | local | preview | crest (T1) | Notes |
 |---|---|---|---|---|
 | `APP_ENV` | `local` | `preview` | `crest` | `spike` is accepted only by `tools/probe`; the server refuses it |
-| `ROLE` | `all` | `all` | `all` | `api` / `worker` exist for a later split (A§4.3) |
-| `PORT` | `3000` | `3000` | `3000` | [GD-10]; Caddy publishes 80/443 |
-| `DATABASE_URL` | `postgres://systemcraft:<local-password>@localhost:5432/systemcraft` | `<preview db url>` | `postgres://systemcraft:<SYSTEMCRAFT_DB_PASSWORD>@db:5432/systemcraft` | A different database and password per environment; never copied between them |
+| `ROLE` | `all` | `all` | `all` | `api` / `worker` are accepted names for a later split (A§4.3) but refused until [OPS-01](./modules/01-platform-and-operations.md#ops-01) |
+| `PORT` | `3000` | `3000` | `3000` | [GD-10]; Caddy publishes the host port |
+| `HOST` | optional | `0.0.0.0` (set by Compose) | `0.0.0.0` (set by Compose) | Listen address; default `localhost` on local, all interfaces elsewhere |
+| `DATABASE_URL` | unset: the embedded PostgreSQL; or `postgres://systemcraft:<local-password>@localhost:5432/systemcraft` | set by Compose | set by Compose | On Docker hosts Compose builds it from `SYSTEMCRAFT_DB_PASSWORD`, so `app.env` never holds it. A different database and password per environment; never copied between them |
+| `TEST_DATABASE_URL` | optional (a server where the test role may `CREATE DATABASE`) | — | — | Tests create and drop one database per test file; CI points it at its `postgres:16` service |
+| `SHUTDOWN_GRACE_MS` | `10000` | `10000` | `10000` | 1,000–30,000. In-flight drain time on `SIGTERM`; Compose `stop_grace_period` stays ≥ this + 5 s |
+| `COMPUTE_THREADS` | optional | optional | optional | 2–64. Piscina worker threads; default from the CPU count |
+| `RATE_LIMIT_LOGIN_FAILURES`, `RATE_LIMIT_AI_JOBS`, `RATE_LIMIT_API_PER_MIN` | `5`, `10`, `300` | same | same | 1–50, 1–30, 60–1,200 (UR-3) |
 | `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | Team scope; rotated before the demo (A§12.1) |
 | `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | Judge scope, T1 only |
 | `SESSION_SECRET` | `<openssl rand -base64 32>` | same command, new value | same command, new value | 32 bytes, base64 |
 | `LLM_TRANSPORT` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key | `fixture` | `direct` | Startup rules below (A§4.7) |
-| `LLM_BASE_URL` | absent; with `direct`: `<own provider origin>`, for example `https://api.openai.com` | absent | `<Crest gateway origin from the private invitation>` | HTTPS origin only: no path, trailing slash or `/v1`; the SDK uses `<origin>/v1`. Never sent to the browser or logged |
+| `LLM_PRESET` | `openai` with your own key | — | `crest` (the default) | `crest` or `openai`: the provider's non-secret defaults (token parameter, model routes, and the origin for `openai`); explicit `LLM_*` values override them ([AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration)) |
+| `LLM_BASE_URL` | absent; with `direct`: optional for `LLM_PRESET=openai` (its origin is the preset's), otherwise `<own provider origin>` | absent | `<Crest gateway origin from the private invitation>` | HTTPS origin only: no path, trailing slash or `/v1`; the SDK uses `<origin>/v1`. Never sent to the browser or logged |
 | `LLM_API_KEY` | absent; with `direct`: `<developer's own key>` | absent | `<team virtual key, delivered by the organisers>` | Bearer token; redacted everywhere. The team's Crest key is never used locally |
 | `LLM_API_KEY_DEMO` | absent | absent | `<capped demo key, only if issued>` | Optional ([PLT-07](./modules/01-platform-and-operations.md#plt-07) request 7b): `demo`-tagged calls use it under a hard cap ([AI gateway: client specification](./modules/09-ai-gateway-and-providers.md#llm-client-specification) source 2). Absent → every call uses `LLM_API_KEY`. Redacted everywhere |
-| `LLM_MODEL_ROUTES` | absent; with `direct`: OpenAI routes of A§2.2 | absent | gateway models from route qualification | JSON: task profile (`fast`, `design`, `explain`, `critic`) → `{ "primary": "<model>" \| null, "fallback": "<model>" \| null, "reasoningEffort"?: "low" \| "medium" \| "high" }`. Required with `direct`; every non-null model needs a sourced rate ([AI gateway: provider configuration](./modules/09-ai-gateway-and-providers.md#provider-configuration)) |
-| `LLM_CA_BUNDLE` | optional, for example `<path to the corporate root>` behind Zscaler | absent | `/run/secrets/gateway-ca.pem` (the mounted `CDSYS-CA-bundle.crt`, not the old server certificate) | Comma-separated PEM files that exist and parse, **added to** Node's default roots (`tls.rootCertificates`), never replacing them. TLS verification is never disabled |
-| `LLM_TOKEN_PARAM` | optional; `max_completion_tokens` for OpenAI | absent | optional; default `max_tokens` | `max_tokens` (Crest LiteLLM, per the SOP) or `max_completion_tokens` (current OpenAI models reject `max_tokens`) |
+| `LLM_MODEL_ROUTES` | absent (the `openai` preset routes A§2.2's models) | absent | absent, or an override from route qualification | Optional JSON, merged per profile over the preset's routes: task profile (`fast`, `design`, `explain`, `critic`) → `{ "primary": "<model>" \| null, "fallback": "<model>" \| null, "reasoningEffort"?: "low" \| "medium" \| "high" }`. Every non-null model needs a sourced rate ([AI gateway: provider configuration](./modules/09-ai-gateway-and-providers.md#provider-configuration)) |
+| `LLM_CA_BUNDLE` | optional, for example `<path to the corporate root>` behind Zscaler | absent | `/run/secrets/gateway-ca.pem` (the mounted `CDSYS-CA-bundle.crt`, not the old server certificate) | Comma-separated PEM files that exist and parse (relative paths from the workspace root), **added to** Node's default roots (`tls.rootCertificates`), never replacing them. TLS verification is never disabled |
+| `LLM_TOKEN_PARAM` | optional; the `openai` preset uses `max_completion_tokens` | absent | optional; the `crest` preset uses `max_tokens` | `max_tokens` (Crest LiteLLM, per the SOP) or `max_completion_tokens` (current OpenAI models reject `max_tokens`) |
 | `NODE_EXTRA_CA_CERTS` | absent | absent | absent (alternative only) | One PEM path, read by Node at process start: an equivalent alternative to `LLM_CA_BUNDLE`; a change needs a recreated container |
-| `LLM_BUDGET_USD` | absent; `10` with `direct` | absent, or `10` | `10` (required) | Exactly `10` if set, and required with `direct`. Hard cap; the ledger enforces 60% / 85% / 100% and refuses paid calls until the opening balance exists |
+| `LLM_BUDGET_USD` | absent, or `10` | absent, or `10` | `10` (required) | Exactly `10` if set, and required on `crest`. Hard cap; the ledger enforces 60% / 85% / 100% and refuses paid calls until the opening balance exists |
 | `LLM_DISCOVERY_RETRY_SEC` | `60` | — | `60` | 10–600. Period of model-discovery retries after a failure |
 | `LLM_CHECK_TIMEOUT_SEC` | `10` | — | `10` | 2–30. Timeout of the connection check (`GET /v1/models`, no tokens) and discovery |
 | `REVIEW_AUTORUN` | `true` | `true` | `true` | R1 runs automatically after drafts and Architect results; `false` leaves it on demand only, and `GET /api/meta` reports it as `reviewAutoRun`. Set to `false` when the T-18 slice rule triggers (A§10.9, [13 AI decisions](./modules/13-ai-decisions-and-approaches.md)). A change needs a recreated container (`up -d --force-recreate`), because `docker compose restart` doesn't reread environment variables |
@@ -258,18 +267,18 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | `PROVIDER_KEYS_KEK` | `<base64 32 bytes>` | absent | `<base64 32 bytes>` | **Proposed (extended release, [KEY-02](./modules/09-ai-gateway-and-providers.md#key-02)).** Secret. Seals workspace AI provider keys; never in the database or its backups. Without it, workspace keys are unavailable. Changing it without re-sealing makes the stored keys unreadable |
 | `PROVIDER_KEYS_KEK_ID` | `k1` | absent | `k1` | **Proposed (extended release).** The label stored with each sealed key, for rotation |
 
-**AI provider variables.** `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `LLM_MODEL_ROUTES`, `LLM_CA_BUNDLE` and `LLM_TOKEN_PARAM` are one set. They **replace** the old split variables `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES` and `MODEL_ROUTES` (which keyed routes by task rather than by task profile), so pointing the app at the Crest LiteLLM gateway or at a developer's own OpenAI key is the same code path with different values (UR-1). The app builds one client with the `openai` npm SDK; the values for each provider are in [AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration).
+**AI provider variables.** `LLM_PRESET` picks the defaults; `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `LLM_MODEL_ROUTES`, `LLM_CA_BUNDLE` and `LLM_TOKEN_PARAM` are one set. They **replace** the old split variables `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES` and `MODEL_ROUTES` (which keyed routes by task rather than by task profile), so pointing the app at the Crest LiteLLM gateway or at a developer's own OpenAI key is the same code path with different values (UR-1). The app builds one client with the `openai` npm SDK; the values for each provider are in [AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration).
 
 **Startup rules per environment** ([Platform §2.5](./modules/01-platform-and-operations.md#configuration-and-startup-rules)):
 
 | `APP_ENV` | `LLM_TRANSPORT` | AI provider variables | `JUDGE_ACCESS_CODE` | `LLM_BUDGET_USD` |
 |---|---|---|---|---|
-| `local` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key (`aiMode: "live"`) | With `fixture`: must be absent. With `direct`: `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL_ROUTES` required; `LLM_CA_BUNDLE` and `LLM_TOKEN_PARAM` optional (for example a corporate root CA and `max_completion_tokens` for OpenAI); `LLM_API_KEY_DEMO` must be absent. The team's Crest key is never used locally | Must be absent | Exactly `10` if set |
+| `local` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key (`aiMode: "live"`) | With `fixture`: must be absent. With `direct`: `LLM_API_KEY` required, and `LLM_BASE_URL` unless `LLM_PRESET=openai`; `LLM_CA_BUNDLE`, `LLM_MODEL_ROUTES` and `LLM_TOKEN_PARAM` optional (for example a corporate root CA); `LLM_CA_BUNDLE` must not be the VM's mounted gateway CA path; `LLM_API_KEY_DEMO` must be absent. The team's Crest key is never used locally | Must be absent | Exactly `10` if set |
 | `preview` | `fixture` only | All must be absent: the preview holds no key and no route to any provider | Must be absent | Exactly `10` if set |
-| `crest` | `direct` only | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_ROUTES` and `LLM_CA_BUNDLE` required, and every CA file must be readable; `LLM_TOKEN_PARAM` optional (default `max_tokens`, as the SOP requires); `LLM_API_KEY_DEMO` optional | Required | Required, exactly `10` |
+| `crest` | `direct` only | `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_CA_BUNDLE` required, and every CA file must be readable; `LLM_PRESET` defaults to `crest` (`max_tokens`, as the SOP requires, and the `Hack-C-…` routes); `LLM_MODEL_ROUTES` and `LLM_TOKEN_PARAM` optional overrides; `LLM_API_KEY_DEMO` optional | Required | Required, exactly `10` |
 | `spike` | — | — | — | — (the server refuses to start: the probe is a separate process, `tools/probe`) |
 
-In every environment the server also refuses ([AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration)): `direct` without all of `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_ROUTES` and `LLM_BUDGET_USD`; an `LLM_BASE_URL` that is not an `https` origin with a host name, or has a path, trailing slash or `/v1`; `LLM_TOKEN_PARAM` outside its two values; a CA file that is missing or does not parse; `NODE_TLS_REJECT_UNAUTHORIZED=0`; any of the replaced variables `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES` and `MODEL_ROUTES` (the message names the new variable). Errors name the variable, never its value. No AI provider variable reaches the browser, `/api/meta`, logs or traces.
+In every environment the server also refuses ([AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration)): `direct` without `LLM_API_KEY`, or without `LLM_BASE_URL` when the preset has no origin; an `LLM_PRESET` other than `crest` or `openai`; an `LLM_MODEL_ROUTES` that is not route-shaped JSON; an `LLM_BASE_URL` that is not an `https` origin with a host name, or has a path, trailing slash or `/v1`; `LLM_TOKEN_PARAM` outside its two values; a CA file that is missing or does not parse; `NODE_TLS_REJECT_UNAUTHORIZED=0`; any of the replaced variables `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES` and `MODEL_ROUTES` (the message names the new variable). Errors name the variable, never its value. No AI provider variable reaches the browser, `/api/meta`, logs or traces.
 
 **Committed (non-secret) configuration:**
 
@@ -282,20 +291,20 @@ Require one confirmed rate pair per model for the accepted range. Enforce the **
 | `backend/src/core/security/rate-limit.ts` | 01 Platform | Login, AI-job and general limits (A§12.1, [GD-16]) |
 | `backend/src/modules/jobs/kinds.ts` | 08 Jobs | Queue, concurrency and attempt deadline per job kind ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
 | `core/knowledge/data/checklist.json` thresholds | 10 Knowledge | G5 thresholds shown with each finding (D-23) |
-| `infra/Caddyfile`, `infra/Caddyfile.t1` | 01 Platform | `{$SITE_ADDRESS}` placeholder; TLS per environment |
-| `infra/compose.env.example` | 01 Platform | The Compose interpolation keys with placeholders only, including `GATEWAY_HOSTNAME=<gateway host from the private invitation>` and `GATEWAY_IP=<gateway ip from the private invitation>` |
+| `infra/Caddyfile` | 01 Platform | One file for preview and T1: `{$SITE_ADDRESS}` and `{$CADDY_TLS}` placeholders |
+| `infra/compose.env.example`, `infra/app.env.preview.example`, `infra/app.env.t1.example` | 01 Platform | The VM env files with placeholders only (`<generated>`, `<set by vm.sh>`, `<from the invitation>`), including commented `GATEWAY_HOSTNAME` and `GATEWAY_IP`. `tools/eval/src/no-real-values.test.ts` fails on any real-looking value |
 
-**Compose-only variables** (read by `docker compose --env-file <file>`, never by the app): `POSTGRES_PASSWORD` (PostgreSQL superuser, used only by the init script), `SYSTEMCRAFT_DB_PASSWORD` (the least-privilege `systemcraft` role; must match the password in `DATABASE_URL`), `SITE_ADDRESS` (Caddy host name), `IMAGE` (image tag deployed on preview and T1), and on the Crest VM only `GATEWAY_HOSTNAME` and `GATEWAY_IP` (the gateway host mapping from the private invitation, UR-2).
+**Compose-only variables** (read by `docker compose --env-file <file>`, never by the app): `POSTGRES_PASSWORD` (PostgreSQL superuser, used only by the init script and backups), `SYSTEMCRAFT_DB_PASSWORD` (the least-privilege `systemcraft` role; Compose builds `DATABASE_URL` from it), both hex so they need no URL encoding; `SITE_ADDRESS` (Caddy address, `:80` until a host name is approved), `CADDY_TLS` (empty, or the `tls` line for the approved certificate), `IMAGE` and `PREVIOUS_IMAGE` (set by `vm.sh`), `ENV_DIR` and `HTTP_PORT` (set by `vm.sh init`), optional `HTTPS_PORT`, and on T1 only `GATEWAY_HOSTNAME` and `GATEWAY_IP` (the gateway host mapping from the private invitation, UR-2). On a Docker laptop the two passwords sit in `.env` (its Docker section); optional `DB_PORT` and `APP_PORT` move the published ports.
 
-- **Interpolation.** Compose interpolates `${…}` only from the file passed with `--env-file`. On hosts it is always `--env-file /srv/systemcraft/compose.env`, with the app's own variables in `/srv/systemcraft/app.env` (`env_file:`). `docker compose … config` must show the interpolated values before any deploy.
-- **Caddy.** It reads `{$SITE_ADDRESS}` from **its runtime environment**, so the caddy service passes it explicitly: `environment: { SITE_ADDRESS: "${SITE_ADDRESS}" }`.
+- **Interpolation.** Compose interpolates `${…}` only from the file passed with `--env-file`. On the VM it is always `--env-file /srv/systemcraft/<env>/compose.env`, with the app's own variables in `/srv/systemcraft/<env>/app.env` (`env_file:`); `scripts/vm.sh` passes both. `docker compose … config` must show the interpolated values before any deploy.
+- **Caddy.** It reads `{$SITE_ADDRESS}` and `{$CADDY_TLS}` from **its runtime environment**, so the caddy service passes them explicitly in `environment:`.
 
-**Crest VM values** ([Platform: set up the Crest VM](./modules/01-platform-and-operations.md#set-up-the-crest-vm)). Both env files live outside the repository in `/srv/systemcraft/` (mode 700) and are mode 600, written in an editor, never with `echo`:
+**Crest VM values** ([Platform: set up the Crest VM](./modules/01-platform-and-operations.md#set-up-the-crest-vm)). Each project's env files live outside the repository in `/srv/systemcraft/<env>/` (mode 700) and are mode 600. `scripts/vm.sh <env> init` writes them from `infra/compose.env.example` and `infra/app.env.<env>.example` with generated secrets; the remaining `<…>` values are filled in an editor, never with `echo`:
 
-- `compose.env`: `IMAGE`, `SITE_ADDRESS`, `POSTGRES_PASSWORD`, `SYSTEMCRAFT_DB_PASSWORD`, `GATEWAY_HOSTNAME`, `GATEWAY_IP`.
-- `app.env`: `APP_ENV=crest`, `LLM_TRANSPORT=direct`, the `LLM_*` set with `LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem`, new T1-only `APP_ACCESS_CODE` and `JUDGE_ACCESS_CODE`, `SESSION_SECRET`, `DATABASE_URL`, `LLM_BUDGET_USD=10`, `HOST_ID`.
+- `compose.env`: `IMAGE`, `PREVIOUS_IMAGE`, `ENV_DIR`, `HTTP_PORT`, `SITE_ADDRESS`, `POSTGRES_PASSWORD`, `SYSTEMCRAFT_DB_PASSWORD`; on T1 also `GATEWAY_HOSTNAME`, `GATEWAY_IP` and, once approved, `CADDY_TLS`.
+- `app.env` (T1): `APP_ENV=crest`, `LLM_TRANSPORT=direct`, the `LLM_*` set with `LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem`, new T1-only `APP_ACCESS_CODE` and `JUDGE_ACCESS_CODE`, `SESSION_SECRET`, `LLM_BUDGET_USD=10`, `HOST_ID`. The preview's has `APP_ENV=preview`, `LLM_TRANSPORT=fixture`, its own access code and secret, and no `LLM_*`.
 - **Gateway host mapping.** The T1 overlay renders `extra_hosts: ["${GATEWAY_HOSTNAME:?}:${GATEWAY_IP:?}"]` on `app` from `compose.env`; the `${VAR:?}` form makes Compose fail fast when a value is missing. The mapping is an env value, never a committed line. Check it inside the container with `getent hosts` (runbook step 5). The preview's `compose.env` has no host mapping.
-- **CA bundle.** The organisers' `CDSYS-CA-bundle.crt` is placed at `/srv/systemcraft/secrets/gateway-ca.pem` (mode 644; a public certificate, but never committed) and mounted read-only at `/run/secrets/gateway-ca.pem`, which `LLM_CA_BUNDLE` points to.
+- **CA bundle.** The organisers' `CDSYS-CA-bundle.crt` is placed at `/srv/systemcraft/t1/secrets/gateway-ca.pem` (mode 644; a public certificate, but never committed) and mounted read-only at `/run/secrets/gateway-ca.pem`, which `LLM_CA_BUNDLE` points to.
 
 ## 6. Git workflow and commit conventions
 
@@ -316,25 +325,26 @@ Work is organised by module; the full rules, with examples, are in [modules/READ
 <a id="7-local-development-setup-after-e4-d1-01"></a>
 ## 7. Local development setup (after the platform slices)
 
-Laptops use the setup scripts ([SETUP-GUIDE §2](../SETUP-GUIDE.md#2-quick-start), [PLT-13](./modules/01-platform-and-operations.md#plt-13)): no Docker, no global installs, no admin rights. `pnpm db:*`, migrations and samples arrive with [PLT-04](./modules/01-platform-and-operations.md#plt-04) and [PLT-05](./modules/01-platform-and-operations.md#plt-05).
+Laptops use the setup scripts ([SETUP-GUIDE §2](../SETUP-GUIDE.md#2-quick-start), [PLT-13](./modules/01-platform-and-operations.md#plt-13)): no Docker, no global installs, no admin rights. The `pnpm db:*` commands work against the embedded database or any `DATABASE_URL`; the sample projects arrive with their slices.
 
 ```bash
 # Prerequisites: Git, and bash (macOS, Linux, WSL2) or PowerShell 5.1/7 (Windows)
 git clone <repository-url> systemcraft && cd systemcraft
 ./scripts/setup.sh                     # Windows: powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 #   Node 26 and pnpm 12.30.1 into .toolchain/, pnpm install --frozen-lockfile, .env with generated secrets
-#   and LLM_TRANSPORT=fixture, the embedded PostgreSQL 16 in .toolchain/pgdata, then pnpm doctor.
+#   and LLM_TRANSPORT=fixture, the embedded PostgreSQL 16 in .toolchain/pgdata, migrations, then pnpm run doctor.
 #   Optional live AI with your own key (never the team's Crest key): edit .env per §5.
 ./scripts/dev.sh                       # web http://localhost:5173 (proxies /api to :3000); server http://localhost:3000
 ./scripts/dev.sh --run pnpm test       # any command with the project toolchain
+./scripts/health-check.sh              # /healthz, /readyz and /api/meta of a running server (default :3000)
 ./scripts/teardown.sh                  # remove .toolchain/, node_modules and build output (keeps .env)
 ```
 
-A developer who already has Node 26 and pnpm 12.30.1 may skip the scripts: `pnpm install --frozen-lockfile`, copy `.env.example` to `.env` and fill it, then `pnpm dev`. With Docker, set `DATABASE_URL` to a local PostgreSQL 16 container and the embedded database is not started.
+A developer who already has Node 26 and pnpm 12.30.1 may skip the scripts: `pnpm install --frozen-lockfile`, copy `.env.example` to `.env` and fill it, then `pnpm dev`. With Docker, `pnpm db:up` starts a PostgreSQL 16 container on `127.0.0.1:5432`; set `DATABASE_URL` (the commented line in `.env.example`) and the embedded database is not started.
 
 CI and the Dockerfile install the pinned pnpm with `npm install -g pnpm@<pinned>`. None of them relies on Corepack being present. The pinned versions are Node 26 (`.nvmrc`, `engines`) and `pnpm@12.30.1` (`packageManager`).
 
-Planned commands (once their slices land):
+More commands (the golden, property, E2E and fixture commands arrive with their slices):
 
 | Task | Command |
 |---|---|
@@ -342,7 +352,7 @@ Planned commands (once their slices land):
 | Goldens, properties, layers | `pnpm test:golden`, `pnpm test:property`, `pnpm lint:layers` |
 | E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3000 with `LLM_TRANSPORT=fixture`) |
 | The whole stack in containers | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build` |
-| Reset the local database | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down -v && pnpm db:up && pnpm db:migrate` |
+| Reset the local database | `pnpm db:reset` (embedded or container database: drops every table, then migrates) |
 | psql shell | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml exec db psql -U systemcraft systemcraft` |
 | New LLM fixture skeleton | `pnpm fixtures:new extract flash-sale` |
 | Regenerate committed artefacts | `pnpm openapi:gen && pnpm bundles:manifest && pnpm samples:build && pnpm docs:gen` |
@@ -376,6 +386,8 @@ Each CI stage blocks merges from its **Starts** stage (the release stage of [ROA
 
 Target: CI stages 1–9 under 10 minutes on a pull request ([ROADMAP Stage 1](./ROADMAP.md#stage-1) acceptance); CI stages 10–16 run in parallel jobs.
 
+**As built (Stage 1).** `.github/workflows/ci.yml` is a thin wrapper over `pnpm` scripts, so a laptop runs the same checks with `pnpm ci:checks` (stages 2–5, 8 and 9; check 13 of stage 8 runs inside `pnpm test`), and the workflow ports to another CI system by rewriting one small file. Job `checks` runs those stages with a `postgres:16` service and `TEST_DATABASE_URL`, then `pnpm ci:audit` (stage 14: report on pull requests, blocking on tags). Job `image` runs in parallel on every pull request: it renders the preview and T1 Compose files from placeholders (and fails when `GATEWAY_IP` is removed), builds the image and runs `infra/smoke.sh` (stage 16). Stage 17 is replaced by building on the VM: CI pushes no image, and `scripts/vm.sh <env> update <ref>` builds, smoke-tests and deploys ([Platform §3.5](./modules/01-platform-and-operations.md#build-status), D9). `.github/workflows/setup.yml` runs the setup scripts, migrations, the doctor, the tests, the health script and teardown on Ubuntu, macOS and Windows when the setup code changes. The other stages are added by their owners.
+
 ## 9. Logging, redaction and debugging (A§12.4)
 
 **Log line** (pino JSON): `time`, `level`, `msg`, `reqId`, `traceId`, `workspaceId`, `userId`, `projectId`, `jobId`, `route`, `status`, `durationMs`, plus event-specific fields. The session `sid` is logged only as a short hash.
@@ -402,29 +414,31 @@ Target: CI stages 1–9 under 10 minutes on a pull request ([ROADMAP Stage 1](./
 
 **One image everywhere.** The same image (`infra/Dockerfile`) runs locally, on the preview and on the Crest VM (T1); only the env files and the Compose overlay differ (UR-2, [Platform: environments, image and Compose files](./modules/01-platform-and-operations.md#environments-and-deployment)). The image holds no secret, URL or host mapping.
 
-**Dockerfile** (`infra/Dockerfile`, multi-stage): `deps` (install the pinned pnpm with `npm install -g pnpm@<pinned>`, copy lockfile and manifests, `pnpm fetch`) → `build` (`pnpm install --offline --frozen-lockfile`, `pnpm build`, `pnpm bundles:manifest` check) → `runtime` (Node LTS slim **pinned by digest**, the same Node major as `.nvmrc` (26), non-root `node` user, `backend/dist`, `frontend/dist` as static files, data bundles, production dependencies only; `HEALTHCHECK CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`; `CMD ["node", "dist/main.js"]`).
+**Dockerfile** (`infra/Dockerfile`, multi-stage): `deps` (install the pinned pnpm with `npm install -g pnpm@<pinned>`, copy lockfile and manifests, `pnpm fetch`) → `build` (`pnpm install --offline --frozen-lockfile`, `pnpm build`, `pnpm bundles:manifest` check) → `runtime` (Node LTS slim **pinned by digest**, the same Node major as `.nvmrc` (26), non-root `node` user, `backend/dist`, `frontend/dist` as static files, data bundles, production dependencies only; `HEALTHCHECK CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"`; `CMD ["node", "dist/main.js"]`). The `bundles:manifest` check joins the build stage with [CAT](./modules/02-component-catalog-and-pricing.md); until then the server verifies a stub manifest.
 
 | Compose file | Services and differences |
 |---|---|
 | `infra/docker-compose.yml` (base) | `db` (`postgres:16`, health check `pg_isready`, named volume, `database/init/` mounted as `/docker-entrypoint-initdb.d` creates the `systemcraft` role NOSUPERUSER NOCREATEDB NOCREATEROLE), `migrate` (one-off `node dist/core/migrate.js`), `app` (`ROLE=all`); internal network; **no published ports** |
 | `infra/docker-compose.dev.yml` | Publishes `db` on `127.0.0.1:5432` and `app` on `127.0.0.1:3000`; builds the image locally; `app` and `migrate` under profile `app` |
-| `infra/docker-compose.preview.yml` | `app` and `migrate` use `${IMAGE}`; `env_file: /srv/systemcraft/app.env`; adds `caddy` (`caddy:2` pinned by digest, ports 80/443, `infra/Caddyfile`, `caddy_data` volume, `environment: { SITE_ADDRESS: "${SITE_ADDRESS}" }`); the database on an internal network only; `restart: unless-stopped` and the same health checks as T1; no gateway host mapping and no CA mount |
-| `infra/docker-compose.t1.yml` | As preview, plus: `infra/Caddyfile.t1` and the organiser certificate files mounted read-only; the CA bundle mounted **read-only** at `/run/secrets/gateway-ca.pem`; `extra_hosts` rendered from `GATEWAY_HOSTNAME` and `GATEWAY_IP` in `compose.env`; `restart: unless-stopped` and health checks on every long-running service. Always run with `--env-file /srv/systemcraft/compose.env` ([sketch](./modules/01-platform-and-operations.md#set-up-the-crest-vm)) |
+| `infra/docker-compose.preview.yml` | Compose project `systemcraft-preview` on the company VM ([D8](./modules/01-platform-and-operations.md#build-status)). `app` and `migrate` use `${IMAGE}`; `env_file: ${ENV_DIR}/app.env` (`/srv/systemcraft/preview/`); adds `caddy` (`caddy:2` pinned by digest, host port `${HTTP_PORT:-8080}`, `infra/Caddyfile`, `caddy_data` volume, `SITE_ADDRESS` in its environment); the database on an internal network only; `restart: unless-stopped` and the same health checks as T1; no gateway host mapping and no CA mount |
+| `infra/docker-compose.t1.yml` | Compose project `systemcraft`. As preview, plus: host ports 80 and 443, `CADDY_TLS` and `${ENV_DIR}/certs` mounted read-only for the organiser certificate; the CA bundle mounted **read-only** at `/run/secrets/gateway-ca.pem`; `extra_hosts` rendered from `GATEWAY_HOSTNAME` and `GATEWAY_IP` in `compose.env`; `restart: unless-stopped` and health checks on every long-running service. Always run with `--env-file /srv/systemcraft/t1/compose.env`, normally through `scripts/vm.sh t1` ([runbook](./modules/01-platform-and-operations.md#set-up-the-crest-vm)) |
 
-**The Crest VM stack** ([PLT-12](./modules/01-platform-and-operations.md#plt-12)). One command starts everything: `docker compose --env-file /srv/systemcraft/compose.env -f infra/docker-compose.yml -f infra/docker-compose.t1.yml up -d` brings up `db`, a one-off `migrate`, `app` and `caddy`.
+**The Crest VM stack** ([PLT-12](./modules/01-platform-and-operations.md#plt-12)). One command starts everything: `scripts/vm.sh t1 start`, which runs `docker compose -p systemcraft --env-file /srv/systemcraft/t1/compose.env -f infra/docker-compose.yml -f infra/docker-compose.t1.yml up -d --wait` and brings up `db`, a one-off `migrate`, `app` and `caddy`. The preview is the same with `preview`, `-p systemcraft-preview` and `/srv/systemcraft/preview/`. `vm.sh` also builds (`update`), promotes the tested image to T1 (`promote`), rolls back, backs up and reports status ([SETUP-GUIDE §6](../SETUP-GUIDE.md#6-run-on-the-crest-vm)).
 
-- **Configuration** comes only from the host env files `/srv/systemcraft/app.env` and `/srv/systemcraft/compose.env` (both mode 600, §5). `app` and `migrate` use `${IMAGE:?}`; the `${VAR:?}` form makes Compose fail fast, naming the missing variable.
+- **Configuration** comes only from the host env files `/srv/systemcraft/<env>/app.env` and `/srv/systemcraft/<env>/compose.env` (both mode 600, §5). `app` and `migrate` use `${IMAGE:?}`; the `${VAR:?}` form makes Compose fail fast, naming the missing variable.
 - **Order and health.** `migrate` waits for a healthy `db` and runs with `restart: "no"` (success = exit code 0). `app` waits for `migrate` to complete successfully, and its Compose health check calls `/readyz`, so `caddy`, which waits for a healthy `app`, starts only once the database, migrations, bundles and ledger opening are ready. The image's own `HEALTHCHECK` stays on `/healthz` for liveness. `caddy` has its own health check.
 - **Restart policy.** `restart: unless-stopped` on `db`, `app` and `caddy`, so a reboot recovers without intervention; `stop_grace_period: 20s` on `app` (more than `SHUTDOWN_GRACE_MS` + 5 s).
-- **CA bundle.** `/srv/systemcraft/secrets/gateway-ca.pem` mounted read-only at `/run/secrets/gateway-ca.pem`; `LLM_CA_BUNDLE` points to it. Never committed and never built into the image.
+- **CA bundle.** `/srv/systemcraft/t1/secrets/gateway-ca.pem` mounted read-only at `/run/secrets/gateway-ca.pem`; `LLM_CA_BUNDLE` points to it. Never committed and never built into the image.
 - **Gateway host mapping.** `extra_hosts: ["${GATEWAY_HOSTNAME:?}:${GATEWAY_IP:?}"]` on `app`, from `compose.env`. The committed overlay holds only the variable names; the values are never committed.
-- **Checks before any deploy.** `docker compose … config` shows the interpolated `SITE_ADDRESS`, `IMAGE` and `extra_hosts` (review it on screen; never paste it anywhere); `node dist/main.js --check-config` passes in the `app` container. In CI, `docker compose --env-file infra/compose.env.example -f infra/docker-compose.yml -f infra/docker-compose.t1.yml config` renders the `extra_hosts` entry from the placeholders and fails, naming the variable, when one is removed.
+- **Checks before any deploy.** `docker compose … config` shows the interpolated `SITE_ADDRESS`, `IMAGE` and `extra_hosts` (review it on screen; never paste it anywhere); `node dist/main.js --check-config` passes in the `app` container. In CI, the `image` job renders the preview and T1 files from placeholder values, checks the `extra_hosts` entry and fails when `GATEWAY_IP` is removed.
 - **Environment changes** need a recreated container (`up -d --force-recreate`), because `docker compose restart` does not reread environment variables.
 - **Backups** go to a host directory through `infra/backup.sh`; the runbook is [Platform: set up the Crest VM](./modules/01-platform-and-operations.md#set-up-the-crest-vm).
 
 ```caddyfile
-# infra/Caddyfile (preview: automatic HTTPS for a public DNS name)
+# infra/Caddyfile (preview and T1)
 {$SITE_ADDRESS} {
+    {$CADDY_TLS}
+
     @events path_regexp events ^/api/jobs/[^/]+/events$
     handle @events {
         reverse_proxy app:3000 {
@@ -438,7 +452,7 @@ Target: CI stages 1–9 under 10 minutes on a pull request ([ROADMAP Stage 1](./
 }
 ```
 
-`infra/Caddyfile.t1` is identical except for a `tls <cert-file> <key-file>` line using the certificate the organisers approve (or another approved ingress); SSE is never compressed or buffered. Caddy reads `{$SITE_ADDRESS}` from its runtime environment, passed by the caddy service (§5).
+One file serves both: `SITE_ADDRESS=:80` gives plain HTTP inside the VPN until a host name is approved; on T1, `CADDY_TLS=tls /certs/cert.pem /certs/key.pem` with a host name in `SITE_ADDRESS` switches on the certificate the organisers approve, a `compose.env` change only. SSE is never compressed or buffered. Caddy reads both values from its runtime environment, passed by the caddy service (§5).
 
 ## 11. API documentation [GD-3]
 

@@ -1,0 +1,47 @@
+# Crest VM (T1) (Platform §2.6 and §2.7): live AI through the organiser gateway.
+# Run through scripts/vm.sh, which expands to:
+#   docker compose -p systemcraft --env-file /srv/systemcraft/t1/compose.env \
+#     -f infra/docker-compose.yml -f infra/docker-compose.t1.yml up -d --wait
+# Placeholders only: the gateway host name and IP live in compose.env on the VM, never in git.
+services:
+  db:
+    restart: unless-stopped
+
+  migrate:
+    image: ${IMAGE:?set IMAGE (vm.sh promote sets it)}
+
+  app:
+    image: ${IMAGE:?set IMAGE (vm.sh promote sets it)}
+    env_file: ${ENV_DIR:?set ENV_DIR}/app.env
+    restart: unless-stopped
+    extra_hosts:
+      - '${GATEWAY_HOSTNAME:?set GATEWAY_HOSTNAME}:${GATEWAY_IP:?set GATEWAY_IP}'
+    volumes:
+      # The organiser CA bundle; app.env sets LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem.
+      - ${ENV_DIR}/secrets/gateway-ca.pem:/run/secrets/gateway-ca.pem:ro
+
+  caddy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    ports: ['${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443']
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      # Empty until the organisers approve a host name and certificate (D14), then:
+      # CADDY_TLS=tls /certs/cert.pem /certs/key.pem  (with SITE_ADDRESS=<host name>)
+      CADDY_TLS: ${CADDY_TLS:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${ENV_DIR}/certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  caddy_data:
+  caddy_config:

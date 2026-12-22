@@ -9,5 +9,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/llm --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/domain": "workspace:*",
+    "openai": "7.80.0",
+    "undici": "8.14.1",
+    "zod": "4.6.7"
   }
 }

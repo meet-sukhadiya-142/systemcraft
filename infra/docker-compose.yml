@@ -1,0 +1,58 @@
+# Base stack (Platform §2.6): db, a one-off migrate, and app. No published ports: an overlay adds them.
+# Always used with an overlay and an env file for interpolation, for example:
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db
+# The database password goes into the URL, so use URL-safe passwords (setup and vm.sh generate hex).
+name: systemcraft
+
+x-database-url: &database-url postgres://systemcraft:${SYSTEMCRAFT_DB_PASSWORD:?set SYSTEMCRAFT_DB_PASSWORD}@db:5432/systemcraft
+
+services:
+  db:
+    image: postgres:16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      SYSTEMCRAFT_DB_PASSWORD: ${SYSTEMCRAFT_DB_PASSWORD:?set SYSTEMCRAFT_DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ../database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts listens on the socket only.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d systemcraft']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    image: ${IMAGE:-systemcraft:local}
+    command: ['node', 'dist/core/migrate.js']
+    environment:
+      DATABASE_URL: *database-url
+    restart: 'no'
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    image: ${IMAGE:-systemcraft:local}
+    environment:
+      DATABASE_URL: *database-url
+      HOST: 0.0.0.0
+      PORT: '3000'
+    stop_grace_period: 20s # SHUTDOWN_GRACE_MS (default 10 s) + 5 s or more
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # Readiness, not liveness: Caddy waits for this, so traffic starts only when /readyz is ready.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  db_data:

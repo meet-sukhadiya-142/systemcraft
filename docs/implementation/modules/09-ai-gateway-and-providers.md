@@ -3,6 +3,8 @@
 > **In one line:** the only door to a language model. One client (`LLMClient`) sends every AI request through the official `openai` SDK to one configured OpenAI-compatible endpoint, so switching between the Crest LiteLLM gateway and a developer's own OpenAI key is a configuration change, not a code change. It reserves spend before every paid call under an app-side hard cap, settles it afterwards, and serves fixtures where no live model is allowed. In the extended release a workspace can bring its own endpoint and key.
 >
 > Area: Intelligence · Release: Core and extended · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
+>
+> **Status:** the provider layer of [LLM-02](#llm-02) is built (`ai/llm`, `pnpm llm:check`, `pnpm llm:try`, server discovery) and verified live against the Crest gateway and OpenAI. The decorator chain, fixtures, cache and the PostgreSQL ports are not built yet; see the LLM-02 status note.
 
 ## 1. Requirements
 
@@ -103,14 +105,15 @@ Every AI feature (draft, Advisor, decision report, reviewer, AI Architect) needs
 |---|---|---|---|---|
 | `APP_ENV` | env var (owned by [01](./01-platform-and-operations.md)) | `local` | `local`, `preview`, `crest`; `spike` only in `tools/probe` | Which transports are allowed ([startup rules](#provider-configuration)) |
 | `LLM_TRANSPORT` | env var | `fixture` | `fixture`, `direct`; `preview` accepts only `fixture` | Fixture library or live endpoint |
-| `LLM_BASE_URL` | env var (confidential) | absent | `https` origin with a host name; no path, trailing slash or `/v1` | The SDK base is `<origin>/v1`; administrative paths such as `/key/info` are relative to the origin. Never sent to the browser or logged |
+| `LLM_PRESET` | env var | `crest` | `crest`, `openai` | The provider type's non-secret defaults (`provider.ts` `PRESETS`): origin (`openai` only), token parameter, model routes. Explicit `LLM_*` values override them |
+| `LLM_BASE_URL` | env var (confidential) | the preset's origin (`openai`: `https://api.openai.com`; `crest`: none, so required) | `https` origin with a host name; no path, trailing slash or `/v1` | The SDK base is `<origin>/v1`; administrative paths such as `/key/info` are relative to the origin. Never sent to the browser or logged |
 | `LLM_API_KEY` | env var (secret) | absent | non-empty | The bearer token; redacted everywhere |
 | `LLM_API_KEY_DEMO` | env var (secret) | absent | non-empty; absent on `local` and `preview` | Strict path only: `demo`-tagged calls use it under per-class hard caps ([source 2](#strict-spend-accounting)); absent → every call uses `LLM_API_KEY` |
-| `LLM_MODEL_ROUTES` | env var | absent (required with `direct`) | JSON: `fast`, `design`, `explain`, `critic` → `{ primary: string \| null, fallback: string \| null, reasoningEffort?: 'low' \| 'medium' \| 'high' }`; every non-null model needs a sourced rate | Task profile → models |
-| `LLM_CA_BUNDLE` | env var | absent | comma-separated paths of PEM files that exist and parse | Extra CAs (the Crest `CDSYS-CA-bundle.crt`; a corporate root such as Zscaler) added to `tls.rootCertificates` |
+| `LLM_MODEL_ROUTES` | env var | the preset's routes ([provider configuration](#provider-configuration)) | optional JSON override, merged over the preset per profile: any of `fast`, `design`, `explain`, `critic` → `{ primary: string \| null, fallback: string \| null, reasoningEffort?: 'low' \| 'medium' \| 'high' }`; every non-null model needs a sourced rate | Task profile → models |
+| `LLM_CA_BUNDLE` | env var | absent | comma-separated paths of PEM files that exist and parse; a relative path is read from the workspace root | Extra CAs (the Crest `CDSYS-CA-bundle.crt`; a corporate root such as Zscaler) added to `tls.rootCertificates` |
 | `NODE_EXTRA_CA_CERTS` | env var (read by Node at process start) | absent | one PEM path | Alternative to `LLM_CA_BUNDLE`; a change needs a recreated process |
-| `LLM_TOKEN_PARAM` | env var | `max_tokens` | `max_tokens` (Crest LiteLLM, per the SOP) or `max_completion_tokens` (current OpenAI models reject `max_tokens`) | Name of the output-cap parameter |
-| `LLM_BUDGET_USD` | env var (shared with [08](./08-jobs-events-and-tracing.md)) | absent (required with `direct`) | exactly 10 today ([08 P-3](./08-jobs-events-and-tracing.md#proposals-for-review)) | The app-side hard cap `L` |
+| `LLM_TOKEN_PARAM` | env var | the preset's (`crest`: `max_tokens`; `openai`: `max_completion_tokens`) | `max_tokens` (Crest LiteLLM, per the SOP) or `max_completion_tokens` (current OpenAI models reject `max_tokens`) | Name of the output-cap parameter |
+| `LLM_BUDGET_USD` | env var (shared with [08](./08-jobs-events-and-tracing.md)) | absent (required on `crest`; `pnpm llm:try` uses 10 when absent) | exactly 10 today ([08 P-3](./08-jobs-events-and-tracing.md#proposals-for-review)) | The app-side hard cap `L` |
 | `LLM_DISCOVERY_RETRY_SEC` | env var | 60 | 10–600 | Period of discovery retries after a failure |
 | `LLM_CHECK_TIMEOUT_SEC` | env var | 10 | 2–30 | Timeout of the connection check, discovery and (extended) key checks |
 | `ai/llm/config/rates.json` | data file (built into the image) | every value `null` until sourced | CONTRACTS `RatesCard` | Rates per model name, bounds, hard caps, `proxyHeaders`, `estimateOverheadTokens` 2,048 |
@@ -134,9 +137,9 @@ No default holds a secret, a URL or a host mapping. The Crest origin, its host m
 
 ### 1.6 Acceptance criteria
 
-1. **Config-only switch** (LLM-FR-03, LLM-FR-04): the same build, started once with a Crest-style env file (`LLM_TOKEN_PARAM=max_tokens`) and once with an OpenAI-style env file (`LLM_TOKEN_PARAM=max_completion_tokens`), passes the connection check and completes one fixture-shaped live call against an endpoint double of each kind; no source file differs. The request URL contains exactly one `/v1`.
+1. **Config-only switch** (LLM-FR-03, LLM-FR-04): the same build, started once with a Crest-style env file (`LLM_PRESET=crest`, so `max_tokens`) and once with an OpenAI-style env file (`LLM_PRESET=openai`, so `max_completion_tokens`), passes the connection check and completes one fixture-shaped live call against an endpoint double of each kind; no source file differs. The request URL contains exactly one `/v1`.
 2. **Trust store** (LLM-FR-05): with `LLM_CA_BUNDLE` set to a test CA, a double signed by that CA **and** a double signed by a public root are both trusted; without it the first fails with reason `tls`.
-3. **Startup** (LLM-FR-06): `preview` with any `LLM_API_KEY`, or with `LLM_TRANSPORT=direct`, refuses to start; `direct` without one of `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_ROUTES`, `LLM_BUDGET_USD` refuses to start; `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES` or `MODEL_ROUTES` present refuses to start with a message naming the replacement.
+3. **Startup** (LLM-FR-06): `preview` with any `LLM_API_KEY`, or with `LLM_TRANSPORT=direct`, refuses to start; `direct` without `LLM_API_KEY`, without `LLM_BASE_URL` on a preset that has no origin (`crest`), or on `crest` without `LLM_CA_BUNDLE` or `LLM_BUDGET_USD`, refuses to start; `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES` or `MODEL_ROUTES` present refuses to start with a message naming the replacement.
 4. **Discovery** (LLM-FR-07): a routed model missing from `GET /v1/models` moves its profile to the listed qualified fallback, or blocks it; the server still starts; `/api/meta` reports `routesVerified`.
 5. **Fixtures** (LLM-FR-02): a fixture hit returns its response with `origin: 'fixture'` and cost 0; an unmatched request returns `E_FIXTURE_MISSING`.
 6. **Results** (LLM-FR-01): refusal and truncation surface as `refused` and `incomplete`; schema-invalid output surfaces as `invalid`.
@@ -227,9 +230,9 @@ ai/fixtures/          versioned synthetic responses (GD-8), with index.json
 
 **The idea.** There is one code path. The app builds one `OpenAI` client from five values and calls `client.chat.completions.create(…)` for every task. Only the values change between providers. This is proven by the team's proof of concept (one chat server whose tenants differ only in base URL, key, CA bundle, token parameter and model names; `GET /v1/models` as the free connection check).
 
-**The values.**
+**The values.** `LLM_PRESET` selects one column's non-secret defaults (`provider.ts` `PRESETS`); the secret and private values are always set explicitly.
 
-| Variable | Crest LiteLLM gateway | Developer's own OpenAI key |
+| Variable | Crest LiteLLM gateway (`LLM_PRESET=crest`, the default) | Developer's own OpenAI key (`LLM_PRESET=openai`) |
 |---|---|---|
 | `LLM_BASE_URL` | `<Crest gateway origin from the private invitation>` | `https://api.openai.com` |
 | `LLM_API_KEY` | `<team virtual key>` | `<developer's own key>` |
@@ -237,7 +240,7 @@ ai/fixtures/          versioned synthetic responses (GD-8), with index.json
 | `LLM_CA_BUNDLE` | `<path to CDSYS-CA-bundle.crt>` (mounted read-only) | absent, or `<path to the corporate root>` on a laptop behind Zscaler |
 | `LLM_TOKEN_PARAM` | `max_tokens` | `max_completion_tokens` |
 
-These are examples, not defaults. Route values come from qualification ([LLM-04](#llm-04), [LLM-05](#llm-05)); every routed model needs a sourced rate in the rates card. On a Crest host, the gateway host name must also resolve, which the platform module supplies through the host's environment, never in Git ([01 Platform and operations](./01-platform-and-operations.md)).
+The routes and token parameters are the preset defaults; `LLM_MODEL_ROUTES` overrides any profile. Route values are confirmed by qualification ([LLM-04](#llm-04), [LLM-05](#llm-05)); every routed model needs a sourced rate in the rates card. On a Crest host, the gateway host name must also resolve, which the platform module supplies through the host's environment, never in Git ([01 Platform and operations](./01-platform-and-operations.md)).
 
 **Building the client** (`provider.ts`, `tls.ts`, `transports/direct.ts`).
 
@@ -256,7 +259,7 @@ These are examples, not defaults. Route values come from qualification ([LLM-04]
 | `local` | `fixture` (default); `direct` with a developer's own key | `LLM_API_KEY_DEMO`; the team's gateway key must never be used here (working rule, see [P-6](#proposals-for-review)) |
 | `crest` | `direct` only (the release; see [01 configuration and startup rules](./01-platform-and-operations.md#configuration-and-startup-rules)) | — |
 | `spike` | `tools/probe` only; the server refuses it | — |
-| Any | — | `direct` without all of `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_ROUTES`, `LLM_BUDGET_USD`; `LLM_BASE_URL` that is not an `https` origin with a host name, or has a path, trailing slash or `/v1`; `LLM_TOKEN_PARAM` outside its two values; a CA file that is missing or does not parse; `NODE_TLS_REJECT_UNAUTHORIZED=0`; any of the replaced variables `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES`, `MODEL_ROUTES` (the message names the new variable) |
+| Any | — | `direct` without `LLM_API_KEY`, or without `LLM_BASE_URL` when the preset has no origin; on `crest`, without `LLM_CA_BUNDLE` or `LLM_BUDGET_USD`; `LLM_PRESET` outside `crest`, `openai`; `LLM_MODEL_ROUTES` that is not valid JSON of the route shape; `LLM_BASE_URL` that is not an `https` origin with a host name, or has a path, trailing slash or `/v1`; `LLM_TOKEN_PARAM` outside its two values; a CA file that is missing or does not parse; `NODE_TLS_REJECT_UNAUTHORIZED=0`; any of the replaced variables `LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES`, `MODEL_ROUTES` (the message names the new variable) |
 
 Values are never printed; errors name the variable, not its value.
 
@@ -278,7 +281,11 @@ Values are never printed; errors name the variable, not its value.
   | `timeout` | No answer within the timeout | Network or VPN |
   | `auth` | `401` or `403` | The key and the approved model prefix |
   | `model_missing` | A routed model is not in the list | The exact model name; keep the profile blocked, never reroute silently |
-  | Provider `400` "unsupported parameter `max_tokens`" | Wrong `LLM_TOKEN_PARAM` | Set `max_completion_tokens` |
+  | `rate_limited` | `429` | Wait; check the key's limits |
+  | `http` | Any other HTTP status (for example `400` "unsupported parameter `max_tokens`", a wrong `LLM_TOKEN_PARAM`) | The status and the provider's error code; set `LLM_PRESET=openai` or `max_completion_tokens` |
+  | `config` | Client cannot be built (for example an unreadable CA file) | The named variable |
+
+  Provider messages are never kept, because some echo the key; only the status and error code are.
 
 <a id="llm-client-specification"></a>
 ### 2.4 LLM client specification (ARCHITECTURE §10.2)
@@ -504,6 +511,9 @@ Increments 2 and 3 make paid calls, so they need an accepted bound source. If [P
   - Reservations round **up** to the micro-USD.
   - **No key leaks:** a sentinel key appears in no log line, span, prompt record, cache entry or error, including after a `401`.
 - **Done when.** All tests pass on fixtures and doubles, and a developer's own OpenAI key passes the connection check through `pnpm llm:try` with no code change.
+- **Status (provider layer built).** `ai/llm/src`: `provider.ts` (presets), `tls.ts`, `transports/direct.ts`, `check.ts`, `routes.ts`, `rates.ts` with `config/rates.json`, `tokens.ts`, `budget.ts` (in-memory) and `client.ts` (`createLlmClient().complete()`: route, input guard, rate gate, reservation, call, settlement, `refused` / `incomplete`). Backend: startup rules in `backend/src/core/config/env.ts`, discovery and `routesVerified` in `backend/src/core/llm/discovery.ts`, and the `llm` command (`pnpm llm:check`, `pnpm llm:try`). Tests: `ai/llm/test/llm.test.ts` against a local HTTPS endpoint double (config-only switch, one `/v1`, trust store, auth, sentinel key, settlement, blocks), plus the backend env and discovery tests. Verified live with a free check and one call on both the Crest gateway and OpenAI.
+  - **Deviations to review.** (1) New `LLM_PRESET` (`crest` default, `openai`) supplies the token parameter, routes and the OpenAI origin, so `LLM_MODEL_ROUTES` is an optional, per-profile override and `LLM_BASE_URL` is optional for `openai`; `LLM_PROVIDER` stays refused. (2) `LLM_BUDGET_USD` is required on `crest` only. (3) Spend uses the rates card as the bound source with an in-memory, per-process cap until [JOB-03](./08-jobs-events-and-tracing.md#job-03) provides the ledger. (4) Extra failure reasons `rate_limited`, `http` and `config`. (5) The OpenAI rates in `rates.json` come from the team price table and still need a named public source.
+  - **Not built yet.** `LLMClient.call<T>` with schema parsing, repairs and the decorator chain; transport retries and fallback on retry; `transports/fixture.ts` ([LLM-03](#llm-03)); `cache-key.ts`; the 08 ports; the demo key and its 15% reserve; trace spans.
 
 <a id="llm-03"></a>
 #### LLM-03 · Fixture library v1

@@ -128,7 +128,8 @@ module.exports = {
     doNotFollow: { path: 'node_modules' },
     exclude: { path: '^\\.toolchain|/dist/' },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: 'tsconfig.base.json' },
+    // The frontend's tsconfig adds the @/* alias (frontend/src); every other package resolves without paths.
+    tsConfig: { fileName: 'frontend/tsconfig.json' },
     enhancedResolveOptions: {
       exportsFields: ['exports'],
       conditionNames: ['import', 'node', 'default', 'types'],

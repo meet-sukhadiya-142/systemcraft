@@ -1,0 +1,99 @@
+# PLT-03 · CI (REPO-AND-STANDARDS §8). A thin wrapper: every check is a `pnpm` script or infra/smoke.sh,
+# so the same commands run on a laptop (`pnpm ci:checks`) and port to another CI system unchanged.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['rc-*', 'release-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: 'true'
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  checks:
+    name: Lint, types, layers, tests, generated files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway service credentials; the tests create and drop their own databases.
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned pnpm
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+      - name: Locate the pnpm store
+        run: echo "PNPM_STORE=$(pnpm store path)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ${{ env.PNPM_STORE }}
+            .turbo/cache
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Lint and format
+        run: pnpm lint
+      - name: Types
+        run: pnpm typecheck
+      - name: Layers
+        run: pnpm lint:layers
+      - name: Unit, integration and contract tests
+        run: pnpm test
+      - name: Generated files are fresh
+        run: pnpm ci:generated
+      - name: Audit (reports on pull requests, blocks release tags)
+        run: pnpm ci:audit
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+  image:
+    name: Image build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preview and T1 Compose files render; a missing variable fails (PLT-12)
+        run: |
+          dir="$RUNNER_TEMP/systemcraft-ci"
+          mkdir -p "$dir" && cp infra/app.env.t1.example "$dir/app.env"
+          printf '%s\n' IMAGE=systemcraft:ci "ENV_DIR=$dir" HTTP_PORT=8080 SITE_ADDRESS=:80 \
+            POSTGRES_PASSWORD=ci SYSTEMCRAFT_DB_PASSWORD=ci GATEWAY_HOSTNAME=gateway.example.invalid \
+            GATEWAY_IP=127.0.0.1 >"$dir/compose.env"
+          dc() { docker compose -p ci --env-file "$1" -f infra/docker-compose.yml -f "infra/docker-compose.$2.yml" config --quiet; }
+          dc "$dir/compose.env" preview
+          dc "$dir/compose.env" t1
+          docker compose -p ci --env-file "$dir/compose.env" -f infra/docker-compose.yml \
+            -f infra/docker-compose.t1.yml config >"$dir/t1.yml"
+          grep -q 'gateway.example.invalid' "$dir/t1.yml"
+          grep -v '^GATEWAY_IP=' "$dir/compose.env" >"$dir/no-ip.env"
+          if dc "$dir/no-ip.env" t1 2>"$dir/err.txt"; then echo 'expected a failure without GATEWAY_IP'; exit 1; fi
+          grep -q GATEWAY_IP "$dir/err.txt"
+      - name: Build the image
+        run: >-
+          docker build -f infra/Dockerfile -t systemcraft:ci
+          --build-arg BUILD_SHA=${{ github.sha }}
+          --build-arg BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) .
+      - name: Smoke test
+        run: bash infra/smoke.sh systemcraft:ci

@@ -1,12 +1,18 @@
 # Docker matches patterns from the context root, so nested files need **/ (REPO §1: no secrets,
 # dumps, local tooling or build output in the build context).
 .git
+.github
 .toolchain
+.playwright-mcp
 evidence
+docs
+scripts
+infra/*.env
 tools/pricing-snapshot/cache
 **/node_modules
 **/dist
 **/.turbo
+**/.vite
 **/coverage
 **/*.tsbuildinfo
 **/.npmrc

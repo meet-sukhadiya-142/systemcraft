@@ -9,12 +9,26 @@
   "scripts": {
     "dev": "node tools/setup/dev.mjs",
     "doctor": "node tools/setup/doctor.mjs",
+    "start": "node tools/setup/with-db.mjs pnpm --filter @systemcraft/server start",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "eslint . && prettier --check .",
     "lint:layers": "depcruise frontend backend database ai core tools --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "node tools/setup/with-db.mjs --optional vitest run",
+    "db:generate": "pnpm --filter @systemcraft/db generate",
+    "db:migrate": "node tools/setup/with-db.mjs pnpm --filter @systemcraft/server run migrate",
+    "db:status": "node tools/setup/with-db.mjs pnpm --filter @systemcraft/server run migrate --status",
+    "db:reset": "node tools/setup/with-db.mjs pnpm --filter @systemcraft/server run db:reset",
+    "db:up": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d --wait db",
+    "db:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down",
+    "openapi:gen": "pnpm --filter @systemcraft/server openapi:gen",
+    "llm:check": "pnpm --filter @systemcraft/server run llm check",
+    "llm:try": "pnpm --filter @systemcraft/server run llm try",
+    "contracts": "node tools/setup/with-db.mjs --optional vitest run contract",
+    "ci:generated": "node tools/ci/check-generated.mjs",
+    "ci:audit": "pnpm audit --prod --audit-level high",
+    "ci:checks": "pnpm lint && pnpm typecheck && pnpm lint:layers && pnpm test && pnpm ci:generated"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -26,6 +26,10 @@ function password(db) {
   return readFileSync(db.passwordFile, 'utf8').trim();
 }
 
+/** The URL of the embedded server, whether or not this process started it. */
+export const embeddedUrl = (db) =>
+  `postgres://${USER}:${encodeURIComponent(password(db))}@127.0.0.1:${db.port}/${DATABASE}`;
+
 /** Starts the embedded server (initialising it on first use) and returns its URL and a stop function. */
 export async function startEmbeddedDb(db, { quiet = true } = {}) {
   if (!(await portFree(db.port))) {
@@ -61,7 +65,7 @@ export async function startEmbeddedDb(db, { quiet = true } = {}) {
     throw error;
   }
   return {
-    url: `postgres://${USER}:${encodeURIComponent(password(db))}@127.0.0.1:${db.port}/${DATABASE}`,
+    url: embeddedUrl(db),
     // pg.stop() waits for an exit event, so it would hang if Ctrl+C already stopped PostgreSQL.
     stop: async () => {
       if (pg.process && pg.process.exitCode === null && pg.process.signalCode === null) {

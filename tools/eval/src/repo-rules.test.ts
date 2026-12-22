@@ -52,7 +52,13 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 // Runs the real `lint:layers` configuration against a scratch tree.
 function violations(files: Record<string, string>): string[] {
   const dir = mkdtempSync(join(scratch, 'case-'));
-  copyFileSync(join(repoRoot, 'tsconfig.base.json'), join(dir, 'tsconfig.base.json'));
+  for (const config of ['tsconfig.base.json', 'frontend/tsconfig.json']) {
+    mkdirSync(dirname(join(dir, config)), { recursive: true });
+    copyFileSync(join(repoRoot, config), join(dir, config));
+  }
+  // The frontend tsconfig (it holds the @/* alias) needs at least one input file.
+  mkdirSync(join(dir, 'frontend/src'));
+  writeFileSync(join(dir, 'frontend/src/index.ts'), 'export {};\n');
   for (const [name, source] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), source);

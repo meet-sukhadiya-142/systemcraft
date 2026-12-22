@@ -1,4 +1,4 @@
-// `pnpm doctor`: checks this machine and prints a fix for every failure (PLT-FR-22).
+// `pnpm run doctor`: checks this machine and prints a fix for every failure (PLT-FR-22).
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -101,6 +101,26 @@ export async function runDoctor() {
     );
   } else {
     check('DATABASE_URL is set: using your own PostgreSQL', true, '');
+  }
+  const depsInstalled = existsSync(join(ROOT, 'backend', 'node_modules', 'tsx'));
+  if (depsInstalled && (!db.wanted || db.initialised)) {
+    const { migrateCommand, withDatabase } = await import('./with-db.mjs');
+    const { status, output: report } = await withDatabase(env, (url) =>
+      migrateCommand(env, url, ['--status']),
+    );
+    check(
+      `Migrations ${dim(
+        report
+          .split('\n')
+          .pop()
+          .replace(/^migrations /, ''),
+      )}`,
+      status === 0,
+      status === 2
+        ? 'Run pnpm db:migrate.'
+        : 'See SETUP-GUIDE §9 (drifted: pnpm db:reset locally).',
+      status === 2 ? 'warn' : 'fail',
+    );
   }
 
   group('Ports');

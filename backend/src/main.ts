@@ -1,17 +1,65 @@
-import { readEnv } from './core/config/env.js';
-import { buildApp } from './core/http/app.js';
+import { createDb } from '@systemcraft/db';
+import { BundleError, verifyBundles } from '#core/config/bundles.js';
+import { ConfigError, providerConfig, readEnv } from '#core/config/env.js';
+import { paths } from '#core/config/paths.js';
+import { createComputePool } from '#core/compute/pool.js';
+import { buildApp } from '#core/http/app.js';
+import { createLifecycle } from '#core/lifecycle/shutdown.js';
+import { createDiscovery } from '#core/llm/discovery.js';
 
-const env = readEnv();
-const app = buildApp(env);
+// Read config → verify bundles → build the app → listen. `--check-config` stops after the checks.
+const fail = (lines: string[]): never => {
+  for (const line of lines) process.stderr.write(`[config] ${line}\n`);
+  process.exit(1);
+};
 
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    app.log.info({ signal }, 'shutting down');
-    app.close().then(
-      () => process.exit(0),
-      () => process.exit(1),
-    );
+let env: ReturnType<typeof readEnv>;
+let bundles: ReturnType<typeof verifyBundles>;
+try {
+  env = readEnv();
+  bundles = verifyBundles(paths.bundlesManifest);
+} catch (error) {
+  if (error instanceof ConfigError) {
+    fail(error.problems.map((p) => `${p.variable}: ${p.message} (rule ${p.rule})`));
+  }
+  if (error instanceof BundleError) fail([`${error.code}: ${error.message}`]);
+  throw error;
+}
+
+if (process.argv.includes('--check-config')) {
+  process.stdout.write(
+    `config ok: APP_ENV=${env.appEnv} ROLE=${env.role} LLM_TRANSPORT=${env.llm.transport} ` +
+      `LLM_PRESET=${env.llm.preset} ` +
+      `bundles=${bundles.stub ? 'stub' : 'verified'}\n`,
+  );
+  process.exit(0);
+}
+
+const db = createDb(env.databaseUrl);
+const compute = createComputePool(env.computeThreads);
+const lifecycle = createLifecycle({ graceMs: env.shutdownGraceMs, log: () => app.log });
+const provider = providerConfig(env.llm);
+const discovery = provider
+  ? createDiscovery(provider, { retryMs: env.llm.discoveryRetryMs, log: () => app.log })
+  : undefined;
+const app = await buildApp({ env, db, bundles, lifecycle, compute, ai: discovery });
+
+// In-flight requests finish inside app.close(); SSE streams (module 08) close first via the `sse` phase.
+lifecycle.onShutdown('http', 'fastify', () => app.close());
+lifecycle.onShutdown('http', 'llm-discovery', () => discovery?.stop());
+lifecycle.onShutdown('compute', 'piscina', () => compute.destroy());
+lifecycle.onShutdown('database', 'pool', () => db.close());
+
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    void lifecycle.shutdown(signal).then((code) => process.exit(code));
   });
 }
 
-await app.listen({ port: env.port, host: env.host });
+try {
+  await app.listen({ port: env.port, host: env.host });
+} catch (error) {
+  app.log.error({ err: error }, 'failed to start');
+  process.exit(1);
+}
+void discovery?.start();

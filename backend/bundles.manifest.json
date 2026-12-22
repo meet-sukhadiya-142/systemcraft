@@ -1,0 +1,9 @@
+{
+  "engine": "0.0.0-stub",
+  "catalog": "stub",
+  "pricingSnapshot": "stub",
+  "assumptions": "stub",
+  "knowledge": "stub",
+  "prompts": "stub",
+  "digests": {}
+}

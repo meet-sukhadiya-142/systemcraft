@@ -1,5 +1,9 @@
 import pg from 'pg';
 
+export * from './client.js';
+export * from './migrator.js';
+export * as schema from './schema/index.js';
+
 export const VERSION = '0.0.0';
 
 /** True when PostgreSQL at `url` accepts a connection and answers a query within `timeoutMs`. */

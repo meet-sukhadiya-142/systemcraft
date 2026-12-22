@@ -2,7 +2,7 @@
 
 SystemCraft is a planned **Architecture Decision Intelligence Platform**. Draw a backend or import an existing one, set traffic and budget targets, then compare changes using one deterministic engine. AI explains the evidence; it does not calculate the numbers.
 
-**Design handoff.** The documentation and a development skeleton (one-command setup, empty server and web app) work today; product features are planned. This repository and its [GitHub Pages site](https://meet-sukhadiya-142.github.io/systemcraft/) are **public**. Never commit keys, gateway connection details, the original organiser SOP or operational evidence.
+**Design handoff.** The documentation and the platform foundation (one-command setup, database and migrations, server kernel with health checks, CI, Docker image and VM scripts) work today; product features are planned. This repository and its [GitHub Pages site](https://meet-sukhadiya-142.github.io/systemcraft/) are **public**. Never commit keys, gateway connection details, the original organiser SOP or operational evidence.
 
 ## View the architecture
 
@@ -21,10 +21,13 @@ Visit `http://127.0.0.1:8080/`. Select a step for its low-level design, a compon
 No Docker, admin rights or global installs: Node and pnpm go into the project's `.toolchain/` folder ([setup guide](./docs/SETUP-GUIDE.md#2-quick-start)).
 
 ```sh
-./scripts/setup.sh      # once; Windows: powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-./scripts/dev.sh        # http://localhost:5173; Windows: .\scripts\dev.ps1
-./scripts/teardown.sh   # remove everything the setup created; Windows: .\scripts\teardown.ps1
+./scripts/setup.sh          # once; Windows: powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+./scripts/dev.sh            # http://localhost:5173; Windows: .\scripts\dev.ps1
+./scripts/health-check.sh   # in a second terminal: server, database and migrations; Windows: .\scripts\health-check.ps1
+./scripts/teardown.sh       # remove everything the setup created; Windows: .\scripts\teardown.ps1
 ```
+
+With Docker, the same image runs locally ([setup guide §2.4](./docs/SETUP-GUIDE.md#24-use-your-own-postgresql-or-docker-instead)) and on the company VM through `scripts/vm.sh` ([setup guide §6](./docs/SETUP-GUIDE.md#6-run-on-the-crest-vm)).
 
 ## Design decisions
 

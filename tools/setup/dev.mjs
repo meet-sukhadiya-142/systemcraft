@@ -32,7 +32,7 @@ if (db.wanted) {
     const { startEmbeddedDb } = await import('./embedded-db.mjs');
     database = await startEmbeddedDb(db);
   } catch (cause) {
-    fail(cause.message, `Run ${commands.run} pnpm doctor to check this machine.`);
+    fail(cause.message, `Run ${commands.run} pnpm run doctor to check this machine.`);
   }
   env.DATABASE_URL = database.url;
   ok(`Database ready ${dim(`(${db.dir.replace(ROOT, '.')})`)}`);

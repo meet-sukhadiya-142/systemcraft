@@ -1,0 +1,27 @@
+{
+  "unit": "micro-USD per 1,000,000 tokens",
+  "sources": {
+    "sop": "Hackathon 2 API SOP, 30 November 2026 (docs/pricing.html#tokens); haiku-5-5 rate for prompts up to 100,000 tokens",
+    "team-2026-12-21": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named provider source"
+  },
+  "models": {
+    "Hack-C-haiku-5-5": { "input": 100000, "output": 500000, "source": "sop" },
+    "Hack-C-haiku-4-5-20251001": { "input": 1000000, "output": 5000000, "source": "sop" },
+    "Hack-C-sonnet-5-5": { "input": 2000000, "output": 10000000, "source": "sop" },
+    "Hack-C-sonnet-5": { "input": 2000000, "output": 10000000, "source": "sop" },
+    "Hack-C-sonnet-4-6": { "input": 3000000, "output": 15000000, "source": "sop" },
+    "Hack-C-opus-5-5": { "input": 4000000, "output": 20000000, "source": "sop" },
+    "Hack-C-opus-5": { "input": 5000000, "output": 25000000, "source": "sop" },
+    "Hack-C-opus-4-8": { "input": 5000000, "output": 25000000, "source": "sop" },
+    "Hack-C-opus-4-7": { "input": 5000000, "output": 25000000, "source": "sop" },
+    "Hack-C-opus-4-6": { "input": 5000000, "output": 25000000, "source": "sop" },
+    "Hack-C-opus-4-5-20251101": { "input": 5000000, "output": 25000000, "source": "sop" },
+    "Hack-C-fable-5-2": { "input": 8000000, "output": 40000000, "source": "sop" },
+    "Hack-C-fable-5-1": { "input": 10000000, "output": 50000000, "source": "sop" },
+    "Hack-C-fable-5": { "input": 10000000, "output": 50000000, "source": "sop" },
+    "gpt-6-luna": { "input": 100000, "output": 500000, "source": "team-2026-12-21" },
+    "gpt-6.1-terra": { "input": 1000000, "output": 5000000, "source": "team-2026-12-21" },
+    "gpt-6.2-sol": { "input": 2000000, "output": 10000000, "source": "team-2026-12-21" },
+    "gpt-6.3-astra": { "input": 8000000, "output": 40000000, "source": "team-2026-12-21" }
+  }
+}

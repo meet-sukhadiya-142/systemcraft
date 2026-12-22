@@ -1,0 +1,38 @@
+# Preview on the company VM (Platform §2.6, decision D13): a separate Compose project beside T1.
+# Run through scripts/vm.sh, which expands to:
+#   docker compose -p systemcraft-preview --env-file /srv/systemcraft/preview/compose.env \
+#     -f infra/docker-compose.yml -f infra/docker-compose.preview.yml up -d --wait
+# APP_ENV=preview, fixture AI only, its own database volume, synthetic data only.
+services:
+  db:
+    restart: unless-stopped
+
+  migrate:
+    image: ${IMAGE:?set IMAGE (vm.sh update sets it)}
+
+  app:
+    image: ${IMAGE:?set IMAGE (vm.sh update sets it)}
+    env_file: ${ENV_DIR:?set ENV_DIR}/app.env
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    ports: ['${HTTP_PORT:-8080}:80']
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  caddy_data:
+  caddy_config:
