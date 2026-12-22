@@ -35,10 +35,18 @@ if ($args.Count -gt 0) { Stop-Ui "Unknown option: $($args -join ' ')" 'See .\scr
 function Get-Url([string]$Url, [string]$OutFile) {
   $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
   if ($OutFile -and $curl) {
-    # curl.exe ships with Windows 10 and later and draws a progress bar.
-    & $curl.Source -fSL --retry 2 --progress-bar -o $OutFile $Url
-    if ($LASTEXITCODE -ne 0) { throw "curl.exe exited with $LASTEXITCODE" }
-  } elseif ($OutFile) {
+    # curl.exe ships with Windows 10 and later and draws a progress bar. Some curl.exe builds fail
+    # where .NET succeeds (for example a revocation check), so fall back rather than stop.
+    # The progress bar goes to stderr, which some hosts turn into an error record; treat that as a failure.
+    $curlFailure = $null
+    try {
+      & $curl.Source -fSL --retry 2 --progress-bar -o $OutFile $Url
+      if ($LASTEXITCODE -eq 0) { return }
+      $curlFailure = "exited with $LASTEXITCODE"
+    } catch { $curlFailure = $_.Exception.Message }
+    Write-UiWarn "curl.exe failed ($curlFailure); retrying with Invoke-WebRequest"
+  }
+  if ($OutFile) {
     Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $OutFile -TimeoutSec 600
   } else {
     (Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 30).Content
@@ -103,7 +111,7 @@ try {
     Write-UiOk "Node $installed already in .toolchain\node"
   } else {
     $base = "https://nodejs.org/dist/latest-v$NodeMajor.x"
-    try { $sums = Get-Url "$base/SHASUMS256.txt" } catch { Stop-Ui "Cannot download $base/SHASUMS256.txt" }
+    try { $sums = Get-Url "$base/SHASUMS256.txt" } catch { Stop-Ui "Cannot download $base/SHASUMS256.txt" $_.Exception.Message }
     if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
     $pattern = "^([0-9a-f]{64})\s+(node-v[0-9.]+-win-$Arch\.zip)\s*$"
     $line = ($sums -split "`n") | Where-Object { $_ -match $pattern } | Select-Object -First 1
@@ -114,7 +122,7 @@ try {
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
       Write-UiInfo "Downloading $file from nodejs.org"
-      try { Get-Url "$base/$file" (Join-Path $tmp $file) } catch { Stop-Ui "Cannot download $file" }
+      try { Get-Url "$base/$file" (Join-Path $tmp $file) } catch { Stop-Ui "Cannot download $file" $_.Exception.Message }
       $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $file)).Hash.ToLowerInvariant()
       if ($actual -ne $expected) { Stop-Ui "Checksum mismatch for $file; not installing it." }
       Write-UiOk 'SHA-256 checksum verified'
