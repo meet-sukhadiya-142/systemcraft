@@ -83,6 +83,9 @@ export async function startEmbeddedDb(db) {
     port: db.port,
     persistent: true,
     authMethod: 'scram-sha-256',
+    // UTF-8 like the Compose and VM databases. Windows locales use code pages such as WIN1252, which
+    // cannot store text like "→", so Windows clusters use the C locale.
+    initdbFlags: ['--encoding=UTF8', ...(process.platform === 'win32' ? ['--locale=C'] : [])],
     onLog: (line) => logs.push(String(line)),
     onError: (line) => logs.push(String(line)),
   });
