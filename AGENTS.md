@@ -15,7 +15,7 @@ Judging weights: engine accuracy 30%, AI decision intelligence 30%, UX 15%, arch
 
 ## Current State
 
-- **Design phase: no product code exists yet.** The team is finishing the architecture. The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The repository also holds a tooling scaffold: root configuration (lint, layer, typecheck, build and test) and every package as an empty `src/index.ts`. Contracts, the server, the database and CI come with their slices.
+- **Skeleton stage: no product features yet.** The documentation site works locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The repository holds the tooling scaffold (lint, layer, typecheck, build and test), the one-command laptop setup ([PLT-13](docs/implementation/modules/01-platform-and-operations.md#plt-13): `scripts/`, `tools/setup/`), a minimal server (`/healthz`, `/readyz`) and web status page, and every other package as an empty `src/index.ts`. Contracts, migrations, product features and CI come with their slices.
 - **Work is organised by module.** The implementation is split into 18 modules; each has a guide with its requirements and a backlog of slices, one pull request each, against `main` ([modules](docs/implementation/modules/README.md)). All work starts from `main` in the layer-first layout ([REPO §1](docs/implementation/REPO-AND-STANDARDS.md#1-monorepo-layout)). The release order is a stage checklist in the [roadmap](docs/implementation/ROADMAP.md).
 - **The extended release (platform milestone M1) is proposed, not scheduled.** [PLATFORM-ARCHITECTURE.md](docs/PLATFORM-ARCHITECTURE.md) and the priority-Later requirements in the module guides (all of modules 14 and 17) describe it. Build none of it before `release-1` (D-34). Open decisions are in [PLATFORM §20.2](docs/PLATFORM-ARCHITECTURE.md#202-open-decisions); the capacity decision is in the [roadmap](docs/implementation/ROADMAP.md#new-scope).
 - Only the scripts listed under Commands exist. Confirm a script is in `package.json` before running any other `pnpm` command mentioned in the docs.
@@ -109,18 +109,19 @@ The documentation site works today with no install:
 python3 -m http.server 8080 --bind 127.0.0.1 --directory docs   # http://127.0.0.1:8080/
 ```
 
-Setup ([REPO §7](docs/implementation/REPO-AND-STANDARDS.md#7-local-development-setup-after-the-platform-slices)). Node is pinned to 26 in `.nvmrc` and pnpm to 12.30.1 in `packageManager`:
+Setup ([SETUP-GUIDE §2](docs/SETUP-GUIDE.md#2-quick-start)). Node is pinned to 26 in `.nvmrc` and pnpm to 12.30.1 in `packageManager`; the scripts install both into the git-ignored `.toolchain/`, never globally. Windows uses the `.ps1` twins (`-Run`, `-Yes`, `-All`):
 
 ```sh
-nvm install && nvm use                     # reads .nvmrc
-npm install -g pnpm@12.30.1                # Corepack is not assumed
-pnpm install --frozen-lockfile
-cp .env.example .env                       # fill local placeholders only (REPO §5)
+./scripts/setup.sh                         # toolchain, pnpm install, .env, embedded PostgreSQL, doctor; re-runnable
+./scripts/dev.sh                           # embedded PostgreSQL + server :3000 + web :5173; Ctrl+C stops all
+./scripts/dev.sh --run pnpm <script>       # any command with the project toolchain
+./scripts/teardown.sh                      # delete .toolchain/, node_modules, dist, .turbo (asks; keeps .env)
 ```
 
+- **Run pnpm through the toolchain:** `./scripts/dev.sh --run pnpm …` or `source .toolchain/env.sh` first. A global `pnpm` or nvm Node may be a different version.
+
 - **Registry: public npm only.** Install from `https://registry.npmjs.org/` on every machine; Windows, CI and Docker cannot reach a corporate mirror. `pnpm-workspace.yaml` commits the registry and `.npmrc` is git-ignored. If this machine's npm config points at a mirror, override it for the project only (`npm_config_userconfig` to a file with just the registry line, plus `npm_config_registry` and `pnpm_config_registry`), never with `npm config set`. Before installing, `npm config get registry` and `pnpm config get registry` must print the public URL, and nothing in the lockfile may name a mirror. On a public-registry error, stop and ask; never disable TLS checks. Details in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration).
-- **No global installs?** Keep Node and pnpm in a git-ignored `.toolchain/` and source its `env.sh` before every command (REPO §2).
-- **Available scripts** (checked against `package.json`): `pnpm build`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format` and `test`. Everything else in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration) (`db:*`, `dev`, `contracts`, `test:property`, `test:golden`, `test:e2e`, the generators and the tools) is planned and arrives with its slice; the extended release proposes `dev:api`, `dev:worker`, `admin:grant` and `load:run`.
+- **Available scripts** (checked against `package.json`): `pnpm dev`, `doctor`, `build`, `typecheck`, `lint` (ESLint and Prettier check), `lint:layers`, `format` and `test`. Everything else in [REPO §2](docs/implementation/REPO-AND-STANDARDS.md#2-workspace-and-build-configuration) (`db:*`, `contracts`, `test:property`, `test:golden`, `test:e2e`, the generators and the tools) is planned and arrives with its slice; the extended release proposes `dev:api`, `dev:worker`, `admin:grant` and `load:run`.
 - **Before every PR,** run what CI runs. Today that is `pnpm lint`, `pnpm typecheck`, `pnpm lint:layers`, `pnpm test` and `pnpm build`; add each planned check as it lands.
 - **One package:** `pnpm --filter @systemcraft/<package> test`.
 - **Generated files (planned):** once the generators exist, CI fails on stale artefacts; regenerate them after changing routes, schemas, bundles, samples or reference data (REPO §2).

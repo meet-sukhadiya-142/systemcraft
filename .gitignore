@@ -6,7 +6,7 @@
 .env.*
 !.env.example
 
-# Project-local Node and pnpm toolchain (macOS work laptop); delete the folder to remove it
+# Project-local Node, pnpm, caches and embedded PostgreSQL (scripts/setup.*); scripts/teardown.* removes it
 .toolchain/
 
 # pnpm keeps credentials here; this repository needs none (registry is set in pnpm-workspace.yaml)
