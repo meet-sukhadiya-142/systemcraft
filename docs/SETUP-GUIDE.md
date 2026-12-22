@@ -341,6 +341,7 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | `pnpm: command not found` | The toolchain is local to the project: use `./scripts/dev.sh --run pnpm …` or `source .toolchain/env.sh` first |
 | Windows: "running scripts is disabled on this system" | Run it as `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` (this run only; no policy change) |
 | Windows arm64: no embedded PostgreSQL | Expected; use `-SkipDb` and your own PostgreSQL ([2.4](#24-use-your-own-postgresql-or-docker-instead)) |
+| The embedded PostgreSQL does not start | Setup prints the last log lines. Full logs: `.toolchain/pgdata/server.log` (the server) and `.toolchain/pgdata.log` (`pg_ctl`) |
 | `/readyz` says the database is unreachable | Is `dev` running the embedded database (see its first lines)? If you set `DATABASE_URL`, check that server is up |
 | Port 3000, 5173 or 5432 is in use | The doctor names it. Stop the other process; for the embedded database you may set `EMBEDDED_PG_PORT` in `.env` |
 | A process keeps running after `Ctrl+C` | Press `Ctrl+C` again to force; `./scripts/teardown.sh` also stops a leftover embedded PostgreSQL |
