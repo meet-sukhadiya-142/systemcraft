@@ -2,7 +2,8 @@
 // pinned `embedded-postgres` package, data in .toolchain/pgdata, listening on 127.0.0.1 only.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { portFree } from './lib.mjs';
@@ -22,13 +23,16 @@ for (const event of HOOKED_EVENTS) {
 // The server is started and stopped with pg_ctl rather than the package's start() and stop(), which run
 // postgres directly. On Windows only pg_ctl drops administrator rights, and PostgreSQL refuses to run
 // with them (an elevated terminal, CI runners). pg_ctl also waits for readiness and writes a log file.
+// That restricted server cannot write files an elevated process created, so its log lives in the data
+// folder (created by initdb, also restricted) and is never created here; pg_ctl's own messages go to
+// a separate file.
 const binaries = createRequire(createRequire(import.meta.url).resolve('embedded-postgres'));
 const platform = process.platform === 'win32' ? 'windows' : process.platform;
 const { pg_ctl: PG_CTL } = await import(
   pathToFileURL(binaries.resolve(`@embedded-postgres/${platform}-${process.arch}`)).href
 );
 
-/** Runs pg_ctl with its output appended to the log file; resolves to the exit code. */
+/** Runs pg_ctl with its own output appended to `log`; resolves to the exit code. */
 function pgCtl(args, log, timeoutMs) {
   const fd = openSync(log, 'a');
   return new Promise((resolve) => {
@@ -70,6 +74,7 @@ export async function startEmbeddedDb(db) {
     );
   }
   const log = `${db.dir}.log`;
+  const serverLog = join(db.dir, 'server.log');
   const logs = [];
   const pg = new EmbeddedPostgres({
     databaseDir: db.dir,
@@ -94,15 +99,16 @@ export async function startEmbeddedDb(db) {
   try {
     if (!db.initialised) await pg.initialise();
     writeFileSync(log, '');
+    rmSync(serverLog, { force: true });
     const options = `-p ${db.port} -c listen_addresses=127.0.0.1`;
     running = true;
     const code = await pgCtl(
-      ['start', '-D', db.dir, '-l', log, '-o', options, '-w', '-t', '60'],
+      ['start', '-D', db.dir, '-l', serverLog, '-o', options, '-w', '-t', '60'],
       log,
       90_000,
     );
     if (code !== 0)
-      throw new Error(`PostgreSQL did not start (pg_ctl exited with ${code}); see ${log}`);
+      throw new Error(`PostgreSQL did not start (pg_ctl exited with ${code}); see ${serverLog}`);
     const client = pg.getPgClient('postgres', '127.0.0.1');
     await client.connect();
     try {
@@ -114,7 +120,9 @@ export async function startEmbeddedDb(db) {
       await client.end();
     }
   } catch (error) {
-    console.error([...logs.slice(-20), logTail(log)].filter(Boolean).join('\n'));
+    console.error(
+      [...logs.slice(-20), logTail(log), logTail(serverLog)].filter(Boolean).join('\n'),
+    );
     await stop().catch(() => undefined);
     throw error;
   }
