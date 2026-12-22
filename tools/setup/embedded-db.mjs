@@ -1,7 +1,10 @@
 // Embedded PostgreSQL 16 for laptops without Docker (PLT-FR-21). Real PostgreSQL binaries from the
 // pinned `embedded-postgres` package, data in .toolchain/pgdata, listening on 127.0.0.1 only.
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { portFree } from './lib.mjs';
 
 // embedded-postgres registers exit-hook handlers that stop the cluster and then call process.exit,
@@ -15,6 +18,35 @@ for (const event of HOOKED_EVENTS) {
     if (!existing.get(event).includes(listener)) process.removeListener(event, listener);
   }
 }
+
+// The server is started and stopped with pg_ctl rather than the package's start() and stop(), which run
+// postgres directly. On Windows only pg_ctl drops administrator rights, and PostgreSQL refuses to run
+// with them (an elevated terminal, CI runners). pg_ctl also waits for readiness and writes a log file.
+const binaries = createRequire(createRequire(import.meta.url).resolve('embedded-postgres'));
+const platform = process.platform === 'win32' ? 'windows' : process.platform;
+const { pg_ctl: PG_CTL } = await import(
+  pathToFileURL(binaries.resolve(`@embedded-postgres/${platform}-${process.arch}`)).href
+);
+
+/** Runs pg_ctl with its output appended to the log file; resolves to the exit code. */
+function pgCtl(args, log, timeoutMs) {
+  const fd = openSync(log, 'a');
+  return new Promise((resolve) => {
+    // Waits for 'exit', not 'close': the server it starts may keep inherited handles open.
+    const child = spawn(PG_CTL, args, { stdio: ['ignore', fd, fd], windowsHide: true });
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    const done = (code) => {
+      clearTimeout(timer);
+      closeSync(fd);
+      resolve(code);
+    };
+    child.on('error', () => done(-1));
+    child.on('exit', (code) => done(code ?? -1));
+  });
+}
+
+const logTail = (log) =>
+  existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split(/\r?\n/).slice(-20).join('\n') : '';
 
 const USER = 'systemcraft';
 const DATABASE = 'systemcraft';
@@ -31,12 +63,13 @@ export const embeddedUrl = (db) =>
   `postgres://${USER}:${encodeURIComponent(password(db))}@127.0.0.1:${db.port}/${DATABASE}`;
 
 /** Starts the embedded server (initialising it on first use) and returns its URL and a stop function. */
-export async function startEmbeddedDb(db, { quiet = true } = {}) {
+export async function startEmbeddedDb(db) {
   if (!(await portFree(db.port))) {
     throw new Error(
       `Port ${db.port} is in use. Stop the other PostgreSQL, or set EMBEDDED_PG_PORT in .env to a free port.`,
     );
   }
+  const log = `${db.dir}.log`;
   const logs = [];
   const pg = new EmbeddedPostgres({
     databaseDir: db.dir,
@@ -45,32 +78,45 @@ export async function startEmbeddedDb(db, { quiet = true } = {}) {
     port: db.port,
     persistent: true,
     authMethod: 'scram-sha-256',
-    postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
-    onLog: (line) => (quiet ? logs.push(String(line)) : console.log(String(line).trimEnd())),
+    onLog: (line) => logs.push(String(line)),
     onError: (line) => logs.push(String(line)),
   });
+  let running = false;
+  const stop = async () => {
+    if (!running) return;
+    const code = await pgCtl(['stop', '-D', db.dir, '-m', 'fast', '-w', '-t', '30'], log, 60_000);
+    // 3 from status means not running, for example when Ctrl+C already stopped it.
+    if (code !== 0 && (await pgCtl(['status', '-D', db.dir], log, 15_000)) !== 3) {
+      throw new Error(`pg_ctl stop exited with ${code}; see ${log}`);
+    }
+    running = false;
+  };
   try {
     if (!db.initialised) await pg.initialise();
-    await pg.start();
+    writeFileSync(log, '');
+    const options = `-p ${db.port} -c listen_addresses=127.0.0.1`;
+    running = true;
+    const code = await pgCtl(
+      ['start', '-D', db.dir, '-l', log, '-o', options, '-w', '-t', '60'],
+      log,
+      90_000,
+    );
+    if (code !== 0)
+      throw new Error(`PostgreSQL did not start (pg_ctl exited with ${code}); see ${log}`);
     const client = pg.getPgClient('postgres', '127.0.0.1');
     await client.connect();
-    const { rowCount } = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
-      DATABASE,
-    ]);
-    await client.end();
-    if (!rowCount) await pg.createDatabase(DATABASE);
+    try {
+      const { rowCount } = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
+        DATABASE,
+      ]);
+      if (!rowCount) await client.query(`CREATE DATABASE ${DATABASE}`);
+    } finally {
+      await client.end();
+    }
   } catch (error) {
-    console.error(logs.slice(-20).join('\n'));
-    await pg.stop().catch(() => undefined);
+    console.error([...logs.slice(-20), logTail(log)].filter(Boolean).join('\n'));
+    await stop().catch(() => undefined);
     throw error;
   }
-  return {
-    url: embeddedUrl(db),
-    // pg.stop() waits for an exit event, so it would hang if Ctrl+C already stopped PostgreSQL.
-    stop: async () => {
-      if (pg.process && pg.process.exitCode === null && pg.process.signalCode === null) {
-        await pg.stop();
-      }
-    },
-  };
+  return { url: embeddedUrl(db), stop };
 }
