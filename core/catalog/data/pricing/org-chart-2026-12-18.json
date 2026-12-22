@@ -1,0 +1,1442 @@
+{
+  "currency": "USD",
+  "effectiveDate": "2026-12-18",
+  "prices": [
+    {
+      "basis": {
+        "kind": "gb"
+      },
+      "gap": "The organiser chart has no internet data transfer rate; responses to clients are billed once as egress.",
+      "offerCode": "AWSDataTransfer",
+      "offerVersion": "20261216201215",
+      "origin": "aws_reference",
+      "priceId": "aws.dataTransfer.internetOut",
+      "pricingModel": "OnDemand",
+      "sku": "HQEH3ZWJVT46JHRG",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.09"
+        },
+        {
+          "from": 10240,
+          "unitPriceUsd": "0.085"
+        },
+        {
+          "from": 51200,
+          "unitPriceUsd": "0.07"
+        },
+        {
+          "from": 153600,
+          "unitPriceUsd": "0.05"
+        }
+      ],
+      "unit": "GB out"
+    },
+    {
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "gap": "The organiser chart has no public IPv4 rate; internet-facing load balancers bill one in-use address per AZ.",
+      "offerCode": "AmazonVPC",
+      "offerVersion": "20261214171413",
+      "origin": "aws_reference",
+      "priceId": "aws.vpc.publicIPv4",
+      "pricingModel": "OnDemand",
+      "sku": "4GQUNXTFWVSGPUZK",
+      "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.005"
+        }
+      ],
+      "unit": "IP address-hour"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "apigw.tier1",
+        "apigw.tier2"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.apigw",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        },
+        {
+          "from": 300,
+          "unitPriceUsd": "0.90"
+        }
+      ],
+      "unit": "1M HTTP requests"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "chartIds": [
+        "auth"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.auth",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/cognito/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0"
+        },
+        {
+          "from": 10000,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "unit": "monthly active user"
+    },
+    {
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "chartIds": [
+        "batch"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.batch",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/batch/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "unit": "instance-hour"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "broker.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.broker.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "297.84"
+        }
+      ],
+      "unit": "broker-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "broker.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.broker.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "148.92"
+        }
+      ],
+      "unit": "broker-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "broker.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.broker.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "33.29"
+        }
+      ],
+      "unit": "broker-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "cache.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.cache.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "127.90"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "cache.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.cache.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "92.27"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "cache.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.cache.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "37.96"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "gb"
+      },
+      "chartIds": [
+        "cdn"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.cdn",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/cloudfront/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.09"
+        }
+      ],
+      "unit": "GB out"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "compute.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.compute.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "144.16"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "compute.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.compute.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "72.08"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "compute.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.compute.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "36.04"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "dlq"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.dlq",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/sqs/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.40"
+        }
+      ],
+      "unit": "1M requests"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "dns.query"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.dns.query",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.40"
+        }
+      ],
+      "unit": "1M queries"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "dns.zone"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.dns.zone",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.50"
+        }
+      ],
+      "unit": "zone-month"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000
+      },
+      "chartIds": [
+        "email"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.email",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ses/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "unit": "1,000 emails"
+    },
+    {
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "chartIds": [
+        "etl"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.etl",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/glue/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.44"
+        }
+      ],
+      "unit": "DPU-hour"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "function"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.function",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.03"
+        }
+      ],
+      "unit": "1M requests"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "k8s.cluster"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.k8s.cluster",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/eks/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "73.00"
+        }
+      ],
+      "unit": "cluster-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "lb.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.lb.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "133.23"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "lb.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.lb.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "45.63"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "lb.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.lb.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "22.27"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "gb"
+      },
+      "chartIds": [
+        "logging"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.logging",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/cloudwatch/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.50"
+        }
+      ],
+      "unit": "GB ingested"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "monitoring"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.monitoring",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/cloudwatch/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.30"
+        }
+      ],
+      "unit": "custom metric-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "nat.base"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.nat.base",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "32.85"
+        }
+      ],
+      "unit": "gateway-month"
+    },
+    {
+      "basis": {
+        "kind": "gb"
+      },
+      "chartIds": [
+        "nat.data"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.nat.data",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.05"
+        }
+      ],
+      "unit": "GB"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "nosql.read"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.nosql.read",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.13"
+        }
+      ],
+      "unit": "1M reads"
+    },
+    {
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "chartIds": [
+        "nosql.storage"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.nosql.storage",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.25"
+        }
+      ],
+      "unit": "GB-month"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "nosql.write"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.nosql.write",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.63"
+        }
+      ],
+      "unit": "1M writes"
+    },
+    {
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "chartIds": [
+        "objectstore"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.objectstore",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/s3/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "unit": "GB-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "chartIds": [
+        "pooler"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.pooler",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/rds/proxy/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "unit": "vCPU-hour"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "pubsub"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.pubsub",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/sns/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.50"
+        }
+      ],
+      "unit": "1M publishes"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "queue"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.queue",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/sqs/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.40"
+        }
+      ],
+      "unit": "1M requests"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "scheduler"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.scheduler",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/eventbridge/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0"
+        },
+        {
+          "from": 14,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "unit": "1M runs"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "search"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.search",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/opensearch-service/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "82.49"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "secrets"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.secrets",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/secrets-manager/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.40"
+        }
+      ],
+      "unit": "secret-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "sql.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.sql.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "246.01"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "sql.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.sql.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "122.64"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "sql.replica"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.sql.replica",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "122.64"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "sql.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.sql.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "47.45"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "chartIds": [
+        "sql.storage"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.sql.storage",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.12"
+        }
+      ],
+      "unit": "GB-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "stream"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.stream",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "10.95"
+        }
+      ],
+      "unit": "shard-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.c7g.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.c7g.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "52.93"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.c7g.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.c7g.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "26.50"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.m7g.2xlarge"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.m7g.2xlarge",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "238.27"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.m7g.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.m7g.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "59.57"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.m7g.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.m7g.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "29.78"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.m7g.xlarge"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.m7g.xlarge",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "119.14"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.r7g.2xlarge"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.r7g.2xlarge",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "312.73"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.r7g.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.r7g.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "78.18"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.r7g.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.r7g.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "39.13"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.r7g.xlarge"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.r7g.xlarge",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "156.37"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t3.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t3.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "60.74"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t3.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t3.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "30.37"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t3.micro"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t3.micro",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "7.59"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t3.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t3.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "15.18"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t3.xlarge"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t3.xlarge",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "121.47"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t4g.large"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t4g.large",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "49.06"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t4g.medium"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t4g.medium",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "24.53"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t4g.micro"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t4g.micro",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "6.13"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t4g.small"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t4g.small",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "12.26"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "vm.t4g.xlarge"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.vm.t4g.xlarge",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "98.11"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "waf.acl"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.waf.acl",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "5.00"
+        }
+      ],
+      "unit": "list-month"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "waf.request"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.waf.request",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.60"
+        }
+      ],
+      "unit": "1M requests"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "waf.rule"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.waf.rule",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "unit": "rule-month"
+    },
+    {
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "chartIds": [
+        "warehouse"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.warehouse",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/redshift/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.38"
+        }
+      ],
+      "unit": "RPU-hour"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "chartIds": [
+        "websocket"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.websocket",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "unit": "1M messages"
+    },
+    {
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "chartIds": [
+        "worker"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.worker",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "72.08"
+        }
+      ],
+      "unit": "instance-month"
+    },
+    {
+      "basis": {
+        "kind": "perCount",
+        "size": 1000
+      },
+      "chartIds": [
+        "workflow"
+      ],
+      "origin": "organiser_chart",
+      "priceId": "chart.workflow",
+      "pricingModel": "OnDemand",
+      "sourceUrl": "https://aws.amazon.com/step-functions/pricing/",
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.03"
+        }
+      ],
+      "unit": "1,000 steps"
+    }
+  ],
+  "provider": "aws",
+  "region": "us-east-1",
+  "retrievedAt": "2026-12-18",
+  "snapshotId": "org-chart-2026-12-18",
+  "sources": [
+    {
+      "kind": "organiser_chart",
+      "offerCode": "organiser-chart",
+      "sha256": "70237fac6550d5f622666c5242857799db1793e04c184c1a75cb8c631bcbffe0",
+      "url": "core/catalog/data/pricing/organiser-chart-2026-12-18.tsv",
+      "version": "2026-12-18"
+    },
+    {
+      "kind": "aws_offer",
+      "offerCode": "AmazonVPC",
+      "sha256": "7a400aface506b7a9b2efc7cbb472b4879860f7bc30468db68c76c8101005cbf",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261214171413/us-east-1/index.csv",
+      "version": "20261214171413"
+    },
+    {
+      "kind": "aws_offer",
+      "offerCode": "AWSDataTransfer",
+      "sha256": "7a400aface506b7a9b2efc7cbb472b4879860f7bc30468db68c76c8101005cbf",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/20261216201215/us-east-1/index.csv",
+      "version": "20261216201215"
+    }
+  ]
+}

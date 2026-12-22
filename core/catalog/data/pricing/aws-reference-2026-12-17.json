@@ -1,0 +1,45 @@
+{
+  "note": "Official AWS us-east-1 On-Demand prices for the meters the organiser chart does not cover (A§5.15, A§8.12.1). Recorded by hand from the public pricing pages and offer indexes on the retrieval date; the snapshot source digest covers this file.",
+  "retrievedAt": "2026-12-17",
+  "offers": [
+    {
+      "offerCode": "AmazonVPC",
+      "version": "20261214171413",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261214171413/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSDataTransfer",
+      "version": "20261216201215",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/20261216201215/us-east-1/index.csv"
+    }
+  ],
+  "prices": [
+    {
+      "priceId": "aws.vpc.publicIPv4",
+      "unit": "IP address-hour",
+      "basis": { "kind": "resourceHour" },
+      "tiers": [{ "from": 0, "unitPriceUsd": "0.005" }],
+      "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+      "sku": "4GQUNXTFWVSGPUZK",
+      "offerCode": "AmazonVPC",
+      "offerVersion": "20261214171413",
+      "gap": "The organiser chart has no public IPv4 rate; internet-facing load balancers bill one in-use address per AZ."
+    },
+    {
+      "priceId": "aws.dataTransfer.internetOut",
+      "unit": "GB out",
+      "basis": { "kind": "gb" },
+      "tiers": [
+        { "from": 0, "unitPriceUsd": "0.09" },
+        { "from": 10240, "unitPriceUsd": "0.085" },
+        { "from": 51200, "unitPriceUsd": "0.07" },
+        { "from": 153600, "unitPriceUsd": "0.05" }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "HQEH3ZWJVT46JHRG",
+      "offerCode": "AWSDataTransfer",
+      "offerVersion": "20261216201215",
+      "gap": "The organiser chart has no internet data transfer rate; responses to clients are billed once as egress."
+    }
+  ]
+}

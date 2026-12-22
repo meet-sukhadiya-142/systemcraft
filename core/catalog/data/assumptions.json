@@ -1,0 +1,170 @@
+[
+  {
+    "key": "workload.payloadKB",
+    "value": 2,
+    "type": "Assumed",
+    "usedFor": "Units, bytes, egress",
+    "rationale": "Default request and response payload when missing (A§8.13)"
+  },
+  {
+    "key": "constraints.maxLatencyMs",
+    "value": 200,
+    "type": "Assumed",
+    "usedFor": "Latency verdict",
+    "rationale": "Default latency target when missing"
+  },
+  {
+    "key": "workload.asyncTargetSec",
+    "value": 300,
+    "type": "Assumed",
+    "usedFor": "Queue health and async completion",
+    "rationale": "Default async completion target"
+  },
+  {
+    "key": "workload.allowShedding",
+    "value": false,
+    "type": "Default",
+    "usedFor": "Admission comparison",
+    "rationale": "Only the user can enable shedding"
+  },
+  {
+    "key": "queue.targetAgeShare",
+    "value": 0.7,
+    "type": "Assumed",
+    "usedFor": "Drain sizing hint",
+    "rationale": "Reserves part of the deadline for processing"
+  },
+  {
+    "key": "queue.steadyDrainUtilisation",
+    "value": 0.7,
+    "type": "Assumed",
+    "usedFor": "Drain sizing hint",
+    "rationale": "Never credited as capacity"
+  },
+  {
+    "key": "autoscaling.target",
+    "value": 0.6,
+    "type": "Assumed",
+    "usedFor": "Effective replicas",
+    "rationale": "Target utilisation of autoscaled pools"
+  },
+  {
+    "key": "autoscaling.peakPaddingSec",
+    "value": 900,
+    "type": "Assumed",
+    "usedFor": "Peak hours",
+    "rationale": "Pre-warm and scale-in padding per peak"
+  },
+  {
+    "key": "edge.hopLatencyMs",
+    "value": 0,
+    "type": "Assumed",
+    "usedFor": "Latency",
+    "rationale": "Chart latencies include the network hop (A§5.15)"
+  },
+  {
+    "key": "loadBalancer.requestsPerConnection",
+    "value": 20,
+    "type": "Assumed",
+    "usedFor": "LCU of untiered load balancers",
+    "rationale": "A§8.9"
+  },
+  {
+    "key": "loadBalancer.connectionDurationSec",
+    "value": 10,
+    "type": "Assumed",
+    "usedFor": "LCU of untiered load balancers",
+    "rationale": "A§8.9"
+  },
+  {
+    "key": "compute.cpuMsPerRequest",
+    "value": 4,
+    "type": "Organiser assumption",
+    "usedFor": "Compute capacity and service time",
+    "rationale": "Chart profile: 250 RPS per vCPU (A§5.15)"
+  },
+  {
+    "key": "rdbms.readsPerVcpu",
+    "value": 500,
+    "type": "Benchmark assumption",
+    "usedFor": "Relational capacity of non-chart tiers",
+    "rationale": "A§8.7"
+  },
+  {
+    "key": "rdbms.writesPerVcpu",
+    "value": 150,
+    "type": "Benchmark assumption",
+    "usedFor": "Relational capacity of non-chart tiers",
+    "rationale": "A§8.7"
+  },
+  {
+    "key": "rdbms.replicaApplyFactor",
+    "value": 0.25,
+    "type": "Benchmark assumption",
+    "usedFor": "Replica write replay",
+    "rationale": "A§8.7"
+  },
+  {
+    "key": "cache.memoryWarnShare",
+    "value": 0.8,
+    "type": "Benchmark assumption",
+    "usedFor": "Cache memory check",
+    "rationale": "Working set above 80% of memory makes the hit ratio unlikely"
+  },
+  {
+    "key": "cdn.cacheableFraction",
+    "value": 0.6,
+    "type": "Assumed",
+    "usedFor": "Origin load",
+    "rationale": "A§8.4 cache.edge"
+  },
+  {
+    "key": "cdn.edgeHitRatio",
+    "value": 0.9,
+    "type": "Assumed",
+    "usedFor": "Origin load",
+    "rationale": "A§8.4 cache.edge"
+  },
+  {
+    "key": "function.memoryMB",
+    "value": 512,
+    "type": "Assumed",
+    "usedFor": "Duration, GB-s",
+    "rationale": "The chart function row is 512 MB"
+  },
+  {
+    "key": "function.coldStartRate",
+    "value": 0.01,
+    "type": "Assumed",
+    "usedFor": "Latency",
+    "rationale": "A§8.13"
+  },
+  {
+    "key": "egress.share",
+    "value": 1,
+    "type": "Assumed",
+    "usedFor": "Data transfer",
+    "rationale": "100% of read responses leave AWS"
+  },
+  {
+    "key": "settings.availabilityZones",
+    "value": 2,
+    "type": "Default",
+    "usedFor": "Checklist, cost",
+    "rationale": "A§8.13"
+  },
+  {
+    "key": "settings.freeTier",
+    "value": false,
+    "type": "Default",
+    "usedFor": "Cost",
+    "rationale": "Only allowances printed in the chart apply"
+  },
+  {
+    "key": "scope.excluded",
+    "value": "Taxes, support plans, savings plans and reserved pricing, free-tier credits",
+    "type": "Scope",
+    "usedFor": "Cost scope",
+    "rationale": "A§8.13"
+  }
+]

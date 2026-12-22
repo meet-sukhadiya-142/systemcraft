@@ -1,0 +1,54 @@
+{
+  "note": "How tools/pricing-snapshot turns organiser chart rows into price entries (A§5.15, A§8.9). priceId = chart.<chartId> unless merged.",
+  "sourceUrlByPrefix": {
+    "lb": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+    "compute": "https://aws.amazon.com/fargate/pricing/",
+    "worker": "https://aws.amazon.com/fargate/pricing/",
+    "function": "https://aws.amazon.com/lambda/pricing/",
+    "batch": "https://aws.amazon.com/batch/pricing/",
+    "scheduler": "https://aws.amazon.com/eventbridge/pricing/",
+    "workflow": "https://aws.amazon.com/step-functions/pricing/",
+    "apigw": "https://aws.amazon.com/api-gateway/pricing/",
+    "websocket": "https://aws.amazon.com/api-gateway/pricing/",
+    "sql": "https://aws.amazon.com/rds/postgresql/pricing/",
+    "pooler": "https://aws.amazon.com/rds/proxy/pricing/",
+    "nosql": "https://aws.amazon.com/dynamodb/pricing/on-demand/",
+    "cache": "https://aws.amazon.com/elasticache/pricing/",
+    "broker": "https://aws.amazon.com/msk/pricing/",
+    "queue": "https://aws.amazon.com/sqs/pricing/",
+    "dlq": "https://aws.amazon.com/sqs/pricing/",
+    "pubsub": "https://aws.amazon.com/sns/pricing/",
+    "stream": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+    "etl": "https://aws.amazon.com/glue/pricing/",
+    "warehouse": "https://aws.amazon.com/redshift/pricing/",
+    "objectstore": "https://aws.amazon.com/s3/pricing/",
+    "search": "https://aws.amazon.com/opensearch-service/pricing/",
+    "cdn": "https://aws.amazon.com/cloudfront/pricing/",
+    "dns": "https://aws.amazon.com/route53/pricing/",
+    "waf": "https://aws.amazon.com/waf/pricing/",
+    "auth": "https://aws.amazon.com/cognito/pricing/",
+    "email": "https://aws.amazon.com/ses/pricing/",
+    "secrets": "https://aws.amazon.com/secrets-manager/pricing/",
+    "logging": "https://aws.amazon.com/cloudwatch/pricing/",
+    "monitoring": "https://aws.amazon.com/cloudwatch/pricing/",
+    "nat": "https://aws.amazon.com/vpc/pricing/",
+    "vm": "https://aws.amazon.com/ec2/pricing/on-demand/",
+    "k8s": "https://aws.amazon.com/eks/pricing/"
+  },
+  "merged": {
+    "chart.apigw": ["apigw.tier1", "apigw.tier2"]
+  },
+  "freeAllowances": {
+    "chart.scheduler": {
+      "from": 14,
+      "reason": "Chart: first 14M runs per month free"
+    },
+    "chart.auth": {
+      "from": 10000,
+      "reason": "Chart: first 10,000 active users per month free"
+    }
+  },
+  "tierStarts": {
+    "apigw.tier2": 300
+  }
+}

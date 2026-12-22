@@ -1,0 +1,33 @@
+{
+  "status": "stub",
+  "note": "Stub card index until module 10 lands (plan K5). Each ID marks a family covered by a pending card.",
+  "cardIds": [
+    "client",
+    "source",
+    "scheduler",
+    "cdn",
+    "waf",
+    "apiGateway",
+    "loadBalancer",
+    "limiter",
+    "compute",
+    "serverless",
+    "worker",
+    "workflow",
+    "batch",
+    "cache",
+    "rdbms",
+    "nosql",
+    "search",
+    "objectStorage",
+    "warehouse",
+    "queue",
+    "stream",
+    "delivery",
+    "pubsub",
+    "eventBus",
+    "external",
+    "email",
+    "identity"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "note": "Entries delivered so far (module 02 CAT-03). pnpm data:check validates each one and fails if a delivered entry stops being selectable. Every P0 and P0-lite entry becomes required once CAT-04 lands.",
+  "delivered": [
+    "client.web",
+    "client.mobile",
+    "client.partner",
+    "apiGateway.http",
+    "loadBalancer.alb",
+    "compute.fargate",
+    "compute.ec2",
+    "worker.fargate",
+    "cache.redis",
+    "rdbms.postgres",
+    "rdbms.mysql"
+  ]
+}
