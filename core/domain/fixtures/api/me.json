@@ -1,0 +1,18 @@
+{
+  "user": {
+    "userId": "usr_abcdefghijklmnop",
+    "email": "ada@example.com",
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "createdAt": "2026-12-20T09:00:00.000Z"
+  },
+  "session": {
+    "expiresAt": "2026-12-20T21:00:00.000Z"
+  },
+  "onboarding": {
+    "tours": {
+      "home": "completed",
+      "editor": "not_started"
+    }
+  }
+}

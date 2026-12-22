@@ -1,0 +1,19 @@
+{
+  "versionId": "ver_v6n2k2m4n6q5r7s3",
+  "docHash": "5e2c",
+  "clientRev": 44,
+  "state": "invalid",
+  "inputHash": null,
+  "runId": null,
+  "resultHash": null,
+  "issues": [
+    {
+      "code": "E_CACHE_NO_BACKING",
+      "severity": "error",
+      "ruleId": "V7",
+      "nodeId": "cache",
+      "message": "Cache has no backing store",
+      "hint": "Connect the cache or its caller to a database"
+    }
+  ]
+}

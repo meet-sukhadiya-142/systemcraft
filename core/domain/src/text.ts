@@ -22,11 +22,18 @@ const limited = (max: number) =>
     params: { [ISSUE_CODE_PARAM]: 'E_TEXT_LIMIT', max },
   });
 
+// Codecs, not plain transforms, so response serialisation (which encodes) can emit stored text: stored text
+// is already sanitised, so encoding is the identity.
+
 /** A label after sanitising, at most 60 code points. */
-export const labelSchema = z.string().transform(sanitiseLabel).pipe(limited(LABEL_MAX));
+export const labelSchema = z
+  .codec(z.string(), z.string(), { decode: sanitiseLabel, encode: (text) => text })
+  .pipe(limited(LABEL_MAX));
 
 /** Requirement text, at most 2,000 code points (kept as written, only NFC-normalised). */
 export const requirementTextSchema = z
-  .string()
-  .transform((text) => text.normalize('NFC'))
+  .codec(z.string(), z.string(), {
+    decode: (text) => text.normalize('NFC'),
+    encode: (text) => text,
+  })
   .pipe(limited(REQUIREMENT_MAX));

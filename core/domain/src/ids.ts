@@ -20,6 +20,8 @@ export const ID_PREFIXES = {
   certificate: 'crt',
   span: 'spn',
   trace: 'trc',
+  user: 'usr',
+  session: 'ses',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

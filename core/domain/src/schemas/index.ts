@@ -1,14 +1,23 @@
 import type { z } from 'zod';
+import { errorEnvelopeSchema, healthzSchema, metaSchema, readyzSchema } from './platform.js';
+import { loginRequestSchema, meSchema, signupRequestSchema } from './identity.js';
+import { architectureDocSchema, engineInputSchema } from './graph.js';
+import { savedVersionSchema, storedRunSchema } from './engine.js';
 import {
-  errorEnvelopeSchema,
-  healthzSchema,
-  metaSchema,
-  readyzSchema,
-  sessionInfoSchema,
-  sessionRequestSchema,
-} from './platform.js';
+  createProjectRequestSchema,
+  createProjectResponseSchema,
+  engineRunRequestSchema,
+  engineRunResponseSchema,
+  listProjectsResponseSchema,
+  saveVersionRequestSchema,
+} from './routes.js';
 
 export * from './platform.js';
+export * from './graph.js';
+export * from './catalog.js';
+export * from './engine.js';
+export * from './routes.js';
+export * from './identity.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -20,6 +29,17 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   healthz: healthzSchema,
   readyz: readyzSchema,
   meta: metaSchema,
-  'session-request': sessionRequestSchema,
-  'session-info': sessionInfoSchema,
+  'signup-request': signupRequestSchema,
+  'login-request': loginRequestSchema,
+  me: meSchema,
+  'architecture-doc': architectureDocSchema,
+  'engine-input': engineInputSchema,
+  'saved-version': savedVersionSchema,
+  'stored-run': storedRunSchema,
+  'project-create-request': createProjectRequestSchema,
+  'project-create-response': createProjectResponseSchema,
+  'project-list': listProjectsResponseSchema,
+  'version-save-request': saveVersionRequestSchema,
+  'engine-run-request': engineRunRequestSchema,
+  'engine-run-response': engineRunResponseSchema,
 };
