@@ -3,17 +3,38 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#core/*": "./src/core/*",
+    "#modules/*": "./src/modules/*"
+  },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../.env src/main.ts",
     "build": "tsup",
     "start": "node --env-file-if-exists=../.env dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root .. --project @systemcraft/server --passWithNoTests"
+    "test": "vitest run --root .. --project @systemcraft/server --passWithNoTests",
+    "migrate": "tsx --env-file-if-exists=../.env src/core/migrate.ts",
+    "db:reset": "tsx --env-file-if-exists=../.env src/core/reset-local.ts",
+    "openapi:gen": "tsx src/core/openapi-gen.ts",
+    "llm": "tsx --env-file-if-exists=../.env src/core/llm.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.6",
+    "@fastify/rate-limit": "11.3.0",
+    "@fastify/static": "11.0.0",
+    "@fastify/swagger": "9.10.0",
     "@systemcraft/db": "workspace:*",
+    "@systemcraft/domain": "workspace:*",
+    "@systemcraft/llm": "workspace:*",
+    "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",
-    "pg": "8.23.1"
+    "fastify-type-provider-zod": "7.0.0",
+    "openai": "7.80.0",
+    "openapi-types": "12.1.3",
+    "pg": "8.23.1",
+    "piscina": "5.4.0",
+    "undici": "8.14.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "tsx": "4.23.16"

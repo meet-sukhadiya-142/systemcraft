@@ -1,0 +1,19 @@
+# Reverse proxy for the preview and T1 (Platform §2.6). Values come from Caddy's environment:
+#   SITE_ADDRESS  ":80" for plain HTTP inside the VPN (D14), or a host name for HTTPS
+#   CADDY_TLS     empty, or "tls /certs/cert.pem /certs/key.pem" for the organiser-approved certificate
+# Server-sent events are never compressed or buffered.
+{$SITE_ADDRESS} {
+	{$CADDY_TLS}
+
+	@events path_regexp events ^/api/jobs/[^/]+/events$
+	handle @events {
+		reverse_proxy app:3000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy app:3000
+	}
+}

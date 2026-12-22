@@ -1,0 +1,17 @@
+{
+  "appEnv": "preview",
+  "role": "all",
+  "aiMode": "simulated",
+  "reviewAutoRun": true,
+  "routesVerified": null,
+  "build": { "sha": "3f1c2ab", "builtAt": "2026-12-20T17:40:00.000Z" },
+  "versions": {
+    "engine": "1.0.0",
+    "catalog": "cat-2026-12-18",
+    "pricingSnapshot": "org-chart-2026-12-18",
+    "assumptions": "asm-3",
+    "knowledge": "kb-0.9.0",
+    "prompts": "pr-2026-12-19"
+  },
+  "digests": { "catalog": "5d1e", "pricing": "90aa", "assumptions": "41c0", "knowledge": "c7f2" }
+}

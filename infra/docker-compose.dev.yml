@@ -1,0 +1,24 @@
+# Personal laptop with Docker (Platform §2.6, REPO §10). Values come from the repository's .env.
+#   Database only (then `pnpm dev`):  pnpm db:up   ·   pnpm db:down
+#   Full image:  docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml \
+#                  --profile app up --build -d
+# Everything listens on 127.0.0.1 only.
+x-build: &build
+  context: ..
+  dockerfile: infra/Dockerfile
+
+services:
+  db:
+    ports: ['127.0.0.1:${DB_PORT:-5432}:5432']
+
+  migrate:
+    profiles: [app]
+    build: *build
+    image: systemcraft:local
+
+  app:
+    profiles: [app]
+    build: *build
+    image: systemcraft:local
+    env_file: ../.env
+    ports: ['127.0.0.1:${APP_PORT:-3000}:3000']

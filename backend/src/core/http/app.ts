@@ -1,20 +1,127 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { pingDatabase } from '@systemcraft/db';
-import type { Env } from '../config/env.js';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import { migrationStatus } from '@systemcraft/db';
+import { registerModules } from '#modules/index.js';
+import { paths } from '../config/paths.js';
+import { newId } from '../ids.js';
+import { registerSecurityHeaders } from '../security/headers.js';
+import {
+  createAiJobLimiter,
+  createLoginLimiter,
+  registerApiRateLimit,
+} from '../security/rate-limit.js';
+import type { ModuleContext } from './context.js';
+import { registerErrorHandler } from './errors.js';
+import { healthRoutes } from './health.js';
+import { metaRoutes } from './meta.js';
+import { registerOpenApi } from './openapi.js';
+import { simulatedAiStatus, type AiStatus } from '../llm/discovery.js';
+import { createReadiness } from './readiness.js';
+import { registerWebApp } from './static.js';
 
-/** The server skeleton: health checks only (CONTRACTS §5.2). PLT-05 adds the request pipeline. */
-export function buildApp(env: Env): FastifyInstance {
-  const app = Fastify({ logger: { level: env.logLevel } });
+export const BODY_LIMIT = 1_048_576;
 
-  app.get('/healthz', () => ({ status: 'ok' }));
+/** REPO §9: never log credentials or user/AI content. */
+export const REDACT_PATHS = [
+  'req.headers.cookie',
+  'req.headers.authorization',
+  'res.headers["set-cookie"]',
+  '*.accessCode',
+  '*.apiKey',
+  '*.LLM_API_KEY',
+  '*.LLM_API_KEY_DEMO',
+  '*.LLM_BASE_URL',
+  '*.SESSION_SECRET',
+  '*.DATABASE_URL',
+  '*.password',
+  '*.token',
+  '*.invitationToken',
+  '*.messages',
+  '*.prompt',
+  '*.rawResponse',
+  '*.requirement',
+  '*.question',
+];
 
-  app.get('/readyz', async (_request, reply) => {
-    const db = env.databaseUrl && (await pingDatabase(env.databaseUrl)) ? 'ok' : 'unreachable';
-    const ready = db === 'ok';
-    return reply
-      .code(ready ? 200 : 503)
-      .send({ status: ready ? 'ready' : 'not ready', checks: { db } });
+export type AppDeps = Omit<ModuleContext, 'readiness' | 'limiters' | 'ai'> & {
+  /** Default: unverified when live, null when simulated. */
+  ai?: AiStatus;
+  migrationsFolder?: string;
+  webDist?: string;
+  logger?: boolean;
+};
+
+/** Builds the Fastify instance in request-pipeline order (Platform §2.3). Does not listen. */
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const { env, db } = deps;
+  const app = Fastify({
+    logger:
+      deps.logger === false
+        ? false
+        : { level: env.logLevel, redact: { paths: REDACT_PATHS, censor: '[REDACTED]' } },
+    genReqId: () => newId('req'),
+    requestIdHeader: false,
+    bodyLimit: BODY_LIMIT,
+    trustProxy: env.trustProxy,
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  // Only JSON bodies are accepted; any other content type is 400 E_BAD_REQUEST.
+  app.removeContentTypeParser('text/plain');
+  app.decorateRequest('session', null);
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
   });
+  // During shutdown, keep-alive sockets would hold app.close() open until they time out.
+  app.addHook('onSend', async (_request, reply) => {
+    if (deps.lifecycle.stopping) reply.header('connection', 'close');
+  });
+  registerErrorHandler(app);
+  registerSecurityHeaders(app);
+  await registerOpenApi(app);
 
+  const readiness = createReadiness();
+  const migrationsFolder = deps.migrationsFolder ?? paths.migrations;
+  readiness.register('db', async () => {
+    if (!db) return 'unreachable';
+    try {
+      await db.pool.query('SELECT 1');
+      return 'ok';
+    } catch {
+      return 'unreachable';
+    }
+  });
+  readiness.register('migrations', async () => {
+    if (!db) return 'unknown';
+    try {
+      const status = await migrationStatus(db.pool, migrationsFolder);
+      return status.state;
+    } catch {
+      return 'unknown';
+    }
+  });
+  readiness.register('bundles', () => 'ok');
+
+  const ctx: ModuleContext = {
+    ...deps,
+    ai:
+      deps.ai ??
+      (env.llm.transport === 'direct'
+        ? { ...simulatedAiStatus, routesVerified: () => false }
+        : simulatedAiStatus),
+    readiness,
+    limiters: { login: createLoginLimiter(env), aiJobs: createAiJobLimiter(env) },
+  };
+
+  await registerApiRateLimit(app, env);
+  await app.register(healthRoutes, { ctx });
+  await app.register(metaRoutes, { ctx });
+  await registerModules(app, ctx);
+  await registerWebApp(app, deps.webDist ?? paths.webDist);
   return app;
 }

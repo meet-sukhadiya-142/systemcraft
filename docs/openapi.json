@@ -1,0 +1,597 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SystemCraft API",
+    "version": "1"
+  },
+  "components": {
+    "schemas": {
+      "ErrorEnvelopeInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^E_[A-Z0-9_]+$"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": {}
+            }
+          },
+          "nodeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edgeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details",
+          "nodeId",
+          "edgeId"
+        ]
+      },
+      "HealthzInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "ReadyzInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not ready",
+              "shutting down"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ]
+      },
+      "MetaInput": {
+        "type": "object",
+        "properties": {
+          "appEnv": {
+            "type": "string",
+            "enum": [
+              "local",
+              "preview",
+              "crest"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "all",
+              "api",
+              "worker"
+            ]
+          },
+          "aiMode": {
+            "type": "string",
+            "enum": [
+              "simulated",
+              "live"
+            ]
+          },
+          "reviewAutoRun": {
+            "type": "boolean"
+          },
+          "routesVerified": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "build": {
+            "type": "object",
+            "properties": {
+              "sha": {
+                "type": "string"
+              },
+              "builtAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha",
+              "builtAt"
+            ]
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "engine": {
+                "type": "string"
+              },
+              "catalog": {
+                "type": "string"
+              },
+              "pricingSnapshot": {
+                "type": "string"
+              },
+              "assumptions": {
+                "type": "string"
+              },
+              "knowledge": {
+                "type": "string"
+              },
+              "prompts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "engine",
+              "catalog",
+              "pricingSnapshot",
+              "assumptions",
+              "knowledge",
+              "prompts"
+            ]
+          },
+          "digests": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "appEnv",
+          "role",
+          "aiMode",
+          "reviewAutoRun",
+          "routesVerified",
+          "build",
+          "versions",
+          "digests"
+        ],
+        "additionalProperties": false
+      },
+      "SessionRequestInput": {
+        "type": "object",
+        "properties": {
+          "accessCode": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "accessCode"
+        ]
+      },
+      "SessionInfoInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "team",
+              "judge"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "scope",
+          "expiresAt"
+        ]
+      },
+      "BundleManifestInput": {
+        "type": "object",
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "catalog": {
+            "type": "string"
+          },
+          "pricingSnapshot": {
+            "type": "string"
+          },
+          "assumptions": {
+            "type": "string"
+          },
+          "knowledge": {
+            "type": "string"
+          },
+          "prompts": {
+            "type": "string"
+          },
+          "digests": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "required": [
+          "engine",
+          "catalog",
+          "pricingSnapshot",
+          "assumptions",
+          "knowledge",
+          "prompts",
+          "digests"
+        ]
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^E_[A-Z0-9_]+$"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": {}
+            }
+          },
+          "nodeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edgeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details",
+          "nodeId",
+          "edgeId"
+        ],
+        "additionalProperties": false
+      },
+      "Healthz": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Readyz": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not ready",
+              "shutting down"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "additionalProperties": false
+      },
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "appEnv": {
+            "type": "string",
+            "enum": [
+              "local",
+              "preview",
+              "crest"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "all",
+              "api",
+              "worker"
+            ]
+          },
+          "aiMode": {
+            "type": "string",
+            "enum": [
+              "simulated",
+              "live"
+            ]
+          },
+          "reviewAutoRun": {
+            "type": "boolean"
+          },
+          "routesVerified": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "build": {
+            "type": "object",
+            "properties": {
+              "sha": {
+                "type": "string"
+              },
+              "builtAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sha",
+              "builtAt"
+            ],
+            "additionalProperties": false
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "engine": {
+                "type": "string"
+              },
+              "catalog": {
+                "type": "string"
+              },
+              "pricingSnapshot": {
+                "type": "string"
+              },
+              "assumptions": {
+                "type": "string"
+              },
+              "knowledge": {
+                "type": "string"
+              },
+              "prompts": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "engine",
+              "catalog",
+              "pricingSnapshot",
+              "assumptions",
+              "knowledge",
+              "prompts"
+            ],
+            "additionalProperties": false
+          },
+          "digests": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "appEnv",
+          "role",
+          "aiMode",
+          "reviewAutoRun",
+          "routesVerified",
+          "build",
+          "versions",
+          "digests"
+        ],
+        "additionalProperties": false
+      },
+      "SessionRequest": {
+        "type": "object",
+        "properties": {
+          "accessCode": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "accessCode"
+        ],
+        "additionalProperties": false
+      },
+      "SessionInfo": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "team",
+              "judge"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "scope",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "BundleManifest": {
+        "type": "object",
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "catalog": {
+            "type": "string"
+          },
+          "pricingSnapshot": {
+            "type": "string"
+          },
+          "assumptions": {
+            "type": "string"
+          },
+          "knowledge": {
+            "type": "string"
+          },
+          "prompts": {
+            "type": "string"
+          },
+          "digests": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "required": [
+          "engine",
+          "catalog",
+          "pricingSnapshot",
+          "assumptions",
+          "knowledge",
+          "prompts",
+          "digests"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/api/meta": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    }
+  }
+}

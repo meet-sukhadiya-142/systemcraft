@@ -2,7 +2,7 @@
 
 Everything a new developer needs: the tech stack, how to set up a laptop (macOS or Windows) with **one command and no Docker**, how to run and test the app every day, how to switch the AI between simulated, your own OpenAI key and the Crest gateway, and how to run it on the Crest VM.
 
-> **Status: skeleton.** The laptop setup works: `scripts/setup.*`, `scripts/dev.*`, `scripts/teardown.*`, `pnpm doctor`, the embedded PostgreSQL and a minimal server and web app with health checks ([PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13)). Product features, migrations, sample projects and the VM scripts are still **specified only**. See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
+> **Status: platform foundation.** The laptop setup, the embedded PostgreSQL, migrations, the server kernel (configuration rules, error envelope, health and meta, graceful shutdown), CI workflows, the Docker image and Compose files, `scripts/health-check.*` and `scripts/vm.sh` are built ([module 01 build status](./implementation/modules/01-platform-and-operations.md#build-status)). The Docker, VM and Windows paths are written and statically checked but **not yet run** on a Docker host, the VM or Windows. Product features and sample projects are still **specified only**. See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
 
 **Contents.** [1 Tech stack](#1-tech-stack) · [2 Quick start](#2-quick-start) · [3 AI configuration](#3-ai-configuration) · [4 Everyday commands](#4-everyday-commands) · [5 Running tests](#5-running-tests) · [6 Run on the Crest VM](#6-run-on-the-crest-vm) · [7 What works today](#7-what-works-today) · [8 Rules for developers](#8-rules-for-developers) · [9 Troubleshooting](#9-troubleshooting)
 
@@ -68,8 +68,8 @@ The command takes a few minutes the first time and about two seconds after that:
 | 4. pnpm | Installs pnpm 12.30.1 into `.toolchain/pnpm` and writes `.toolchain/env.sh` (`env.ps1` on Windows): the paths, the npm and pnpm caches, the store and the registry, all inside `.toolchain/` |
 | 5. Dependencies | `pnpm install --frozen-lockfile` |
 | 6. `.env` | Created from `.env.example` with a generated `APP_ACCESS_CODE` and `SESSION_SECRET` and **simulated AI**; readable by you only. An existing `.env` is kept |
-| 7. Local database | Initialises the embedded PostgreSQL 16 in `.toolchain/pgdata` (skipped when `DATABASE_URL` is set) |
-| 8. Health check | Runs `pnpm doctor`, then prints the next commands |
+| 7. Local database | Initialises the embedded PostgreSQL 16 in `.toolchain/pgdata` (unless `DATABASE_URL` is set), then applies the migrations |
+| 8. Health check | Runs `pnpm run doctor`, then prints the next commands |
 
 What it never does: install anything globally, ask for admin rights, edit your shell profile, `PATH`, `~/.npmrc`, nvm or Homebrew, or disable certificate checks. The whole setup is one folder, which `scripts/teardown.*` removes.
 
@@ -90,12 +90,12 @@ $env:SYSTEMCRAFT_EXTRA_CA = 'C:\path\to\company-root.pem'; .\scripts\setup.ps1
 ```
 
 - Starts the embedded PostgreSQL, the API on **http://localhost:3000** and the web app on **http://localhost:5173**. `Ctrl+C` stops all three cleanly; press it twice to force.
-- Open http://localhost:5173: the status page shows **Server: OK** and **Database: OK**. If you see that, your setup works. The API answers `GET /healthz` (process alive) and `GET /readyz` (database reachable).
+- Open http://localhost:5173: the status page shows **Server: OK** and **Database: OK**. If you see that, your setup works. The API answers `GET /healthz` (process alive), `GET /readyz` (database reachable, migrations applied, data bundles loaded) and `GET /api/meta` (versions and AI mode). `./scripts/health-check.sh` (Windows: `.\scripts\health-check.ps1`) checks all three from a second terminal.
 - To run any other command with the project's Node and pnpm, use `--run` (`-Run` on Windows):
 
   ```sh
   ./scripts/dev.sh --run pnpm test
-  ./scripts/dev.sh --run pnpm doctor
+  ./scripts/dev.sh --run pnpm run doctor
   ```
 
 - Or load the toolchain into your current terminal once, then use `pnpm` directly. This changes only that terminal:
@@ -115,7 +115,7 @@ Set `DATABASE_URL` in `.env` and the embedded database is not started:
 |---|---|
 | Embedded (default) | Leave `DATABASE_URL` unset. Data lives in `.toolchain/pgdata`. To use another port, set `EMBEDDED_PG_PORT` in `.env` |
 | Your own PostgreSQL 16 | Homebrew `postgresql@16`, Postgres.app or the Windows installer; set `DATABASE_URL=postgres://systemcraft:<password>@localhost:5432/systemcraft` |
-| Docker (personal laptop) | Start any PostgreSQL 16 container on `127.0.0.1:5432` and set `DATABASE_URL` as above. A Compose `db` service and `pnpm db:up` arrive with [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
+| Docker (personal laptop) | `pnpm db:up` starts the Compose `db` service on `127.0.0.1:5432` (stop it with `pnpm db:down`); then set `DATABASE_URL` and `TEST_DATABASE_URL` as the Docker section of `.env.example` shows, and run `pnpm db:migrate` |
 
 The embedded PostgreSQL has builds for macOS (Apple silicon and Intel), Linux and Windows x64, but **not Windows arm64**: there, run `.\scripts\setup.ps1 -SkipDb` and use your own PostgreSQL.
 
@@ -129,76 +129,88 @@ npm install --global pnpm@12.30.1            # Node 25+ no longer bundles Corepa
 npm config get registry                      # must print https://registry.npmjs.org/
 pnpm install --frozen-lockfile
 cp .env.example .env                         # then fill APP_ACCESS_CODE and SESSION_SECRET (openssl rand -base64 32)
-pnpm doctor
+pnpm run doctor
 pnpm dev
 ```
 
 ## 3. AI configuration
 
-The app talks to **any OpenAI-compatible endpoint** through the `openai` SDK. Switching provider is **only a change in `.env`**, never a code change ([09 AI gateway, provider configuration](./implementation/modules/09-ai-gateway-and-providers.md)).
+The app talks to **any OpenAI-compatible endpoint** through the `openai` SDK ([`ai/llm`](../ai/llm/src/index.ts)). Switching provider is **only a change in `.env`**, never a code change ([09 AI gateway, provider configuration](./implementation/modules/09-ai-gateway-and-providers.md#provider-configuration)). `LLM_PRESET` picks a provider's non-secret defaults; any explicit `LLM_*` value overrides them.
 
 | Variable | Meaning |
 |---|---|
 | `LLM_TRANSPORT` | `fixture` = simulated AI (default, free, no key); `direct` = real model calls |
-| `LLM_BASE_URL` | The provider's origin, without `/v1` (the SDK adds it) |
-| `LLM_API_KEY` | The bearer token |
-| `LLM_MODEL_ROUTES` | JSON: task profile (`fast`, `design`, `explain`, `critic`) → primary and fallback model |
-| `LLM_TOKEN_PARAM` | `max_tokens` for the Crest gateway, `max_completion_tokens` for OpenAI |
-| `LLM_CA_BUNDLE` | Extra CA certificates, **added** to the normal trusted roots: the Crest `CDSYS-CA-bundle.crt`, or your company root on a company laptop |
-| `LLM_BUDGET_USD` | Hard spending cap; required with `direct` |
+| `LLM_PRESET` | `crest` (default): the Crest LiteLLM gateway, `max_tokens`, `Hack-C-…` routes. `openai`: `https://api.openai.com`, `max_completion_tokens`, GPT routes |
+| `LLM_API_KEY` | The bearer token. Required with `direct` |
+| `LLM_BASE_URL` | The origin, without `/v1` (the SDK adds it). Required for `crest` (private, from the invitation); optional for `openai` |
+| `LLM_CA_BUNDLE` | Comma-separated PEM files, **added** to the normal trusted roots: the Crest `CDSYS-CA-bundle.crt`, or your company root behind Zscaler. Never set `NODE_TLS_REJECT_UNAUTHORIZED=0` (refused) |
+| `LLM_BUDGET_USD` | Hard spending cap, exactly `10`. Required on `crest`; the `llm:try` command defaults to 10 |
+| `LLM_MODEL_ROUTES` | Optional JSON override per task profile (`fast`, `design`, `explain`, `critic`), merged over the preset, for example `{"fast":{"primary":"gpt-4.1-mini","fallback":null}}` |
+| `LLM_TOKEN_PARAM` | Optional override of the preset's `max_tokens` / `max_completion_tokens` |
+| `LLM_CHECK_TIMEOUT_SEC`, `LLM_DISCOVERY_RETRY_SEC` | Connection-check timeout (default 10) and model-discovery retry period (default 60) |
 
 **Simulated AI (default).** `LLM_TRANSPORT=fixture`. AI answers come from labelled fixtures, nothing is charged, and the "Simulated AI" banner stays visible. This is all you need for most work.
 
-**Your own OpenAI key** (your money, never the team's key). Edit `.env` by hand (the setup script does not ask for keys):
+**Your own OpenAI key for development** (your money, never the team's key). Edit `.env` by hand (the setup script does not ask for keys):
 
 ```sh
 LLM_TRANSPORT=direct
-LLM_BASE_URL=https://api.openai.com
+LLM_PRESET=openai
 LLM_API_KEY=<your OpenAI key>
-LLM_MODEL_ROUTES=<copy the OpenAI example from .env.example>
-LLM_TOKEN_PARAM=max_completion_tokens
-LLM_BUDGET_USD=10
 # company laptop behind Zscaler: the root you passed as SYSTEMCRAFT_EXTRA_CA
 LLM_CA_BUNDLE=.toolchain/certs/extra-ca.pem
 ```
 
-**The Crest gateway** (Claude models, the team's $10 budget). Only on the Crest VM (T1) and the approved probe machine, never on a laptop or the preview. It needs the Crest VPN, the gateway host mapping and the CA bundle from [hackathon2_api_sop.md](./hackathon2_api_sop.md). The values below are placeholders; the real ones live in the team password manager, never in Git:
+**The Crest gateway** (Claude models behind LiteLLM, the team's $10 budget). Used on the Crest VM (T1); it needs the Crest VPN, the gateway host mapping and the CA bundle from [hackathon2_api_sop.md](./hackathon2_api_sop.md). Real values live in the team password manager, never in Git. Switching from OpenAI is the same three lines:
 
 ```sh
 LLM_TRANSPORT=direct
+LLM_PRESET=crest                             # the default; may be omitted
 LLM_BASE_URL=<crest-gateway-origin>
 LLM_API_KEY=<team key>
-LLM_MODEL_ROUTES=<the Hack-C-… routes from .env.example>
-LLM_TOKEN_PARAM=max_tokens
-LLM_CA_BUNDLE=/run/secrets/CDSYS-CA-bundle.crt
+LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem    # on the VM: the mounted CDSYS-CA-bundle.crt
 LLM_BUDGET_USD=10
 ```
 
-Planned: `pnpm doctor` will check the connection with the free `GET /v1/models` call, which costs no tokens. Today it checks the toolchain, `.env`, the database and the ports.
+**Check before you spend.** Both commands read `.env`; variables set inline win, so you can try another provider without editing it (`LLM_PRESET=openai LLM_API_KEY=… pnpm llm:check`). Neither prints the key, and the private gateway origin is never shown.
+
+| Command | Cost | What it does |
+|---|---|---|
+| `pnpm llm:check` | free | `GET /v1/models`, then lists each routed model as present or missing. Exit 0 = routes verified, 2 = a model is missing, 1 = cannot connect (reason `tls`, `connect`, `timeout`, `auth`, `rate_limited`, `http` or `config`, with the next step) |
+| `pnpm llm:try "Reply with exactly: pong"` | about $0.00001 | One completion through the full client (route, input guard, budget reservation, settlement). Options: `--task <task>`, `--max-tokens <n>`, `--system "<text>"`. Prints model, finish reason, tokens, cost and latency |
+
+With `direct`, the server runs the same free check in the background after it starts (retrying every `LLM_DISCOVERY_RETRY_SEC`) and `GET /api/meta` reports `routesVerified`. The server refuses `direct` on `local` when `LLM_CA_BUNDLE` is the VM's mounted gateway CA path.
 
 ## 4. Everyday commands
 
-Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run …`) or after `source .toolchain/env.sh`. Commands marked *planned* arrive with the slices in [What works today](#7-what-works-today).
+Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run …`) or after `source .toolchain/env.sh`. Commands marked *planned* arrive with the slices in [What works today](#7-what-works-today). The Docker commands need Docker Compose v2 and are not yet verified on a Docker host.
 
 | Task | Command |
 |---|---|
 | Start everything | `./scripts/dev.sh` (or `pnpm dev`) |
-| Check your machine | `pnpm doctor` |
+| Check your machine | `pnpm run doctor` |
 | Format all files | `pnpm format` |
-| Apply new migrations after `git pull` | `pnpm db:migrate` *(planned)* |
-| Start the local database from empty | `pnpm db:reset` *(planned)*; today: stop `dev`, delete `.toolchain/pgdata` and re-run setup |
-| Create a migration after a schema change | `pnpm db:generate` *(planned; one migration per pull request)* |
-| Regenerate committed files | `pnpm openapi:gen && pnpm bundles:manifest && pnpm samples:build && pnpm docs:gen` *(planned)* |
+| Apply new migrations after `git pull` | `pnpm db:migrate` |
+| See which migrations are applied or pending | `pnpm db:status` (exit 0 up to date, 2 pending, 1 drifted) |
+| Start the local database from empty | `pnpm db:reset` (local databases only; deletes local data) |
+| Create a migration after a schema change | `pnpm db:generate` (one migration per pull request) |
+| Check a running server | `./scripts/health-check.sh [base-url]` (Windows: `.\scripts\health-check.ps1 [base-url]`), default `http://localhost:3000` |
+| Check the configuration without starting | `pnpm build`, then `pnpm start --check-config` |
+| Regenerate `docs/openapi.json` | `pnpm openapi:gen` (CI fails when it is stale) |
+| Regenerate other committed files | `pnpm bundles:manifest && pnpm samples:build && pnpm docs:gen` *(planned)* |
 | New AI fixture skeleton | `pnpm fixtures:new <task> <scenarioId>` *(planned)* |
 | Preview the documentation site | `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`, then open http://127.0.0.1:8080/ |
-| The whole stack in containers | `docker compose … up --build` *(planned with [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04))* |
+| Production build without Docker | `pnpm build && pnpm start`: the built server on http://localhost:3000 serves the web app too; the embedded database is started and stopped with it |
+| PostgreSQL only, in Docker | `pnpm db:up` / `pnpm db:down` ([2.4](#24-use-your-own-postgresql-or-docker-instead)) |
+| The whole stack in containers (personal laptop) | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build -d`, then `./scripts/health-check.sh`; stop with the same command and `down`. Needs the Docker section of `.env` filled |
+| Smoke-test the image like CI | `docker build -f infra/Dockerfile -t systemcraft:local . && bash infra/smoke.sh systemcraft:local` |
 
 ## 5. Running tests
 
 Before every pull request, run what CI runs:
 
 ```sh
-pnpm lint && pnpm typecheck && pnpm lint:layers && pnpm test && pnpm build
+pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, generated files; then the build
 ```
 
 | Command | What it runs |
@@ -207,37 +219,106 @@ pnpm lint && pnpm typecheck && pnpm lint:layers && pnpm test && pnpm build
 | `pnpm test:golden` *(planned)* | The engine's golden cases (T-01) |
 | `pnpm test:property` *(planned)* | Property tests (T-03, T-07, T-26) |
 | `pnpm test:e2e` *(planned)* | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium` (browsers go to `.toolchain/ms-playwright`); run `pnpm build` first and stop `pnpm dev` |
-| `pnpm contracts` *(planned)* | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) |
+| `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) built so far: check 13, the migrations against the §9 DDL. The others arrive with their sections |
+| `pnpm ci:generated` | Fails when `docs/openapi.json` or the migrations are stale |
+| `pnpm ci:audit` | `pnpm audit --prod --audit-level high` |
 
-Database tests will use the same embedded database (or `DATABASE_URL`). The full CI stage list is in [REPO §8](./implementation/REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2).
+Database tests start the embedded database for the run (or use `TEST_DATABASE_URL`) and create a throwaway database per test file. The full CI stage list is in [REPO §8](./implementation/REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2).
 
 ## 6. Run on the Crest VM
 
-On the VM, always use **Docker Compose**, never the laptop scripts: the same image as CI and the preview, with health checks, restarts and backups. The full step-by-step runbook (prerequisites, env files, CA bundle, host mapping, first start, update, roll back) is [Set up the Crest VM](./implementation/modules/01-platform-and-operations.md#set-up-the-crest-vm). With [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) it becomes one command per operation:
+On the company VM, always use **Docker Compose** through `scripts/vm.sh`, never the laptop scripts: the same image as CI, with health checks, restarts and backups. Two Compose projects share the VM ([module 01 build status](./implementation/modules/01-platform-and-operations.md#build-status)):
 
-| Task | Command |
-|---|---|
-| First start (after the env files and CA bundle are in place) | `./scripts/vm.sh up` |
-| Deploy a new image | `./scripts/vm.sh update <image>` |
-| Go back to the previous image | `./scripts/vm.sh rollback` |
-| Health and versions | `./scripts/vm.sh status` |
-| Logs | `./scripts/vm.sh logs [service]` |
+| Project | Purpose | AI | Port | Files |
+|---|---|---|---|---|
+| `preview` (`systemcraft-preview`) | The team's protected preview; every candidate image runs here first | Simulated (fixture) | 8080 | `/srv/systemcraft/preview/` |
+| `t1` (`systemcraft`) | The Crest deployment the judges use | Live, through the Crest gateway | 80 | `/srv/systemcraft/t1/` |
+
+> **Not yet run on a VM.** The scripts and Compose files are validated statically; the first real run should follow the steps below and report the result in the pull request.
+
+**Needs on the VM:** Linux, Docker Engine with the Compose v2 plugin, Git, `curl`, a user in the `docker` group, and access to GitHub, `registry.npmjs.org` and Docker Hub. Plain HTTP inside the VPN until the organisers approve a host name and certificate.
+
+**First time (preview):**
+
+```sh
+sudo mkdir -p /srv/systemcraft && sudo chown "$USER" /srv/systemcraft
+git clone https://github.com/meet-sukhadiya-142/systemcraft.git /srv/systemcraft/src
+cd /srv/systemcraft/src
+scripts/vm.sh preview init           # folders, compose.env and app.env with generated secrets (mode 600)
+scripts/vm.sh preview update main    # build main, smoke-test the image, migrate, start, health check
+```
+
+Open `http://<vm-address>:8080` and sign in with `APP_ACCESS_CODE` from `/srv/systemcraft/preview/app.env` (read it on the VM; never paste it into chat or tickets).
+
+**T1** (once the organisers' details are in the team password manager):
+
+```sh
+scripts/vm.sh t1 init                # then, with an editor: the LLM_* values in t1/app.env, GATEWAY_* in
+                                     # t1/compose.env, and the CA bundle at t1/secrets/gateway-ca.pem (chmod 644)
+scripts/vm.sh t1 promote             # the exact image the preview runs; never rebuilt
+```
 
 The first promotion of a release to T1 follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the budget ledger must be opened between migrating and starting the app.
 
+**Every day:**
+
+| Task | Command |
+|---|---|
+| Deploy a branch, tag or commit to the preview | `scripts/vm.sh preview update <ref>` (backs up first, then builds, smoke-tests, migrates and swaps) |
+| Deploy the preview's image to T1 | `scripts/vm.sh t1 promote` |
+| Health, containers and image | `scripts/vm.sh <env> status` (runs `scripts/health-check.sh` against the project's port) |
+| Logs | `scripts/vm.sh <env> logs [app\|db\|migrate\|caddy]` |
+| Back up now | `scripts/vm.sh <env> backup` (a checked `pg_dump` into `/srv/systemcraft/<env>/backups`, mode 600, kept 7 days) |
+| Go back to the previous image | `scripts/vm.sh <env> rollback` (migrations are not rolled back; see restore below) |
+| Validate the env files | `scripts/vm.sh <env> config` |
+| Stop / start again | `scripts/vm.sh <env> down` (data kept) / `scripts/vm.sh <env> start` |
+| Only build and smoke-test an image | `scripts/vm.sh build <ref>` |
+
+**Nightly backups.** Add to the deploy user's crontab (`crontab -e`):
+
+```text
+30 2 * * * /srv/systemcraft/src/scripts/vm.sh t1 backup >> /srv/systemcraft/t1/backups/cron.log 2>&1
+```
+
+**Restore a backup** (replaces the project's data with the dump):
+
+```sh
+N=t1; P=systemcraft                    # preview: N=preview; P=systemcraft-preview
+E=/srv/systemcraft/$N
+DC="docker compose -p $P --env-file $E/compose.env -f $E/infra/docker-compose.yml -f $E/infra/docker-compose.$N.yml"
+scripts/vm.sh $N backup                # keep a dump of the current state first
+$DC stop app caddy
+$DC exec -T db pg_restore -U postgres -d systemcraft --clean --if-exists < "$E/backups/systemcraft-<time>.dump"
+scripts/vm.sh $N start
+```
+
+The full runbook (host layout, the manual Compose commands, troubleshooting) is [Set up the Crest VM](./implementation/modules/01-platform-and-operations.md#set-up-the-crest-vm).
+
 ## 7. What works today
 
-| Works now | Arrives with |
+| Works now | Where |
 |---|---|
 | The documentation site (section 4) | — |
-| `scripts/setup.*`, `scripts/dev.*`, `scripts/teardown.*`, `pnpm doctor`, the embedded PostgreSQL, `pnpm dev` (server with `/healthz` and `/readyz`, web status page) | [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13) (this skeleton) |
-| `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format` and `test` | — |
-| `db:migrate`, `db:generate`, `db:reset`, `db:up`, `samples:load`, Docker Compose files | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04), [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05) |
-| AI settings in `.env`, the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md) |
-| The other tests and generators in sections 4 and 5 | The slices that add them ([roadmap](./implementation/ROADMAP.md)) |
-| `scripts/vm.sh` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
+| `scripts/setup.*`, `scripts/dev.*`, `scripts/teardown.*`, `pnpm run doctor`, the embedded PostgreSQL, `pnpm dev` and `pnpm start` | [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13) |
+| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 20 tables, `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
+| The server kernel: configuration rules and `--check-config`, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, sign-in with the access code, static web app, `pnpm openapi:gen`, graceful shutdown | [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-11](./implementation/modules/01-platform-and-operations.md#plt-11) |
+| `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `ci:checks`, `ci:generated`, `ci:audit` | [PLT-03](./implementation/modules/01-platform-and-operations.md#plt-03) |
+| `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
+| The AI provider layer: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta` | [LLM-02](./implementation/modules/09-ai-gateway-and-providers.md#llm-02) |
 
-The macOS scripts are verified end to end. The Windows scripts are parse-checked and analysed for PowerShell 5.1 compatibility but have **not yet run on Windows**: report the first Windows run in the pull request. If a command in this guide is missing from `package.json`, it has not been built yet: report the check as not run, never as passing.
+| Written, not yet run | Status |
+|---|---|
+| GitHub Actions `ci.yml` and `setup.yml` (macOS, Ubuntu, Windows) | Runs on the first push |
+| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh` | Validated statically (Compose loader, `caddy adapt`, `bash -n`, the image's build steps run natively); needs a Docker host and the VM |
+| The Windows scripts | Parse-checked and analysed for PowerShell 5.1; the CI setup matrix runs them |
+
+| Arrives with | |
+|---|---|
+| Feature routes (catalog, projects, versions, engine runs) and `samples:load` | Their modules ([roadmap](./implementation/ROADMAP.md)) |
+| AI features (fixtures, prompts, the ledger), the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md) |
+| The other tests and generators in sections 4 and 5 | The slices that add them |
+
+The macOS laptop path is verified end to end. Report the first Windows, Docker and VM runs in the pull request. If a command in this guide is missing from `package.json`, it has not been built yet: report the check as not run, never as passing.
 
 ## 8. Rules for developers
 
@@ -251,7 +332,7 @@ The macOS scripts are verified end to end. The Windows scripts are parse-checked
 
 ## 9. Troubleshooting
 
-Run `pnpm doctor` first: it names the problem and its fix.
+Run `pnpm run doctor` first: it names the problem and its fix.
 
 | Problem | Fix |
 |---|---|
@@ -263,12 +344,16 @@ Run `pnpm doctor` first: it names the problem and its fix.
 | `/readyz` says the database is unreachable | Is `dev` running the embedded database (see its first lines)? If you set `DATABASE_URL`, check that server is up |
 | Port 3000, 5173 or 5432 is in use | The doctor names it. Stop the other process; for the embedded database you may set `EMBEDDED_PG_PORT` in `.env` |
 | A process keeps running after `Ctrl+C` | Press `Ctrl+C` again to force; `./scripts/teardown.sh` also stops a leftover embedded PostgreSQL |
-| `/readyz` says `migrations pending` *(once migrations exist)* | `pnpm db:migrate` |
-| You want a clean database | Stop `dev`, delete `.toolchain/pgdata` and re-run setup (later: `pnpm db:reset`); this deletes local data |
+| `/readyz` says `migrations pending` | `pnpm db:migrate` (on the VM, `scripts/vm.sh <env> update` or `start` migrates) |
+| `/readyz` says `migrations drifted` | A committed migration changed after it was applied. Restore the file from `main`; on a local database only, `pnpm db:reset` |
+| You want a clean database | `pnpm db:reset` (deletes local data), or stop `dev`, delete `.toolchain/pgdata` and re-run setup |
 | AI calls fail with a certificate error | Set `LLM_CA_BUNDLE` to your company root (laptop) or the Crest CA bundle (VM) |
-| OpenAI returns `Unsupported parameter: 'max_tokens'` | Set `LLM_TOKEN_PARAM=max_completion_tokens` |
-| Crest gateway: `key not allowed to access model` | Use the `Hack-C-` model names in `LLM_MODEL_ROUTES` |
+| OpenAI returns `Unsupported parameter: 'max_tokens'` | Set `LLM_PRESET=openai` (or `LLM_TOKEN_PARAM=max_completion_tokens`) |
+| Crest gateway: `key not allowed to access model` | Use `LLM_PRESET=crest` and only `Hack-C-` names in any `LLM_MODEL_ROUTES` override; `pnpm llm:check` lists what the key may use |
 | Crest gateway: cannot connect | Connect the VPN and check the gateway host mapping on the VM ([SOP](./hackathon2_api_sop.md)) |
+| `health-check` fails | It names the failing check and the next command. On the VM: `scripts/vm.sh <env> logs app` |
+| `vm.sh` says placeholders are left | Fill every `<…>` value in `/srv/systemcraft/<env>/compose.env` and `app.env` with an editor |
+| `docker compose` names a missing variable | The `${VAR:?}` guard names it; add it to `compose.env` |
 | The server refuses to start | It names the broken rule (never the value); fix `.env` per [configuration and startup rules](./implementation/modules/01-platform-and-operations.md#configuration-and-startup-rules) |
 | The docs preview looks old | GitHub Pages publishes only `main`; locally, reload without cache after switching branches. Keep `docs/.nojekyll` |
 | A command in this guide does not exist | See [What works today](#7-what-works-today) |

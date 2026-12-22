@@ -1,32 +1,345 @@
-// Minimal environment parsing for the server skeleton. PLT-05 replaces it with the full Zod rules of
-// Platform §2.5; until then this is still the only place that reads process.env.
-const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
-type LogLevel = (typeof LOG_LEVELS)[number];
+import { existsSync } from 'node:fs';
+import { availableParallelism, hostname } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import {
+  CaBundleError,
+  parseRoutesOverride,
+  PRESET_NAMES,
+  presetDefaults,
+  type PresetName,
+  type ProviderConfig,
+  readCaBundle,
+  type Routes,
+  type TokenParam,
+} from '@systemcraft/llm';
+import { z } from 'zod';
 
-export interface Env {
-  appEnv: string;
-  port: number;
-  host: string;
-  logLevel: LogLevel;
-  databaseUrl: string | undefined;
+// PLT-05 · Platform §1.5 and §2.5: the only place that reads process.env. Each startup rule has a name;
+// a violation reports the rule and the variable, never the value.
+
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+const RETIRED = ['LLM_PROVIDER', 'OPENAI_API_KEY', 'OPENAI_MODEL_ROUTES', 'MODEL_ROUTES'] as const;
+const AI_PROVIDER_VARS = [
+  'LLM_BASE_URL',
+  'LLM_API_KEY',
+  'LLM_API_KEY_DEMO',
+  'LLM_MODEL_ROUTES',
+  'LLM_CA_BUNDLE',
+  'LLM_TOKEN_PARAM',
+] as const;
+/** Where the T1 Compose overlay mounts the Crest CA bundle; never valid on a laptop (P-6). */
+export const GATEWAY_CA_MOUNT = '/run/secrets/gateway-ca.pem';
+
+const int = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+
+const appEnv = z.enum(['local', 'preview', 'crest']);
+
+// Module 09 §1.5. LLM_PRESET picks the provider type's non-secret defaults; explicit LLM_* values override them.
+const llmShape = {
+  LLM_TRANSPORT: z.enum(['fixture', 'direct']).default('fixture'),
+  LLM_PRESET: z.enum(PRESET_NAMES).default('crest'),
+  LLM_BASE_URL: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => new URL(value).pathname === '/' && !value.endsWith('/'), {
+      message: 'must be an HTTPS origin with no path, trailing slash or /v1',
+    })
+    .optional(),
+  LLM_API_KEY: z.string().min(1).optional(),
+  LLM_API_KEY_DEMO: z.string().min(1).optional(),
+  LLM_MODEL_ROUTES: z
+    .string()
+    .refine(
+      (value) => parseRoutesOverride(value) !== null,
+      'must be a JSON object of profiles (fast, design, explain, critic) → {primary, fallback}',
+    )
+    .optional(),
+  LLM_CA_BUNDLE: z.string().min(1).optional(),
+  LLM_TOKEN_PARAM: z.enum(['max_tokens', 'max_completion_tokens']).optional(),
+  LLM_BUDGET_USD: z.literal('10', 'must be exactly 10').optional(),
+  LLM_CHECK_TIMEOUT_SEC: int(2, 30).default(10),
+  LLM_DISCOVERY_RETRY_SEC: int(10, 600).default(60),
+};
+const llmSchema = z.object({ APP_ENV: appEnv, ...llmShape });
+
+const schema = z.object({
+  APP_ENV: appEnv,
+  ROLE: z.enum(['all', 'api', 'worker']).default('all'),
+  PORT: int(1, 65535).default(3000),
+  // Listen address. Default: localhost on local, all interfaces elsewhere; Compose sets 0.0.0.0.
+  HOST: z.string().min(1).optional(),
+  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\/./, 'must be a postgres:// URL'),
+  APP_ACCESS_CODE: z.string().min(8).max(128),
+  JUDGE_ACCESS_CODE: z.string().min(8).max(128).optional(),
+  SESSION_SECRET: z
+    .string()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, 'must be 32 bytes, base64'),
+  HOST_ID: z
+    .string()
+    .regex(/^[a-z][a-z0-9_-]{0,39}$/, 'must be a slug')
+    .optional(),
+  LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
+  ...llmShape,
+  REVIEW_AUTORUN: z.enum(['true', 'false']).default('true'),
+  SHUTDOWN_GRACE_MS: int(1000, 30_000).default(10_000),
+  COMPUTE_THREADS: int(2, 64).optional(),
+  RATE_LIMIT_LOGIN_FAILURES: int(1, 50).default(5),
+  RATE_LIMIT_AI_JOBS: int(1, 30).default(10),
+  RATE_LIMIT_API_PER_MIN: int(60, 1200).default(300),
+  BUILD_SHA: z.string().default('dev'),
+  BUILD_TIME: z.iso.datetime().optional(),
+});
+
+type Raw = z.infer<typeof schema>;
+type LlmRaw = z.infer<typeof llmSchema>;
+
+export interface LlmEnv {
+  transport: LlmRaw['LLM_TRANSPORT'];
+  preset: PresetName;
+  /** The preset's origin unless LLM_BASE_URL is set; undefined for crest without LLM_BASE_URL. */
+  baseUrl: string | undefined;
+  apiKey: string | undefined;
+  apiKeyDemo: string | undefined;
+  routes: Routes;
+  caBundle: string[];
+  tokenParam: TokenParam;
+  budgetUsd: 10 | undefined;
+  checkTimeoutMs: number;
+  discoveryRetryMs: number;
 }
 
-export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const appEnv = source.APP_ENV ?? 'local';
-  const port = Number(source.PORT ?? 3000);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('PORT must be an integer from 1 to 65535.');
+export interface Env {
+  appEnv: Raw['APP_ENV'];
+  role: Raw['ROLE'];
+  port: number;
+  /** Locally only this machine can connect; in a container the port must be reachable. */
+  host: string;
+  databaseUrl: string;
+  accessCode: string;
+  judgeAccessCode: string | undefined;
+  sessionKey: Buffer;
+  hostId: string;
+  logLevel: (typeof LOG_LEVELS)[number];
+  llm: LlmEnv;
+  reviewAutoRun: boolean;
+  shutdownGraceMs: number;
+  computeThreads: number;
+  rateLimits: { loginFailures: number; aiJobs: number; apiPerMin: number };
+  build: { sha: string; builtAt: string };
+  /** Caddy is the only ingress on preview and T1, so the client IP comes from X-Forwarded-For. */
+  trustProxy: boolean;
+}
+
+export interface ConfigProblem {
+  rule: string;
+  variable: string;
+  message: string;
+}
+
+export class ConfigError extends Error {
+  constructor(readonly problems: ConfigProblem[]) {
+    super(problems.map((p) => `[${p.rule}] ${p.variable}: ${p.message}`).join('\n'));
+    this.name = 'ConfigError';
   }
-  const logLevel = (source.LOG_LEVEL ?? 'info') as LogLevel;
-  if (!LOG_LEVELS.includes(logLevel)) {
-    throw new Error(`LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}.`);
+}
+
+const has = (source: NodeJS.ProcessEnv, name: string) => Boolean(source[name]);
+
+type Refuse = (rule: string, variable: string, message: string) => void;
+
+/** The startup rules table of Platform §2.5, applied after the per-variable checks pass. */
+function startupRules(source: NodeJS.ProcessEnv, raw: Raw): ConfigProblem[] {
+  const problems: ConfigProblem[] = [];
+  const refuse: Refuse = (rule, variable, message) => problems.push({ rule, variable, message });
+  const env = raw.APP_ENV;
+
+  if (raw.ROLE !== 'all') {
+    refuse('role-core', 'ROLE', 'only "all" exists in the core release (api/worker: OPS-01)');
   }
+  if (env !== 'crest' && raw.JUDGE_ACCESS_CODE) {
+    refuse('judge-code-crest-only', 'JUDGE_ACCESS_CODE', 'must be absent outside crest');
+  }
+  if (env === 'crest' && !raw.JUDGE_ACCESS_CODE) {
+    refuse('judge-code-required', 'JUDGE_ACCESS_CODE', 'is required on crest');
+  }
+  if (env !== 'local') {
+    for (const name of ['APP_ACCESS_CODE', 'JUDGE_ACCESS_CODE'] as const) {
+      if (raw[name] && raw[name].length < 20) {
+        refuse('access-code-length', name, 'must be at least 20 characters on preview and crest');
+      }
+    }
+  }
+
+  llmRules(source, raw, refuse);
+  return problems;
+}
+
+/** Module 09 §2.3 provider rules; also used by the `llm` command, which needs no database. */
+function llmRules(source: NodeJS.ProcessEnv, raw: LlmRaw, refuse: Refuse): void {
+  const env = raw.APP_ENV;
+  const direct = raw.LLM_TRANSPORT === 'direct';
+
+  for (const name of RETIRED) {
+    if (has(source, name)) refuse('retired-variable', name, 'replaced by LLM_PRESET and LLM_*');
+  }
+  if (source.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+    refuse('tls-verification-on', 'NODE_TLS_REJECT_UNAUTHORIZED', 'never disable TLS checks');
+  }
+  if (env === 'preview') {
+    if (direct) refuse('preview-fixture-only', 'LLM_TRANSPORT', 'preview uses fixture only');
+    for (const name of AI_PROVIDER_VARS) {
+      if (has(source, name)) refuse('preview-no-provider', name, 'must be absent on preview');
+    }
+  }
+  if (env === 'crest' && !direct) {
+    refuse('crest-direct-only', 'LLM_TRANSPORT', 'crest uses direct only');
+  }
+  if (direct) {
+    const required = ['LLM_API_KEY'];
+    // A preset without a public origin (crest) needs LLM_BASE_URL; routes default to the preset's.
+    if (!presetDefaults(raw.LLM_PRESET).baseUrl) required.push('LLM_BASE_URL');
+    if (env === 'crest') required.push('LLM_CA_BUNDLE', 'LLM_BUDGET_USD');
+    for (const name of required) {
+      if (!has(source, name)) refuse('direct-requires', name, `is required with direct on ${env}`);
+    }
+    if (env === 'local' && raw.LLM_API_KEY_DEMO) {
+      refuse('demo-key-crest-only', 'LLM_API_KEY_DEMO', 'must be absent on local');
+    }
+    if (env === 'local' && caFiles(raw.LLM_CA_BUNDLE).includes(GATEWAY_CA_MOUNT)) {
+      refuse('no-crest-key-locally', 'LLM_CA_BUNDLE', 'the Crest gateway is used from T1 only');
+    }
+  } else if (env === 'local') {
+    for (const name of AI_PROVIDER_VARS) {
+      if (has(source, name)) refuse('fixture-no-provider', name, 'must be absent with fixture');
+    }
+  }
+  try {
+    readCaBundle(caFiles(raw.LLM_CA_BUNDLE));
+  } catch (error) {
+    if (!(error instanceof CaBundleError)) throw error;
+    refuse('ca-bundle-readable', 'LLM_CA_BUNDLE', error.message.replace(/^LLM_CA_BUNDLE /, ''));
+  }
+}
+
+// pnpm runs the server and the llm command inside backend/, so a relative path (for example
+// .toolchain/certs/extra-ca.pem) is read from the workspace root, as written in .env.
+function workspaceRoot(): string {
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'pnpm-workspace.yaml'))) return dir;
+    if (dirname(dir) === dir) return process.cwd();
+  }
+}
+
+const caFiles = (value: string | undefined): string[] =>
+  value
+    ? value
+        .split(',')
+        .map((path) => path.trim())
+        .filter(Boolean)
+        .map((path) => (isAbsolute(path) ? path : resolve(workspaceRoot(), path)))
+    : [];
+
+function parse<S extends z.ZodType>(target: S, input: NodeJS.ProcessEnv) {
+  // An empty value in an env file means "not set".
+  const source = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== ''));
+  if (source.APP_ENV === 'spike') {
+    throw new ConfigError([
+      { rule: 'spike-refused', variable: 'APP_ENV', message: 'spike is the probe, not the server' },
+    ]);
+  }
+  const parsed = target.safeParse(source);
+  if (!parsed.success) {
+    throw new ConfigError(
+      parsed.error.issues.map((issue) => ({
+        rule: 'invalid-value',
+        variable: String(issue.path[0] ?? 'environment'),
+        // Zod messages describe the rule (type, range, format); they never echo the value.
+        message: issue.message.endsWith('received undefined') ? 'is required' : issue.message,
+      })),
+    );
+  }
+  return { source, raw: parsed.data as z.infer<S> };
+}
+
+function llmEnv(raw: LlmRaw): LlmEnv {
+  const defaults = presetDefaults(raw.LLM_PRESET, {
+    baseUrl: raw.LLM_BASE_URL,
+    tokenParam: raw.LLM_TOKEN_PARAM,
+    routes: raw.LLM_MODEL_ROUTES ? (parseRoutesOverride(raw.LLM_MODEL_ROUTES) ?? {}) : {},
+  });
   return {
-    appEnv,
-    port,
-    // Locally only this machine can connect; in a container the port must be reachable.
-    host: appEnv === 'local' ? 'localhost' : '0.0.0.0',
-    logLevel,
-    databaseUrl: source.DATABASE_URL || undefined,
+    transport: raw.LLM_TRANSPORT,
+    preset: raw.LLM_PRESET,
+    baseUrl: defaults.baseUrl ?? undefined,
+    apiKey: raw.LLM_API_KEY,
+    apiKeyDemo: raw.LLM_API_KEY_DEMO,
+    routes: defaults.routes,
+    caBundle: caFiles(raw.LLM_CA_BUNDLE),
+    tokenParam: defaults.tokenParam,
+    budgetUsd: raw.LLM_BUDGET_USD ? 10 : undefined,
+    checkTimeoutMs: raw.LLM_CHECK_TIMEOUT_SEC * 1000,
+    discoveryRetryMs: raw.LLM_DISCOVERY_RETRY_SEC * 1000,
+  };
+}
+
+/** The provider configuration for a direct transport; null with fixture. */
+export function providerConfig(llm: LlmEnv): ProviderConfig | null {
+  if (llm.transport !== 'direct' || !llm.baseUrl || !llm.apiKey) return null;
+  return {
+    preset: llm.preset,
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey,
+    tokenParam: llm.tokenParam,
+    routes: llm.routes,
+    caFiles: llm.caBundle,
+    checkTimeoutMs: llm.checkTimeoutMs,
+    requestTimeoutMs: 60_000,
+  };
+}
+
+/** Only APP_ENV and the LLM_* variables, with the provider rules: for the `llm` command. */
+export function readLlmEnv(input: NodeJS.ProcessEnv = process.env): {
+  appEnv: LlmRaw['APP_ENV'];
+  llm: LlmEnv;
+} {
+  const { source, raw } = parse(llmSchema, input);
+  const problems: ConfigProblem[] = [];
+  llmRules(source, raw, (rule, variable, message) => problems.push({ rule, variable, message }));
+  if (problems.length) throw new ConfigError(problems);
+  return { appEnv: raw.APP_ENV, llm: llmEnv(raw) };
+}
+
+/** Parses and checks the environment; throws ConfigError listing every problem at once. */
+export function readEnv(input: NodeJS.ProcessEnv = process.env): Env {
+  const { source, raw } = parse(schema, input);
+  const problems = startupRules(source, raw);
+  if (problems.length) throw new ConfigError(problems);
+
+  return {
+    appEnv: raw.APP_ENV,
+    role: raw.ROLE,
+    port: raw.PORT,
+    host: raw.HOST ?? (raw.APP_ENV === 'local' ? 'localhost' : '0.0.0.0'),
+    databaseUrl: raw.DATABASE_URL,
+    accessCode: raw.APP_ACCESS_CODE,
+    judgeAccessCode: raw.JUDGE_ACCESS_CODE,
+    sessionKey: Buffer.from(raw.SESSION_SECRET, 'base64'),
+    hostId:
+      raw.HOST_ID ??
+      (hostname()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '-') ||
+        'host'),
+    logLevel: raw.LOG_LEVEL ?? (raw.APP_ENV === 'local' ? 'debug' : 'info'),
+    llm: llmEnv(raw),
+    reviewAutoRun: raw.REVIEW_AUTORUN === 'true',
+    shutdownGraceMs: raw.SHUTDOWN_GRACE_MS,
+    computeThreads: raw.COMPUTE_THREADS ?? Math.max(2, availableParallelism() - 1),
+    rateLimits: {
+      loginFailures: raw.RATE_LIMIT_LOGIN_FAILURES,
+      aiJobs: raw.RATE_LIMIT_AI_JOBS,
+      apiPerMin: raw.RATE_LIMIT_API_PER_MIN,
+    },
+    build: { sha: raw.BUILD_SHA, builtAt: raw.BUILD_TIME ?? new Date().toISOString() },
+    trustProxy: raw.APP_ENV !== 'local',
   };
 }

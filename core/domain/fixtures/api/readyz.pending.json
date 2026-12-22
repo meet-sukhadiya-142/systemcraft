@@ -1,0 +1,1 @@
+{ "status": "not ready", "checks": { "db": "ok", "migrations": "pending", "bundles": "ok" } }

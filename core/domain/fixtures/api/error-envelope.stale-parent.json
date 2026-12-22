@@ -1,0 +1,9 @@
+{
+  "code": "E_STALE_PARENT",
+  "message": "Head moved to ver_k2m7abcdefghijkl; reload and replay your edits.",
+  "details": [
+    { "field": "/parentId", "expected": "ver_k2m7abcdefghijkl", "actual": "ver_a41pabcdefghijkl" }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

@@ -72,6 +72,9 @@ step('Local configuration (.env)');
 const secrets = {
   APP_ACCESS_CODE: () => randomBytes(15).toString('base64url'),
   SESSION_SECRET: () => randomBytes(32).toString('base64'),
+  // Hex, so they are safe inside a postgres:// URL.
+  POSTGRES_PASSWORD: () => randomBytes(16).toString('hex'),
+  SYSTEMCRAFT_DB_PASSWORD: () => randomBytes(16).toString('hex'),
 };
 const created = !existsSync(ENV_FILE);
 const source = readFileSync(created ? join(ROOT, '.env.example') : ENV_FILE, 'utf8');
@@ -89,26 +92,37 @@ if (!isWindows) ok('.env is readable by you only (mode 600)');
 
 // 3. Local database: the embedded PostgreSQL unless .env points at another one.
 step('Local database');
-const db = embeddedDb(loadEnv());
+const localEnv = loadEnv();
+const db = embeddedDb(localEnv);
+const { migrateCommand, withDatabase } = await import('./with-db.mjs');
+const migrate = (url) => {
+  const { status, output } = migrateCommand(localEnv, url);
+  if (status !== 0)
+    fail(`Migrations failed: ${output}`, 'See SETUP-GUIDE §9, or run pnpm db:migrate.');
+  ok(`Migrations ${output.replace(/^migrations /, '')}`);
+};
 if (args.has('--skip-db')) {
   info('Skipped (--skip-db)');
-} else if (!db.wanted) {
-  info('DATABASE_URL is set in .env, so that database is used instead of the embedded one');
 } else {
-  info(`Embedded PostgreSQL 16 in ${cyan(db.dir.replace(ROOT, '.'))} on 127.0.0.1:${db.port}`);
+  if (db.wanted) {
+    info(`Embedded PostgreSQL 16 in ${cyan(db.dir.replace(ROOT, '.'))} on 127.0.0.1:${db.port}`);
+  } else {
+    info('DATABASE_URL is set in .env, so that database is used instead of the embedded one');
+  }
   try {
-    const { startEmbeddedDb } = await import('./embedded-db.mjs');
-    const server = await startEmbeddedDb(db);
-    await server.stop();
-    ok(db.initialised ? 'Database already initialised; it starts cleanly' : 'Database initialised');
+    if (db.wanted && !db.initialised) {
+      const { startEmbeddedDb } = await import('./embedded-db.mjs');
+      await (await startEmbeddedDb(db)).stop();
+      ok('Database initialised');
+    }
+    await withDatabase(localEnv, migrate);
   } catch (error) {
-    fail(`Embedded PostgreSQL failed: ${error.message}`, 'Re-run setup, or see SETUP-GUIDE §9.');
+    fail(`Database step failed: ${error.message}`, 'Re-run setup, or see SETUP-GUIDE §9.');
   }
 }
-// Migrations arrive with PLT-04 (`pnpm db:migrate`); there are none to apply yet.
 
 // 4. Check the result.
-step('Health check (pnpm doctor)');
+step('Health check (pnpm run doctor)');
 const healthy = await runDoctor();
 if (!healthy) {
   box('Setup finished with problems', ['Fix the items marked above, then re-run setup.'], 'fail');
@@ -118,6 +132,6 @@ box(`${'Setup complete'} ${dim(`in ${elapsed()}`)}`, [
   `${bold('Start the app ')}   ${cyan(commands.dev)}`,
   `${bold('Web app       ')}   ${cyan('http://localhost:5173')}`,
   `${bold('Server health ')}   ${cyan('http://localhost:3000/healthz')}`,
-  `${bold('Check again   ')}   ${cyan(`${commands.run} pnpm doctor`)}`,
+  `${bold('Check again   ')}   ${cyan(`${commands.run} pnpm run doctor`)}`,
   `${bold('Remove it all ')}   ${cyan(commands.teardown)}`,
 ]);

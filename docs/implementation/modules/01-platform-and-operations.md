@@ -51,7 +51,7 @@ Every module needs a place to put code, a pipeline that keeps `main` deployable,
 | PLT-FR-19 | Document every tunable value this module uses as an env var, platform setting or code constant with a default and bounds (section [1.5](#15-configuration)) | Must | UR-3 |
 | PLT-FR-20 | Set up a new developer machine (macOS, Linux or Windows) with **one command** after cloning: `./scripts/setup.sh` or `.\scripts\setup.ps1`. The command is safe to re-run; it installs the pinned Node and pnpm into the project-local `.toolchain/` (never globally), forces the public npm registry for this project, adds a corporate root certificate when given one, installs dependencies, writes `.env` with generated secrets, prepares and migrates the database, loads the samples and ends by running `pnpm doctor` | Must | User request |
 | PLT-FR-21 | Run locally **without Docker**: when `DATABASE_URL` is not set on `APP_ENV=local`, `pnpm dev` starts an embedded PostgreSQL 16 (real PostgreSQL binaries from the pinned `embedded-postgres` package) with its data in `.toolchain/pgdata`, and stops it on exit. A developer who sets `DATABASE_URL` (their own PostgreSQL 16 or the Compose `db`) uses that instead | Must | User request |
-| PLT-FR-22 | Provide `pnpm doctor`, which checks the machine and prints a fix for every failure: Node and pnpm versions, the npm registry, the corporate certificate, free ports, database reachability and pending migrations, the environment (`--check-config`) and, when AI is configured, the free `GET /v1/models` connection check | Must | User request |
+| PLT-FR-22 | Provide `pnpm run doctor`, which checks the machine and prints a fix for every failure: Node and pnpm versions, the npm registry, the corporate certificate, free ports, database reachability and pending migrations, the environment (`--check-config`) and, when AI is configured, the free `GET /v1/models` connection check | Must | User request |
 | PLT-FR-23 | Wrap the Crest VM operations in `scripts/vm.sh` with the subcommands `up`, `update <image>`, `rollback`, `status` and `logs`, each following the steps of [Set up the Crest VM](#set-up-the-crest-vm) | Should | User request |
 | PLT-FR-24 | Remove everything the setup created with **one command**: `./scripts/teardown.sh` or `.\scripts\teardown.ps1` stops the embedded PostgreSQL and deletes `.toolchain/`, `node_modules`, `dist` and `.turbo` inside the repository only, after confirmation; `.env` is kept unless asked | Should | User request |
 
@@ -147,7 +147,7 @@ The full environment matrix is [REPO-AND-STANDARDS §5](../REPO-AND-STANDARDS.md
 | `SYSTEMCRAFT_DB_PASSWORD` | env var (Compose, secret) | none (required) | ≥ 20 random characters; must match the password in `DATABASE_URL` | The least-privilege `systemcraft` role |
 | `GATEWAY_HOSTNAME` **(UR-2)** | env var (Compose) | absent; required by the T1 overlay | the approved gateway host name from the private invitation | Left side of the `extra_hosts` entry |
 | `GATEWAY_IP` **(UR-2)** | env var (Compose) | absent; required by the T1 overlay | an IP address from the private invitation | Right side of the `extra_hosts` entry |
-| `BACKUP_DIR`, `BACKUP_RETENTION_DAYS` **(UR-3)** | env var (`infra/backup.sh`) | `/srv/systemcraft/backups`, `7` | an existing host directory, mode 700; 1–30 days | Where nightly dumps go and how long they are kept |
+| `BACKUP_DIR`, `BACKUP_RETENTION_DAYS` **(UR-3)** | env var (`infra/backup.sh`) | `/srv/systemcraft/<env>/backups`, `7` | an existing host directory, mode 700; 1–30 days | Where nightly dumps go and how long they are kept |
 
 **Code constants (reviewed in pull requests)**
 
@@ -378,11 +378,13 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 
 One image (`infra/Dockerfile`) runs everywhere; only the env files and the Compose overlay differ (UR-2).
 
+> **As built** ([3.5](#build-status)): the preview runs on the company VM beside T1 (D8), both use one `infra/Caddyfile` (D6) over plain HTTP inside the VPN for now (D7), and `scripts/vm.sh` runs every host command below (D12).
+
 | Environment | `APP_ENV` / AI | Compose files | Ingress | Data |
 |---|---|---|---|---|
 | Local | `local`, `fixture` (or `direct` with the developer's own key) | `docker-compose.yml` + `docker-compose.dev.yml` | none; `127.0.0.1:3000` (profile `app`) and Vite on 5173 | local PostgreSQL, synthetic projects |
-| Preview | `preview`, `fixture` only, "Simulated AI" label | `docker-compose.yml` + `docker-compose.preview.yml` | Caddy, automatic HTTPS | its own database, synthetic data only |
-| Crest VM (T1) | `crest`, `direct` | `docker-compose.yml` + `docker-compose.t1.yml` | Caddy with the organiser-approved certificate (`Caddyfile.t1`) | private PostgreSQL with a named volume |
+| Preview | `preview`, `fixture` only, "Simulated AI" label | `docker-compose.yml` + `docker-compose.preview.yml`, project `systemcraft-preview` | Caddy on port 8080 (`HTTP_PORT`), plain HTTP inside the VPN | its own database, synthetic data only |
+| Crest VM (T1) | `crest`, `direct` | `docker-compose.yml` + `docker-compose.t1.yml`, project `systemcraft` | Caddy on port 80; the organiser-approved certificate through `CADDY_TLS` once approved | private PostgreSQL with a named volume |
 
 **Image** (`infra/Dockerfile`, multi-stage, [REPO §10](../REPO-AND-STANDARDS.md#10-docker-compose-and-caddy)):
 
@@ -397,16 +399,17 @@ One image (`infra/Dockerfile`) runs everywhere; only the env files and the Compo
 |---|---|
 | `infra/docker-compose.yml` (base) | `db` (`postgres:16`, `pg_isready` health check, named volume, `database/init/` mounted as `/docker-entrypoint-initdb.d` to create role `systemcraft` NOSUPERUSER NOCREATEDB NOCREATEROLE owning database `systemcraft`), `migrate` (one-off `node dist/core/migrate.js`), `app` (`ROLE=all`); internal network; **no published ports** |
 | `infra/docker-compose.dev.yml` | Publishes `db` on `127.0.0.1:5432` and `app` on `127.0.0.1:3000`; builds the image locally; `app` and `migrate` under profile `app` |
-| `infra/docker-compose.preview.yml` | `app` and `migrate` use `${IMAGE}`; `env_file: /srv/systemcraft/app.env`; adds `caddy` (`caddy:2` pinned by digest, ports 80/443, `infra/Caddyfile`, `caddy_data` volume, `environment: { SITE_ADDRESS: "${SITE_ADDRESS}" }`); the database on an internal network only |
-| `infra/docker-compose.t1.yml` | As preview, plus: `infra/Caddyfile.t1` and the organiser certificate files mounted read-only; the CA bundle mounted read-only at `/run/secrets/gateway-ca.pem`; `extra_hosts` rendered from `GATEWAY_HOSTNAME` and `GATEWAY_IP`; `restart: unless-stopped` and health checks on every long-running service ([sketch below](#set-up-the-crest-vm)) |
+| `infra/docker-compose.preview.yml` | `app` and `migrate` use `${IMAGE:?}`; `env_file: ${ENV_DIR}/app.env`; adds `caddy` (`caddy:2` pinned by digest, `${HTTP_PORT}:80`, `infra/Caddyfile`, `caddy_data` volume, `SITE_ADDRESS` passed in `environment`); the database on an internal network only; `restart: unless-stopped` |
+| `infra/docker-compose.t1.yml` | As preview, plus: ports 80 and 443, `CADDY_TLS` and `${ENV_DIR}/certs` mounted read-only; the CA bundle mounted read-only at `/run/secrets/gateway-ca.pem`; `extra_hosts` rendered from `GATEWAY_HOSTNAME` and `GATEWAY_IP`; `restart: unless-stopped` and health checks on every long-running service ([sketch below](#set-up-the-crest-vm)) |
 
-- **Interpolation.** Compose interpolates `${…}` only from the file passed with `--env-file`, so every host command runs as `docker compose --env-file /srv/systemcraft/compose.env -f … -f …`. `infra/compose.env.example` lists the keys with placeholders only. `docker compose … config` must show the interpolated values before any deploy.
+- **Interpolation.** Compose interpolates `${…}` only from the file passed with `--env-file`, so every host command runs as `docker compose --env-file /srv/systemcraft/<env>/compose.env -f … -f …` (`vm.sh` does this). `infra/compose.env.example` lists the keys with placeholders only. `docker compose … config` must show the interpolated values before any deploy.
 - **Caddy** reads `{$SITE_ADDRESS}` from its **runtime environment**, so the caddy service passes it explicitly.
 - **Environment changes** need a recreated container (`up -d --force-recreate`), because `docker compose restart` does not reread environment variables.
 
 ```caddyfile
-# infra/Caddyfile (preview: automatic HTTPS for a public DNS name)
+# infra/Caddyfile (preview and T1; CADDY_TLS is empty for plain HTTP)
 {$SITE_ADDRESS} {
+    {$CADDY_TLS}
     @events path_regexp events ^/api/jobs/[^/]+/events$
     handle @events {
         reverse_proxy app:3000 {
@@ -420,29 +423,37 @@ One image (`infra/Dockerfile`) runs everywhere; only the env files and the Compo
 }
 ```
 
-`infra/Caddyfile.t1` is identical except for a `tls <cert-file> <key-file>` line using the certificate the organisers approve (or another approved ingress). Server-sent events are never compressed or buffered.
+On T1, once the organisers approve a host name and certificate, `compose.env` sets `SITE_ADDRESS=<host>` and `CADDY_TLS=tls /certs/<cert-file> /certs/<key-file>`; until then `SITE_ADDRESS=:80` and `CADDY_TLS` stays empty (Caddy rejects `tls` on a bare port). Server-sent events are never compressed or buffered.
 
 <a id="set-up-the-crest-vm"></a>
 ### 2.7 Set up the Crest VM
 
 This is the runbook for the Crest VM (T1). It uses placeholders only: the real gateway host name, IP, key and CA file come from the organisers' private invitation and live only on the host and in the team password manager. The ordered first promotion is [PLT-10](#plt-10); this section is the reusable setup and day-two procedure behind it.
 
-**Host layout** (owned by the deploy user):
+**Host layout** (owned by the deploy user; created by `scripts/vm.sh <env> init`, [3.5](#build-status) D10):
 
 ```text
 /srv/systemcraft/                 mode 700
-  compose.env                     mode 600  IMAGE, SITE_ADDRESS, POSTGRES_PASSWORD, SYSTEMCRAFT_DB_PASSWORD,
-                                            GATEWAY_HOSTNAME, GATEWAY_IP
-  app.env                         mode 600  APP_ENV=crest, LLM_TRANSPORT=direct, the LLM_* set, access codes,
-                                            SESSION_SECRET, DATABASE_URL, LLM_BUDGET_USD=10, HOST_ID
-  infra/                          the committed Compose files, Caddyfile.t1, backup.sh
-  secrets/gateway-ca.pem          mode 644  the organiser's CDSYS-CA-bundle.crt (a public certificate, but never committed)
-  certs/                          mode 700  the approved TLS certificate and key (key mode 600)
-  backups/                        mode 700  nightly dumps, mode 600
-  images/                         image tarballs if no registry is reachable
+  src/                            the git checkout (recommended place); vm.sh builds from the checkout it runs in
+  images.log                      every image built and smoke-tested: tag, image ID, ref, time
+  preview/                        mode 700  the preview project (systemcraft-preview, port 8080)
+    compose.env                   mode 600  IMAGE, PREVIOUS_IMAGE, ENV_DIR, HTTP_PORT, SITE_ADDRESS,
+                                            POSTGRES_PASSWORD, SYSTEMCRAFT_DB_PASSWORD
+    app.env                       mode 600  APP_ENV=preview, LLM_TRANSPORT=fixture, APP_ACCESS_CODE,
+                                            SESSION_SECRET, HOST_ID (no LLM_* and no DATABASE_URL, D11)
+    infra/, database/init/                  copies of the committed files, refreshed on every deploy
+    backups/                      mode 700  dumps, mode 600
+  t1/                             mode 700  the T1 project (systemcraft, port 80)
+    compose.env                   mode 600  as preview, plus GATEWAY_HOSTNAME, GATEWAY_IP, optional
+                                            HTTPS_PORT and CADDY_TLS
+    app.env                       mode 600  APP_ENV=crest, LLM_TRANSPORT=direct, the LLM_* set, access codes,
+                                            SESSION_SECRET, LLM_BUDGET_USD=10, HOST_ID
+    infra/, database/init/, backups/
+    secrets/gateway-ca.pem        mode 644  the organiser's CDSYS-CA-bundle.crt (a public certificate, but never committed)
+    certs/                        mode 700  the approved TLS certificate and key (key mode 600)
 ```
 
-**T1 overlay sketch** (`infra/docker-compose.t1.yml`; placeholders, committed without any real value):
+**T1 overlay sketch** (the original design; the committed `infra/docker-compose.t1.yml` uses `${ENV_DIR}` instead of `/srv/systemcraft` and the shared `./Caddyfile`; placeholders, committed without any real value):
 
 ```yaml
 services:
@@ -490,10 +501,11 @@ services:
 
 `app.env` sets `LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem`. The `${VAR:?}` form makes Compose fail fast when a value is missing. Because `app`'s Compose health check uses `/readyz`, Caddy (and so all traffic) starts only once the database, migrations, bundles and ledger opening are ready; the image's own `HEALTHCHECK` stays on `/healthz` for liveness.
 
-**Steps.** In every command, `DC` is:
+**Steps.** `scripts/vm.sh` runs them: `t1 init` (steps 2–3, secrets generated), `t1 promote` (steps 4–6 and 8 with the image tested on the preview), `t1 status` (step 7's checks), `t1 backup` and `t1 rollback`. The manual form, for the first promotion ([PLT-10](#plt-10)) and for troubleshooting, uses `DC`:
 
 ```bash
-DC="docker compose --env-file /srv/systemcraft/compose.env -f /srv/systemcraft/infra/docker-compose.yml -f /srv/systemcraft/infra/docker-compose.t1.yml"
+E=/srv/systemcraft/t1
+DC="docker compose -p systemcraft --env-file $E/compose.env -f $E/infra/docker-compose.yml -f $E/infra/docker-compose.t1.yml"
 ```
 
 1. **Prerequisites.**
@@ -515,7 +527,7 @@ DC="docker compose --env-file /srv/systemcraft/compose.env -f /srv/systemcraft/i
 7. **Verify.**
    - `$DC ps`: `db`, `app` and `caddy` are `healthy`; `migrate` exited 0.
    - From a team machine over the VPN: `curl -fsS https://<t1-host>/readyz` is ready with `routesVerified: true` (the server checked every routed model against `GET /v1/models`, which costs nothing), and `curl -fsS https://<t1-host>/api/meta` shows the release versions and `aiMode: "live"`.
-   - Install the nightly backup in the deploy user's crontab: `infra/backup.sh` (`pg_dump -Fc` through `$DC exec -T db`, into `BACKUP_DIR`, files `chmod 600`, kept `BACKUP_RETENTION_DAYS`); run it once by hand and check the file.
+   - Install the nightly backup in the deploy user's crontab (`30 2 * * * /srv/systemcraft/src/scripts/vm.sh t1 backup`): `infra/backup.sh` (`pg_dump -Fc` from the `db` container, checked with `pg_restore --list`, into `BACKUP_DIR`, files `chmod 600`, kept `BACKUP_RETENTION_DAYS`); run it once by hand and check the file.
    - `sudo reboot` (if allowed) and confirm every service comes back on its own (`unless-stopped`).
 8. **Update to a new image.**
    - Load and verify the new image as in step 4; keep the previous image (do not prune it).
@@ -643,6 +655,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 1 · implements PLT-FR-01*
 
+> **Status: built.** CODEOWNERS still has placeholders.
+
 - **Goal.** Everyone can clone, install, build and test the same tree, and the layer rules are enforced from the first commit.
 - **Needs.** Nothing.
 - **Build.** The tree in [REPO-AND-STANDARDS](../REPO-AND-STANDARDS.md) §1:
@@ -664,6 +678,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 #### PLT-08 · Module seams: folders, composition roots, schema files and migration order
 
 *Increment 1 · implements PLT-FR-02*
+
+> **Status: built.** Composition roots, `#core/*` and `#modules/*` subpath imports, and the layer tests in `tools/eval/src/repo-rules.test.ts`.
 
 - **Goal.** Every module has its own folders and one registration line per layer, so feature pull requests from different modules never edit the same file.
 - **Needs.** [PLT-01](#plt-01) (the layer-first tree).
@@ -702,6 +718,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 1 · implements PLT-FR-03*
 
+> **Status: skeleton built** ([3.5](#build-status) D2). Each module adds its CONTRACTS §3 section; `contracts-v1` is not tagged yet.
+
 - **Goal.** Every cross-module data shape exists as a Zod schema with types, so modules can build against each other before either is finished.
 - **Needs.** [CONTRACTS](../CONTRACTS.md) §3–§4.
 - **Build.** Transcribe CONTRACTS §3 into `src/schemas/*.ts` with inferred types, plus:
@@ -727,6 +745,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 #### PLT-03 · CI pipeline
 
 *Increment 1 · implements PLT-FR-04*
+
+> **Status: built, not yet run on GitHub.** `.github/workflows/ci.yml` wraps `pnpm ci:checks`, `pnpm ci:audit` and `infra/smoke.sh`; `.github/workflows/setup.yml` runs setup, doctor, the dev server and the health check on macOS, Ubuntu and Windows. The eval-suite jobs and the preview deploy are not built ([3.5](#build-status) D8).
 
 - **Goal.** No broken code can reach `main`.
 - **Needs.** [PLT-01](#plt-01).
@@ -756,6 +776,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 2 · implements PLT-FR-05, PLT-FR-12*
 
+> **Status: built.** All 20 tables in `0000_init.sql`, the migrator (advisory lock, drift check, exit codes 0 / 2 pending / 1 drifted), `database/init/`, `withTestDb()` ([3.5](#build-status) D3) and the `db:*` scripts. The Compose part is checked statically only.
+
 - **Goal.** Every developer runs the same PostgreSQL locally, and migrations are safe to run twice.
 - **Needs.** [PLT-02](#plt-02), [PLT-08](#plt-08) (the table definitions are in CONTRACTS §9).
 - **Build.**
@@ -778,6 +800,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 #### PLT-05 · Fastify skeleton and core routes
 
 *Increment 2 · implements PLT-FR-06–PLT-FR-11, PLT-FR-18, PLT-FR-19*
+
+> **Status: kernel built** ([3.5](#build-status) D1, D4, D5): configuration and `--check-config`, the request pipeline, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, the session stand-in, static SPA, OpenAPI (`pnpm openapi:gen`), the Piscina pool with a `ping` task and the bundle-manifest stub. The routes of §5.3–§5.6 belong to their modules.
 
 - **Goal.** The server starts only with a valid configuration and serves the first end-to-end routes: login, catalog, projects, versions and engine runs.
 - **Needs.** [PLT-02](#plt-02), [PLT-04](#plt-04); the engine's `evaluate` task (stub bundles until the catalog exists).
@@ -827,6 +851,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 2 · implements PLT-FR-17 (Should)*
 
+> **Status: built.** Hooks run in order once; a second signal is ignored; exit `1` names the stuck step. Steps 4 and 5 are hooks that modules 08 and 07 register.
+
 - **Goal.** A redeploy or restart never cuts a save mid-transaction or drops an in-flight request.
 - **Needs.** [PLT-05](#plt-05); the job runner's stop hook from [08](./08-jobs-events-and-tracing.md) when it exists.
 - **Build.** `backend/src/core/lifecycle/shutdown.ts`, wired in `main.ts` for `SIGTERM` and `SIGINT`, running these steps once, in order:
@@ -854,7 +880,7 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 2 · implements PLT-FR-20, PLT-FR-21, PLT-FR-22, PLT-FR-24*
 
-> **Status.** The skeleton part is built: the scripts below, `tools/setup`, the embedded database in `pnpm dev`, `pnpm doctor` without the migration and AI checks, and a minimal server (`/healthz`, `/readyz`) and web status page. Migrations, samples, `db:reset`, `--check-config` and the CI matrix arrive with [PLT-04](#plt-04) and [PLT-05](#plt-05). Verified end to end on macOS; the Windows scripts are parse-checked only.
+> **Status: built except samples and the AI check.** The scripts below, `tools/setup` (now also running the migrations), the embedded database in `pnpm dev`, `pnpm db:reset`, and `pnpm run doctor` with the migration check. `pnpm samples:load` waits for the sample loader, and the AI connection check for module 09. Verified end to end on macOS; the Windows scripts are parse-checked here and run by the CI setup matrix after the first push.
 
 - **Goal.** A new developer goes from `git clone` to a running app with one command on macOS, Linux or Windows, without installing Docker or PostgreSQL.
 - **Needs.** [PLT-01](#plt-01), [PLT-04](#plt-04), [PLT-05](#plt-05) (the migrate command and `--check-config`).
@@ -867,10 +893,10 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
      2. **Corporate certificate.** `SYSTEMCRAFT_EXTRA_CA=<pem>` on the first run copies the root to `.toolchain/certs/extra-ca.pem` and sets it as `NODE_EXTRA_CA_CERTS`, which **adds** it to Node's trusted roots. Automatic discovery in the macOS keychain or the Windows certificate store is not built. Never disable TLS checks.
      3. **Install** with `pnpm install --frozen-lockfile`.
      4. **`.env`.** Copy `.env.example`, generate `SESSION_SECRET` (32 random bytes) and `APP_ACCESS_CODE`, keep `LLM_TRANSPORT=fixture`, and make the file readable by its owner only. An existing `.env` is kept. (A `--with-openai` prompt was considered and not built: developers edit `.env` by hand.) Never write the team's Crest key.
-     5. **Database.** If `DATABASE_URL` is unset, initialise the embedded PostgreSQL in `EMBEDDED_PG_DIR`; otherwise use the given database. *Planned:* the least-privilege `systemcraft` role, the migrations, then `pnpm samples:load` (idempotent: an existing sample is left as it is).
-     6. **Doctor.** Run `pnpm doctor` and print the next command: `pnpm dev`, then open `http://localhost:5173`.
-  3. **Embedded database in `pnpm dev`** (`tools/setup/dev.mjs`). On `APP_ENV=local` with no `DATABASE_URL`, `pnpm dev` starts the embedded PostgreSQL on `EMBEDDED_PG_PORT`, sets `DATABASE_URL` for the server process only (Turborepo passes it through with `passThroughEnv`), runs `turbo run dev`, and on `Ctrl+C`, `SIGTERM` or `SIGHUP` stops turbo's whole process group, then the database. A second `Ctrl+C` forces. `embedded-postgres` imports `exit-hook`, whose signal handlers would exit before the children stop; the runner removes them. *Planned:* `pnpm db:reset` deletes `EMBEDDED_PG_DIR` and repeats step 5.
-  4. **`pnpm doctor`** (`tools/setup/doctor.mjs`): the checks of PLT-FR-22, each printed as pass or fail with its fix. It exits non-zero on any failure, so CI and the setup tool can use it.
+     5. **Database.** If `DATABASE_URL` is unset, initialise the embedded PostgreSQL in `EMBEDDED_PG_DIR`; otherwise use the given database. Then the migrations. *Planned:* `pnpm samples:load` (idempotent: an existing sample is left as it is).
+     6. **Doctor.** Run `pnpm run doctor` and print the next command: `pnpm dev`, then open `http://localhost:5173`.
+  3. **Embedded database in `pnpm dev`** (`tools/setup/dev.mjs`). On `APP_ENV=local` with no `DATABASE_URL`, `pnpm dev` starts the embedded PostgreSQL on `EMBEDDED_PG_PORT`, sets `DATABASE_URL` for the server process only (Turborepo passes it through with `passThroughEnv`), runs `turbo run dev`, and on `Ctrl+C`, `SIGTERM` or `SIGHUP` stops turbo's whole process group, then the database. A second `Ctrl+C` forces. `embedded-postgres` imports `exit-hook`, whose signal handlers would exit before the children stop; the runner removes them. `pnpm db:reset` drops every table and re-applies the migrations; it refuses anything but `APP_ENV=local` with a database on this machine.
+  4. **`pnpm run doctor`** (`tools/setup/doctor.mjs`): the checks of PLT-FR-22, each printed as pass or fail with its fix. It exits non-zero on any failure, so CI and the setup tool can use it.
 - **Rules.**
   - The embedded database runs only on `APP_ENV=local`; preview and T1 always use the Compose `db` service.
   - The embedded PostgreSQL major version is 16, the same as Compose and CI.
@@ -878,7 +904,7 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
   - The tool prints no secret value, including generated ones (it says where they were written).
 - **Edge cases.** Port 5432 in use → suggest `EMBEDDED_PG_PORT` and stop. No network to the public registry → stop with the registry fix; never fall back to a mirror. Re-running after a partial failure resumes from the failed step.
 - **Tests.**
-  - CI runs the setup tool on `macos-latest`, `ubuntu-latest` and `windows-latest` from a clean checkout, then `pnpm doctor` and one engine run through the API; all three pass.
+  - CI runs the setup tool on `macos-latest`, `ubuntu-latest` and `windows-latest` from a clean checkout, then `pnpm run doctor` and one engine run through the API; all three pass.
   - A second run changes nothing (no new secrets, no new migrations).
   - With `DATABASE_URL` set, no embedded database starts.
 - **Done when.** On a clean macOS and a clean Windows laptop, `git clone` plus one setup command plus `pnpm dev` opens the app at `http://localhost:5173`, and the I1 sample shows PostgreSQL at 80% Warning.
@@ -887,6 +913,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 #### PLT-06 · Protected preview deployment
 
 *Increment 3 · implements PLT-FR-12*
+
+> **Status: image and Compose files built, not yet run on Docker.** The host is the company VM ([3.5](#build-status) D8, D9); updates are `vm.sh preview update <ref>`, not a CI deploy job.
 
 - **Goal.** Every merge to `main` is live on a protected team preview, with simulated AI only.
 - **Needs.** [PLT-03](#plt-03), [PLT-05](#plt-05).
@@ -943,6 +971,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 4 · implements PLT-FR-16*
 
+> **Status: files built, not yet run on Docker** ([3.5](#build-status) D6, D7, D10, D11). The no-real-values scan is `tools/eval/src/no-real-values.test.ts`. The CI `image` job renders the preview and T1 files from placeholder values written at run time and checks that removing `GATEWAY_IP` fails.
+
 - **Goal.** The same image the preview runs starts on the Crest VM with one Compose command, survives reboots, and can be updated and rolled back by following a written procedure.
 - **Needs.** [PLT-04](#plt-04), [PLT-06](#plt-06), [PLT-11](#plt-11); T1 access and the gateway details from [PLT-07](#plt-07) requests 2 and 3.
 - **Build.**
@@ -966,6 +996,8 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 #### PLT-14 · `scripts/vm.sh` for the Crest VM
 
 *Increment 4 · implements PLT-FR-23 (Should)*
+
+> **Status: built, not yet run on a VM** ([3.5](#build-status) D12). See `scripts/vm.sh --help`.
 
 - **Goal.** Every Crest VM operation is one command that runs the documented steps in the right order.
 - **Needs.** [PLT-12](#plt-12).
@@ -1187,6 +1219,30 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
   - PgBouncer in transaction mode once there are more than about six processes. `LISTEN` and pg-boss keep direct connections.
 - **Done when.** Two API processes serve traffic behind Caddy with live collaboration converging across them.
 
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built (Stage 1 foundation):** [PLT-01](#plt-01), [PLT-08](#plt-08), [PLT-02](#plt-02) (skeleton), [PLT-03](#plt-03), [PLT-04](#plt-04), [PLT-05](#plt-05) (kernel), [PLT-11](#plt-11), [PLT-13](#plt-13), plus the Docker and VM files of [PLT-06](#plt-06), [PLT-12](#plt-12) and [PLT-14](#plt-14). Verified on macOS against the embedded PostgreSQL 16 and a native production build (`pnpm build`, the image's build steps, `node dist/main.js` serving `frontend/dist`). The Compose files and the Caddyfile were validated with compose-go and `caddy adapt`; **no Docker host, Windows machine or VM has run them yet**, and CI runs after the first push. **Not built:** feature routes and services (their owning modules), PLT-07, PLT-09, PLT-10 and every OPS slice.
+
+These choices differ from the slice text above. Each was approved with the module 01 plan; the slice text is kept as the original intent.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **Kernel only.** 01 builds the pipeline, health and meta, the access-code session stand-in (`modules/identity`) and the composition root. Catalog, projects, versions and engine-run routes (PLT-05 §5.3–§5.6) are built by their owning modules and registered with one line in `backend/src/modules/index.ts`. | Matches CONTRACTS §5 ownership and CODEOWNERS; keeps 01 off the critical path |
+| D2 | **`core/domain` skeleton.** 01 ships Zod 4, the §4 error registry and `AppError`, ID prefixes, JSON Pointer and code-point text helpers, the platform schemas and the fixture parse test. Each module transcribes its own CONTRACTS §3 section; `contracts-v1` is tagged when all are in. | Each section needs its consumer's review anyway |
+| D3 | **Test databases, not schemas.** `withTestDb()` creates and drops a database per test file, so the test role needs `CREATEDB`. | Drizzle's generated foreign keys name the `public` schema |
+| D4 | **Readiness, not startup.** An unreachable database makes `/readyz` fail (`db`); the server still starts. Modules add checks through `registerReadinessCheck()`. | The server recovers by itself when PostgreSQL comes back |
+| D5 | `ROLE` accepts `all`, `api` and `worker`, but anything other than `all` is refused until [OPS-01](#ops-01). `HOST` overrides the listen address (default `localhost` on local, `0.0.0.0` elsewhere). While stopping, responses carry `Connection: close`. | Small, explicit seams |
+| D6 | **One `infra/Caddyfile`** for preview and T1: `{$CADDY_TLS}` is empty for plain HTTP or `tls /certs/<cert> /certs/<key>` on T1. No `Caddyfile.t1`. | One file to keep correct |
+| D7 | **Plain HTTP inside the VPN** (`SITE_ADDRESS=:80`) until the organisers approve a host name and certificate; HSTS is sent only over HTTPS. | No approved certificate yet |
+| D8 | **Preview on the company VM**, as a second Compose project (`systemcraft-preview`, port 8080, fixture AI, its own database). No CI deploy job; the preview is updated with `vm.sh preview update <ref>`. | No preview host exists (GD-6) |
+| D9 | **Images are built on the VM** from a git ref (`vm.sh … update <ref>`), smoke-tested, then deployed. T1 only runs an image already tested on the preview (`vm.sh t1 promote`), so the exact-image rule holds without a registry. CI still builds and smoke-tests the image. | No registry needed; the VM reaches npm and Docker Hub |
+| D10 | **Per-environment host directories** `/srv/systemcraft/{preview,t1}/` (each with `compose.env`, `app.env`, `backups/`, a copy of `infra/` and `database/init/`; T1 also `secrets/` and `certs/`), instead of one `app.env`. `BACKUP_DIR` defaults to `/srv/systemcraft/<env>/backups`. | Two projects share one VM |
+| D11 | **`DATABASE_URL` is composed by Compose** from `SYSTEMCRAFT_DB_PASSWORD`, so `app.env` never holds it; database passwords are hex so they need no URL encoding. | One password, one place |
+| D12 | **`vm.sh` commands** are `init`, `update <ref>`, `promote`, `status`, `logs`, `backup`, `rollback`, `config`, `down`, `start` and `build`, instead of `up` and `update <image>`. | Follows D8 and D9 |
+| D13 | `pnpm doctor` is run as **`pnpm run doctor`**, because pnpm 12 has a built-in `doctor` command. | pnpm 12 behaviour |
+| D14 | P-6 and P-7 **adopted**: retired variables and the gateway CA path on `local` are refused; `scripts/health-check.sh` / `.ps1` replace the proposed `infra/status.sh`. | Small and useful |
+
 ## 4. Testing
 
 - **CI gates owned here** ([PLT-03](#plt-03)): lint and Prettier, type-check, layer rules, unit tests with PostgreSQL, the contracts job (CONTRACTS §10, including check 9 for task schemas and check 13 comparing migrations with the §9 DDL), stale generated files (`docs/openapi.json`, `backend/bundles.manifest.json`), `pnpm audit` (blocking on release tags) and the image smoke test.
@@ -1234,5 +1290,5 @@ These are **not yet decisions**. Each changes behaviour, so it needs approval an
 | **P-3** | **One-command local start:** `pnpm dev` starts PostgreSQL, migrates, and runs the server and Vite together. | Every developer should be running in minutes, the same way. | Small: one root script |
 | **P-4** | **Shorter organiser request (PLT-07 item 3).** Ask only for the URL, key, host mapping, CA bundle, budget confirmation and rates; drop the per-header questions. | The header details only matter for the advanced spend accounting, and P-1 makes the release independent of them. | None |
 | **P-5** | **Align the source documents with the single `LLM_*` set and the UR-2/UR-3 variables.** Update ARCHITECTURE §10.2 and §4.7, REPO-AND-STANDARDS §5 (replace `MODEL_ROUTES` and `NODE_EXTRA_CA_CERTS` rows, add `LLM_MODEL_ROUTES`, `LLM_CA_BUNDLE`, `LLM_TOKEN_PARAM`, `SHUTDOWN_GRACE_MS`, `COMPUTE_THREADS`, the three `RATE_LIMIT_*` variables, `GATEWAY_HOSTNAME`, `GATEWAY_IP`, `BACKUP_DIR`, `BACKUP_RETENTION_DAYS`), the SOP summary's placeholder block, and the decision register. Also settle one conflict: REPO §5 and the old LLM guide key model routes **by task** (`extract`, `topology`, …), while UR-1 keys `LLM_MODEL_ROUTES` **by task profile** (`fast`, `design`, `explain`, `critic`); this guide follows UR-1. | This guide follows the user-approved requirements, but higher-ranked sources still describe the old variables, and the sources-of-truth order would let them win. | Small: documentation only |
-| **P-6** | **Guard against the team key on `local`.** With one `LLM_*` set, the server can no longer tell "Crest" from "OpenAI" by a provider name, so the old rule "`LLM_PROVIDER=crest` is refused on local" has no direct equivalent. Option: on `local`, refuse `direct` when `LLM_BASE_URL` resolves to a private address or when `LLM_CA_BUNDLE` is the mounted gateway CA path; also refuse the retired variables (`LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES`, `MODEL_ROUTES`) everywhere with a message naming their replacement, so a stale env file fails fast. | Keeps the ARCHITECTURE §4.7 rule that local never routes to Crest (one shared $10 budget) without committing the gateway host name. | Small: two startup checks and their tests |
-| **P-7** | **Show the T1 stack's health in `T1-CUTOVER.md` automatically.** A tiny `infra/status.sh` that prints `docker compose ps`, the image ID, `/readyz` and `/api/meta` (no secrets) for the record and for demo-day checks. | Turns the verify steps of [Set up the Crest VM](#set-up-the-crest-vm) into one repeatable command; fewer mistakes under time pressure in front of judges. | Small: one script |
+| **P-6** | **Guard against the team key on `local`.** With one `LLM_*` set, the server can no longer tell "Crest" from "OpenAI" by a provider name, so the old rule "`LLM_PROVIDER=crest` is refused on local" has no direct equivalent. Option: on `local`, refuse `direct` when `LLM_BASE_URL` resolves to a private address or when `LLM_CA_BUNDLE` is the mounted gateway CA path; also refuse the retired variables (`LLM_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL_ROUTES`, `MODEL_ROUTES`) everywhere with a message naming their replacement, so a stale env file fails fast. | Keeps the ARCHITECTURE §4.7 rule that local never routes to Crest (one shared $10 budget) without committing the gateway host name. **Adopted** without the DNS lookup ([3.5](#build-status) D14). | Small: two startup checks and their tests |
+| **P-7** | **Adopted** as `scripts/health-check.sh` / `.ps1` and `vm.sh <env> status` ([3.5](#build-status) D14). **Show the T1 stack's health in `T1-CUTOVER.md` automatically.** A tiny `infra/status.sh` that prints `docker compose ps`, the image ID, `/readyz` and `/api/meta` (no secrets) for the record and for demo-day checks. | Turns the verify steps of [Set up the Crest VM](#set-up-the-crest-vm) into one repeatable command; fewer mistakes under time pressure in front of judges. | Small: one script |
