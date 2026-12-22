@@ -13,3 +13,9 @@ registry: https://registry.npmjs.org/
 # esbuild's postinstall only verifies its binary, which ships as an optional dependency
 allowBuilds:
   esbuild: false
+  # embedded-postgres (local database without Docker) restores the symlinks of its PostgreSQL libraries
+  '@embedded-postgres/darwin-arm64': true
+  '@embedded-postgres/darwin-x64': true
+  '@embedded-postgres/linux-arm64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/windows-x64': true

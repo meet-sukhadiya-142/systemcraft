@@ -133,15 +133,15 @@ The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, 
 | File | Content |
 |---|---|
 | `package.json` | `"private": true`, `"type": "module"`, `"packageManager": "pnpm@12.30.1"`, `"engines": { "node": "26" }` (the Active LTS major [GD-1]); scripts below |
-| `pnpm-workspace.yaml` | `packages: [frontend, backend, database, ai/llm, ai/pipelines, core/*, tools/*]` and `registry: https://registry.npmjs.org/` (see **Registry** below); `allowBuilds` records which dependency install scripts may run (`esbuild: false`: its binary ships as an optional dependency) |
+| `pnpm-workspace.yaml` | `packages: [frontend, backend, database, ai/llm, ai/pipelines, core/*, tools/*]` and `registry: https://registry.npmjs.org/` (see **Registry** below); `allowBuilds` records which dependency install scripts may run (`esbuild: false`: its binary ships as an optional dependency; `@embedded-postgres/<platform>: true`: restores the symlinks of the PostgreSQL libraries). pnpm 12 fails the install on an unlisted install script, and refuses versions younger than its minimum release age: pin an older version rather than adding a `minimumReleaseAgeExclude` entry (this is why `vite` is pinned) |
 | `vitest.config.ts` | One Vitest project per workspace package, named after the package (for example `@systemcraft/web` for `frontend/`), so `pnpm --filter @systemcraft/<package> test` runs one package. Replaces `vitest.workspace.ts`, which current Vitest no longer reads. Package scripts pass `--passWithNoTests`; the root run fails when there are no tests at all |
-| `turbo.json` | Tasks `build` (dependsOn `^build`, outputs `dist/**`), `typecheck`, `lint`, `test`, `dev` (persistent, no cache); `globalDependencies: ["tsconfig.base.json"]`, so a change to the base config invalidates every cached result instead of replaying a stale pass |
+| `turbo.json` | Tasks `build` (dependsOn `^build`, outputs `dist/**`), `typecheck`, `lint`, `test`, `dev` (persistent, no cache, `passThroughEnv: ["DATABASE_URL"]`, because Turborepo's strict environment mode would drop the URL that `pnpm dev` sets for the embedded database); `globalDependencies: ["tsconfig.base.json"]`, so a change to the base config invalidates every cached result instead of replaying a stale pass |
 | `tsconfig.base.json` | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`, `target ES2022`, `module`/`moduleResolution` `NodeNext` (`frontend` overrides to `Bundler`) |
-| Imports inside an app | `frontend`: the `@/` alias for `frontend/src/` (`paths` in `frontend/tsconfig.json` and `resolve.alias` in Vite). `backend`: Node subpath imports `#core/*` and `#modules/*` in `backend/package.json` (`imports`), which `tsx`, `tsup` and TypeScript all resolve. A module is imported only through its `index.ts` (§3) |
+| Imports inside an app | `frontend`: the `@/` alias for `frontend/src/` (`paths` in `frontend/tsconfig.json` and `resolve.alias` in Vite). dependency-cruiser cannot resolve this alias, so a file that `lint:layers` must follow (for example `src/main.tsx`) uses a relative import. `backend`: Node subpath imports `#core/*` and `#modules/*` in `backend/package.json` (`imports`), which `tsx`, `tsup` and TypeScript all resolve. A module is imported only through its `index.ts` (§3) |
 | Package `exports` | Internal packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`): Vite compiles them for the web; `tsx` runs them in development; `tsup` bundles them into the server and tool outputs |
 | `backend/tsup.config.ts` | Entries `src/main.ts`, `src/core/compute/worker.ts`, `src/core/migrate.ts` (runs the `@systemcraft/db` migrator), `src/modules/jobs/ledger-opening.ts`; `noExternal: [/^@systemcraft\//]`; copies `database/migrations/` and data bundles into `dist/` |
 | `database/drizzle.config.ts` | Schema `src/schema/index.ts`, output `migrations/`, dialect PostgreSQL; `pnpm db:generate` and `pnpm db:migrate` run it through `pnpm --filter @systemcraft/db` |
-| `frontend/vite.config.ts` | Dev server on 5173 with `server.proxy: { '/api': 'http://localhost:3000' }` (SSE passes through); `resolve.alias` `@` → `src`; worker format `es` |
+| `frontend/vite.config.ts` | Dev server on 5173 (`strictPort`) with `server.proxy` sending `/api`, `/healthz` and `/readyz` to `http://localhost:3000` (SSE passes through); `resolve.alias` `@` → `src`; worker format `es` |
 
 **Registry: public npm only.** Every package is installed from `https://registry.npmjs.org/`, on every machine. Windows laptops, CI and Docker builds cannot reach a corporate mirror, so nothing may depend on one.
 
@@ -151,13 +151,14 @@ The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, 
 - `pnpm-lock.yaml` and every change are searched for the mirror's host name before a merge: there must be no match, and any URL in the lockfile must be on `registry.npmjs.org`.
 - If the public registry is unreachable or reports a certificate error, stop and tell the team. Never fall back to a mirror, disable `strict-ssl` or set `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 
-**Project-local toolchain (optional).** A machine where global installs are not allowed keeps the pinned Node and pnpm in `.toolchain/` at the repository root (git-ignored and Docker-ignored; deleting it removes everything). A `.toolchain/env.sh` that every command sources sets `PATH`, the npm, pnpm and Playwright caches and the registry variables above. ESLint, Prettier, TypeScript, Vitest, Turborepo and dependency-cruiser ignore it.
+**Project-local toolchain (the default on laptops).** `scripts/setup.sh` and `scripts/setup.ps1` always install the pinned Node and pnpm into `.toolchain/` at the repository root, even when nvm or a system Node exists ([PLT-13](./modules/01-platform-and-operations.md#plt-13)). The folder is git-ignored and Docker-ignored and also holds the npm and pnpm caches, the pnpm store, the Playwright browsers, an optional corporate root (`certs/extra-ca.pem`) and the embedded database (`pgdata/`); `scripts/teardown.*` deletes it. `.toolchain/env.sh` (`env.ps1` on Windows) sets `PATH`, those caches and the registry variables above for one shell; `scripts/dev.* --run <command>` uses it for one command. ESLint, Prettier, TypeScript, Vitest, Turborepo and dependency-cruiser ignore it. CI and Docker install Node and pnpm their own way (§7, §10).
 
-**Root scripts** (all run through Turborepo where it applies). Only `build`, `typecheck`, `lint`, `lint:layers`, `format` and `test` exist in the scaffold; the others arrive with their slices:
+**Root scripts** (all run through Turborepo where it applies). `dev`, `doctor`, `build`, `typecheck`, `lint`, `lint:layers`, `format` and `test` exist; the others arrive with their slices:
 
 | Script | Does |
 |---|---|
-| `pnpm dev` | Web (Vite, 5173) and server (`tsx watch`, 3000) together; needs `pnpm db:up` first |
+| `pnpm dev` | `tools/setup/dev.mjs`: starts the embedded PostgreSQL when `DATABASE_URL` is unset ([PLT-13](./modules/01-platform-and-operations.md#plt-13)), then web (Vite, 5173) and server (`tsx watch`, 3000) through `turbo run dev`; `Ctrl+C` stops all of them |
+| `pnpm doctor` | `tools/setup/doctor.mjs`: checks the toolchain, `.env`, the database and the ports, with a fix for each failure; exits non-zero on any failure |
 | `pnpm db:up` / `pnpm db:down` | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d db` / `down` |
 | `pnpm db:generate` / `pnpm db:migrate` | `drizzle-kit generate` / apply migrations, both in `database/` [GD-19] |
 | `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm lint:layers`, `pnpm format` | Build; `tsc --noEmit` per package; ESLint + Prettier check; dependency-cruiser; Prettier write |
@@ -315,26 +316,25 @@ Work is organised by module; the full rules, with examples, are in [modules/READ
 <a id="7-local-development-setup-after-e4-d1-01"></a>
 ## 7. Local development setup (after the platform slices)
 
-Planned: `pnpm db:up`, `pnpm db:migrate` and `pnpm dev` arrive with [PLT-04](./modules/01-platform-and-operations.md#plt-04) and [PLT-05](./modules/01-platform-and-operations.md#plt-05); until then only the scaffold scripts of §2 run.
+Laptops use the setup scripts ([SETUP-GUIDE §2](../SETUP-GUIDE.md#2-quick-start), [PLT-13](./modules/01-platform-and-operations.md#plt-13)): no Docker, no global installs, no admin rights. `pnpm db:*`, migrations and samples arrive with [PLT-04](./modules/01-platform-and-operations.md#plt-04) and [PLT-05](./modules/01-platform-and-operations.md#plt-05).
 
 ```bash
-# Prerequisites: Git, Docker with Compose v2, nvm (or the pinned Node LTS installed directly)
+# Prerequisites: Git, and bash (macOS, Linux, WSL2) or PowerShell 5.1/7 (Windows)
 git clone <repository-url> systemcraft && cd systemcraft
-nvm install && nvm use                 # reads .nvmrc [GD-1]
-npm install -g pnpm@<version pinned in package.json "packageManager">   # Node 25+ no longer bundles Corepack (GD-23)
-pnpm install --frozen-lockfile
-cp .env.example .env                   # then fill the local placeholders:
-#   APP_ACCESS_CODE=<any 8+ characters>   SESSION_SECRET=$(openssl rand -base64 32)
-#   POSTGRES_PASSWORD=<local>   SYSTEMCRAFT_DB_PASSWORD=<local>   DATABASE_URL uses the same password
-#   optional live AI with your own key (never the team's Crest key): LLM_TRANSPORT=direct, LLM_BASE_URL,
-#   LLM_API_KEY, LLM_MODEL_ROUTES, LLM_BUDGET_USD=10; for OpenAI LLM_TOKEN_PARAM=max_completion_tokens;
-#   behind a corporate proxy LLM_CA_BUNDLE=<path to the corporate root> (§5)
-pnpm db:up                             # PostgreSQL 16 on 127.0.0.1:5432 (dev override)
-pnpm db:migrate
-pnpm dev                               # web http://localhost:5173 (proxies /api to :3000); server http://localhost:3000
+./scripts/setup.sh                     # Windows: powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+#   Node 26 and pnpm 12.30.1 into .toolchain/, pnpm install --frozen-lockfile, .env with generated secrets
+#   and LLM_TRANSPORT=fixture, the embedded PostgreSQL 16 in .toolchain/pgdata, then pnpm doctor.
+#   Optional live AI with your own key (never the team's Crest key): edit .env per §5.
+./scripts/dev.sh                       # web http://localhost:5173 (proxies /api to :3000); server http://localhost:3000
+./scripts/dev.sh --run pnpm test       # any command with the project toolchain
+./scripts/teardown.sh                  # remove .toolchain/, node_modules and build output (keeps .env)
 ```
 
-CI and the Dockerfile install the same pinned pnpm the same way (`npm install -g pnpm@<pinned>`). None of them relies on Corepack being present. The pinned versions are Node 26 (`.nvmrc`, `engines`) and `pnpm@12.30.1` (`packageManager`).
+A developer who already has Node 26 and pnpm 12.30.1 may skip the scripts: `pnpm install --frozen-lockfile`, copy `.env.example` to `.env` and fill it, then `pnpm dev`. With Docker, set `DATABASE_URL` to a local PostgreSQL 16 container and the embedded database is not started.
+
+CI and the Dockerfile install the pinned pnpm with `npm install -g pnpm@<pinned>`. None of them relies on Corepack being present. The pinned versions are Node 26 (`.nvmrc`, `engines`) and `pnpm@12.30.1` (`packageManager`).
+
+Planned commands (once their slices land):
 
 | Task | Command |
 |---|---|
