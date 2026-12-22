@@ -648,6 +648,20 @@ ID prefixes for GD-11: `usr_`, `wsp_`, `mbr_`, `inv_`, `ses_`, `aud_`; extended 
   - Personal access tokens for a programmatic API: opaque, hashed, scoped to one workspace, with expiry and revocation (D-36).
 - **Done when.** A user with TOTP on must pass it at sign-in, and a personal access token reaches only its workspace until it expires or is revoked.
 
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**A core subset was delivered early, on the modules 02–04 branch:** sign-up, sign-in, sign-out, database sessions and per-project sharing. Workspaces, guests, judges' one-code path, invitations, audit and every ACC slice are **not built**. The code is in `backend/src/modules/identity` (`accounts.ts`, `password.ts`, `sessions.ts`, `access.ts`, `routes/auth.ts`, `routes/members.ts`), the migration is `database/migrations/0001_accounts.sql`, and the web side is `frontend/src/features/auth` plus the editor's Share dialog. Routes and tables are in CONTRACTS §5.1 and §9.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **Per-project sharing instead of workspaces.** Each project has `project_members` rows with one `owner` and any number of `editor` or `viewer` members. `/` lists **My projects** and **Shared with me**. A non-member gets `404`; a role that is too low gets `403 E_FORBIDDEN_ROLE`. | Gives every person their own projects and simple sharing now; workspaces (D-31) can later own these projects |
+| D2 | **No guest sessions.** `POST /api/session` and the access-code sign-in were removed. `APP_ACCESS_CODE` is now the **sign-up gate** on `preview` and `crest` (`signup.accessCodeRequired` in `/api/meta`); on `local` sign-up is open. `JUDGE_ACCESS_CODE` is still validated but unused. | One sign-in path; judges sign up with the team code until IAM-02 |
+| D3 | **Form fields.** Sign-up takes first name, last name, email and password (10–128 code points, not the email). Login answers `200 Me` (not `204`) so the app has the account without a second request. | The team's onboarding design |
+| D4 | **Sessions.** A `sessions` row (12 h) named by an AES-256-GCM sealed cookie; sign-out and a new sign-in revoke it at once. The cookie is `Secure` only over HTTPS (behind Caddy, from `X-Forwarded-Proto`), so sign-in also works on the plain-HTTP VPN preview. scrypt is N=2^15, r=8, p=3. | Server-side sessions revoke instantly and need no token refresh; no JWT is needed while the only client is the same-origin web app. Personal access tokens stay with [ACC-07](#acc-07) |
+| D5 | **Account existence.** Sign-up answers `409 E_EMAIL_TAKEN`, and sharing with an unknown email answers `404` with "ask them to sign up first", so both reveal whether an address has an account. Sign-in never does. | Clear feedback for a small team; rate limits bound enumeration |
+| D6 | **Older data.** Projects created with the access code have no owner, so no account sees them. Run `pnpm db:reset` on a dev database. | Nothing to migrate outside development |
+
 ## 4. Testing
 
 - **Owns T-25 (hard, CI):** zero cross-tenant reads or writes in the isolation suite ([IAM-06](#iam-06)); extended by M-01 in the extended release to every new route, stream and table ([PLATFORM §17.4](../../PLATFORM-ARCHITECTURE.md#174-m1-targets)).

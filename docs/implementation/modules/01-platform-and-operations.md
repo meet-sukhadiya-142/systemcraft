@@ -133,7 +133,7 @@ The full environment matrix is [REPO-AND-STANDARDS §5](../REPO-AND-STANDARDS.md
 | `LLM_BUDGET_USD` | env var | absent | exactly `10` if set; required whenever `LLM_TRANSPORT=direct` (always on `crest`) | Hard cap enforced by the ledger ([08](./08-jobs-events-and-tracing.md)) |
 | `SHUTDOWN_GRACE_MS` **(UR-3)** | env var | `10000` | 1,000–30,000 | Time in-flight requests get to finish after `SIGTERM` (PLT-11). Compose `stop_grace_period` must exceed it by at least 5 s |
 | `COMPUTE_THREADS` **(UR-3)** | env var | `max(2, os.availableParallelism() − 1)` | 2–64 | Piscina pool size |
-| `RATE_LIMIT_LOGIN_FAILURES` **(UR-3)** | env var | `5` per IP per 10 minutes | 1–50 | Failed `POST /api/session` before `429 E_RATE_LIMITED` |
+| `RATE_LIMIT_LOGIN_FAILURES` **(UR-3)** | env var | `5` per IP per 10 minutes | 1–50 | Failed sign-ins per IP or per email, and wrong sign-up access codes per IP (originally `POST /api/session`), before `429 E_RATE_LIMITED` |
 | `RATE_LIMIT_AI_JOBS` **(UR-3)** | env var | `10` per 10 minutes per session and per IP | 1–30 | AI job creation limit (ARCHITECTURE §12.1) |
 | `RATE_LIMIT_API_PER_MIN` **(UR-3)** | env var | `300` per session | 60–1,200 | General API limit |
 
@@ -319,7 +319,7 @@ Set `trustProxy: true` only when `APP_ENV` is `preview` or `crest`, where Caddy 
 
 | Limit | Rule | Implementation |
 |---|---|---|
-| Login | 5 failed `POST /api/session` per IP per 10 minutes → `429 E_RATE_LIMITED` with `Retry-After` | Custom failure counter in `backend/src/core/security/rate-limit.ts` (successes don't count); `RATE_LIMIT_LOGIN_FAILURES` |
+| Login | 5 failed sign-ins per IP or per email (originally `POST /api/session`, per IP) per 10 minutes → `429 E_RATE_LIMITED` with `Retry-After` | Custom failure counter in `backend/src/core/security/rate-limit.ts` (successes don't count); `RATE_LIMIT_LOGIN_FAILURES` |
 | AI job creation | 10 per 10 minutes per session **and** per IP (ARCHITECTURE §12.1) | Custom sliding window keyed `s:<sid>` and `ip:<addr>`; both must pass; `RATE_LIMIT_AI_JOBS` |
 | General API | 300 requests per minute per session, excluding event streams and health checks | `@fastify/rate-limit` keyed by `sid`; `RATE_LIMIT_API_PER_MIN` |
 | Concurrency | At most 2 AI jobs and 4 `alternatives` jobs running per process (ARCHITECTURE §7.4) | Worker concurrency of the two queues ([08: job system](./08-jobs-events-and-tracing.md#job-system)) |
@@ -1222,13 +1222,13 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built (Stage 1 foundation):** [PLT-01](#plt-01), [PLT-08](#plt-08), [PLT-02](#plt-02) (skeleton), [PLT-03](#plt-03), [PLT-04](#plt-04), [PLT-05](#plt-05) (kernel), [PLT-11](#plt-11), [PLT-13](#plt-13), plus the Docker and VM files of [PLT-06](#plt-06), [PLT-12](#plt-12) and [PLT-14](#plt-14). Verified on macOS against the embedded PostgreSQL 16 and a native production build (`pnpm build`, the image's build steps, `node dist/main.js` serving `frontend/dist`). The Compose files and the Caddyfile were validated with compose-go and `caddy adapt`; **no Docker host, Windows machine or VM has run them yet**, and CI runs after the first push. **Not built:** feature routes and services (their owning modules), PLT-07, PLT-09, PLT-10 and every OPS slice.
+**Built (Stage 1 foundation):** [PLT-01](#plt-01), [PLT-08](#plt-08), [PLT-02](#plt-02) (skeleton), [PLT-03](#plt-03), [PLT-04](#plt-04), [PLT-05](#plt-05) (kernel), [PLT-11](#plt-11), [PLT-13](#plt-13), plus the Docker and VM files of [PLT-06](#plt-06), [PLT-12](#plt-12) and [PLT-14](#plt-14). Verified on macOS against the embedded PostgreSQL 16 and a native production build (`pnpm build`, the image's build steps, `node dist/main.js` serving `frontend/dist`). The Compose files and the Caddyfile were validated with compose-go and `caddy adapt`; **no Docker host, Windows machine or VM has run them yet**, and CI runs after the first push. **Not built:** PLT-07, PLT-09, PLT-10 and every OPS slice. Feature routes and services belong to their owning modules: the catalog, engine-run and editor routes, the `evaluate` pool task and the real bundle manifest are built by modules [02](./02-component-catalog-and-pricing.md#build-status)–[04](./04-canvas-editor-and-projects.md#build-status).
 
 These choices differ from the slice text above. Each was approved with the module 01 plan; the slice text is kept as the original intent.
 
 | # | Deviation | Why |
 |---|---|---|
-| D1 | **Kernel only.** 01 builds the pipeline, health and meta, the access-code session stand-in (`modules/identity`) and the composition root. Catalog, projects, versions and engine-run routes (PLT-05 §5.3–§5.6) are built by their owning modules and registered with one line in `backend/src/modules/index.ts`. | Matches CONTRACTS §5 ownership and CODEOWNERS; keeps 01 off the critical path |
+| D1 | **Kernel only.** 01 builds the pipeline, health and meta, the access-code session stand-in (`modules/identity`, since replaced by accounts, D15) and the composition root. Catalog, projects, versions and engine-run routes (PLT-05 §5.3–§5.6) are built by their owning modules and registered with one line in `backend/src/modules/index.ts`. | Matches CONTRACTS §5 ownership and CODEOWNERS; keeps 01 off the critical path |
 | D2 | **`core/domain` skeleton.** 01 ships Zod 4, the §4 error registry and `AppError`, ID prefixes, JSON Pointer and code-point text helpers, the platform schemas and the fixture parse test. Each module transcribes its own CONTRACTS §3 section; `contracts-v1` is tagged when all are in. | Each section needs its consumer's review anyway |
 | D3 | **Test databases, not schemas.** `withTestDb()` creates and drops a database per test file, so the test role needs `CREATEDB`. | Drizzle's generated foreign keys name the `public` schema |
 | D4 | **Readiness, not startup.** An unreachable database makes `/readyz` fail (`db`); the server still starts. Modules add checks through `registerReadinessCheck()`. | The server recovers by itself when PostgreSQL comes back |
@@ -1242,10 +1242,11 @@ These choices differ from the slice text above. Each was approved with the modul
 | D12 | **`vm.sh` commands** are `init`, `update <ref>`, `promote`, `status`, `logs`, `backup`, `rollback`, `config`, `down`, `start` and `build`, instead of `up` and `update <image>`. | Follows D8 and D9 |
 | D13 | `pnpm doctor` is run as **`pnpm run doctor`**, because pnpm 12 has a built-in `doctor` command. | pnpm 12 behaviour |
 | D14 | P-6 and P-7 **adopted**: retired variables and the gateway CA path on `local` are refused; `scripts/health-check.sh` / `.ps1` replace the proposed `infra/status.sh`. | Small and useful |
+| D15 | **Access-code session superseded.** The modules 02–04 branch replaced the sealed access-code session and `/api/session` with accounts: sign-up, sign-in and database sessions ([06 build status](./06-accounts-workspaces-and-access.md#build-status), CONTRACTS §5.1). `APP_ACCESS_CODE` now gates sign-up on `preview` and `crest`; the login rate limit and cookie rules are unchanged. | The team wanted personal accounts and per-person projects |
 
 ## 4. Testing
 
-- **CI gates owned here** ([PLT-03](#plt-03)): lint and Prettier, type-check, layer rules, unit tests with PostgreSQL, the contracts job (CONTRACTS §10, including check 9 for task schemas and check 13 comparing migrations with the §9 DDL), stale generated files (`docs/openapi.json`, `backend/bundles.manifest.json`), `pnpm audit` (blocking on release tags) and the image smoke test.
+- **CI gates owned here** ([PLT-03](#plt-03)): lint and Prettier, type-check, layer rules, unit tests with PostgreSQL, the contracts job (CONTRACTS §10, including check 9 for task schemas and check 13 comparing migrations with the §9 DDL), stale generated files (`docs/openapi.json`, `database/migrations/`, the pricing snapshot in `core/catalog/data/pricing/` and `backend/bundles.manifest.json`), `pnpm audit` (blocking on release tags) and the image smoke test.
 - **Startup rules:** one test per row of the [startup table](#configuration-and-startup-rules) plus the CA trust-list test ([PLT-05](#plt-05)). A test fails if any output contains a variable's value.
 - **Kernel and routes:** the `app.inject()` suite of [PLT-05](#plt-05) against a real database, with the exact expected codes (`413 E_PAYLOAD_TOO_LARGE`, `413 E_GRAPH_TOO_LARGE`, `422 E_TEXT_LIMIT`, `409 E_STALE_PARENT`, `429 E_RATE_LIMITED`).
 - **Shutdown:** the integration tests of [PLT-11](#plt-11) and the smoke test's `SIGTERM` check.

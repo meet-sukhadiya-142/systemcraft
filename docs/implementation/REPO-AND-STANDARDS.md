@@ -1,6 +1,6 @@
 # Repository and development standards
 
-> Read before writing code. **No product code exists yet**: the team is finishing the design. The [documentation site](../index.html) exists, and the tooling scaffold in the repository provides `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format` and `test`; every other script, and CI, is **planned** and arrives with its slice. Every secret is a placeholder; nobody commits a real value.
+> Read before writing code. Modules 01–04 are built (each module guide's build status says what is not), and the root scripts in [§2](#2-workspace-and-build-configuration) and the CI stages marked as built in [§8](#8-ci-pipeline-githubworkflowsciyml-gd-2) run today; every other script and stage is **planned** and arrives with its slice. Every secret is a placeholder; nobody commits a real value.
 
 ## 1. Monorepo layout
 
@@ -153,7 +153,7 @@ The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, 
 
 **Project-local toolchain (the default on laptops).** `scripts/setup.sh` and `scripts/setup.ps1` always install the pinned Node and pnpm into `.toolchain/` at the repository root, even when nvm or a system Node exists ([PLT-13](./modules/01-platform-and-operations.md#plt-13)). The folder is git-ignored and Docker-ignored and also holds the npm and pnpm caches, the pnpm store, the Playwright browsers, an optional corporate root (`certs/extra-ca.pem`) and the embedded database (`pgdata/`); `scripts/teardown.*` deletes it. `.toolchain/env.sh` (`env.ps1` on Windows) sets `PATH`, those caches and the registry variables above for one shell; `scripts/dev.* --run <command>` uses it for one command. ESLint, Prettier, TypeScript, Vitest, Turborepo and dependency-cruiser ignore it. CI and Docker install Node and pnpm their own way (§7, §10).
 
-**Root scripts** (all run through Turborepo where it applies). `dev`, `start`, `doctor`, `build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `openapi:gen`, `llm:check`, `llm:try`, the `db:*` and the `ci:*` scripts exist; the others arrive with their slices. Scripts that need a database run through `tools/setup/with-db.mjs`, which uses `DATABASE_URL` or starts and stops the embedded PostgreSQL around the command:
+**Root scripts** (all run through Turborepo where it applies). `dev`, `start`, `doctor`, `build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `openapi:gen`, `bundles:manifest`, `pricing:build`, `pricing:verify`, `data:check`, `llm:check`, `llm:try`, the `db:*` and the `ci:*` scripts exist; the others arrive with their slices. Scripts that need a database run through `tools/setup/with-db.mjs`, which uses `DATABASE_URL` or starts and stops the embedded PostgreSQL around the command:
 
 | Script | Does |
 |---|---|
@@ -166,9 +166,11 @@ The tree is the A§4.4 layout (errata 2026-12-21, repository layout); `tools/`, 
 | `pnpm test`, `pnpm test:golden`, `pnpm test:property`, `pnpm test:e2e` | Vitest unit; oracle goldens; fast-check properties; Playwright |
 | `pnpm llm:check` / `pnpm llm:try "<prompt>"` | `backend/src/core/llm.ts` with `APP_ENV` and the `LLM_*` variables only: the free `GET /v1/models` check of every routed model (exit 0 verified, 2 a model missing, 1 cannot connect, with the reason) / one prompt through `createLlmClient` with reservation and settlement (`--task`, `--max-tokens`, `--system`). Never prints the key or a private origin ([SETUP-GUIDE §3](../SETUP-GUIDE.md#3-ai-configuration)) |
 | `pnpm contracts` | CONTRACTS §10 checks, each added with its producer: today check 13 (migrations against the §9 DDL); later fixtures parse, OpenAPI drift, LLM schema denylist, move registry |
-| `pnpm ci:checks`, `pnpm ci:generated`, `pnpm ci:audit` | What CI runs: lint, typecheck, layers, tests and fresh generated files; regenerate `docs/openapi.json` and the migrations and fail on a diff; `pnpm audit --prod --audit-level high` |
-| `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale); `openapi:gen` exists, the others arrive with their slices |
-| `pnpm pricing:snapshot`, `pnpm fixtures:new <task> <scenarioId>`, `pnpm eval <command>`, `pnpm ledger:opening` | Tools ([Catalog](./modules/02-component-catalog-and-pricing.md), [AI gateway](./modules/09-ai-gateway-and-providers.md), [Evaluation](./modules/18-evaluation-and-release.md), [Jobs](./modules/08-jobs-events-and-tracing.md)) |
+| `pnpm ci:checks`, `pnpm ci:generated`, `pnpm ci:audit` | What CI runs: lint, typecheck, layers, tests, the data check and fresh generated files; regenerate the pricing snapshot, `backend/bundles.manifest.json`, `docs/openapi.json` and the migrations and fail on a diff; `pnpm audit --prod --audit-level high` |
+| `pnpm openapi:gen`, `pnpm bundles:manifest`, `pnpm samples:build`, `pnpm docs:gen` | Regenerate committed artefacts (CI fails if any is stale); `openapi:gen` and `bundles:manifest` (the bundle versions and digests the server verifies at startup) exist, the others arrive with their slices |
+| `pnpm pricing:build` / `pnpm pricing:verify` | `tools/pricing-snapshot`: build `core/catalog/data/pricing/org-chart-<date>.json` from the transcribed organiser chart and the AWS reference record / check the committed snapshot against both ([CAT-02](./modules/02-component-catalog-and-pricing.md#cat-02)) |
+| `pnpm data:check` | `tools/eval/suites/data.ts`: T-04 and T-05 over every price, capacity and latency entry, plus the selectable check for each delivered variant ([CAT-03](./modules/02-component-catalog-and-pricing.md#cat-03)) |
+| `pnpm fixtures:new <task> <scenarioId>`, `pnpm eval <command>`, `pnpm ledger:opening` | Tools ([Catalog](./modules/02-component-catalog-and-pricing.md), [AI gateway](./modules/09-ai-gateway-and-providers.md), [Evaluation](./modules/18-evaluation-and-release.md), [Jobs](./modules/08-jobs-events-and-tracing.md)) |
 | `pnpm probe` | Isolated probe; refuses to run unless `APP_ENV=spike` |
 | `pnpm dev:api`, `pnpm dev:worker` | **Proposed (extended release, [OPS-01](./modules/01-platform-and-operations.md#ops-01)):** the API and worker roles as separate local processes; `pnpm dev` keeps `ROLE=all` |
 | `pnpm admin:grant --email <address>`, `pnpm admin:revoke --email <address>` | **Proposed (extended release, [ADM-03](./modules/07-settings-and-administration.md#adm-03)):** grant or remove the platform administrator role; run by an operator with database access; audited |
@@ -241,8 +243,8 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | `SHUTDOWN_GRACE_MS` | `10000` | `10000` | `10000` | 1,000–30,000. In-flight drain time on `SIGTERM`; Compose `stop_grace_period` stays ≥ this + 5 s |
 | `COMPUTE_THREADS` | optional | optional | optional | 2–64. Piscina worker threads; default from the CPU count |
 | `RATE_LIMIT_LOGIN_FAILURES`, `RATE_LIMIT_AI_JOBS`, `RATE_LIMIT_API_PER_MIN` | `5`, `10`, `300` | same | same | 1–50, 1–30, 60–1,200 (UR-3) |
-| `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | Team scope; rotated before the demo (A§12.1) |
-| `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | Judge scope, T1 only |
+| `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | The team code that sign-up asks for on `preview` and `crest` (sign-up is open on `local`); rotated before the demo (A§12.1) |
+| `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | Judge scope, T1 only; validated but unused until judges get their own path (IAM-02) |
 | `SESSION_SECRET` | `<openssl rand -base64 32>` | same command, new value | same command, new value | 32 bytes, base64 |
 | `LLM_TRANSPORT` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key | `fixture` | `direct` | Startup rules below (A§4.7) |
 | `LLM_PRESET` | `openai` with your own key | — | `crest` (the default) | `crest` or `openai`: the provider's non-secret defaults (token parameter, model routes, and the origin for `openai`); explicit `LLM_*` values override them ([AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration)) |
@@ -386,7 +388,7 @@ Each CI stage blocks merges from its **Starts** stage (the release stage of [ROA
 
 Target: CI stages 1–9 under 10 minutes on a pull request ([ROADMAP Stage 1](./ROADMAP.md#stage-1) acceptance); CI stages 10–16 run in parallel jobs.
 
-**As built (Stage 1).** `.github/workflows/ci.yml` is a thin wrapper over `pnpm` scripts, so a laptop runs the same checks with `pnpm ci:checks` (stages 2–5, 8 and 9; check 13 of stage 8 runs inside `pnpm test`), and the workflow ports to another CI system by rewriting one small file. Job `checks` runs those stages with a `postgres:16` service and `TEST_DATABASE_URL`, then `pnpm ci:audit` (stage 14: report on pull requests, blocking on tags). Job `image` runs in parallel on every pull request: it renders the preview and T1 Compose files from placeholders (and fails when `GATEWAY_IP` is removed), builds the image and runs `infra/smoke.sh` (stage 16). Stage 17 is replaced by building on the VM: CI pushes no image, and `scripts/vm.sh <env> update <ref>` builds, smoke-tests and deploys ([Platform §3.5](./modules/01-platform-and-operations.md#build-status), D9). `.github/workflows/setup.yml` runs the setup scripts, migrations, the doctor, the tests, the health script and teardown on Ubuntu, macOS and Windows when the setup code changes. The other stages are added by their owners.
+**As built (Stage 1).** `.github/workflows/ci.yml` is a thin wrapper over `pnpm` scripts, so a laptop runs the same checks with `pnpm ci:checks` (stages 2–5, 7, 8 and 9; check 13 of stage 8 runs inside `pnpm test`), and the workflow ports to another CI system by rewriting one small file. Job `checks` runs those stages with a `postgres:16` service and `TEST_DATABASE_URL`, then `pnpm ci:audit` (stage 14: report on pull requests, blocking on tags). Job `image` runs in parallel on every pull request: it renders the preview and T1 Compose files from placeholders (and fails when `GATEWAY_IP` is removed), builds the image and runs `infra/smoke.sh` (stage 16). Stage 17 is replaced by building on the VM: CI pushes no image, and `scripts/vm.sh <env> update <ref>` builds, smoke-tests and deploys ([Platform §3.5](./modules/01-platform-and-operations.md#build-status), D9). `.github/workflows/setup.yml` runs the setup scripts, migrations, the doctor, the tests, the health script and teardown on Ubuntu, macOS and Windows when the setup code changes. The other stages are added by their owners.
 
 ## 9. Logging, redaction and debugging (A§12.4)
 
@@ -465,7 +467,7 @@ One file serves both: `SITE_ADDRESS=:80` gives plain HTTP inside the VPN until a
 | Topic | Convention |
 |---|---|
 | Errors | Throw only `AppError(code, status, details)` in the server; deterministic packages never throw for invalid input — they return `Issue[]` |
-| Money | Integer micro-USD with a `…MicroUsd` suffix; `bigint` inside cost arithmetic; formatting only in `frontend/src/shared/ui/MoneyLink.tsx` [GD-12] |
+| Money | Integer micro-USD with a `…MicroUsd` suffix; `bigint` inside cost arithmetic; formatting only through `frontend/src/shared/format.ts`, which the planned `MoneyLink.tsx` uses [GD-12] |
 | Time and units | ISO 8601 UTC strings in APIs; suffixes `…Ms`, `…Sec`, `…Rps`, `…KB`, `…GB` on every quantity field |
 | IDs | [GD-11] prefixes; generated only in the server with `crypto`; hashes are never used as IDs |
 | Tests | Colocated `*.test.ts`; property tests in `core/*/test/property/`; goldens in `tools/eval/golden/`; E2E in `tests/e2e/`. Test names cite the case or threshold they prove (`B9-07`, `T-23`) |

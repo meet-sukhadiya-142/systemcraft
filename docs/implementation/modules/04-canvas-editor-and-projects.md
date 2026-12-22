@@ -21,7 +21,7 @@ The brief asks for a Figma-like canvas on which a user designs a backend system,
 | Server routes for versions, head moves, diff, explicit engine runs, apply and the confirmed requirement | Job queue, event streams and traces ([08 Jobs, events and tracing](./08-jobs-events-and-tracing.md)) |
 | Project menu (create, open, rename, switch, load a sample) and the paginated project list | The full start screen, template gallery and first-run guidance ([15 Onboarding and templates](./15-onboarding-and-templates.md)); the seeded samples ([ONB-02](./15-onboarding-and-templates.md#onb-02)) |
 | `POST /api/import`, the import screen, and PNG, SVG, PDF and JSON exports | AI panels ([11 AI draft and Advisor](./11-ai-draft-and-advisor.md), [13 AI decisions and approaches](./13-ai-decisions-and-approaches.md)) |
-| The "Simulated AI" banner | Sign-in, sign-up and workspaces, including `/signin`, which replaces this module's `/login` ([06 Accounts, workspaces and access](./06-accounts-workspaces-and-access.md#iam-07)) |
+| The "Simulated AI" banner | Sign-in, sign-up and workspaces, including `/signin`, which replaces this module's `/login` ([06 Accounts, workspaces and access](./06-accounts-workspaces-and-access.md#iam-07)); a core subset is already built ([D13](#build-status)) |
 | | Live co-editing and presence ([16 Real-time collaboration](./16-real-time-collaboration.md)) |
 
 ### 1.3 Functional requirements
@@ -296,7 +296,7 @@ Engine runs are untouched, because the requirement is not part of the engine inp
 
 | Route | Served by (routes are wired in [PLT-05](./01-platform-and-operations.md#plt-05); "this module" means the logic lives in `backend/src/modules/editor/`) | Used for |
 |---|---|---|
-| `POST /api/session`, `GET /api/meta` | [01](./01-platform-and-operations.md#plt-05) | Login and start-up ([EDT-01](#edt-01)) |
+| `POST /api/auth/*`, `GET /api/me`, `GET /api/meta` | [06](./06-accounts-workspaces-and-access.md#build-status) (core subset built here), [01](./01-platform-and-operations.md#plt-05) | Sign-in and start-up ([EDT-01](#edt-01), [D13](#build-status)) |
 | `GET /api/catalog` | [02](./02-component-catalog-and-pricing.md#cat-01) | Palette and inspector |
 | `GET`, `POST /api/projects`; `GET`, `PATCH /api/projects/:id` | Wired in [PLT-05](./01-platform-and-operations.md#plt-05) | Project menu and list |
 | `POST /api/projects/:id/versions`; `GET /api/projects/:id/versions`; `GET /api/versions/:vid`; `GET /api/versions/:a/diff/:b` | This module | Autosave, history, verification, diff |
@@ -348,6 +348,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 1 · implements EDT-FR-01, EDT-FR-02, EDT-FR-03, EDT-FR-04*
 
+> **Status: built, with accounts instead of the access code.** `/signin` and `/signup` replaced `/login` (which now redirects), backed by the email-and-password routes in CONTRACTS §5.1 ([D13](#build-status)). The banner shows on every page while `aiMode` is `simulated`; `appEnv`, AI mode and versions are in the header badge's tooltip rather than a footer. A session that expires mid-work keeps the unsaved draft and saves it after sign-in ([D9](#build-status)).
+
 - **Goal.** A user can sign in and always sees whether AI responses are real or simulated.
 - **Needs.** [PLT-05](./01-platform-and-operations.md#plt-05) (session and meta routes).
 - **Build.**
@@ -366,6 +368,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 #### EDT-02 · Project store with grouped undo
 
 *Increment 1 · implements EDT-FR-05, EDT-FR-06, EDT-FR-07, EDT-FR-08, EDT-FR-17 (rebase)*
+
+> **Status: built except the AI-apply undo** (no AI module yet). The store holds the `ArchitectureDoc` itself rather than ID-keyed maps; the rebase replays changes by entity ID ([D3](#build-status)).
 
 - **Goal.** Every edit is recorded so it can be undone, saved and safely rebased, with one undo step per user action.
 - **Needs.** [EDT-01](#edt-01).
@@ -393,6 +397,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 1 · implements EDT-FR-09, EDT-FR-10, EDT-FR-31*
 
+> **Status: built.**
+
 - **Goal.** A Figma-like canvas where components can be placed, connected sync or async, and deleted.
 - **Needs.** [EDT-02](#edt-02); `resolveEdgeRule` and `edgeId()` ([CAT-01](./02-component-catalog-and-pricing.md#cat-01), CONTRACTS §3.1).
 - **Build.**
@@ -415,6 +421,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 1 · implements EDT-FR-11*
 
+> **Status: built.** Search opens with `/` (no ⌘K yet). A variant that cannot be modelled yet stays in its family, disabled, with the reason, instead of under "More (catalog only)" ([D4](#build-status)).
+
 - **Goal.** The palette shows every component from the catalog, with its starting price and source, and only lets users drag complete ones.
 - **Needs.** [EDT-03](#edt-03); `GET /api/catalog` ([CAT-01](./02-component-catalog-and-pricing.md#cat-01), wired by [PLT-05](./01-platform-and-operations.md#plt-05)). Component tests use `core/domain/fixtures/api/catalog.json`, generated from the same data (the 13 P0 stubs, labelled `fixture: true`).
 - **Build.**
@@ -433,6 +441,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 1 · implements EDT-FR-12*
 
+> **Status: built.** The Node panel already shows the engine's load, latency and cost through the module 05 stand-ins.
+
 - **Goal.** Every component and edge setting (tier, replicas, hit ratio, routing…) can be edited in a form generated from the catalog, so no form is hand-coded per component.
 - **Needs.** [EDT-02](#edt-02), [EDT-04](#edt-04).
 - **Build.**
@@ -450,6 +460,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 #### EDT-06 · Workload bar with peaks and "Assumed" chips
 
 *Increment 2 · implements EDT-FR-13, EDT-FR-14*
+
+> **Status: built.** Origin chips explain the value and offer "Use as my value"; an "N assumptions" chip lists `result.assumptionsApplied`. The advanced popover holds peaks and the async target only ([D5](#build-status)).
 
 - **Goal.** The five workload controls the brief requires are always visible, and every value the user did not enter is clearly marked as assumed.
 - **Needs.** [EDT-02](#edt-02); [RES-01](./05-results-and-explanations.md#res-01) so changes reach the engine.
@@ -475,6 +487,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 #### EDT-07 · Verdict banner, status bar, autosave, verification states and history
 
 *Increment 2 · implements EDT-FR-15 to EDT-FR-22, EDT-FR-24 to EDT-FR-27*
+
+> **Status: built except `previewSpans`, flush-and-apply and the hash-match check** ([D1, D2, D6](#build-status)).
 
 - **Goal.** Users always see the verdict and the save state, edits are never lost, and any earlier version can be restored.
 - **Needs.** [EDT-02](#edt-02), [EDT-06](#edt-06); the versions routes ([PLT-05](./01-platform-and-operations.md#plt-05)); [RES-01](./05-results-and-explanations.md#res-01).
@@ -507,6 +521,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 3 · implements EDT-FR-23*
 
+> **Status: built.** Only the I1 sample can be loaded, and the `/` page loads 24 projects per page ([D7](#build-status)).
+
 - **Goal.** A user can create, open, rename and switch projects, and load a sample, from one menu.
 - **Needs.** [EDT-07](#edt-07) (the leave sequence); the projects routes ([PLT-05](./01-platform-and-operations.md#plt-05)); the seeded samples ([ONB-02](./15-onboarding-and-templates.md#onb-02)).
 - **Build.**
@@ -524,6 +540,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 4 · implements EDT-FR-28*
 
+> **Status: not built** (Stage 4).
+
 - **Goal.** A server route that turns an exported JSON file back into a new, independent project, exactly as it was.
 - **Needs.** The `ArchitectureExport` contract (CONTRACTS §3.1, §5.11); [ENG-03](./03-calculation-engine.md#eng-03).
 - **Build.** `POST /api/import` per CONTRACTS §5.11:
@@ -540,6 +558,8 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 #### EDT-10 · Exports and import screen
 
 *Increment 4 · implements EDT-FR-29, EDT-FR-30*
+
+> **Status: not built** (Stage 5).
 
 - **Goal.** A design can be shared as an image or PDF to read, or as JSON to edit, and every price and number in the PDF links to its source.
 - **Needs.** [EDT-09](#edt-09); [RES-03](./05-results-and-explanations.md#res-03) and [RES-04](./05-results-and-explanations.md#res-04) (the panels and inspector links the PDF reuses).
@@ -570,6 +590,31 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
   - Every PDF price link opens the official page, and every PDF metric link opens the run inspector with the same value.
   - A saving in the report links to both original values, in the UI and in the PDF.
 - **Done when.** All tests pass.
+
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built:** [EDT-01](#edt-01) to [EDT-08](#edt-08), except the parts that need the AI modules. **Not built:** [EDT-09](#edt-09) and [EDT-10](#edt-10) (import and export, Stages 4–5).
+
+The web app is in `frontend/src`: `app/` (router, providers, session guard), `features/{auth,projects,editor,results}` and `shared/{api,ui}`. The editor routes are in `backend/src/modules/editor`. The results dock, verdict row and node health visuals are minimal module 05 stand-ins in `features/results`, and the preview worker (`workers/engine.worker.ts`) runs the same `evaluate()` as the server. The UI was checked by hand in a browser with the Playwright MCP at every step; there is no committed Playwright suite, so the "Playwright" tests above are manual checks for now.
+
+These choices differ from the slice text above. They were approved with the modules 02–04 plan; the slice text is kept as the original intent.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | [P-1](#proposals-for-review) **adopted:** saves never send `previewSpans`. The server still accepts the field. | Module 08 (traces) does not exist yet |
+| D2 | [P-2](#proposals-for-review) **adopted in effect:** leaving saves now, stays with a message if the save fails or needs a decision, and otherwise leaves. The `beforeunload` warning stays. | Simpler, and nothing is lost |
+| D3 | **Store shape.** The store keeps the `ArchitectureDoc` with `clientRev`/`ackedRev` counters, and zundo tracks `doc` and `inputOrigins`. A stale parent rebases by diffing the draft against its base, entity by entity, and asks "Keep mine / Discard mine" only for an entity the other side deleted. | Same guarantees with less code |
+| D4 | **Palette.** Unavailable variants stay in their family, disabled, with the reason ("Capacity is not modelled yet") and no price. Search is `/`; ⌘K comes with the command palette. | One list is easier to scan than a second "More" group |
+| D5 | **Workload controls.** "Feasible when" sits in the bar; availability zones are in the inspector's Overview. Shedding, batch volume, free tier and the snapshot readout are not in the advanced popover yet. | They need engine features that are not built (module 03 E1) |
+| D6 | **Verified** means the save's canonical server run exists for the head. The preview and server `resultHash` are not compared yet. A `pending` save retries the run once, then offers "Verify". | The cross-runtime hash check is part of ENG-14 |
+| D7 | **Projects.** Pages of 24 on `/` with "Load more" (the route allows up to 100); versions load 30 at a time. Only the I1 sample can be loaded; other sample IDs return `422` until they are seeded. A blank project starts with the I1 brief as profile defaults. | 24 fills the three-column grid evenly |
+| D8 | **History.** A restore shows an Undo toast that restores the previous head. A restore answered `E_HEAD_CHANGED` adopts the server head and says so. | Makes a mis-click cheap and a race visible |
+| D9 | **Session expiry.** Any `401 E_UNAUTHENTICATED` clears the cached account and opens `/signin` with "Your session ended", then returns to the same page after sign-in. A dirty draft for the same project survives in memory and is saved then. A sign-in `429` shows the wait in seconds. | EDT-01's edge cases |
+| D10 | The autosave idle time is a 2 s code default; [P-6](#proposals-for-review) is not adopted. | No browser settings route yet |
+| D11 | No AI apply, flush-and-apply or applied-step undo. | Modules 09, 11 and 13 are not built |
+| D13 | **Accounts and sharing delivered early** (part of [06](./06-accounts-workspaces-and-access.md#build-status) and [15](./15-onboarding-and-templates.md#build-status)). Sign-up asks for first name, last name, email and password; projects belong to their creator. `/` shows **My projects** and **Shared with me**. The owner shares from the editor's **Share** dialog by email as editor or viewer, changes roles and removes people; members can leave. A viewer sees a read-only editor (no palette drag, node moves, deletes, inspector edits or saves) with a "View only" badge. Project routes check `project_members` instead of `access_scope`: a non-member gets `404`, a viewer's write `403 E_FORBIDDEN_ROLE`. Welcome tours run once on `/` and in the editor and replay from the account menu. | The team asked for personal sign-in and per-person workspaces instead of one shared code |
+| D12 | **No shared `MoneyLink`, `HealthBadge`, `MetricChip` or `OriginLabel` yet.** Money is formatted only by `frontend/src/shared/format.ts` (`usd`, `usdShort`, `usdCompact`, `usdBrief`); price links, health and origin chips are drawn where they are used (`features/results`, the canvas node, the workload bar). | One formatter keeps the money rule; the components come with the panels that share them (module 05) |
 
 ## 4. Testing
 

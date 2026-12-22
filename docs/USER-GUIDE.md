@@ -1,6 +1,6 @@
 # SystemCraft · User guide
 
-**How to use SystemCraft, task by task, as it is designed.** Status: design phase. No product code exists yet, so this guide describes planned workflows; none of them works today, and no test scenario in it has been run. To run SystemCraft yourself once it is built, follow the [setup guide](./SETUP-GUIDE.md).
+**How to use SystemCraft, task by task, as it is designed.** Status: design phase with a first working slice. The developer build already lets you create an account, draw an architecture, see it computed live, keep its version history and share it with teammates: [What works today](#what-works-today) lists exactly what. Every other workflow here is planned, and no test scenario in this guide has been run. To run SystemCraft yourself, follow the [setup guide](./SETUP-GUIDE.md).
 
 [Platform architecture](./PLATFORM-ARCHITECTURE.md) · [Design authority](./ARCHITECTURE.md) · [Setup guide](./SETUP-GUIDE.md) · [Test scenarios](./implementation/TEST-SCENARIOS.md) · [Planned contracts](./implementation/CONTRACTS.md#11-planned-contracts-identity-tenancy-collaboration-and-onboarding) · [Proposed contracts](./implementation/CONTRACTS.md#12-proposed-contracts-platform-milestone-m1)
 
@@ -12,7 +12,7 @@ Every workflow section starts with an **Availability** line. It uses the status 
 
 | Label | Meaning |
 |---|---|
-| **Existing** | Built. No workflow in this guide is Existing yet |
+| **Existing** | Built and usable in the developer build. Today that is parts of [2](#2-registering-and-signing-in), [3](#3-getting-started), [5](#5-projects-and-versions) and [9](#9-running-simulations), listed in [What works today](#what-works-today) |
 | **Planned (hackathon)** | Part of the core release (stages 1–6 of the [roadmap](./implementation/ROADMAP.md)), including the decided accounts and workspaces (D-31), live collaboration (D-32) and onboarding (D-33) |
 | **Proposed (M1)** | The extended release after the hackathon ([roadmap](./implementation/ROADMAP.md#extended-release)) and decisions D-34–D-44. Nothing in M1 starts before the hackathon's `release-1` |
 | **Later (M2+)** | Mentioned only. Not designed in detail |
@@ -32,6 +32,22 @@ Every workflow section starts with an **Availability** line. It uses the status 
 | The Crest host (T1) | The judge URL, over the Crest VPN or the approved route | Live (Claude models through the Crest gateway) |
 
 Every AI answer is labelled **Simulated**, **Live** or **Replayed** (a recorded live answer played back without a new charge), and shows what it cost.
+
+## What works today
+
+**Availability:** Existing, in the developer build ([setup guide](./SETUP-GUIDE.md#23-run-every-day)). Modules 01–04 are built, with a first part of accounts (06) and onboarding (15); what each one leaves out is in its build status ([02](./implementation/modules/02-component-catalog-and-pricing.md#build-status), [03](./implementation/modules/03-calculation-engine.md#build-status), [04](./implementation/modules/04-canvas-editor-and-projects.md#build-status), [06](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15](./implementation/modules/15-onboarding-and-templates.md#build-status)).
+
+- **Account.** Open `/signup` and enter your first name, last name, email and a password of 10–128 characters that is not your email. Locally sign-up is open; on the preview and the Crest host it also asks for the team access code. Then sign in at `/signin` with your email and password. A wrong email and a wrong password give the same message, and after 5 failures the page shows how many seconds to wait. A session lasts 12 hours; when it ends you return to sign-in, unsaved edits are kept, and you come back to the same page. The account menu (your initials, top right) has the theme, **Take the tour** and **Sign out**. There are no workspaces, invitations or password recovery yet.
+- **Welcome tours.** The first time you open the start screen, and the first time you open a project, a short tour points at each part of the page. Use Next and Back, → to go on, or Esc to skip; each tour shows once per account, and **Take the tour** replays it.
+- **Projects.** The start screen has **My projects** (the ones you created, newest first, 24 at a time, with a filter) and **Shared with me** (projects others shared with you, with the owner's name and your role). Create a blank project, or **Load the checkout sample** to copy the I1 reference design. Rename a project from its name in the editor header (1–60 characters; Esc restores the old name). "Project ▾" lists the 8 most recent projects and saves your changes before switching.
+- **Share.** In the editor, **Share** (owners) adds a person by the email they signed up with, as **Editor** (can change the design) or **Viewer** (read-only). The owner can change a role or remove someone; anyone else can **Leave** the project. A viewer sees a "View only" badge: the design and every result are visible, but nothing can be moved, added, deleted or saved. A person must sign up before you can share with them.
+- **Draw.** Drag a component from the palette onto the canvas, or search with `/` and press Enter. Components whose capacity is not modelled yet stay visible but disabled, with the reason, and are never priced at $0. Drag from a handle to connect two components. The inspector edits the selected component (tier, replicas, configuration) or connection (sync or async, what it carries, calls per request, network hop latency), and the Overview tab holds design-wide settings such as availability zones. Press `?` for every shortcut: undo and redo, duplicate, delete, `S`/`A` for sync or async connections, `F` to fit and `L` to tidy the layout.
+- **See it computed.** Every edit is recalculated in your browser at once. Components show their utilisation and health (colour, icon and text), and the verdict row shows Throughput, Latency and Budget, each passing or failing, with "Breaks at" RPS. Click a failing check to select the component that limits it. The results dock lists every cost line with its official price link, the latency of each path with the critical path marked (and highlighted on the canvas on request), and the design's issues.
+- **Workload.** The workload bar holds RPS, read share, payload size, monthly budget and maximum latency; Advanced holds the daily peak and the async completion target. Values that come from the sample or a default carry a chip naming their origin; "Use as my value" confirms one without changing the number. The assumptions chip lists every assumption the engine applied.
+- **Save and history.** Changes save automatically 2 seconds after you stop editing. The status bar shows Unsaved, Saving…, Not saved (click to retry), Saved · has issues, Unverified (click to verify) or Verified. History lists the versions; restoring one makes it a new version and offers Undo. If the project changed in another tab, your edits are merged; you choose "Keep mine" or "Discard mine" only for a component the other side deleted.
+- **AI.** A "Simulated AI" banner shows when AI runs on fixtures. No AI feature is built yet.
+
+Not built yet: export and import, duplicate and compare versions, surges, scaling and swap options, failure tests and the N+1 sweep, "Explain this number", the reference page, every AI feature, workspaces, invitation links, password recovery, account settings, templates, the checklist and live collaboration.
 
 ## 1. Concepts
 
@@ -64,7 +80,7 @@ The requested roles map onto the workspace roles of D-31 without renaming them (
 
 ## 2. Registering and signing in
 
-**Availability:** Planned (hackathon) for sign-up, sign-in and sign-out. Proposed (M1) for password recovery and email verification.
+**Availability:** Existing for sign-up, sign-in and sign-out, without workspaces or invitations, and with first and last name fields ([What works today](#what-works-today)). Planned (hackathon) for the rest. Proposed (M1) for password recovery and email verification.
 
 ### 2.1 Create an account
 
@@ -119,7 +135,7 @@ The requested roles map onto the workspace roles of D-31 without renaming them (
 
 ## 3. Getting started
 
-**Availability:** Planned (hackathon), decided in D-33 ([onboarding module](./implementation/modules/15-onboarding-and-templates.md#first-run-journey), [PLATFORM §10](./PLATFORM-ARCHITECTURE.md#10-onboarding-decided)). M1 adds no onboarding steps.
+**Availability:** Planned (hackathon), decided in D-33; a home tour and an editor tour are Existing, replayed from the account menu rather than Help ([What works today](#what-works-today)) ([onboarding module](./implementation/modules/15-onboarding-and-templates.md#first-run-journey), [PLATFORM §10](./PLATFORM-ARCHITECTURE.md#10-onboarding-decided)). M1 adds no onboarding steps.
 
 The journey is: arrive, welcome (only in a workspace you own), start screen, an optional tour, then the getting-started checklist. The target is a verified result within three minutes of signing up.
 
@@ -261,7 +277,7 @@ What to know:
 
 ## 5. Projects and versions
 
-**Availability:** Planned (hackathon). Owners, admins and editors make changes; viewers read. Duplicate is P1.
+**Availability:** Planned (hackathon); create, rename, switch, version history, states and restore are Existing, and so is sharing one project by email with an editor or viewer role ([What works today](#what-works-today)). Owners, admins and editors make changes; viewers read. Duplicate is P1.
 
 - **Create.** From the start screen, or "Project ▾" → New project ("Untitled architecture"). The other starts are in [3.1](#31-new-user-creating-a-first-workspace). In M1 a workspace holds at most 200 projects by default (`usage.projects`).
 - **Rename.** "Project ▾" → Rename, or Rename on the start screen. Names are limited to 60 characters (`E_TEXT_LIMIT`).
@@ -404,7 +420,7 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 ## 9. Running simulations
 
-**Availability:** Planned (hackathon). The five failure tests and the N+1 sweep are a Should item ([delivery scope](./ARCHITECTURE.md#delivery-scope)). Owners, admins and editors run scenarios. Details: [ARCHITECTURE §9](./ARCHITECTURE.md#design-scenarios) and [§6.7](./ARCHITECTURE.md#67-scenarios-and-compare-view).
+**Availability:** Planned (hackathon); the workload controls are Existing ([What works today](#what-works-today)). The five failure tests and the N+1 sweep are a Should item ([delivery scope](./ARCHITECTURE.md#delivery-scope)). Owners, admins and editors run scenarios. Details: [ARCHITECTURE §9](./ARCHITECTURE.md#design-scenarios) and [§6.7](./ARCHITECTURE.md#67-scenarios-and-compare-view).
 
 - **Workload controls.** The workload bar keeps RPS, read share, payload size, monthly budget and maximum latency in view; Advanced holds peaks and other options. An applied default shows an "Assumed" chip naming its source; "Use as my value" confirms it without changing the number.
 - **Surge 1×, 3×, 5× or custom.** One click previews in your browser, then runs on the server. New bottlenecks pulse, and a summary shows the cost to survive, any structural limit and "Breaks at". Every multiplier starts from the saved workload.
@@ -599,7 +615,8 @@ Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§
 
 **Availability:** As marked in the sections it links to. Open decisions that affect these workflows are listed in [PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions).
 
-- **I cannot sign up on the preview.** Sign-up there needs an invitation link or the team access code ([2.1](#21-create-an-account)).
+- **I cannot sign up on the preview.** Sign-up there needs an invitation link or the team access code ([2.1](#21-create-an-account)); today only the team access code.
+- **I cannot share with a colleague.** They need an account first: ask them to sign up, then share again with the same email.
 - **Is our API key safe with SystemCraft?** It is checked with your endpoint, stored only encrypted, sent only to the endpoint it was saved with, used only for your workspace's AI requests and never shown again; remove it at any time ([4.8](#48-use-your-own-ai-provider-key)). Proposed (M1).
 - **Which models does SystemCraft use with my key?** You don't need to choose: SystemCraft picks a model for each kind of task internally and keeps model settings out of the workspace. Proposed (M1).
 - **I cannot find a project a colleague mentioned.** Check the active workspace in the header switcher. A project in another workspace is reported as not found, never as forbidden.

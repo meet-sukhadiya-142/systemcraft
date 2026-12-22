@@ -18,7 +18,7 @@ SystemCraft should feel like a **collaborative engineering workspace**, not an i
 
 | Label | Meaning |
 |---|---|
-| **Existing** | Built. On `main`: the monorepo scaffold and documentation. On the Day 1 line (`e4/e4-d1-platform`, until it merges): the server, database, editor shell and first engine slices |
+| **Existing** | Built: the documentation, the platform foundation (module 01: setup, server kernel, database, CI, Docker image, VM scripts, LLM layer) and the core editing loop (modules 02–04: catalog, pricing snapshot, engine, editor and projects), plus a first part of accounts: sign-up, sign-in and per-project sharing as owner, editor or viewer, with welcome tours (no workspaces yet). Each module guide's build status lists what is not built |
 | **Planned** | Scheduled for the hackathon (D1–D6): modules 01–15, including the decided identity and tenancy, real-time collaboration and onboarding features (D-31–D-33) |
 | **Proposed (M1)** | This document: the first platform milestone after the hackathon, modules 16–22 and decisions D-34–D-44 |
 | **Later (M2+)** | Listed so that M1 does not block it; not designed in detail |
@@ -138,7 +138,7 @@ A platform administrator who needs to see a workspace's content must be invited 
 
 ### 3.3 Authentication flows
 
-**Registration** (planned, IAM-03; verification is proposed in ACC-04):
+**Registration** (planned, IAM-03; verification is proposed in ACC-04). Built early without workspaces: sign-up takes `firstName` and `lastName` and creates no workspace ([06 build status](./implementation/modules/06-accounts-workspaces-and-access.md#build-status)):
 
 ```text
  /signup ─▶ POST /api/auth/signup {email, password, name, accessCode?}
@@ -148,7 +148,7 @@ A platform administrator who needs to see a workspace's content must be invited 
    └─ onboarding: welcome step (D-33)
 ```
 
-**Login and logout** (planned): `POST /api/auth/login` returns `204` and a rotated session cookie. Every failure returns the same `401 E_INVALID_CREDENTIALS` with similar timing. After 5 failures per IP or per email in 10 minutes, it returns `429`. `POST /api/auth/logout` revokes the session row.
+**Login and logout** (built early, CONTRACTS §5.1): `POST /api/auth/login` returns `200 Me` and a rotated session cookie. Every failure returns the same `401 E_INVALID_CREDENTIALS` with similar timing. After 5 failures per IP or per email in 10 minutes, it returns `429`. `POST /api/auth/logout` revokes the session row.
 
 **Password recovery** (proposed, ACC-02):
 

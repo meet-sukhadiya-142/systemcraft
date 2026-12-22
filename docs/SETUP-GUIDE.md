@@ -90,7 +90,7 @@ $env:SYSTEMCRAFT_EXTRA_CA = 'C:\path\to\company-root.pem'; .\scripts\setup.ps1
 ```
 
 - Starts the embedded PostgreSQL, the API on **http://localhost:3000** and the web app on **http://localhost:5173**. `Ctrl+C` stops all three cleanly; press it twice to force.
-- Open http://localhost:5173: the status page shows **Server: OK** and **Database: OK**. If you see that, your setup works. The API answers `GET /healthz` (process alive), `GET /readyz` (database reachable, migrations applied, data bundles loaded) and `GET /api/meta` (versions and AI mode). `./scripts/health-check.sh` (Windows: `.\scripts\health-check.ps1`) checks all three from a second terminal.
+- Open http://localhost:5173 and **create an account** (first name, last name, email, password; no code is needed locally). A short tour shows the home page; **Load the checkout sample** (the I1 reference design) gives a ready-made architecture to edit. If that works, your setup works. The API answers `GET /healthz` (process alive), `GET /readyz` (database reachable, migrations applied, data bundles loaded) and `GET /api/meta` (versions and AI mode). `./scripts/health-check.sh` (Windows: `.\scripts\health-check.ps1`) checks all three from a second terminal.
 - To run any other command with the project's Node and pnpm, use `--run` (`-Run` on Windows):
 
   ```sh
@@ -197,7 +197,10 @@ Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run 
 | Check a running server | `./scripts/health-check.sh [base-url]` (Windows: `.\scripts\health-check.ps1 [base-url]`), default `http://localhost:3000` |
 | Check the configuration without starting | `pnpm build`, then `pnpm start --check-config` |
 | Regenerate `docs/openapi.json` | `pnpm openapi:gen` (CI fails when it is stale) |
-| Regenerate other committed files | `pnpm bundles:manifest && pnpm samples:build && pnpm docs:gen` *(planned)* |
+| Regenerate the bundle manifest after a catalog data change | `pnpm bundles:manifest` (the server refuses to start, and CI fails, when it is stale) |
+| Rebuild or check the pricing snapshot | `pnpm pricing:build` / `pnpm pricing:verify` |
+| Check the catalog data (prices, capacity, latency, delivered variants) | `pnpm data:check` |
+| Regenerate other committed files | `pnpm samples:build && pnpm docs:gen` *(planned)* |
 | New AI fixture skeleton | `pnpm fixtures:new <task> <scenarioId>` *(planned)* |
 | Preview the documentation site | `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`, then open http://127.0.0.1:8080/ |
 | Production build without Docker | `pnpm build && pnpm start`: the built server on http://localhost:3000 serves the web app too; the embedded database is started and stopped with it |
@@ -210,7 +213,7 @@ Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run 
 Before every pull request, run what CI runs:
 
 ```sh
-pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, generated files; then the build
+pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, data:check, generated files; then the build
 ```
 
 | Command | What it runs |
@@ -220,7 +223,8 @@ pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, generated
 | `pnpm test:property` *(planned)* | Property tests (T-03, T-07, T-26) |
 | `pnpm test:e2e` *(planned)* | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium` (browsers go to `.toolchain/ms-playwright`); run `pnpm build` first and stop `pnpm dev` |
 | `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) built so far: check 13, the migrations against the §9 DDL. The others arrive with their sections |
-| `pnpm ci:generated` | Fails when `docs/openapi.json` or the migrations are stale |
+| `pnpm data:check` | T-04 and T-05 over the catalog data, plus the selectable check for each delivered variant |
+| `pnpm ci:generated` | Fails when the pricing snapshot, `backend/bundles.manifest.json`, `docs/openapi.json` or the migrations are stale |
 | `pnpm ci:audit` | `pnpm audit --prod --audit-level high` |
 
 Database tests start the embedded database for the run (or use `TEST_DATABASE_URL`) and create a throwaway database per test file. The full CI stage list is in [REPO §8](./implementation/REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2).
@@ -248,7 +252,7 @@ scripts/vm.sh preview init           # folders, compose.env and app.env with gen
 scripts/vm.sh preview update main    # build main, smoke-test the image, migrate, start, health check
 ```
 
-Open `http://<vm-address>:8080` and sign in with `APP_ACCESS_CODE` from `/srv/systemcraft/preview/app.env` (read it on the VM; never paste it into chat or tickets).
+Open `http://<vm-address>:8080` and create an account. Sign-up there asks for the team code, `APP_ACCESS_CODE` from `/srv/systemcraft/preview/app.env` (read it on the VM; never paste it into chat or tickets); after that, sign in with your email and password.
 
 **T1** (once the organisers' details are in the team password manager):
 
@@ -300,10 +304,14 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 |---|---|
 | The documentation site (section 4) | — |
 | `scripts/setup.*`, `scripts/dev.*`, `scripts/teardown.*`, `pnpm run doctor`, the embedded PostgreSQL, `pnpm dev` and `pnpm start` | [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13) |
-| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 20 tables, `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
-| The server kernel: configuration rules and `--check-config`, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, sign-in with the access code, static web app, `pnpm openapi:gen`, graceful shutdown | [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-11](./implementation/modules/01-platform-and-operations.md#plt-11) |
+| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 23 tables (20 from `0000_init`, plus `users`, `sessions` and `project_members` from `0001_accounts`), `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
+| The server kernel: configuration rules and `--check-config`, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, static web app, `pnpm openapi:gen`, graceful shutdown | [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-11](./implementation/modules/01-platform-and-operations.md#plt-11) |
 | `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `ci:checks`, `ci:generated`, `ci:audit` | [PLT-03](./implementation/modules/01-platform-and-operations.md#plt-03) |
 | `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
+| The catalog and pricing data, `pnpm pricing:build` / `pricing:verify`, `pnpm bundles:manifest`, `pnpm data:check` and the catalog routes | [02 Catalog](./implementation/modules/02-component-catalog-and-pricing.md#build-status) |
+| The calculation engine (health, latency, cost, ceilings, verdict) in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
+| The editor: projects, the canvas, palette, inspector, workload bar, autosave with verification, history and restore, and the checkout (I1) sample | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
+| Accounts: sign-up, sign-in and sign-out; **My projects** and **Shared with me**; sharing a project as editor or viewer; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |
 | The AI provider layer: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta` | [LLM-02](./implementation/modules/09-ai-gateway-and-providers.md#llm-02) |
 
 | Written, not yet run | Status |
@@ -314,7 +322,7 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 
 | Arrives with | |
 |---|---|
-| Feature routes (catalog, projects, versions, engine runs) and `samples:load` | Their modules ([roadmap](./implementation/ROADMAP.md)) |
+| The other samples and `samples:load`, import and export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
 | AI features (fixtures, prompts, the ledger), the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md) |
 | The other tests and generators in sections 4 and 5 | The slices that add them |
 
@@ -346,6 +354,7 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | Port 3000, 5173 or 5432 is in use | The doctor names it. Stop the other process; for the embedded database you may set `EMBEDDED_PG_PORT` in `.env` |
 | A process keeps running after `Ctrl+C` | Press `Ctrl+C` again to force; `./scripts/teardown.sh` also stops a leftover embedded PostgreSQL |
 | `/readyz` says `migrations pending` | `pnpm db:migrate` (on the VM, `scripts/vm.sh <env> update` or `start` migrates) |
+| Projects made before accounts existed are missing | They have no owner, so no account sees them. On a dev database run `pnpm db:reset`, then sign up again |
 | `/readyz` says `migrations drifted` | A committed migration changed after it was applied. Restore the file from `main`; on a local database only, `pnpm db:reset` |
 | You want a clean database | `pnpm db:reset` (deletes local data), or stop `dev`, delete `.toolchain/pgdata` and re-run setup |
 | AI calls fail with a certificate error | Set `LLM_CA_BUNDLE` to your company root (laptop) or the Crest CA bundle (VM) |
