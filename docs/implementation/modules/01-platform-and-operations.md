@@ -510,7 +510,7 @@ DC="docker compose -p systemcraft --env-file $E/compose.env -f $E/infra/docker-c
 
 1. **Prerequisites.**
    - Crest VPN access for every team member who deploys, and an interactive login to the VM recorded.
-   - Docker Engine and the Docker Compose v2 plugin on the VM; record `docker version` and `docker compose version` in `T1-CUTOVER.md`.
+   - Docker Engine with the Compose v2 and Buildx plugins on the VM, and the deploy user in the `docker` group ([setup guide §6.1](../../SETUP-GUIDE.md#61-check-the-vm-once)); record `docker version` and `docker compose version` in `T1-CUTOVER.md`.
    - The organisers' approved TLS ingress (host name and certificate, or an approved alternative) and judge route.
    - From the private invitation: the gateway origin, the host mapping, the team key, the model prefix and the CA bundle `CDSYS-CA-bundle.crt` (not the old server certificate).
 2. **Create the host layout** above (`mkdir -p`, `chmod 700`), copy the committed `infra/` files, and place the CA bundle at `secrets/gateway-ca.pem` and the TLS files in `certs/`.
@@ -526,7 +526,7 @@ DC="docker compose -p systemcraft --env-file $E/compose.env -f $E/infra/docker-c
    - `$DC up -d`: Compose re-runs `migrate` (a no-op), starts `app`, waits for it to be healthy, then starts `caddy`.
 7. **Verify.**
    - `$DC ps`: `db`, `app` and `caddy` are `healthy`; `migrate` exited 0.
-   - From a team machine over the VPN: `curl -fsS https://<t1-host>/readyz` is ready with `routesVerified: true` (the server checked every routed model against `GET /v1/models`, which costs nothing), and `curl -fsS https://<t1-host>/api/meta` shows the release versions and `aiMode: "live"`.
+   - From a team machine over the VPN: `curl -fsS https://<t1-host>/readyz` is ready, and `curl -fsS https://<t1-host>/api/meta` shows the release versions, `aiMode: "live"` and `routesVerified: true` (the server checked every routed model against `GET /v1/models`, which costs nothing).
    - Install the nightly backup in the deploy user's crontab (`30 2 * * * /srv/systemcraft/src/scripts/vm.sh t1 backup`): `infra/backup.sh` (`pg_dump -Fc` from the `db` container, checked with `pg_restore --list`, into `BACKUP_DIR`, files `chmod 600`, kept `BACKUP_RETENTION_DAYS`); run it once by hand and check the file.
    - `sudo reboot` (if allowed) and confirm every service comes back on its own (`unless-stopped`).
 8. **Update to a new image.**
@@ -997,7 +997,7 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 4 · implements PLT-FR-23 (Should)*
 
-> **Status: built, not yet run on a VM** ([3.5](#build-status) D12). See `scripts/vm.sh --help`.
+> **Status: built, not yet run on a VM** ([3.5](#build-status) D12, D16). The image's build steps and runtime layout were run natively ([setup guide §6](../../SETUP-GUIDE.md#6-run-on-the-crest-vm)). See `scripts/vm.sh --help`.
 
 - **Goal.** Every Crest VM operation is one command that runs the documented steps in the right order.
 - **Needs.** [PLT-12](#plt-12).
@@ -1243,6 +1243,7 @@ These choices differ from the slice text above. Each was approved with the modul
 | D13 | `pnpm doctor` is run as **`pnpm run doctor`**, because pnpm 12 has a built-in `doctor` command. | pnpm 12 behaviour |
 | D14 | P-6 and P-7 **adopted**: retired variables and the gateway CA path on `local` are refused; `scripts/health-check.sh` / `.ps1` replace the proposed `infra/status.sh`. | Small and useful |
 | D15 | **Access-code session superseded.** The modules 02–04 branch replaced the sealed access-code session and `/api/session` with accounts: sign-up, sign-in and database sessions ([06 build status](./06-accounts-workspaces-and-access.md#build-status), CONTRACTS §5.1). `APP_ACCESS_CODE` now gates sign-up on `preview` and `crest`; the login rate limit and cookie rules are unchanged. | The team wanted personal accounts and per-person projects |
+| D16 | **`vm.sh` hardening for the first VM run:** it sets `umask 022`, so the build context and the copied `infra/` and `database/init/` stay readable for the `node` and `postgres` users on VMs with a strict default umask (env files, secrets and backups keep 600/700). It refuses to build without Docker Buildx (`RUN --mount` needs BuildKit), and it passes `SYSTEMCRAFT_EXTRA_CA` to `docker build` as the `extra_ca` secret for TLS-inspecting proxies. | With umask 027, the image could not read its migrations, and Postgres could not read its init script |
 
 ## 4. Testing
 

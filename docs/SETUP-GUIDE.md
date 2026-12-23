@@ -238,33 +238,74 @@ On the company VM, always use **Docker Compose** through `scripts/vm.sh`, never 
 | `preview` (`systemcraft-preview`) | The team's protected preview; every candidate image runs here first | Simulated (fixture) | 8080 | `/srv/systemcraft/preview/` |
 | `t1` (`systemcraft`) | The Crest deployment the judges use | Live, through the Crest gateway | 80 | `/srv/systemcraft/t1/` |
 
-> **Not yet run on a VM.** The scripts and Compose files are validated statically; the first real run should follow the steps below and report the result in the pull request.
+> **First VM run pending.** Verified so far: the Compose files statically, and the image's build steps and runtime layout natively. That means a clean build without `docs/` or `scripts/`, migrations with the least-privilege role, `--check-config` for `preview` and `crest`, `/healthz`, `/readyz` and the web app, sign-up with the team code, sign-in over plain HTTP, saving the sample project as verified, and a graceful shutdown. Report the first VM run in the pull request.
 
-**Needs on the VM:** Linux, Docker Engine with the Compose v2 plugin, Git, `curl`, a user in the `docker` group, and access to GitHub, `registry.npmjs.org` and Docker Hub. Plain HTTP inside the VPN until the organisers approve a host name and certificate.
+Plain HTTP inside the VPN until the organisers approve a host name and certificate. Accounts work over plain HTTP, because the session cookie is marked `Secure` only on HTTPS.
 
-**First time (preview):**
+### 6.1 Check the VM (once)
+
+You need a Linux VM (`x86_64` or `arm64`), with at least 2 CPUs, 4 GB of memory and 10 GB of free disk for building the image. It must reach GitHub, `registry.npmjs.org` and Docker Hub. Run these checks; each must print a version or `ok`:
+
+```sh
+docker version --format '{{.Server.Version}}'    # Docker Engine is running
+docker compose version                           # Compose v2 plugin
+docker buildx version                            # Buildx: the image build needs BuildKit
+git --version && curl --version | head -n 1
+id -nG | grep -qw docker && echo ok              # you can use Docker without sudo
+```
+
+If one fails:
+
+- **Docker, Compose or Buildx missing.** Install Docker Engine from Docker's own package repository ([docs.docker.com/engine/install](https://docs.docker.com/engine/install/)), with the packages `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`. Distribution packages such as Ubuntu's `docker.io` often lack Buildx.
+- **Not in the `docker` group.** Run `sudo usermod -aG docker "$USER"`, then log out and back in.
+- **Behind a proxy that re-signs HTTPS** (for example Zscaler). Docker itself must trust the proxy root (install it in the system store and restart Docker). For the image build, `export SYSTEMCRAFT_EXTRA_CA=/path/to/proxy-root.pem` before running `vm.sh`. It is passed to `docker build` as a BuildKit secret and never ends up in the image.
+
+### 6.2 Start the preview (first time)
 
 ```sh
 sudo mkdir -p /srv/systemcraft && sudo chown "$USER" /srv/systemcraft
 git clone https://github.com/meet-sukhadiya-142/systemcraft.git /srv/systemcraft/src
 cd /srv/systemcraft/src
 scripts/vm.sh preview init           # folders, compose.env and app.env with generated secrets (mode 600)
-scripts/vm.sh preview update main    # build main, smoke-test the image, migrate, start, health check
+scripts/vm.sh preview update main    # build, smoke-test, back up, migrate, start, health check
 ```
 
-Open `http://<vm-address>:8080` and create an account. Sign-up there asks for the team code, `APP_ACCESS_CODE` from `/srv/systemcraft/preview/app.env` (read it on the VM; never paste it into chat or tickets); after that, sign in with your email and password.
+- **`init`** prints `preview is set up`. It never overwrites existing env files, so running it again is safe.
+- **`update`** takes several minutes the first time, while it downloads the base images and packages. It shows each step and ends with the health check (`/healthz`, `/readyz`, `/api/meta`). `<ref>` can be a branch on GitHub, a tag or a commit; deploy `main` unless you are testing a branch.
+- **If a step fails,** `update` stops and names the next command, usually `scripts/vm.sh preview logs app`. Fix the problem and run the same `update` again. An unchanged commit reuses the image already built.
 
-**T1** (once the organisers' details are in the team password manager):
+### 6.3 Sign up and check
+
+1. **Read the team code on the VM:** `grep '^APP_ACCESS_CODE=' /srv/systemcraft/preview/app.env | cut -d= -f2-`. It has 32 characters. Share it only through the team password manager, never in chat or tickets.
+2. **Open `http://<vm-address>:8080` from a laptop on the VPN.** Choose **Create an account** and enter your first name, last name, email, a password (at least 10 characters) and the team code. Everyone signs up once; after that, sign in with email and password only.
+3. **Check the app works:** on the home page, choose **Load the checkout sample**, then **Create**. The project opens and the status bar shows **Verified**.
+4. **If the page does not open** but `scripts/vm.sh preview status` is green on the VM, open TCP port 8080 in the VM's firewall (for example `sudo ufw allow 8080/tcp`) and check that the VPN is connected.
+
+### 6.4 T1, the Crest deployment
+
+Do this once the organisers' details are in the team password manager:
 
 ```sh
-scripts/vm.sh t1 init                # then, with an editor: the LLM_* values in t1/app.env, GATEWAY_* in
-                                     # t1/compose.env, and the CA bundle at t1/secrets/gateway-ca.pem (chmod 644)
-scripts/vm.sh t1 promote             # the exact image the preview runs; never rebuilt
+scripts/vm.sh t1 init        # creates t1/ with generated secrets, including JUDGE_ACCESS_CODE
 ```
 
-The first promotion of a release to T1 follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the budget ledger must be opened between migrating and starting the app.
+Then, with an editor (never `echo`, so nothing reaches shell history):
 
-**Every day:**
+1. **`/srv/systemcraft/t1/app.env`:** replace the two `<from the invitation>` values, `LLM_BASE_URL` and `LLM_API_KEY`.
+2. **`/srv/systemcraft/t1/compose.env`:** uncomment `GATEWAY_HOSTNAME` and `GATEWAY_IP`, and fill both in.
+3. **The CA bundle:** copy the organiser's CA bundle to `/srv/systemcraft/t1/secrets/gateway-ca.pem`, then run `chmod 644` on it.
+
+```sh
+scripts/vm.sh t1 promote     # the exact image the preview runs; never rebuilt
+```
+
+`promote` checks the Compose files and the server rules (`--check-config`) before anything starts, and names the broken rule (never its value). After the first promotion, `scripts/vm.sh t1 config` runs the same checks on their own.
+
+- **The team code.** T1 has its own `APP_ACCESS_CODE` (in `t1/app.env`), so accounts are separate from the preview's.
+- **The gateway check.** `http://<vm-address>/api/meta` shows `aiMode: "live"`. `routesVerified: true` means the server reached the gateway's free model list. If it stays `false`, check the VPN, `GATEWAY_*` and the CA bundle (`scripts/vm.sh t1 logs app`). A failed check never stops the app.
+- **AI budget.** No feature in this build calls the AI gateway beyond that model list check, so `t1 promote` is the whole deploy. When the AI features and their budget ledger ship (modules 08–09), the first promotion of that release follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the ledger must be opened between migrating and starting the app.
+
+### 6.5 Every day
 
 | Task | Command |
 |---|---|
@@ -277,6 +318,8 @@ The first promotion of a release to T1 follows [PLT-10](./implementation/modules
 | Validate the env files | `scripts/vm.sh <env> config` |
 | Stop / start again | `scripts/vm.sh <env> down` (data kept) / `scripts/vm.sh <env> start` |
 | Only build and smoke-test an image | `scripts/vm.sh build <ref>` |
+
+### 6.6 Backups and restore
 
 **Nightly backups.** Add to the deploy user's crontab (`crontab -e`):
 
@@ -317,7 +360,7 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 | Written, not yet run | Status |
 |---|---|
 | GitHub Actions `ci.yml` and `setup.yml` (macOS, Ubuntu, Windows) | Runs on the first push |
-| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh` | Validated statically (Compose loader, `caddy adapt`, `bash -n`, the image's build steps run natively); needs a Docker host and the VM |
+| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh` | Compose files validated statically (Compose loader, `caddy adapt`, `bash -n`). The image's build steps and runtime layout were run natively: migrations, `--check-config` for `preview` and `crest`, the server, sign-up and sign-in, graceful shutdown ([6](#6-run-on-the-crest-vm)). Docker itself still needs a Docker host and the VM |
 | The Windows scripts | Parse-checked and analysed for PowerShell 5.1; the CI setup matrix runs them |
 
 | Arrives with | |
@@ -362,6 +405,13 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | Crest gateway: `key not allowed to access model` | Use `LLM_PRESET=crest` and only `Hack-C-` names in any `LLM_MODEL_ROUTES` override; `pnpm llm:check` lists what the key may use |
 | Crest gateway: cannot connect | Connect the VPN and check the gateway host mapping on the VM ([SOP](./hackathon2_api_sop.md)) |
 | `health-check` fails | It names the failing check and the next command. On the VM: `scripts/vm.sh <env> logs app` |
+| VM: `Docker Buildx is required`, or the build says `--mount` needs BuildKit | Install `docker-buildx-plugin` from Docker's own repository ([6.1](#61-check-the-vm-once)) |
+| VM: `permission denied` on `/var/run/docker.sock` | `sudo usermod -aG docker "$USER"`, then log out and back in |
+| VM: the image build fails at `npm install` or `pnpm fetch` with a certificate error | A proxy re-signs HTTPS: `export SYSTEMCRAFT_EXTRA_CA=/path/to/proxy-root.pem` and run the same `vm.sh` command again ([6.1](#61-check-the-vm-once)) |
+| VM: Docker Hub answers `toomanyrequests` | Sign in once with any Docker Hub account (`docker login`), then run the same command again |
+| VM: `port is already allocated` | Another service uses 8080 (preview) or 80/443 (T1). Stop it, or set `HTTP_PORT` (and on T1 `HTTPS_PORT`) in that project's `compose.env` and run `scripts/vm.sh <env> start` |
+| VM: the page does not open from your laptop | Is the VPN connected? Is `scripts/vm.sh <env> status` green? Then open the port in the VM firewall ([6.3](#63-sign-up-and-check)) |
+| VM: sign-up says the access code is not valid | Copy the whole `APP_ACCESS_CODE` from that project's `app.env`; preview and T1 have different codes. After five failures in 10 minutes, sign-up and sign-in from that address wait until the window passes |
 | `vm.sh` says placeholders are left | Fill every `<…>` value in `/srv/systemcraft/<env>/compose.env` and `app.env` with an editor |
 | `docker compose` names a missing variable | The `${VAR:?}` guard names it; add it to `compose.env` |
 | The server refuses to start | It names the broken rule (never the value); fix `.env` per [configuration and startup rules](./implementation/modules/01-platform-and-operations.md#configuration-and-startup-rules) |

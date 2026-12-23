@@ -17,15 +17,20 @@
 #   scripts/vm.sh <env> start             start the deployed image again (after down or a restore)
 #   scripts/vm.sh build <ref>             only build and smoke-test an image
 #
-# Environment: SYSTEMCRAFT_ROOT (default /srv/systemcraft). Env files are never printed.
+# Environment: SYSTEMCRAFT_ROOT (default /srv/systemcraft); SYSTEMCRAFT_EXTRA_CA, a PEM file with the
+# root of a TLS-inspecting proxy, used by docker build only. Env files are never printed.
 set -euo pipefail
+# The build context and the copied infra files must stay readable inside the containers (the app runs as
+# `node`, PostgreSQL's init as `postgres`) even when the VM's default umask is 027 or 077. Env files,
+# secrets and backups still get 600/700 explicitly.
+umask 022
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/ui.sh
 . "$SRC/scripts/lib/ui.sh"
 SYSTEMCRAFT_ROOT="${SYSTEMCRAFT_ROOT:-/srv/systemcraft}"
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; }
 need() { command -v "$1" >/dev/null 2>&1 || ui_fail "$1 is required on the VM." "${2:-}"; }
 random_hex() { od -An -tx1 -N "$1" /dev/urandom | tr -d ' \n'; }
 random_base64() { head -c "$1" /dev/urandom | base64 | tr -d '\n'; }
@@ -82,9 +87,16 @@ require_docker() {
 # --- build: git ref -> systemcraft:<sha12>, smoke-tested ----------------------------------------------
 BUILT_IMAGE='' BUILT_DIR=''
 build_image() {
-  local ref="$1" sha tag id
+  local ref="$1" sha tag id secret=()
   need git
   require_docker
+  docker buildx version >/dev/null 2>&1 \
+    || ui_fail "Docker Buildx is required to build the image (it uses BuildKit)." \
+      "Install docker-buildx-plugin from Docker's own package repository"
+  if [ -n "${SYSTEMCRAFT_EXTRA_CA:-}" ]; then
+    [ -r "$SYSTEMCRAFT_EXTRA_CA" ] || ui_fail "SYSTEMCRAFT_EXTRA_CA ($SYSTEMCRAFT_EXTRA_CA) is not a readable file."
+    secret=(--secret "id=extra_ca,src=$SYSTEMCRAFT_EXTRA_CA")
+  fi
   ui_step "Building $ref"
   ui_spin "git fetch" git -C "$SRC" fetch --quiet --tags --force origin
   sha="$(git -C "$SRC" rev-parse --verify --quiet "origin/$ref^{commit}" \
@@ -99,7 +111,7 @@ build_image() {
     ui_ok "Image $tag already built"
   else
     ui_spin "docker build $tag (a few minutes)" docker build -f "$BUILT_DIR/infra/Dockerfile" -t "$tag" \
-      --build-arg "BUILD_SHA=$sha" --build-arg "BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$BUILT_DIR"
+      ${secret[@]+"${secret[@]}"} --build-arg "BUILD_SHA=$sha" --build-arg "BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$BUILT_DIR"
   fi
   bash "$BUILT_DIR/infra/smoke.sh" "$tag"
   id="$(docker image inspect --format '{{.Id}}' "$tag")"
