@@ -41,6 +41,13 @@ export const ms = (value: number | 'unstable' | string): string =>
     : String(value);
 export const pct = (fraction: number | string): string =>
   typeof fraction === 'number' ? `${Math.round(fraction * 100)}%` : String(fraction);
+/** A duration in seconds as s, min or h; `unbounded` and other markers pass through. */
+export const seconds = (value: number | string): string => {
+  if (typeof value !== 'number') return value === 'unbounded' ? 'never' : String(value);
+  if (value < 60) return `${value >= 10 ? int.format(value) : num.format(value)} s`;
+  if (value < 3600) return `${num.format(value / 60)} min`;
+  return `${num.format(value / 3600)} h`;
+};
 export const plural = (n: number, word: string): string =>
   `${int.format(n)} ${word}${n === 1 ? '' : 's'}`;
 

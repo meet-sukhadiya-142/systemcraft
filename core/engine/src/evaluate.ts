@@ -20,17 +20,35 @@ import {
   toPointer,
   type ValidResult,
 } from '@systemcraft/domain';
-import { healthOf, type NodeLatency, type NodeLoad, nodeLatency, nodeLoad } from './capacity.js';
-import { computeCost, usd } from './cost.js';
+import {
+  addDims,
+  type Dimension,
+  healthOf,
+  type NodeLatency,
+  type NodeLoad,
+  nodeLatency,
+  nodeLoad,
+} from './capacity.js';
+import { type CostPeriod, computeCost, usd } from './cost.js';
 import { Derivations } from './derive.js';
-import type { Model, Propagation } from './model.js';
-import { classify, type Frac, fracGreater, fracValue, finiteOr, fmt, clean } from './numeric.js';
+import { isClient, type Model, type Propagation } from './model.js';
+import {
+  classify,
+  type Frac,
+  frac,
+  fracGreater,
+  fracValue,
+  finiteOr,
+  fmt,
+  clean,
+} from './numeric.js';
 import { pathLatency } from './paths.js';
-import { propagate } from './propagate.js';
+import { type PropagateOptions, propagate } from './propagate.js';
+import { drainRates, type QueueSim, queueMetrics, simulateQueues } from './queue.js';
 import { planRegimes, secondsByRegime } from './regimes.js';
 import { validateAndResolve } from './validate.js';
 
-export const ENGINE_VERSION = '0.1.0';
+export const ENGINE_VERSION = '0.3.0';
 
 /**
  * The canonical engine input (A§8.2): nodes sorted by ID with the resolved tier and defaults merged into
@@ -90,6 +108,29 @@ export function inputHashOf(canonical: unknown, bundles: Bundles): string {
 
 const invalid = (issues: Issue[]): EngineResult => ({ valid: false, issues });
 
+const byIdOrder = <T extends { id: string }>(list: readonly T[]): T[] =>
+  [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+/** Rebuilds plain objects with their keys sorted; arrays keep their order. */
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value === null || typeof value !== 'object') return value;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort()) {
+    out[key] = sortKeys((value as Record<string, unknown>)[key]);
+  }
+  return out;
+}
+
+/**
+ * The document every later stage reads: nodes and edges sorted by ID and every object's keys sorted, so
+ * the result depends only on what the input hash covers, never on list or key order (A§2.8 B7).
+ */
+export function normaliseDoc(doc: ArchitectureDoc): ArchitectureDoc {
+  const sorted = sortKeys(doc) as ArchitectureDoc;
+  return { ...sorted, nodes: byIdOrder(sorted.nodes), edges: byIdOrder(sorted.edges) };
+}
+
 function schemaIssues(error: {
   issues: readonly {
     path: readonly PropertyKey[];
@@ -123,11 +164,98 @@ interface RegimeWork {
   latency: Map<string, NodeLatency>;
 }
 
-function nodeCeiling(load: NodeLoad | undefined): { ceiling: Ceiling; util?: Frac } {
+interface NodeCeiling {
+  ceiling: Ceiling;
+  /** Entry rate at which the node saturates (ρ = 1). */
+  saturation?: number;
+  beta?: number;
+  v0?: number;
+}
+
+/**
+ * `ceiling.beta` (A§8.7): β is the binding utilisation per entry RPS from the unit pass. With constant
+ * load from schedules, a zero pass gives the floor v₀ and β = v₁ − v₀, so R = (0.95 − v₀) ÷ β.
+ */
+function nodeCeiling(load: NodeLoad | undefined, zero: NodeLoad | undefined): NodeCeiling {
   const b = load?.binding;
   if (!b || b.util.num <= 0) return { ceiling: 'unbounded' };
-  if (b.util.den <= 0) return { ceiling: 0, util: b.util };
-  return { ceiling: (0.95 * b.util.den) / b.util.num, util: b.util };
+  if (b.util.den <= 0) return { ceiling: 0, saturation: 0 };
+  if (!zero) {
+    return {
+      ceiling: (0.95 * b.util.den) / b.util.num,
+      saturation: b.util.den / b.util.num,
+      beta: b.util.num / b.util.den,
+      v0: 0,
+    };
+  }
+  const z = zero.dims.find((d) => d.dim === b.dim);
+  const v0Raw = z ? fracValue(z.util) : 0;
+  const v0 = v0Raw === 'unbounded' ? Number.POSITIVE_INFINITY : v0Raw;
+  const beta = b.util.num / b.util.den - v0;
+  if (v0 >= 0.95) return { ceiling: 0, saturation: v0 >= 1 ? 0 : (1 - v0) / beta, beta, v0 };
+  if (!(beta > 0)) return { ceiling: 'unbounded', beta, v0 };
+  return { ceiling: (0.95 - v0) / beta, saturation: (1 - v0) / beta, beta, v0 };
+}
+
+const loadsOf = (model: Model, prop: Propagation): Map<string, NodeLoad> =>
+  new Map(model.nodeIds.map((id) => [id, nodeLoad(model, model.nodes.get(id) as never, prop)]));
+
+const PEAK_LIKE = new Set<Regime>(['peak', 'surge', 'recovery']);
+
+/** Queue dimensions from the fluid simulation (A§8.6): steady drain, and age, retention and drain time after a burst. */
+function queueDims(
+  sim: QueueSim,
+  regime: Regime,
+  asyncTargetSec: number,
+  recoveryWindowSec: number | undefined,
+): Dimension[] {
+  const dims: Dimension[] = [];
+  const burst = regime === 'peak' || regime === 'surge';
+  const m = sim.arrivals.get(regime) ?? sim.arrivals.get('baseline') ?? 0;
+  // During a burst the queue absorbs arrivals above μ by design; age, retention and drain time bind instead.
+  if (Number.isFinite(sim.mu) && !burst) {
+    dims.push({
+      dim: 'steadyDrain',
+      capacity: sim.mu,
+      util: frac(m, sim.mu),
+      formulaId: 'queue.drain',
+      expression: `arrivals ÷ drain μ = ${fmt(m)} ÷ ${fmt(sim.mu)}`,
+      inputs: { arrivalMps: m, drainRateMps: sim.mu },
+    });
+  }
+  if (!PEAK_LIKE.has(regime) || !(sim.peakBacklog > 0)) return dims;
+  const age = sim.maxAgeSec;
+  const ageFrac = age === 'unbounded' ? frac(1, 0) : frac(age, asyncTargetSec);
+  dims.push({
+    dim: 'age',
+    capacity: asyncTargetSec,
+    util: ageFrac,
+    formulaId: 'queue.age',
+    expression: `oldest message age ÷ async target = ${fmt(age)} ÷ ${fmt(asyncTargetSec)}`,
+    inputs: { maxAgeSec: age, asyncTargetSec },
+  });
+  if (sim.retentionSec !== undefined) {
+    dims.push({
+      dim: 'retention',
+      capacity: sim.retentionSec,
+      util: age === 'unbounded' ? frac(1, 0) : frac(age, sim.retentionSec),
+      formulaId: 'queue.age',
+      expression: `oldest message age ÷ retention = ${fmt(age)} ÷ ${fmt(sim.retentionSec)}`,
+      inputs: { maxAgeSec: age, retentionSec: sim.retentionSec },
+    });
+  }
+  if (recoveryWindowSec !== undefined) {
+    const d = sim.drainSec;
+    dims.push({
+      dim: 'drainTime',
+      capacity: recoveryWindowSec,
+      util: d === 'unbounded' ? frac(1, 0) : frac(d, recoveryWindowSec),
+      formulaId: 'queue.drain',
+      expression: `drain time ÷ time to the next peak = ${fmt(d)} ÷ ${fmt(recoveryWindowSec)}`,
+      inputs: { drainSec: d, recoveryWindowSec },
+    });
+  }
+  return dims;
 }
 
 /** Evaluates one architecture deterministically (module 03): pure, total, never throws on user input. */
@@ -135,7 +263,11 @@ export function evaluate(input: unknown, bundles: Bundles): EngineResult {
   const parsed = engineInputSchema.safeParse(input);
   if (!parsed.success) return invalid(schemaIssues(parsed.error));
   try {
-    return run(parsed.data.doc, parsed.data.scenario, bundles);
+    return run(
+      normaliseDoc(parsed.data.doc),
+      sortKeys(parsed.data.scenario) as ScenarioSpec | undefined,
+      bundles,
+    );
   } catch (error) {
     if (error instanceof CanonicalJsonError || error instanceof NumericRangeError) {
       return invalid([
@@ -160,9 +292,10 @@ export function validate(input: unknown, bundles: Bundles): Issue[] {
     return typeof value === 'number' ? value : fallback;
   };
   try {
-    const validated = validateAndResolve(parsed.data.doc, bundles, assumption, new Map());
+    const doc = normaliseDoc(parsed.data.doc);
+    const validated = validateAndResolve(doc, bundles, assumption, new Map());
     if (!validated.model) return validated.issues;
-    const plan = planRegimes(parsed.data.doc, parsed.data.scenario);
+    const plan = planRegimes(doc, sortKeys(parsed.data.scenario) as ScenarioSpec | undefined);
     return 'code' in plan ? [...validated.issues, plan] : validated.issues;
   } catch (error) {
     if (error instanceof CanonicalJsonError || error instanceof NumericRangeError) {
@@ -204,21 +337,98 @@ function run(
   const inputHash = inputHashOf(canonical, bundles);
   const { readShare, payloadKB } = doc.workload;
   const derivations = new Derivations();
-  const unit = propagate(model, 1, readShare, payloadKB);
-  const unitLoads = new Map(
-    model.nodeIds.map((id) => [id, nodeLoad(model, model.nodes.get(id) as never, unit)]),
+  const unit = propagate(model, 1, readShare, payloadKB, { unit: true });
+  const unitLoads = loadsOf(model, unit);
+  const hasSchedules = model.nodeIds.some(
+    (id) => model.nodes.get(id)?.archetype === 'source.schedule',
+  );
+  const zeroLoads = hasSchedules
+    ? loadsOf(model, propagate(model, 0, readShare, payloadKB, { unit: true }))
+    : undefined;
+  const ceilingOf = (id: string) => nodeCeiling(unitLoads.get(id), zeroLoads?.get(id));
+
+  // Regime passes: limiters admit at most their limit, buffers pass on at most μ, and the workload batch
+  // runs during the peak (or the baseline without one).
+  const drains = drainRates(model);
+  const batchRegime: Regime = plan.regimes.some((r) => r.name === 'peak') ? 'peak' : 'baseline';
+  const regimeOpts = (name: Regime, extra: PropagateOptions = {}): PropagateOptions => ({
+    clampLimiters: true,
+    ...(drains.size ? { drain: drains } : {}),
+    batch: name === batchRegime,
+    ...extra,
+  });
+  const regimeProps = new Map<Regime, Propagation>(
+    plan.regimes.map(({ name, rps }) => [
+      name,
+      propagate(model, rps, readShare, payloadKB, regimeOpts(name)),
+    ]),
   );
 
-  const works: RegimeWork[] = plan.regimes.map(({ name, rps }) => {
-    const prop = propagate(model, rps, readShare, payloadKB);
+  // Queue simulation over the month (A§8.6), on request traffic only.
+  const simProps = new Map<Regime, Propagation>();
+  for (const { name, rps } of plan.regimes) {
+    const prop = regimeProps.get(name) as Propagation;
+    simProps.set(
+      name,
+      model.batch && name === batchRegime && drains.size
+        ? propagate(model, rps, readShare, payloadKB, regimeOpts(name, { batch: false }))
+        : prop,
+    );
+  }
+  const sims = drains.size ? simulateQueues(model, drains, plan.timeline, simProps) : [];
+  const simById = new Map(sims.map((q) => [q.nodeId, q]));
+  const backlogged = new Set(
+    sims
+      .filter(
+        (q) =>
+          q.peakBacklog > 0 && Number.isFinite(q.mu) && (q.arrivals.get('baseline') ?? 0) < q.mu,
+      )
+      .map((q) => q.nodeId),
+  );
+  const peakPlan = doc.workload.peak;
+  const recoveryWindowSec =
+    plan.timeline.peakEverySec !== null && peakPlan
+      ? plan.timeline.peakEverySec - peakPlan.durationSec
+      : undefined;
+  for (const q of sims) {
+    plan.timeline.queues[q.nodeId] = q.segments;
+    if (
+      q.peakBacklog > 0 &&
+      recoveryWindowSec !== undefined &&
+      (q.drainSec === 'unbounded' || q.drainSec > recoveryWindowSec)
+    ) {
+      plan.timeline.recoveryOverlapsNextPeak = true;
+    }
+  }
+  const regimeList: { name: Regime; rps: number; prop: Propagation }[] = plan.regimes.map(
+    ({ name, rps }) => ({ name, rps, prop: regimeProps.get(name) as Propagation }),
+  );
+  const baseline = plan.regimes.find((r) => r.name === 'baseline');
+  if (backlogged.size > 0 && baseline) {
+    regimeList.push({
+      name: 'recovery',
+      rps: baseline.rps,
+      prop: propagate(
+        model,
+        baseline.rps,
+        readShare,
+        payloadKB,
+        regimeOpts('recovery', { forceDrain: backlogged, batch: false }),
+      ),
+    });
+  }
+
+  const works: RegimeWork[] = regimeList.map(({ name, rps, prop }) => {
     const loads = new Map<string, NodeLoad>();
     const latency = new Map<string, NodeLatency>();
     for (const id of model.nodeIds) {
       const node = model.nodes.get(id);
       if (!node) continue;
       const load = nodeLoad(model, node, prop);
+      const sim = simById.get(id);
+      if (sim) addDims(load, queueDims(sim, name, model.asyncTargetSec, recoveryWindowSec));
       loads.set(id, load);
-      if (node.archetype !== 'source') latency.set(id, nodeLatency(model, node, load));
+      if (!isClient(node)) latency.set(id, nodeLatency(model, node, load));
     }
     return { name, rps, prop, loads, latency };
   });
@@ -228,14 +438,11 @@ function run(
   let saturation: number | undefined;
   for (const id of model.nodeIds) {
     const load = unitLoads.get(id);
-    const { ceiling } = nodeCeiling(load);
-    if (typeof ceiling !== 'number' || !load?.binding) continue;
-    const sat =
-      load.binding.util.num > 0 && load.binding.util.den > 0
-        ? load.binding.util.den / load.binding.util.num
-        : 0;
-    if (!breaks || ceiling < breaks.rps)
-      breaks = { rps: ceiling, nodeId: id, dim: load.binding.dim };
+    const c = ceilingOf(id);
+    if (typeof c.ceiling !== 'number' || !load?.binding) continue;
+    if (!breaks || c.ceiling < breaks.rps)
+      breaks = { rps: c.ceiling, nodeId: id, dim: load.binding.dim };
+    const sat = c.saturation ?? 0;
     if (saturation === undefined || sat < saturation) saturation = sat;
   }
   const ceilings: ValidResult['ceilings'] = breaks
@@ -250,7 +457,7 @@ function run(
     '/ceilings/breaksAtRps',
     'ceiling.beta',
     breaks
-      ? `min over nodes of 0.95 ÷ β; binding ${breaks.nodeId} ${breaks.dim}`
+      ? `min over nodes of ${zeroLoads ? '(0.95 − v₀) ÷ β' : '0.95 ÷ β'}; binding ${breaks.nodeId} ${breaks.dim}`
       : 'No node has a modelled ceiling',
     breaks ? { nodeId: breaks.nodeId, dimension: breaks.dim } : {},
     breaks ? breaks.rps : 'unbounded',
@@ -258,10 +465,34 @@ function run(
   derivations.add(
     '/ceilings/systemMaxRps',
     'ceiling.beta',
-    'min over nodes of 1 ÷ β (saturation, ρ = 1)',
+    `min over nodes of ${zeroLoads ? '(1 − v₀) ÷ β' : '1 ÷ β'} (saturation, ρ = 1)`,
     {},
     saturation ?? 'unbounded',
   );
+
+  // Entry admission (A§8.4): what limiters shed or hold, in entry requests/s.
+  const shedding = doc.workload.allowShedding === true;
+  const admission = (work: RegimeWork) => {
+    let shed = 0;
+    let waiting = 0;
+    for (const [id, l] of work.prop.limiters) {
+      const perEntry = unit.limiters.get(id)?.offered ?? 0;
+      if (!(perEntry > 0)) continue;
+      const excess = (l.offered - l.admitted) / perEntry;
+      if (model.nodes.get(id)?.config['mode'] === 'wait') waiting += excess;
+      else shed += excess;
+    }
+    shed = Math.min(shed, work.rps);
+    waiting = Math.min(waiting, work.rps - shed);
+    return { offered: work.rps, admitted: work.rps - shed - waiting, shed, waiting };
+  };
+  const admissionByRegime = new Map(works.map((w) => [w.name, admission(w)]));
+  for (const interval of plan.timeline.entry) {
+    const a = admissionByRegime.get(interval.regime);
+    if (!a || !(a.offered > 0)) continue;
+    interval.shedRps = clean((interval.offeredRps * a.shed) / a.offered);
+    interval.admittedRps = clean(interval.offeredRps - interval.shedRps);
+  }
 
   const regimes: Record<string, RegimeResult> = {};
   const checks: Check[] = [];
@@ -310,21 +541,25 @@ function run(
           binding.inputs,
           rho,
         );
-        if (!worst || fracGreater(binding.util, worst.util))
+        const excused = shedding && node.archetype === 'limiter';
+        if (!excused && (!worst || fracGreater(binding.util, worst.util)))
           worst = { id, util: binding.util, dim: binding.dim };
       }
-      const { ceiling } = nodeCeiling(unitLoads.get(id));
+      const c = ceilingOf(id);
+      const ceiling = c.ceiling;
       const unitBinding = unitLoads.get(id)?.binding;
       derivations.add(
         `${base}/ceilingEntryRps`,
         'ceiling.beta',
         unitBinding
-          ? `0.95 ÷ β = 0.95 ÷ ${fmt(fracValue(unitBinding.util))} (β = ${unitBinding.dim} ρ per entry RPS)`
+          ? zeroLoads
+            ? `(0.95 − v₀) ÷ β = (0.95 − ${fmt(c.v0 ?? 0)}) ÷ ${fmt(c.beta ?? 0)} (β = ${unitBinding.dim} ρ per entry RPS above the schedule floor v₀)`
+            : `0.95 ÷ β = 0.95 ÷ ${fmt(fracValue(unitBinding.util))} (β = ${unitBinding.dim} ρ per entry RPS)`
           : 'No modelled ceiling',
-        unitBinding ? { beta: fracValue(unitBinding.util) } : {},
+        unitBinding ? { beta: zeroLoads ? (c.beta ?? 0) : fracValue(unitBinding.util) } : {},
         ceiling,
       );
-      const isSeed = node.archetype === 'source';
+      const isSeed = node.archetype.startsWith('source');
       const flowFormula = isSeed ? 'seed.client' : 'route.split';
       derivations.add(
         `${base}/offered/readRps`,
@@ -374,6 +609,16 @@ function run(
         latencyMs: lat ? { read: finiteOr(lat.read), write: finiteOr(lat.write) } : {},
         ceilingEntryRps: ceiling,
       };
+      if (load.replicas !== undefined) {
+        metrics.effectiveReplicas = load.replicas;
+        derivations.add(
+          `${base}/effectiveReplicas`,
+          'cap.autoscale',
+          'clamp(⌈λ ÷ (per-instance RPS × target)⌉, min, max)',
+          { lambda: load.read + load.write },
+          load.replicas,
+        );
+      }
       if (lat?.servers !== undefined) {
         metrics.servers = lat.servers;
         derivations.add(
@@ -466,12 +711,56 @@ function run(
         latency[key],
       );
     }
+    const queues: RegimeResult['queues'] = {};
+    const asyncCompletionSec: RegimeResult['latency']['asyncCompletionSec'] = {};
+    for (const sim of sims) {
+      const metrics = queueMetrics(sim, r, model.asyncTargetSec);
+      queues[sim.nodeId] = {
+        ...metrics,
+        arrivalMps: clean(metrics.arrivalMps),
+        drainRateMps: clean(metrics.drainRateMps),
+        peakBacklog: clean(metrics.peakBacklog),
+        endBacklog: clean(metrics.endBacklog),
+        departures: clean(metrics.departures),
+      };
+      const stable = sim.endBacklog <= 0 || PEAK_LIKE.has(r);
+      asyncCompletionSec[sim.nodeId] = PEAK_LIKE.has(r)
+        ? sim.maxAgeSec
+        : stable && (!Number.isFinite(sim.mu) || metrics.arrivalMps <= sim.mu)
+          ? 0
+          : 'unbounded';
+      derivations.add(
+        `/regimes/${r}/queues/${sim.nodeId}/peakBacklog`,
+        'queue.fluid',
+        `Q′ = max(0, Q + (m − μ)Δ) over the month; μ = ${fmt(sim.mu)}`,
+        { drainRateMps: Number.isFinite(sim.mu) ? sim.mu : 'unbounded' },
+        sim.peakBacklog,
+      );
+      derivations.add(
+        `/regimes/${r}/latency/asyncCompletionSec/${sim.nodeId}`,
+        'queue.age',
+        'A = peak backlog ÷ μ (the oldest message waits for everything ahead of it)',
+        { peakBacklog: sim.peakBacklog },
+        asyncCompletionSec[sim.nodeId] ?? 0,
+      );
+    }
+    const entry = admissionByRegime.get(r) ?? {
+      offered: work.rps,
+      admitted: work.rps,
+      shed: 0,
+      waiting: 0,
+    };
     regimes[r] = {
-      entryRps: { offered: work.rps, admitted: work.rps, shed: 0, waiting: 0 },
+      entryRps: {
+        offered: entry.offered,
+        admitted: clean(entry.admitted),
+        shed: clean(entry.shed),
+        waiting: clean(entry.waiting),
+      },
       nodes,
       edges,
-      queues: {},
-      latency: { ...latency, asyncCompletionSec: {} },
+      queues,
+      latency: { ...latency, asyncCompletionSec },
     };
 
     // Throughput check.
@@ -519,12 +808,10 @@ function run(
   }
 
   // Cost and the budget check.
-  const props = new Map(works.map((w) => [w.name, w.prop]));
   const costOutcome = computeCost(
     model,
     bundles,
-    props,
-    secondsByRegime(plan.timeline),
+    costPeriods(model, doc, plan, regimeProps, drains.size > 0),
     payloadKB,
     doc.settings.region,
     derivations,
@@ -605,6 +892,47 @@ function run(
   };
   const result = { ...body, cost, verdict } as Omit<ValidResult, 'resultHash'>;
   return { ...result, resultHash: hashCanonical(result) } as ValidResult;
+}
+
+/**
+ * Billing periods (A§8.9): each request regime at its seconds of the month, with limiters clamped but
+ * buffers unclamped (every arrival departs within the month, so per-request totals are exact), plus the
+ * workload batch for its windows.
+ */
+function costPeriods(
+  model: Model,
+  doc: ArchitectureDoc,
+  plan: { regimes: { name: Regime; rps: number }[]; timeline: ValidResult['timeline'] },
+  regimeProps: ReadonlyMap<Regime, Propagation>,
+  hasDrains: boolean,
+): CostPeriod[] {
+  const { readShare, payloadKB } = doc.workload;
+  const seconds = secondsByRegime(plan.timeline);
+  const autoscaled = model.nodeIds.some((id) => model.nodes.get(id)?.spec.policies?.autoscaling);
+  const padSec = autoscaled ? model.assumption('autoscaling.peakPaddingSec', 900) : 0;
+  const periods: CostPeriod[] = plan.regimes.map(({ name, rps }) => {
+    const reuse = !hasDrains && !model.batch;
+    const prop = reuse
+      ? (regimeProps.get(name) as Propagation)
+      : propagate(model, rps, readShare, payloadKB, { clampLimiters: true });
+    const episodes =
+      name === 'peak' ? (doc.workload.peak?.perMonth ?? 0) : name === 'surge' ? 1 : 0;
+    return {
+      regime: name,
+      prop,
+      seconds: seconds.get(name) ?? 0,
+      ...(padSec > 0 && episodes > 0 ? { padSec: padSec * episodes } : {}),
+    };
+  });
+  const batch = model.batch;
+  if (batch && batch.runsPerMonth > 0 && batch.records > 0) {
+    periods.push({
+      regime: 'batch',
+      prop: propagate(model, 0, readShare, payloadKB, { requests: false, batch: true }),
+      seconds: batch.windowSec * batch.runsPerMonth,
+    });
+  }
+  return periods;
 }
 
 /** The derivation behind one reported value, by JSON Pointer (`explain`, A§8.13). */

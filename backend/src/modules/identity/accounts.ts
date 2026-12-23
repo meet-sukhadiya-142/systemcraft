@@ -9,6 +9,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import { hashPassword } from './password.js';
+import { JUDGE_EMAIL, JUDGE_PASSWORD_MARKER } from './sessions.js';
 
 const { users } = schema;
 
@@ -46,6 +47,11 @@ export async function createUser(
   db: Database,
   input: { firstName: string; lastName: string; email: string; password: string },
 ): Promise<UserRow> {
+  if (input.email === JUDGE_EMAIL) {
+    throw new AppError('E_EMAIL_TAKEN', 'This address is reserved. Use your own email.', {
+      details: [{ field: '/email' }],
+    });
+  }
   const passwordHash = await hashPassword(input.password);
   const [row] = await db
     .insert(users)
@@ -69,6 +75,22 @@ export async function createUser(
     );
   }
   return row;
+}
+
+/** The shared Judges guest account, created on first use; null if its address was ever taken by a person. */
+export async function judgeUser(db: Database): Promise<UserRow | null> {
+  await db
+    .insert(users)
+    .values({
+      id: newId('usr'),
+      email: JUDGE_EMAIL,
+      firstName: 'Judges',
+      lastName: 'Guest',
+      passwordHash: JUDGE_PASSWORD_MARKER,
+    })
+    .onConflictDoNothing({ target: users.email });
+  const row = await findUserByEmail(db, JUDGE_EMAIL);
+  return row?.passwordHash === JUDGE_PASSWORD_MARKER ? row : null;
 }
 
 export async function setTourStatus(

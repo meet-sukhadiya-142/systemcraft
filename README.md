@@ -2,7 +2,7 @@
 
 SystemCraft is a planned **Architecture Decision Intelligence Platform**. Draw a backend or import an existing one, set traffic and budget targets, then compare changes using one deterministic engine. AI explains the evidence; it does not calculate the numbers.
 
-**Design handoff.** The documentation and the platform foundation (one-command setup, database and migrations, server kernel with health checks, CI, Docker image and VM scripts) work today, and so does the core product loop: draw an architecture on the canvas, see its health, latency, monthly cost and verdict computed live, and save it with server verification (modules 02–04, the I1 sample included). AI features, scenarios, import and export are planned. This repository and its [GitHub Pages site](https://meet-sukhadiya-142.github.io/systemcraft/) are **public**. Never commit keys, gateway connection details, the original organiser SOP or operational evidence.
+**Design handoff.** The documentation and the platform foundation (one-command setup, database and migrations, server kernel with health checks, CI, Docker image and VM scripts) work today, and so does the core product loop: draw an architecture on the canvas, see its health, latency, monthly cost and verdict computed live, and save it with server verification (modules 02–04: all 43 delivered components, the I1 and Appendix B.3–B.6 samples, JSON export, import and Duplicate). AI features, scenarios and image or PDF export are planned. This repository and its [GitHub Pages site](https://meet-sukhadiya-142.github.io/systemcraft/) are **public**. Never commit keys, gateway connection details, the original organiser SOP or operational evidence.
 
 ## View the architecture
 
@@ -27,7 +27,7 @@ No Docker, admin rights or global installs: Node and pnpm go into the project's 
 ./scripts/teardown.sh       # remove everything the setup created; Windows: .\scripts\teardown.ps1
 ```
 
-Open `http://localhost:5173`, create an account (sign-up is open locally) and follow the short welcome tour, then load the checkout sample or start a blank project. Share a project from the editor's **Share** button. [What works today](./docs/USER-GUIDE.md#what-works-today) lists what you can do.
+Open `http://localhost:5173`, create an account (sign-up is open locally) and follow the short welcome tour, then load the checkout sample (or one of the four more samples), import a JSON export or start a blank project. Share a project from the editor's **Share** button. [What works today](./docs/USER-GUIDE.md#what-works-today) lists what you can do.
 
 With Docker, the same image runs locally ([setup guide §2.4](./docs/SETUP-GUIDE.md#24-use-your-own-postgresql-or-docker-instead)) and on the company VM through `scripts/vm.sh` ([setup guide §6](./docs/SETUP-GUIDE.md#6-run-on-the-crest-vm)).
 

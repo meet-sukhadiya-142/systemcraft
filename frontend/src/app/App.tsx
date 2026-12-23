@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react';
+import { SearchX, TriangleAlert } from 'lucide-react';
 import {
   createBrowserRouter,
   isRouteErrorResponse,
@@ -12,12 +12,13 @@ import { routes } from './routes';
 
 const NotFound = () => (
   <EmptyState
+    icon={<SearchX className="h-6 w-6" />}
     title="Page not found"
     className="h-full"
     action={
-      <Link className="text-accent underline" to="/">
-        Go to projects
-      </Link>
+      <Button asChild variant="primary">
+        <Link to="/">Go to projects</Link>
+      </Button>
     }
   >
     The address does not match any page.

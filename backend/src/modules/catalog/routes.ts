@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   AppError,
   capacityResponseSchema,
@@ -11,11 +12,14 @@ import { catalogResponse } from '@systemcraft/catalog';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import type { VerifiedBundles } from '#core/config/bundles.js';
 import type { ModuleContext } from '#core/http/context.js';
 import { REFERENCE_FORMULAS } from './formulas.js';
 
 // CONTRACTS §5.3: catalog, registries, pricing snapshot, reference and the preview bundle. Every body is
-// built once at startup from the verified bundles; cacheable ones carry ETag = bundle digest.
+// built once at startup from the verified bundles, and each carries an ETag. The catalog, registry and
+// reference bodies mix several bundles (the palette shows prices), so their tag is the SHA-256 of the
+// exact body served: a price-only change still changes the catalog's tag.
 
 /** Sends 304 when the client already holds this version; otherwise sets the validators. */
 function notModified(request: FastifyRequest, reply: FastifyReply, digest: string): boolean {
@@ -29,37 +33,74 @@ function notModified(request: FastifyRequest, reply: FastifyReply, digest: strin
   return false;
 }
 
+const bodyDigest = (body: unknown): string =>
+  createHash('sha256').update(JSON.stringify(body)).digest('hex');
+
+/** The bodies the registry routes serve and their tags, built once from the verified bundles. */
+export function catalogBodies(verified: VerifiedBundles) {
+  const loaded = verified.catalog;
+  const { catalog, pricing, assumptions } = loaded.bundles;
+  const catalogBody = catalogResponse(loaded);
+  const capacityBody = { version: catalog.version, entries: catalog.capacity };
+  const latencyBody = { version: catalog.version, entries: catalog.latency };
+  const referenceBody = {
+    formulas: REFERENCE_FORMULAS,
+    assumptions: assumptions.entries,
+    capacity: catalog.capacity,
+    latency: catalog.latency,
+    pricing: {
+      snapshotId: pricing.snapshotId,
+      retrievedAt: pricing.retrievedAt,
+      entries: pricing.prices.length,
+    },
+  };
+  return {
+    catalogBody,
+    capacityBody,
+    latencyBody,
+    referenceBody,
+    digests: {
+      catalog: bodyDigest(catalogBody),
+      capacity: bodyDigest(capacityBody),
+      latency: bodyDigest(latencyBody),
+      reference: bodyDigest(referenceBody),
+    },
+  };
+}
+
 export const catalogRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
   app,
   { ctx },
 ) => {
-  const loaded = ctx.bundles.catalog;
-  const { catalog, pricing, assumptions } = loaded.bundles;
-  const catalogBody = catalogResponse(loaded);
+  const { pricing } = ctx.bundles.catalog.bundles;
   const previewBody = {
     version: `pb-${ctx.bundles.previewDigest.slice(0, 12)}`,
     digest: ctx.bundles.previewDigest,
-    bundles: loaded.bundles,
+    bundles: ctx.bundles.catalog.bundles,
     knowledge: {},
   };
+  const { catalogBody, capacityBody, latencyBody, referenceBody, digests } = catalogBodies(
+    ctx.bundles,
+  );
   const tags = ['catalog'];
 
   app.get(
     '/api/catalog',
     { schema: { tags, response: { 200: catalogResponseSchema } } },
-    async (request, reply) => (notModified(request, reply, catalog.digest) ? reply : catalogBody),
+    async (request, reply) => (notModified(request, reply, digests.catalog) ? reply : catalogBody),
   );
 
   app.get(
     '/api/catalog/capacity',
     { schema: { tags, response: { 200: capacityResponseSchema } } },
-    async () => ({ version: catalog.version, entries: catalog.capacity }),
+    async (request, reply) =>
+      notModified(request, reply, digests.capacity) ? reply : capacityBody,
   );
 
   app.get(
     '/api/catalog/latency',
     { schema: { tags, response: { 200: latencyResponseSchema } } },
-    async () => ({ version: catalog.version, entries: catalog.latency }),
+    async (request, reply) => (notModified(request, reply, digests.latency) ? reply : latencyBody),
   );
 
   app.get(
@@ -82,17 +123,8 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = asyn
   app.get(
     '/api/reference',
     { schema: { tags, response: { 200: referenceResponseSchema } } },
-    async () => ({
-      formulas: REFERENCE_FORMULAS,
-      assumptions: assumptions.entries,
-      capacity: catalog.capacity,
-      latency: catalog.latency,
-      pricing: {
-        snapshotId: pricing.snapshotId,
-        retrievedAt: pricing.retrievedAt,
-        entries: pricing.prices.length,
-      },
-    }),
+    async (request, reply) =>
+      notModified(request, reply, digests.reference) ? reply : referenceBody,
   );
 
   app.get(

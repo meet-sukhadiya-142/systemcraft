@@ -19,7 +19,7 @@ const { engineRuns, graphVersions, projectMembers, projects } = schema;
 // canonical-run lookup) run first and outside any lock; then one transaction locks the project row, checks
 // parent = head, stores the run, inserts the version and moves the head.
 
-type Evaluated =
+export type Evaluated =
   | { state: 'invalid'; docHash: string; issues: Issue[] }
   | {
       state: 'pending';
@@ -81,13 +81,13 @@ export function createVersionService(runs: RunService) {
         out: { result: out.result, durationMs: out.durationMs },
       };
     } catch (error) {
-      if (
-        error instanceof AppError &&
-        (error.code === 'E_ENGINE_TIMEOUT' || error.code === 'E_UNAVAILABLE')
-      ) {
-        return { state: 'pending', docHash, issues, inputHash, runError: error.code };
-      }
-      throw error;
+      // The user's edit is never lost to an engine failure: any failure saves the version as pending,
+      // and a later run for the same input verifies it (A§12.2).
+      const runError =
+        error instanceof AppError && error.code === 'E_ENGINE_TIMEOUT'
+          ? 'E_ENGINE_TIMEOUT'
+          : 'E_UNAVAILABLE';
+      return { state: 'pending', docHash, issues, inputHash, runError };
     }
   }
 
@@ -160,19 +160,21 @@ export function createVersionService(runs: RunService) {
 
     async createProject(
       db: Database,
-      ownerId: string,
+      owner: { userId: string; scope: 'team' | 'judge' },
       name: string,
       doc: ArchitectureDoc,
       inputOrigins: InputOrigins,
       origin: 'user' | 'import',
+      evaluatedDoc?: Evaluated,
     ) {
-      const evaluated = await evaluateDoc(db, null, doc);
+      const { userId: ownerId, scope: accessScope } = owner;
+      const evaluated = evaluatedDoc ?? (await evaluateDoc(db, null, doc));
       const now = new Date();
       const projectId = newId('prj');
       return db.transaction(async (tx) => {
         await tx
           .insert(projects)
-          .values({ id: projectId, accessScope: 'team', name, createdAt: now, updatedAt: now });
+          .values({ id: projectId, accessScope, name, createdAt: now, updatedAt: now });
         await tx
           .insert(projectMembers)
           .values({ projectId, userId: ownerId, role: 'owner', addedBy: ownerId, createdAt: now });
@@ -184,7 +186,7 @@ export function createVersionService(runs: RunService) {
           project: {
             projectId,
             name,
-            accessScope: 'team' as const,
+            accessScope,
             headVersionId: version.versionId,
             createdAt: now.toISOString(),
           },
@@ -225,6 +227,29 @@ export function createVersionService(runs: RunService) {
           origin: 'user',
           changeSummary: body.changeSummary,
           clientRev: body.clientRev,
+          now: new Date(),
+        });
+      });
+    },
+
+    /** Adds an evaluated import as the new head of an existing project (CONTRACTS §5.11). */
+    async appendImport(
+      db: Database,
+      projectId: string,
+      doc: ArchitectureDoc,
+      inputOrigins: InputOrigins,
+      evaluated: Evaluated,
+    ): Promise<SavedVersion> {
+      return db.transaction(async (tx) => {
+        const [project] = await tx
+          .select({ head: projects.headVersionId })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .for('update');
+        if (!project) throw new AppError('E_NOT_FOUND', 'No such project.');
+        return insertVersion(tx, projectId, project.head, doc, inputOrigins, evaluated, {
+          origin: 'import',
+          changeSummary: 'Imported from a file',
           now: new Date(),
         });
       });

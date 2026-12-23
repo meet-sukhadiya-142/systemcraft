@@ -2,6 +2,7 @@ import rateLimit from '@fastify/rate-limit';
 import { AppError } from '@systemcraft/domain';
 import type { FastifyInstance } from 'fastify';
 import type { Env } from '../config/env.js';
+import { isApiRequest } from '../http/paths.js';
 
 // Platform §2.3 limits. In-memory is correct while one process serves the API (ROLE=all); a replicated
 // API makes them per instance (documented; OPS-02 moves them into PostgreSQL).
@@ -68,7 +69,7 @@ export async function registerApiRateLimit(app: FastifyInstance, env: Env): Prom
   await app.register(rateLimit, {
     max: env.rateLimits.apiPerMin,
     timeWindow: 60_000,
-    allowList: (request) => !request.url.startsWith('/api/'),
+    allowList: (request) => !isApiRequest(request),
     keyGenerator: (request) => request.auth?.sessionId ?? `ip:${request.ip}`,
     errorResponseBuilder: (_request, context) => {
       const error = rateLimited(Math.ceil(context.ttl / 1000));

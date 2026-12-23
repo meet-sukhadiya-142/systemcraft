@@ -7,7 +7,9 @@ import {
   engineRunResponseSchema,
   errorEnvelopeSchema,
   listProjectsResponseSchema,
+  importResponseSchema,
   listVersionsResponseSchema,
+  metaSchema,
   projectDetailSchema,
   savedVersionSchema,
   storedRunSchema,
@@ -115,8 +117,21 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
       expect(full.inputOrigins['/workload/rps']).toBe('profile_default');
     });
 
+    it('EDT-08: creates each Appendix B sample (B3–B6) as a verified copy', async () => {
+      for (const sample of ['B3', 'B4', 'B5', 'B6'] as const) {
+        const response = await call('POST', '/api/projects', { name: `Sample ${sample}`, sample });
+        expect(response.statusCode).toBe(201);
+        const { version } = createProjectResponseSchema.parse(response.json());
+        expect(version.state).toBe('verified');
+        const run = storedRunSchema.parse(
+          (await call('GET', `/api/engine/runs/${version.runId}`)).json(),
+        );
+        expect(run.result.cost.status).toBe('AVAILABLE');
+      }
+    });
+
     it('refuses a sample that is not available yet, and an empty name', async () => {
-      const sample = await call('POST', '/api/projects', { name: 'x', sample: 'B4' });
+      const sample = await call('POST', '/api/projects', { name: 'x', sample: 'B10-01' });
       expect(sample.statusCode).toBe(422);
       expect(code(sample)).toBe('E_VALIDATION');
       const empty = await call('POST', '/api/projects', { name: '   ', sample: null });
@@ -289,6 +304,29 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
       expect(foreign.statusCode).toBe(404);
     });
 
+    it('saves as pending with E_UNAVAILABLE when the engine fails for any other reason', async () => {
+      const broken: ComputePool = {
+        run: () => Promise.reject(new Error('worker crashed')),
+        destroy: async () => {},
+      };
+      const { app: brokenApp } = await testApp({ db, compute: broken });
+      try {
+        const { project, version } = await create('Broken engine');
+        const doc = clone(I1);
+        doc.workload.rps = 1234;
+        const response = await save(project.projectId, version.versionId, doc, 4, brokenApp);
+        expect(response.statusCode).toBe(201);
+        const saved = savedVersionSchema.parse(response.json());
+        expect(saved).toMatchObject({ state: 'pending', runError: 'E_UNAVAILABLE', runId: null });
+        const head = projectDetailSchema.parse(
+          (await call('GET', `/api/projects/${project.projectId}`)).json(),
+        );
+        expect(head.head).toMatchObject({ versionId: saved.versionId, state: 'pending' });
+      } finally {
+        await brokenApp.close();
+      }
+    });
+
     it('saves as pending when the engine times out, and verifies once a run exists for that input', async () => {
       const slow: ComputePool = {
         run: () => Promise.reject(new AppError('E_ENGINE_TIMEOUT', 'The engine took too long.')),
@@ -380,6 +418,109 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
         expect(missing.statusCode).toBe(404);
         expect(errorEnvelopeSchema.parse(missing.json()).details).toEqual([{ field: 'pointer' }]);
       }
+    });
+  });
+
+  describe('import (EDT-09)', () => {
+    const exportOf = async (versionId: string) => {
+      const meta = metaSchema.parse((await call('GET', '/api/meta')).json());
+      const detail = versionDetailSchema.parse(
+        (await call('GET', `/api/versions/${versionId}`)).json(),
+      );
+      const { engine, catalog, pricingSnapshot, assumptions, knowledge } = meta.versions;
+      return {
+        mediaType: 'application/vnd.systemcraft.architecture+json',
+        formatVersion: '1.0',
+        exportedAt: new Date().toISOString(),
+        doc: detail.doc,
+        inputOrigins: detail.inputOrigins,
+        versions: { engine, catalog, pricingSnapshot, assumptions, knowledge },
+        digests: meta.digests,
+        requirement: null,
+        verification: detail.inputHash
+          ? { inputHash: detail.inputHash, resultHash: detail.resultHash! }
+          : null,
+      };
+    };
+
+    it('round-trips an export to the same inputHash and resultHash, keeping origins', async () => {
+      const { project, version } = await create('Round trip');
+      const file = await exportOf(version.versionId);
+      file.inputOrigins = { '/workload/payloadKB': 'assumed', '/workload/rps': 'user' };
+      const response = await call('POST', '/api/import', { projectId: null, name: 'Copy', file });
+      expect(response.statusCode).toBe(201);
+      const imported = importResponseSchema.parse(response.json());
+      expect(imported.projectId).not.toBe(project.projectId);
+      expect(imported.version).toMatchObject({
+        state: 'verified',
+        inputHash: version.inputHash,
+        resultHash: version.resultHash,
+      });
+      const detail = versionDetailSchema.parse(
+        (await call('GET', `/api/versions/${imported.version.versionId}`)).json(),
+      );
+      expect(detail.origin).toBe('import');
+      expect(detail.inputOrigins).toEqual(file.inputOrigins);
+    });
+
+    it('adds the file as the new head of an existing project', async () => {
+      const { project, version } = await create('Append');
+      const file = await exportOf(version.versionId);
+      file.doc.workload.rps = 500;
+      const response = await call('POST', '/api/import', {
+        projectId: project.projectId,
+        name: 'Append',
+        file,
+      });
+      expect(response.statusCode).toBe(201);
+      const imported = importResponseSchema.parse(response.json());
+      expect(imported.projectId).toBe(project.projectId);
+      const head = projectDetailSchema.parse(
+        (await call('GET', `/api/projects/${project.projectId}`)).json(),
+      ).head;
+      expect(head).toMatchObject({ versionId: imported.version.versionId, origin: 'import' });
+    });
+
+    it('rejects a wrong envelope, a missing bundle, an unknown variant and an invalid graph', async () => {
+      const { version } = await create('Rejects');
+      const file = await exportOf(version.versionId);
+      const send = (f: unknown) =>
+        call('POST', '/api/import', { projectId: null, name: 'X', file: f });
+
+      const envelope = await send({ ...file, formatVersion: '2.0' });
+      expect([envelope.statusCode, code(envelope)]).toEqual([422, 'E_VALIDATION']);
+
+      const bundle = await send({
+        ...file,
+        versions: { ...file.versions, pricingSnapshot: 'org-2025' },
+      });
+      expect([bundle.statusCode, code(bundle)]).toEqual([422, 'E_BUNDLE_MISSING']);
+
+      const typo = clone(file);
+      typo.doc.nodes[0]!.variant = `${typo.doc.nodes[0]!.variant}x`;
+      const unknown = await send(typo);
+      expect([unknown.statusCode, code(unknown)]).toEqual([422, 'E_UNKNOWN_VARIANT']);
+      expect(errorEnvelopeSchema.parse(unknown.json()).details?.[0]).toMatchObject({
+        suggestion: file.doc.nodes[0]!.variant,
+      });
+
+      const broken = clone(file);
+      broken.doc.edges.push({ ...broken.doc.edges[0]!, id: 'dangling', target: 'missing' });
+      const invalid = await send(broken);
+      expect([invalid.statusCode, code(invalid)]).toEqual([422, 'E_GRAPH_INVALID']);
+    });
+
+    it('needs write access to import into an existing project', async () => {
+      const { project, version } = await create('Guarded');
+      const file = await exportOf(version.versionId);
+      const { cookie: stranger } = await signUp(app);
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/import',
+        payload: { projectId: project.projectId, name: 'X', file },
+        headers: { cookie: stranger },
+      });
+      expect(response.statusCode).toBe(404);
     });
   });
 });

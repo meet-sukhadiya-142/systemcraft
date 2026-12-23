@@ -13,6 +13,8 @@ export interface RequestAuth {
   sessionId: string;
   userId: string;
   expiresAt: Date;
+  /** `judge` for the shared Judges guest account (06 IAM-FR-13); every other account is `team`. */
+  scope: 'team' | 'judge';
 }
 
 declare module 'fastify' {

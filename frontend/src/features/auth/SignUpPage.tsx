@@ -88,7 +88,7 @@ export function SignUpPage() {
           <Link
             to="/signin"
             state={location.state}
-            className="font-medium text-accent hover:underline"
+            className="font-medium text-text underline underline-offset-4 hover:text-muted"
           >
             Sign in
           </Link>
@@ -133,7 +133,7 @@ export function SignUpPage() {
               <Link
                 to="/signin"
                 state={location.state}
-                className="font-medium text-accent hover:underline"
+                className="font-medium text-text underline underline-offset-4 hover:text-muted"
               >
                 Sign in instead
               </Link>

@@ -5,7 +5,7 @@ import { editor } from './editor/index.js';
 import { createRunService, engine } from './engine/index.js';
 import { identity } from './identity/index.js';
 
-export { signupNeedsAccessCode } from './identity/index.js';
+export { judgeAccessOpen, signupNeedsAccessCode } from './identity/index.js';
 
 /**
  * The composition root: every feature module plugs in here, one line each, in request-pipeline order.

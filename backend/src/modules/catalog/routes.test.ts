@@ -11,6 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BundleError, verifyBundles } from '#core/config/bundles.js';
 import { paths } from '#core/config/paths.js';
+import { catalogBodies } from './routes.js';
 import { testDatabaseUrl } from '@systemcraft/db/testing';
 import { dbTestApp, signUp } from '#core/testing.js';
 
@@ -39,14 +40,15 @@ withDb('GET /api/catalog', () => {
     const response = await get('/api/catalog');
     expect(response.statusCode).toBe(200);
     const body = catalogResponseSchema.parse(response.json());
-    expect(response.headers.etag).toBe(`"${body.digest}"`);
+    expect(response.headers.etag).toMatch(/^"[0-9a-f]{64}"$/);
     const variant = (id: string) => body.variants.find((v) => v.id === id);
     const price = (id: string) => body.palettePrices.find((p) => p.variant === id);
     expect(variant('rdbms.postgres')?.selectable).toBe(true);
     expect(variant('rdbms.postgres')?.unselectableReason).toBeUndefined();
-    const unsupported = body.variants.filter((v) => !v.selectable);
-    expect(unsupported.length).toBeGreaterThan(0);
-    for (const v of unsupported) expect(v.unselectableReason).toBeTruthy();
+    for (const v of body.variants) {
+      expect(v.unselectableReason === undefined).toBe(v.selectable);
+    }
+    expect(body.variants.filter((v) => !v.selectable)).toEqual([]);
     expect(price('rdbms.postgres')?.monthlyMicroUsd).toBe(94_900_000);
     expect(price('loadBalancer.alb')?.monthlyMicroUsd).toBe(45_630_000);
   });
@@ -62,13 +64,37 @@ withDb('GET /api/catalog', () => {
   });
 });
 
+describe('registry cache tags', () => {
+  it('change with a price-only change, and only for the bodies that show prices', () => {
+    const verified = verifyBundles(paths.bundlesManifest);
+    const before = catalogBodies(verified).digests;
+    const repriced = structuredClone(verified);
+    const price = repriced.catalog.palettePrices.find((p) => p.variant === 'rdbms.postgres');
+    if (!price) throw new Error('rdbms.postgres has no palette price');
+    price.monthlyMicroUsd = (price.monthlyMicroUsd ?? 0) + 1_000_000;
+    const after = catalogBodies(repriced).digests;
+    expect(after.catalog).not.toBe(before.catalog);
+    expect(after.capacity).toBe(before.capacity);
+    expect(after.latency).toBe(before.latency);
+  });
+});
+
 withDb('registries and reference', () => {
+  it('serves capacity, latency and reference with tags that answer 304', async () => {
+    for (const url of ['/api/catalog/capacity', '/api/catalog/latency', '/api/reference']) {
+      const first = await get(url);
+      expect(first.headers.etag).toMatch(/^"[0-9a-f]{64}"$/);
+      const again = await get(url, { 'if-none-match': first.headers.etag as string });
+      expect([url, again.statusCode]).toEqual([url, 304]);
+    }
+  });
+
   it('serves capacity and latency at the catalog version', async () => {
     const capacity = (await get('/api/catalog/capacity')).json();
     const latency = (await get('/api/catalog/latency')).json();
-    expect(capacity.version).toBe('cat-2026-12-18');
+    expect(capacity.version).toBe('cat-2026-12-23');
     expect(capacity.entries.length).toBeGreaterThan(10);
-    expect(latency.version).toBe('cat-2026-12-18');
+    expect(latency.version).toBe('cat-2026-12-23');
     expect(latency.entries.length).toBeGreaterThan(10);
   });
 

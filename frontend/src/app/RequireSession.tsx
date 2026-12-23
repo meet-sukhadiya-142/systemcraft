@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useMe } from '@/shared/api/queries';
+import { blockingError } from '@/shared/api/refresh';
 import { Button, Spinner } from '@/shared/ui';
 
 /** Gate for signed-in routes: waits for the account check, then shows the page or the sign-in screen. */
@@ -14,7 +15,8 @@ export function RequireSession({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (me.isError) {
+  // A failed refresh of an account already known keeps the page mounted, with its autosave and leave guards.
+  if (blockingError(me)) {
     return (
       <div
         className="flex h-full flex-col items-center justify-center gap-3 text-muted"

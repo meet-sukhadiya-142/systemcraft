@@ -24,5 +24,6 @@
   },
   "signup": {
     "accessCodeRequired": true
-  }
+  },
+  "judgeAccess": false
 }

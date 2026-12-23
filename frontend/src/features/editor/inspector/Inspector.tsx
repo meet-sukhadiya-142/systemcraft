@@ -8,7 +8,7 @@ import {
 import { ArrowRight, Copy, MousePointer2, OctagonAlert, Trash2, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { HEALTH, ceiling, dimension, usePreview } from '@/features/results';
-import { ms, pct, rps, usd, usdShort } from '@/shared/format';
+import { ms, pct, plural, rps, seconds, usd, usdShort } from '@/shared/format';
 import { Badge, Button, Select, type SelectOption, cn } from '@/shared/ui';
 import { bindingUtilisation } from '../canvas/derive';
 import { checkEdge } from '../model/catalog';
@@ -87,7 +87,7 @@ function Section({
   return (
     <section className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold tracking-wide text-subtle uppercase">{title}</h3>
+        <h3 className="text-xs font-semibold text-muted">{title}</h3>
         {aside}
       </div>
       {children}
@@ -98,7 +98,7 @@ function Section({
 function Metric({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
     <div className="rounded-lg border border-line bg-tile px-2.5 py-2">
-      <div className="text-[10px] tracking-wide text-subtle uppercase">{label}</div>
+      <div className="text-xs text-muted">{label}</div>
       <div className={cn('mt-0.5 truncate font-mono text-[13px] text-text tabular-nums', tone)}>
         {value}
       </div>
@@ -163,9 +163,9 @@ function NodeInspector({ node }: { node: NodeSpec }) {
   const regime = useView((s) => s.regime);
   const { renameNode, updateNode } = useEditor.getState();
   const valid = result?.valid ? result : null;
-  const metrics = valid
-    ? (valid.regimes[regime] ?? valid.regimes.baseline).nodes[node.id]
-    : undefined;
+  const regimeResult = valid ? (valid.regimes[regime] ?? valid.regimes.baseline) : undefined;
+  const metrics = regimeResult?.nodes[node.id];
+  const queue = regimeResult?.queues[node.id];
   const cost = valid && valid.cost.status === 'AVAILABLE' ? valid.cost : null;
   const lines = cost?.lines.filter((l) => l.nodeId === node.id) ?? [];
   const issues = result?.issues.filter((i) => i.nodeId === node.id) ?? [];
@@ -281,6 +281,45 @@ function NodeInspector({ node }: { node: NodeSpec }) {
         )}
       </Section>
 
+      {queue && (
+        <Section
+          title="Queue"
+          aside={
+            <Badge tone={queue.peakBacklog > 0 ? 'warning' : 'neutral'}>
+              {queue.peakBacklog > 0 ? 'Builds a backlog' : 'Keeps up'}
+            </Badge>
+          }
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <Metric label="Arrivals" value={`${rps(queue.arrivalMps)} msg/s`} />
+            <Metric
+              label="Drain rate"
+              value={Number.isFinite(queue.drainRateMps) ? `${rps(queue.drainRateMps)} msg/s` : '—'}
+            />
+            <Metric label="Peak backlog" value={`${rps(Math.round(queue.peakBacklog))} msg`} />
+            <Metric
+              label="Oldest message"
+              value={seconds(queue.maxAgeSec)}
+              tone={queue.maxAgeSec === 'unbounded' ? 'text-critical' : undefined}
+            />
+            <Metric
+              label="Drains in"
+              value={seconds(queue.drainSec)}
+              tone={queue.drainSec === 'unbounded' ? 'text-critical' : undefined}
+            />
+            <Metric
+              label="Retention"
+              value={queue.retentionOk ? 'Within limit' : 'Messages expire'}
+              tone={queue.retentionOk ? undefined : 'text-critical'}
+            />
+          </div>
+          <p className="mt-2 text-[11px] text-subtle">
+            Over the month: {plural(Math.round(queue.departures), 'message')} processed,{' '}
+            {plural(Math.round(queue.endBacklog), 'message')} still queued at the end.
+          </p>
+        </Section>
+      )}
+
       <Section title="Configuration">
         <div className="flex flex-col gap-3.5">
           {tiers.length > 0 && (
@@ -374,9 +413,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
   return (
     <>
       <div className="border-b border-line px-4 py-4">
-        <div className="text-[11px] font-semibold tracking-wide text-subtle uppercase">
-          Connection
-        </div>
+        <div className="text-xs font-semibold text-muted">Connection</div>
         <div className="mt-1.5 flex items-center gap-2 text-[14px] font-semibold text-text">
           <span className="truncate" title={source?.label ?? edge.source}>
             {source?.label ?? edge.source}

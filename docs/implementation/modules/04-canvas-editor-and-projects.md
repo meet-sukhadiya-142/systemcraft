@@ -421,7 +421,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 1 · implements EDT-FR-11*
 
-> **Status: built.** Search opens with `/` (no ⌘K yet). A variant that cannot be modelled yet stays in its family, disabled, with the reason, instead of under "More (catalog only)" ([D4](#build-status)).
+> **Status: built.** Search opens with `/`; ⌘K (Ctrl+K) opens the command palette for actions and components. All 43 delivered variants are selectable and the catalog holds no other; a variant that cannot be modelled would stay in its family, disabled, with the reason ([D4](#build-status)).
 
 - **Goal.** The palette shows every component from the catalog, with its starting price and source, and only lets users drag complete ones.
 - **Needs.** [EDT-03](#edt-03); `GET /api/catalog` ([CAT-01](./02-component-catalog-and-pricing.md#cat-01), wired by [PLT-05](./01-platform-and-operations.md#plt-05)). Component tests use `core/domain/fixtures/api/catalog.json`, generated from the same data (the 13 P0 stubs, labelled `fixture: true`).
@@ -461,7 +461,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 2 · implements EDT-FR-13, EDT-FR-14*
 
-> **Status: built.** Origin chips explain the value and offer "Use as my value"; an "N assumptions" chip lists `result.assumptionsApplied`. The advanced popover holds peaks and the async target only ([D5](#build-status)).
+> **Status: built.** Origin chips explain the value and offer "Use as my value"; an "N assumptions" chip lists `result.assumptionsApplied`. The advanced popover holds peaks, the async target, shedding and the nightly batch (records per run, window, runs per month, records per file) ([D5](#build-status)).
 
 - **Goal.** The five workload controls the brief requires are always visible, and every value the user did not enter is clearly marked as assumed.
 - **Needs.** [EDT-02](#edt-02); [RES-01](./05-results-and-explanations.md#res-01) so changes reach the engine.
@@ -521,7 +521,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 3 · implements EDT-FR-23*
 
-> **Status: built.** Only the I1 sample can be loaded, and the `/` page loads 24 projects per page ([D7](#build-status)).
+> **Status: built.** The I1 sample and the Appendix B samples B.3–B.6 can be loaded, and the `/` page loads 24 projects per page ([D7](#build-status)).
 
 - **Goal.** A user can create, open, rename and switch projects, and load a sample, from one menu.
 - **Needs.** [EDT-07](#edt-07) (the leave sequence); the projects routes ([PLT-05](./01-platform-and-operations.md#plt-05)); the seeded samples ([ONB-02](./15-onboarding-and-templates.md#onb-02)).
@@ -540,7 +540,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 4 · implements EDT-FR-28*
 
-> **Status: not built** (Stage 4).
+> **Status: built.** `POST /api/import` checks the envelope, the bundle versions and digests, suggests the nearest variant ID and keeps the origins; with a `projectId` it appends a new head instead ([D16](#build-status)).
 
 - **Goal.** A server route that turns an exported JSON file back into a new, independent project, exactly as it was.
 - **Needs.** The `ArchitectureExport` contract (CONTRACTS §3.1, §5.11); [ENG-03](./03-calculation-engine.md#eng-03).
@@ -559,7 +559,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 
 *Increment 4 · implements EDT-FR-29, EDT-FR-30*
 
-> **Status: not built** (Stage 5).
+> **Status: partly built.** JSON export, the import card and dialog on `/` and **Duplicate project** are built. PNG, SVG and PDF are not ([D17](#build-status)).
 
 - **Goal.** A design can be shared as an image or PDF to read, or as JSON to edit, and every price and number in the PDF links to its source.
 - **Needs.** [EDT-09](#edt-09); [RES-03](./05-results-and-explanations.md#res-03) and [RES-04](./05-results-and-explanations.md#res-04) (the panels and inspector links the PDF reuses).
@@ -594,7 +594,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** [EDT-01](#edt-01) to [EDT-08](#edt-08), except the parts that need the AI modules. **Not built:** [EDT-09](#edt-09) and [EDT-10](#edt-10) (import and export, Stages 4–5).
+**Built:** [EDT-01](#edt-01) to [EDT-09](#edt-09), except the parts that need the AI modules, and the JSON half of [EDT-10](#edt-10). **Not built:** PNG, SVG and PDF export, and the UI hash-match check ([D6](#build-status)).
 
 The web app is in `frontend/src`: `app/` (router, providers, session guard), `features/{auth,projects,editor,results}` and `shared/{api,ui}`. The editor routes are in `backend/src/modules/editor`. The results dock, verdict row and node health visuals are minimal module 05 stand-ins in `features/results`, and the preview worker (`workers/engine.worker.ts`) runs the same `evaluate()` as the server. The UI was checked by hand in a browser with the Playwright MCP at every step; there is no committed Playwright suite, so the "Playwright" tests above are manual checks for now.
 
@@ -605,10 +605,10 @@ These choices differ from the slice text above. They were approved with the modu
 | D1 | [P-1](#proposals-for-review) **adopted:** saves never send `previewSpans`. The server still accepts the field. | Module 08 (traces) does not exist yet |
 | D2 | [P-2](#proposals-for-review) **adopted in effect:** leaving saves now, stays with a message if the save fails or needs a decision, and otherwise leaves. The `beforeunload` warning stays. | Simpler, and nothing is lost |
 | D3 | **Store shape.** The store keeps the `ArchitectureDoc` with `clientRev`/`ackedRev` counters, and zundo tracks `doc` and `inputOrigins`. A stale parent rebases by diffing the draft against its base, entity by entity, and asks "Keep mine / Discard mine" only for an entity the other side deleted. | Same guarantees with less code |
-| D4 | **Palette.** Unavailable variants stay in their family, disabled, with the reason ("Capacity is not modelled yet") and no price. Search is `/`; ⌘K comes with the command palette. | One list is easier to scan than a second "More" group |
-| D5 | **Workload controls.** "Feasible when" sits in the bar; availability zones are in the inspector's Overview. Shedding, batch volume, free tier and the snapshot readout are not in the advanced popover yet. | They need engine features that are not built (module 03 E1) |
+| D4 | **Palette.** Unavailable variants stay in their family, disabled, with the reason ("Capacity is not modelled yet") and no price. Search is `/`; ⌘K opens the command palette (`chrome/CommandPalette.tsx`, cmdk), which lists actions, project items and every selectable component. | One list is easier to scan than a second "More" group |
+| D5 | **Workload controls.** "Feasible when" sits in the bar; availability zones are in the inspector's Overview. The advanced popover also holds shedding and the batch workload; the free tier and the snapshot readout are not in it, and tenants are not offered because the engine does not model them (module 03 E8). The Inspector shows a Queue section (peak backlog, drain, oldest age, retention) for queues and streams. | Only controls the engine uses are shown |
 | D6 | **Verified** means the save's canonical server run exists for the head. The preview and server `resultHash` are not compared yet. A `pending` save retries the run once, then offers "Verify". | The cross-runtime hash check is part of ENG-14 |
-| D7 | **Projects.** Pages of 24 on `/` with "Load more" (the route allows up to 100); versions load 30 at a time. Only the I1 sample can be loaded; other sample IDs return `422` until they are seeded. A blank project starts with the I1 brief as profile defaults. | 24 fills the three-column grid evenly |
+| D7 | **Projects.** Pages of 24 on `/` with "Load more" (the route allows up to 100); versions load 30 at a time. I1 and B.3–B.6 can be loaded ("More samples" on `/`); their parameters not stated in Appendix B are assumptions, and their budgets fail as Appendix B's workloads intend. A blank project starts with the I1 brief as profile defaults. | 24 fills the three-column grid evenly |
 | D8 | **History.** A restore shows an Undo toast that restores the previous head. A restore answered `E_HEAD_CHANGED` adopts the server head and says so. | Makes a mis-click cheap and a race visible |
 | D9 | **Session expiry.** Any `401 E_UNAUTHENTICATED` clears the cached account and opens `/signin` with "Your session ended", then returns to the same page after sign-in. A dirty draft for the same project survives in memory and is saved then. A sign-in `429` shows the wait ("Try again in 30 s" or "in 10 min"). | EDT-01's edge cases |
 | D10 | The autosave idle time is a 2 s code default; [P-6](#proposals-for-review) is not adopted. | No browser settings route yet |
@@ -617,6 +617,9 @@ These choices differ from the slice text above. They were approved with the modu
 | D12 | **No shared `MoneyLink`, `HealthBadge`, `MetricChip` or `OriginLabel` yet.** Money is formatted only by `frontend/src/shared/format.ts` (`usd`, `usdShort`, `usdCompact`, `usdBrief`); price links, health and origin chips are drawn where they are used (`features/results`, the canvas node, the workload bar). | One formatter keeps the money rule; the components come with the panels that share them (module 05) |
 | D14 | **Placement and view.** A click or Enter in the palette places the component to the right of a single selected one, otherwise in the middle of the view, always on a free grid slot (`canvas/placement.ts`); ⌘D offsets the copy beside the selection. `canvas/viewport.ts` remembers whether the view still shows the whole design: while it does, the canvas refits when its size changes (dock, window) and after an off-screen placement; a pan, zoom or focus hands the view to the user until `F`. Below 640 × 400 px the minimap hides and the fit leaves room only for the toolbar. Edge accessible names use component labels ("Sync connection from Web clients to API Gateway"). | A new design reads left to right without manual dragging, and the design stays in view on 13- to 16-inch screens |
 | D15 | **One dropdown.** Every choice list (tier, enum fields, edge "Carries", the share role) uses `Select` from `shared/ui` (Radix) instead of a native `<select>`, with the option's detail (for example "2 vCPU · 4 GB") on the right and a check on the current value. | Native menus ignore the dark theme and differ per browser |
+| D16 | **Import into a project** (`projectId` set) needs write access and appends the file as the new head with origin `import`; its parent is the current head, with no stale-parent check. The `requirement` is always `null` until module 11. | A file is a whole design, so it replaces the head like a restore |
+| D17 | **Export scope.** "Export as JSON" and "Duplicate project" are in the project menu and ⌘K; "Import a JSON file" is a start card on `/`. Duplicate is not disabled for an invalid graph: the import answers `E_GRAPH_INVALID` and a toast says why. PNG and SVG need a new dependency (`html-to-image`) and PDF needs the module 05 run inspector, so both wait. | JSON round trips are the part other modules build on |
+| D18 | **Review fixes (PR #10).** A rebase that finds both sides added a *different* node under the same ID gives mine a fresh ID and moves its edges, layout and group membership with it, placing it in the nearest free slot when the two overlap, so neither component is lost or hidden (`model/rebase.ts`). Identical additions still merge into one, which keeps a retried save idempotent; and when a save landed but its answer was lost, the next conflict adopts that head as our own instead of rebasing onto it (`sync/autosave.ts`). Editor shortcuts stay off while focus is in a dropdown, menu, option list or any form control, or while a dialog or list is open (`ownsKeys` in `EditorKeys.tsx`). Arrow-key moves commit to the document like a drag, so they save and undo (`canvas/moves.ts`). Once the editor or the session check has data, a failed background refresh keeps the page mounted, with its autosave and leave guards, and shows a warning toast (`shared/api/refresh.ts`). The welcome tour waits while another dialog or menu is open, so it never covers the import dialog (`shared/tour/Tour.tsx`). | Reproduced by the team review; each has a regression test |
 
 ## 4. Testing
 

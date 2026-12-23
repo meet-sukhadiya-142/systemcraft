@@ -1,4 +1,5 @@
 import type { EngineRunResponse, SavedVersion } from '@systemcraft/domain';
+import { canonicalJson } from '@systemcraft/domain';
 import { create } from 'zustand';
 import { api, isApiError } from '@/shared/api/client';
 import { fetchVersion } from '@/shared/api/queries';
@@ -9,7 +10,8 @@ import { useEditor } from '../model/store';
 // was based on. Each save acknowledges only the revision it submitted, so edits made while it was in
 // flight stay dirty and go out next. A stale parent (another tab or person moved the head) is rebased
 // entity by entity onto the new head and saved again; the only question ever asked is what to do with
-// a component someone else deleted that this draft changed.
+// a component someone else deleted that this draft changed. A save that got no answer may still have
+// landed; when the next stale parent turns out to be exactly that save, it is adopted, not rebased.
 
 export const IDLE_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
@@ -25,6 +27,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let inFlight: Promise<void> | null = null;
 let failures = 0;
 let onSaved: ((projectId: string) => void) | undefined;
+/** Saves since the last confirmed one that failed without a definite answer (network or server). */
+let unconfirmed: { projectId: string; rev: number; doc: string; inputOrigins: string }[] = [];
 
 /** Registers a callback after each successful save (used to refresh cached project queries). */
 export const setOnSaved = (callback: typeof onSaved) => void (onSaved = callback);
@@ -62,6 +66,7 @@ async function saveOnce(): Promise<void> {
       inputOrigins,
     });
     failures = 0;
+    unconfirmed = [];
     if (useEditor.getState().projectId !== projectId) return;
     useEditor.getState().patchSync({
       saving: false,
@@ -82,13 +87,21 @@ async function saveOnce(): Promise<void> {
       const expected = error.details[0]?.expected;
       if (typeof expected === 'string') {
         try {
-          await rebaseOnto(expected);
+          await rebaseOnto(projectId, expected);
           useEditor.getState().patchSync({ saving: false });
           return saveOnce();
         } catch (rebaseError) {
           return fail(rebaseError);
         }
       }
+    }
+    if (!isApiError(error) || error.status === 0 || error.status >= 500) {
+      unconfirmed.push({
+        projectId,
+        rev,
+        doc: canonicalJson(doc),
+        inputOrigins: canonicalJson(inputOrigins),
+      });
     }
     return fail(error);
   }
@@ -134,9 +147,29 @@ export async function verifyHead(): Promise<boolean> {
   }
 }
 
-async function rebaseOnto(headId: string) {
+async function rebaseOnto(projectId: string, headId: string) {
   const theirs = await fetchVersion(headId);
   const s = useEditor.getState();
+  const doc = canonicalJson(theirs.doc);
+  const origins = canonicalJson(theirs.inputOrigins);
+  const mine = unconfirmed.find(
+    (u) => u.projectId === projectId && u.doc === doc && u.inputOrigins === origins,
+  );
+  unconfirmed = [];
+  if (mine) {
+    // The head is my own earlier save whose answer was lost: adopt it and save only what came after.
+    s.patchSync({
+      headVersionId: headId,
+      baseDoc: theirs.doc,
+      baseInputOrigins: theirs.inputOrigins,
+      savedRev: Math.max(s.savedRev, mine.rev),
+      serverState: theirs.state,
+      savedAt: theirs.createdAt,
+    });
+    onSaved?.(projectId);
+    if (theirs.state === 'pending') void verifyHead();
+    return;
+  }
   const base = {
     doc: s.baseDoc ?? theirs.doc,
     inputOrigins: s.baseInputOrigins ?? theirs.inputOrigins,
@@ -167,5 +200,6 @@ async function rebaseOnto(headId: string) {
 export function resetAutosave() {
   cancelScheduled();
   failures = 0;
+  unconfirmed = [];
   useConflict.setState({ prompt: null });
 }

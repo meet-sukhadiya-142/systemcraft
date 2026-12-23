@@ -55,11 +55,11 @@ describe('snapshot builder', () => {
   const snapshot = buildSnapshot(input);
   const price = (id: string) => snapshot.prices.find((entry) => entry.priceId === id);
 
-  it('has 70 chart prices plus 2 AWS reference prices, sorted by id', () => {
-    expect(snapshot.prices).toHaveLength(72);
+  it('has 70 chart prices plus 39 AWS reference prices, sorted by id', () => {
+    expect(snapshot.prices).toHaveLength(109);
     const ids = snapshot.prices.map((entry) => entry.priceId);
     expect(ids).toEqual([...ids].sort());
-    expect(snapshot.prices.filter((entry) => entry.origin === 'aws_reference')).toHaveLength(2);
+    expect(snapshot.prices.filter((entry) => entry.origin === 'aws_reference')).toHaveLength(39);
   });
 
   it('merges the API gateway rows into one tiered price', () => {
@@ -86,11 +86,10 @@ describe('snapshot builder', () => {
 
   it('is deterministic and records source digests', () => {
     expect(JSON.stringify(buildSnapshot(input))).toBe(JSON.stringify(snapshot));
-    expect(snapshot.sources.map((source) => source.kind)).toEqual([
-      'organiser_chart',
-      'aws_offer',
-      'aws_offer',
-    ]);
+    const kinds = snapshot.sources.map((source) => source.kind);
+    expect(kinds[0]).toBe('organiser_chart');
+    expect(kinds.slice(1).every((kind) => kind === 'aws_offer')).toBe(true);
+    expect(snapshot.sources.every((source) => /^[0-9a-f]{64}$/.test(source.sha256))).toBe(true);
   });
 
   it('fails on a merged row that does not exist', () => {

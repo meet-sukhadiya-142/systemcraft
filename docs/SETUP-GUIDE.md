@@ -2,7 +2,7 @@
 
 Everything a new developer needs: the tech stack, how to set up a laptop (macOS or Windows) with **one command and no Docker**, how to run and test the app every day, how to switch the AI between simulated, your own OpenAI key and the Crest gateway, and how to run it on the Crest VM.
 
-> **Status: platform foundation.** The laptop setup, the embedded PostgreSQL, migrations, the server kernel (configuration rules, error envelope, health and meta, graceful shutdown), CI workflows, the Docker image and Compose files, `scripts/health-check.*` and `scripts/vm.sh` are built ([module 01 build status](./implementation/modules/01-platform-and-operations.md#build-status)). The Docker, VM and Windows paths are written and statically checked but **not yet run** on a Docker host, the VM or Windows. Product features and sample projects are still **specified only**. See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
+> **Status: platform foundation.** The laptop setup, the embedded PostgreSQL, migrations, the server kernel (configuration rules, error envelope, health and meta, graceful shutdown), CI workflows, the Docker image and Compose files, `scripts/health-check.*` and `scripts/vm.sh` are built ([module 01 build status](./implementation/modules/01-platform-and-operations.md#build-status)). The Docker, VM and Windows paths are written and statically checked but **not yet run** on a Docker host, the VM or Windows. The editing loop (catalog, engine, canvas, samples I1 and B.3–B.6, JSON import and export) is built; AI features and scenarios are still **specified only**. See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
 
 **Contents.** [1 Tech stack](#1-tech-stack) · [2 Quick start](#2-quick-start) · [3 AI configuration](#3-ai-configuration) · [4 Everyday commands](#4-everyday-commands) · [5 Running tests](#5-running-tests) · [6 Run on the Crest VM](#6-run-on-the-crest-vm) · [7 What works today](#7-what-works-today) · [8 Rules for developers](#8-rules-for-developers) · [9 Troubleshooting](#9-troubleshooting)
 
@@ -392,8 +392,8 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 | `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `ci:checks`, `ci:generated`, `ci:audit` | [PLT-03](./implementation/modules/01-platform-and-operations.md#plt-03) |
 | `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
 | The catalog and pricing data, `pnpm pricing:build` / `pricing:verify`, `pnpm bundles:manifest`, `pnpm data:check` and the catalog routes | [02 Catalog](./implementation/modules/02-component-catalog-and-pricing.md#build-status) |
-| The calculation engine (health, latency, cost, ceilings, verdict) in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
-| The editor: projects, the canvas, palette, inspector, workload bar, autosave with verification, history and restore, and the checkout (I1) sample | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
+| The calculation engine 0.3.0 (health, latency, cost, ceilings, verdict, queues and streams, batch, functions and stores) for all 43 delivered components, in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
+| The editor: projects, the canvas, palette and ⌘K command palette, inspector, workload bar, autosave with verification, history and restore, the samples (I1 and B.3–B.6), JSON export and import (`POST /api/import`) and Duplicate project | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
 | Accounts: sign-up, sign-in and sign-out; **My projects** and **Shared with me**; sharing a project as editor or viewer; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |
 | The AI provider layer: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta` | [LLM-02](./implementation/modules/09-ai-gateway-and-providers.md#llm-02) |
 
@@ -405,7 +405,7 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 
 | Arrives with | |
 |---|---|
-| The other samples and `samples:load`, import and export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
+| `samples:load`, PNG, SVG and PDF export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
 | AI features (fixtures, prompts, the ledger), the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md) |
 | The other tests and generators in sections 4 and 5 | The slices that add them |
 

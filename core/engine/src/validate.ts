@@ -13,21 +13,42 @@ import {
   CLASSES,
   type ClassMap,
   type Model,
+  nameOf,
   type REdge,
   type RNode,
   type Routing,
 } from './model.js';
+
+const nameIn = (nodes: ReadonlyMap<string, RNode>, id: string): string => {
+  const node = nodes.get(id);
+  return node ? nameOf(node) : id;
+};
 
 // Stage 1 of the pipeline (module 03 ENG-04, A§8.3): resolve every node against the catalog and run the
 // validation rules V1–V11. Errors make the result invalid; warnings and info travel with a valid result.
 
 export const ENGINE_ARCHETYPES = new Set([
   'source',
+  'source.schedule',
+  'source.batch',
+  'cache.edge',
+  'filter',
+  'limiter',
   'router.quota',
   'router.elastic',
+  'router.dns',
+  'router.fanout',
   'pool.instances',
+  'pool.concurrency',
+  'batch.window',
   'cache.distributed',
   'store.primaryReplica',
+  'store.requestUnits',
+  'store.requestQuota',
+  'buffer.queue',
+  'buffer.stream',
+  'sink.external',
+  'sink.quota',
 ]);
 
 export const ENGINE_METER_FORMULAS = new Set([
@@ -38,6 +59,32 @@ export const ENGINE_METER_FORMULAS = new Set([
   'cost.replicas',
   'cost.cacheNodes',
   'cost.egress',
+  'cost.requests',
+  'cost.publishes',
+  'cost.messages',
+  'cost.connectionMinutes',
+  'cost.fixedMonth',
+  'cost.invocations',
+  'cost.workflowSteps',
+  'cost.mau',
+  'cost.dnsQueries',
+  'cost.nlcuHours',
+  'cost.apigwCache',
+  'cost.cdnEgress',
+  'cost.lambdaRequests',
+  'cost.lambdaDuration',
+  'cost.lambdaProvisioned',
+  'cost.sqsRequests',
+  'cost.kinesisPut',
+  'cost.firehoseIngest',
+  'cost.brokerStorage',
+  'cost.dynamoReads',
+  'cost.dynamoWrites',
+  'cost.s3Puts',
+  'cost.s3Gets',
+  'cost.serverlessData',
+  'cost.ecpu',
+  'cost.resourceHours',
 ]);
 
 const HORIZON_SEC = 2628000;
@@ -65,7 +112,7 @@ export function unmodelledReason(variant: VariantDef, bundles: Bundles): string 
   const meter = variant.meters.find((m) => !ENGINE_METER_FORMULAS.has(m.quantityFormulaId));
   if (meter) return `Meter ${meter.meterId} (${meter.quantityFormulaId}) is not modelled yet`;
   if (
-    variant.archetype !== 'source' &&
+    !variant.archetype.startsWith('source') &&
     !bundles.catalog.capacity.some((c) => c.variant === variant.id)
   ) {
     return 'No capacity data is recorded for this variant yet';
@@ -201,7 +248,8 @@ function autoCarries(
 ): Record<TrafficClass, boolean> {
   if (target.role === 'cache') return { read: true, write: forwardsWrites(target) };
   if (source.role === 'cache') return { read: true, write: forwardsWrites(source) };
-  if (target.role === 'buffer' || target.role === 'fanout') return { read: false, write: true };
+  if (target.role === 'buffer' || target.role === 'fanout' || target.role === 'batch')
+    return { read: false, write: true };
   if (
     target.role === 'store' &&
     [...backedBy.values()].includes(target.id) &&
@@ -228,9 +276,53 @@ function classMapOf(edge: EdgeSpec | undefined): ClassMap {
 }
 
 function defaultRouting(source: RNode, cls: TrafficClass): Routing {
-  if (source.archetype === 'pool.instances' && cls === 'write') return 'fanout';
+  const a = source.archetype;
+  // Fan-out sends a copy down every connection: topics, stream consumer groups, schedule and batch
+  // targets, and the side effects of a compute write (A§8.4).
+  if (a === 'router.fanout' || a === 'buffer.stream' || a === 'batch.window') return 'fanout';
+  if (a.startsWith('source.')) return 'fanout';
+  if (a.startsWith('pool.') && cls === 'write') return 'fanout';
   if (source.role === 'cache' && cls === 'write') return 'fanout';
   return 'split';
+}
+
+/**
+ * The nodes write traffic can reach: clients with a share seed writes when the read share is below 1,
+ * schedules and batch sources always do, and each connection maps the classes it carries (`classMap`).
+ */
+function writeReach(
+  nodes: ReadonlyMap<string, RNode>,
+  edges: readonly REdge[],
+  readShare: number,
+): Set<string> {
+  const reached = new Map<string, Set<TrafficClass>>();
+  const queue: [string, TrafficClass][] = [];
+  const visit = (id: string, cls: TrafficClass) => {
+    const seen = reached.get(id) ?? new Set<TrafficClass>();
+    if (seen.has(cls)) return;
+    seen.add(cls);
+    reached.set(id, seen);
+    queue.push([id, cls]);
+  };
+  for (const node of nodes.values()) {
+    if (node.archetype === 'source') {
+      if (!(Number(node.config['share'] ?? 0) > 0)) continue;
+      if (readShare > 0) visit(node.id, 'read');
+      if (readShare < 1) visit(node.id, 'write');
+    } else if (node.archetype.startsWith('source.')) {
+      visit(node.id, 'write');
+    }
+  }
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [id, cls] = next;
+    for (const edge of edges) {
+      if (edge.source !== id || !edge.carries[cls]) continue;
+      for (const [to, k] of Object.entries(edge.classMap[cls]) as [TrafficClass, number][]) {
+        if (k > 0) visit(edge.target, to);
+      }
+    }
+  }
+  return new Set([...reached].filter(([, classes]) => classes.has('write')).map(([id]) => id));
 }
 
 /** V8: workload, constraints and settings ranges. */
@@ -254,6 +346,19 @@ function validateWorkload(doc: ArchitectureDoc, issues: Issue[]): void {
     } else if (durationSec * perMonth > HORIZON_SEC) {
       bad('/workload/peak', 'Peaks cannot last longer than the month (2,628,000 s)');
     }
+  }
+  if (w.batch) {
+    const { records, windowSec, runsPerMonth, recordsPerFile } = w.batch;
+    if (!(records >= 0)) bad('/workload/batch/records', 'Batch records must be ≥ 0');
+    if (!(windowSec > 0))
+      bad('/workload/batch/windowSec', 'The batch window must be greater than 0 seconds');
+    if (!(runsPerMonth >= 0) || !Number.isInteger(runsPerMonth)) {
+      bad('/workload/batch/runsPerMonth', 'Batch runs per month must be a whole number ≥ 0');
+    } else if (windowSec * runsPerMonth > HORIZON_SEC) {
+      bad('/workload/batch', 'Batch windows cannot last longer than the month (2,628,000 s)');
+    }
+    if (recordsPerFile !== undefined && !(recordsPerFile >= 1))
+      bad('/workload/batch/recordsPerFile', 'Records per file must be ≥ 1');
   }
   if (!(doc.constraints.monthlyBudgetUsd >= 0)) {
     bad('/constraints/monthlyBudgetUsd', 'The monthly budget must be ≥ 0');
@@ -292,13 +397,13 @@ function cacheBacking(
       issues.push({
         code: 'I_CACHE_ASIDE',
         severity: 'info',
-        message: `${cache.spec.label} misses are read from ${nodes.get(only)?.spec.label ?? only} (cache-aside)`,
+        message: `${nameOf(cache)} misses are read from ${nameIn(nodes, only)} (cache-aside)`,
         ruleId: 'V7',
         nodeId: cache.id,
       });
     } else {
       issues.push(
-        err('E_CACHE_NO_BACKING', `${cache.spec.label} has no backing store for its misses`, {
+        err('E_CACHE_NO_BACKING', `${nameOf(cache)} has no backing store for its misses`, {
           ruleId: 'V7',
           nodeId: cache.id,
           hint: 'Connect the cache to a database, or have exactly one caller of the cache also call one database.',
@@ -325,27 +430,37 @@ export function validateAndResolve(
   });
   const known = new Set(doc.nodes.map((n) => n.id));
 
-  // V10 autoscaling is a later engine version.
+  // V10 autoscaling: instance pools only, 1 ≤ min ≤ max, target in (0, 1] (A§8.7).
   for (const spec of doc.nodes) {
-    if (spec.policies?.autoscaling) {
+    const a = spec.policies?.autoscaling;
+    if (!a) continue;
+    const bad = (message: string) =>
       issues.push(
-        err(
-          'E_CONFIG_RANGE',
-          'Autoscaling is modelled in a later engine version; set a fixed replica count',
-          {
-            ruleId: 'V10',
-            nodeId: spec.id,
-            field: '/policies/autoscaling',
-          },
-        ),
+        err('E_CONFIG_RANGE', message, {
+          ruleId: 'V10',
+          nodeId: spec.id,
+          field: '/policies/autoscaling',
+        }),
       );
+    const node = nodes.get(spec.id);
+    if (node && node.archetype !== 'pool.instances') {
+      bad(`${node.variant.label} scales on its own; autoscaling applies to instance pools only`);
+    } else if (!(
+      Number.isInteger(a.min) &&
+      Number.isInteger(a.max) &&
+      a.min >= 1 &&
+      a.min <= a.max
+    )) {
+      bad('Autoscaling needs whole numbers with 1 ≤ min ≤ max');
+    } else if (!(a.target > 0 && a.target <= 1)) {
+      bad('The autoscaling target utilisation must be above 0 and at most 1');
     }
   }
 
   // V2 entry.
   const variantArchetype = (id: string) =>
     bundles.catalog.variants.find((v) => v.id === id)?.archetype;
-  if (!doc.nodes.some((n) => variantArchetype(n.variant) === 'source')) {
+  if (!doc.nodes.some((n) => variantArchetype(n.variant)?.startsWith('source'))) {
     issues.push(
       err('E_NO_ENTRY', 'The design has no client entry point', {
         ruleId: 'V2',
@@ -503,7 +618,7 @@ export function validateAndResolve(
 
   // V5 reachability.
   const reached = new Set<string>();
-  const stack = sortedIds.filter((id) => nodes.get(id)?.archetype === 'source');
+  const stack = sortedIds.filter((id) => nodes.get(id)?.archetype.startsWith('source'));
   while (stack.length) {
     const id = stack.pop() as string;
     if (reached.has(id)) continue;
@@ -511,11 +626,11 @@ export function validateAndResolve(
     for (const e of goodEdges) if (e.source === id) stack.push(e.target);
   }
   for (const id of sortedIds) {
-    if (!reached.has(id) && nodes.has(id) && nodes.get(id)?.archetype !== 'source') {
+    if (!reached.has(id) && nodes.has(id) && !nodes.get(id)?.archetype.startsWith('source')) {
       issues.push({
         code: 'W_UNREACHABLE',
         severity: 'warning',
-        message: `${nodes.get(id)?.spec.label ?? id} receives no traffic from any client`,
+        message: `${nameIn(nodes, id)} receives no traffic from any client`,
         ruleId: 'V5',
         nodeId: id,
       });
@@ -591,26 +706,30 @@ export function validateAndResolve(
     });
   }
 
-  // V7 write paths.
+  // V7 write paths. "Receives writes" means write traffic can reach the node from a seed, following
+  // each connection's class map, so a read-only lookup cache whose store gets no writes needs no
+  // invalidation path (A§8.3 errata 2026-12-18, module 03 V7).
+  const writers = writeReach(nodes, edges, doc.workload.readShare);
   for (const cache of caches) {
     const storeId = backedBy.get(cache.id);
     if (storeId === undefined) continue;
     const policy = writePolicy(cache);
-    const cacheGetsWrites = edges.some((e) => e.target === cache.id && e.carries.write);
+    const cacheGetsWrites = writers.has(cache.id);
     if (policy === 'invalidate') {
       const callers = edges.filter((e) => e.target === cache.id).map((e) => e.source);
       for (const caller of new Set(callers)) {
-        const receivesWrites =
-          edges.some((e) => e.target === caller && e.carries.write) ||
-          nodes.get(caller)?.archetype === 'source';
+        const receivesWrites = writers.has(caller);
         const writesStore = edges.some(
           (e) => e.source === caller && e.target === storeId && e.carries.write,
         );
-        if (receivesWrites && !writesStore) {
+        const writesElsewhere = edges.some(
+          (e) => e.source === caller && e.target !== cache.id && e.carries.write,
+        );
+        if (receivesWrites && !writesStore && !writesElsewhere) {
           issues.push(
             err(
               'E_NO_WRITE_PATH',
-              `${nodes.get(caller)?.spec.label ?? caller} receives writes but has no write path to ${nodes.get(storeId)?.spec.label ?? storeId}`,
+              `${nameIn(nodes, caller)} receives writes but has no write path to ${nameIn(nodes, storeId)}`,
               {
                 ruleId: 'V7',
                 nodeId: caller,
@@ -624,7 +743,7 @@ export function validateAndResolve(
         issues.push(
           err(
             'E_NO_WRITE_PATH',
-            `${cache.spec.label} receives writes but its invalidate policy never forwards them`,
+            `${nameOf(cache)} receives writes but its invalidate policy never forwards them`,
             {
               ruleId: 'V7',
               nodeId: cache.id,
@@ -642,7 +761,7 @@ export function validateAndResolve(
         issues.push(
           err(
             'E_CACHE_WRITE_ROUTE',
-            `${policy} needs a ${wantMode} connection from ${cache.spec.label} to its store`,
+            `${policy} needs a ${wantMode} connection from ${nameOf(cache)} to its store`,
             {
               ruleId: 'V7',
               nodeId: cache.id,
@@ -654,6 +773,21 @@ export function validateAndResolve(
         route.carries = { read: route.carries.read, write: true };
       }
     }
+  }
+
+  // V6 a processing queue or stream needs a consumer.
+  for (const id of sortedIds) {
+    const node = nodes.get(id);
+    if (!node?.archetype.startsWith('buffer.') || node.config['role'] === 'deadLetter') continue;
+    if (edges.some((e) => e.source === id)) continue;
+    issues.push({
+      code: 'W_NO_CONSUMER',
+      severity: 'warning',
+      message: `${nameOf(node)} has no consumer: messages pile up and are never processed`,
+      ruleId: 'V6',
+      nodeId: id,
+      hint: 'Connect a worker or function to drain it, or mark it as a dead-letter queue.',
+    });
   }
 
   // V9 split weights per (source, class).
@@ -692,7 +826,7 @@ export function validateAndResolve(
           issues.push(
             err(
               'E_ROUTING',
-              `${node.spec.label} receives ${cls}s but no connection out of it carries them`,
+              `${nameOf(node)} receives ${cls}s but no connection out of it carries them`,
               { ruleId: 'V9', nodeId: id },
             ),
           );
@@ -710,7 +844,7 @@ export function validateAndResolve(
     const out = edges.filter((e) => e.source === client.id);
     const missing = offered.filter((cls) => !out.some((e) => e.carries[cls]));
     if (missing.length === 0) continue;
-    const label = client.spec.label ?? client.id;
+    const label = nameOf(client);
     issues.push(
       err(
         'E_ROUTING',
@@ -764,6 +898,23 @@ export function validateAndResolve(
       order,
       assumption,
       usedAssumptions,
+      ...(doc.workload.batch
+        ? {
+            batch: {
+              records: doc.workload.batch.records,
+              windowSec: doc.workload.batch.windowSec,
+              runsPerMonth: doc.workload.batch.runsPerMonth,
+              ...(doc.workload.batch.recordsPerFile === undefined
+                ? {}
+                : { recordsPerFile: doc.workload.batch.recordsPerFile }),
+            },
+          }
+        : {}),
+      asyncTargetSec:
+        doc.workload.asyncTargetSec ??
+        ([...nodes.values()].some((n) => n.archetype.startsWith('buffer.'))
+          ? assumption('workload.asyncTargetSec', 300)
+          : 300),
     },
   };
 }

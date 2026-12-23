@@ -170,7 +170,7 @@
       {
         "meterId": "runs",
         "priceIds": ["chart.scheduler"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "quantityFormulaId": "cost.invocations"
       }
     ],
     "costExclusions": [],
@@ -214,7 +214,12 @@
       {
         "meterId": "egress",
         "priceIds": ["chart.cdn"],
-        "quantityFormulaId": "cost.egress"
+        "quantityFormulaId": "cost.cdnEgress"
+      },
+      {
+        "meterId": "requests",
+        "priceIds": ["aws.cloudfront.httpsRequests"],
+        "quantityFormulaId": "cost.requests"
       }
     ],
     "costExclusions": [],
@@ -276,7 +281,7 @@
       {
         "meterId": "requests",
         "priceIds": ["chart.waf.request"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "quantityFormulaId": "cost.requests"
       }
     ],
     "costExclusions": [],
@@ -393,7 +398,27 @@
     "limits": {
       "maxPayloadKB": 10240
     },
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["aws.apigw.rest.requests"],
+        "quantityFormulaId": "cost.requests"
+      },
+      {
+        "meterId": "cache",
+        "priceIds": [
+          "aws.apigw.rest.cache.0_5",
+          "aws.apigw.rest.cache.1_6",
+          "aws.apigw.rest.cache.6_1",
+          "aws.apigw.rest.cache.13_5",
+          "aws.apigw.rest.cache.28_4",
+          "aws.apigw.rest.cache.58_2",
+          "aws.apigw.rest.cache.118",
+          "aws.apigw.rest.cache.237"
+        ],
+        "quantityFormulaId": "cost.apigwCache"
+      }
+    ],
     "costExclusions": [],
     "cardId": "apiGateway",
     "id": "apiGateway.rest",
@@ -458,7 +483,12 @@
       {
         "meterId": "messages",
         "priceIds": ["chart.websocket"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "quantityFormulaId": "cost.messages"
+      },
+      {
+        "meterId": "connectionMinutes",
+        "priceIds": ["aws.apigw.websocket.connectionMinutes"],
+        "quantityFormulaId": "cost.connectionMinutes"
       }
     ],
     "costExclusions": [],
@@ -474,11 +504,19 @@
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "connections": {
+          "type": "number",
+          "minimum": 0,
+          "title": "Concurrent connections (average)"
+        }
+      },
       "required": [],
       "additionalProperties": false
     },
-    "defaults": {},
+    "defaults": {
+      "connections": 1000
+    },
     "latency": {
       "lfMs": 5,
       "model": "delay"
@@ -563,7 +601,23 @@
     "provider": "aws",
     "features": [],
     "limits": {},
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "hours",
+        "priceIds": ["aws.elb.nlb.hours"],
+        "quantityFormulaId": "cost.fixedMonth"
+      },
+      {
+        "meterId": "nlcu",
+        "priceIds": ["aws.elb.nlb.nlcuHours"],
+        "quantityFormulaId": "cost.nlcuHours"
+      },
+      {
+        "meterId": "publicIPv4",
+        "priceIds": ["aws.vpc.publicIPv4"],
+        "quantityFormulaId": "cost.ipv4Hours"
+      }
+    ],
     "costExclusions": [],
     "cardId": "loadBalancer",
     "id": "loadBalancer.nlb",
@@ -605,14 +659,14 @@
         "meterId": "zone",
         "priceIds": ["chart.dns.zone"],
         "quantityFormulaId": "cost.fixedMonth"
-      }
-    ],
-    "costExclusions": [
+      },
       {
         "meterId": "queries",
-        "reason": "Costed only when queriesPerMonth is set"
+        "priceIds": ["chart.dns.query"],
+        "quantityFormulaId": "cost.dnsQueries"
       }
     ],
+    "costExclusions": [],
     "cardId": "loadBalancer",
     "id": "loadBalancer.dns",
     "family": "loadBalancer",
@@ -632,34 +686,6 @@
           "minimum": 0
         }
       },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {},
-    "latency": {
-      "lfMs": 0,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [],
-    "costExclusions": [],
-    "cardId": "loadBalancer",
-    "id": "loadBalancer.global",
-    "family": "loadBalancer",
-    "label": "Global Accelerator",
-    "capabilityLevel": "CL3",
-    "priority": "P2",
-    "archetype": "router.elastic",
-    "role": "ingress",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {},
       "required": [],
       "additionalProperties": false
     },
@@ -918,6 +944,32 @@
     "limits": {},
     "meters": [
       {
+        "meterId": "instance",
+        "priceIds": [
+          "chart.vm.t4g.micro",
+          "chart.vm.t4g.small",
+          "chart.vm.t4g.medium",
+          "chart.vm.t4g.large",
+          "chart.vm.t4g.xlarge",
+          "chart.vm.t3.micro",
+          "chart.vm.t3.small",
+          "chart.vm.t3.medium",
+          "chart.vm.t3.large",
+          "chart.vm.t3.xlarge",
+          "chart.vm.m7g.medium",
+          "chart.vm.m7g.large",
+          "chart.vm.m7g.xlarge",
+          "chart.vm.m7g.2xlarge",
+          "chart.vm.c7g.medium",
+          "chart.vm.c7g.large",
+          "chart.vm.r7g.medium",
+          "chart.vm.r7g.large",
+          "chart.vm.r7g.xlarge",
+          "chart.vm.r7g.2xlarge"
+        ],
+        "quantityFormulaId": "cost.tierInstance"
+      },
+      {
         "meterId": "cluster",
         "priceIds": ["chart.k8s.cluster"],
         "quantityFormulaId": "cost.fixedMonth"
@@ -977,7 +1029,8 @@
     "latency": {
       "lfMs": 16,
       "model": "mmc"
-    }
+    },
+    "defaultTier": "vm.m7g.large"
   },
   {
     "provider": "aws",
@@ -989,8 +1042,18 @@
     "meters": [
       {
         "meterId": "requests",
-        "priceIds": ["chart.function"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "priceIds": ["chart.function", "aws.lambda.requests"],
+        "quantityFormulaId": "cost.lambdaRequests"
+      },
+      {
+        "meterId": "duration",
+        "priceIds": ["aws.lambda.duration.x86", "aws.lambda.duration.arm"],
+        "quantityFormulaId": "cost.lambdaDuration"
+      },
+      {
+        "meterId": "provisioned",
+        "priceIds": ["aws.lambda.provisioned.x86", "aws.lambda.provisioned.arm"],
+        "quantityFormulaId": "cost.lambdaProvisioned"
       }
     ],
     "costExclusions": [],
@@ -1039,6 +1102,12 @@
           "minimum": 0,
           "maximum": 1,
           "step": 0.01
+        },
+        "arch": {
+          "type": "string",
+          "title": "Architecture",
+          "enum": ["x86", "arm64"],
+          "enumLabels": ["x86", "Graviton (arm64)"]
         }
       },
       "required": [],
@@ -1048,7 +1117,8 @@
       "memoryMB": 512,
       "durationMs": 28,
       "provisionedConcurrency": 0,
-      "coldStartRate": 0.01
+      "coldStartRate": 0.01,
+      "arch": "x86"
     },
     "latency": {
       "lfMs": 2,
@@ -1160,8 +1230,13 @@
     "meters": [
       {
         "meterId": "requests",
-        "priceIds": ["chart.function"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "priceIds": ["chart.function", "aws.lambda.requests"],
+        "quantityFormulaId": "cost.lambdaRequests"
+      },
+      {
+        "meterId": "duration",
+        "priceIds": ["aws.lambda.duration.x86", "aws.lambda.duration.arm"],
+        "quantityFormulaId": "cost.lambdaDuration"
       }
     ],
     "costExclusions": [],
@@ -1196,13 +1271,19 @@
           "type": "integer",
           "title": "Batch size",
           "minimum": 1,
-          "maximum": 10
+          "maximum": 10000
         },
         "maxConcurrency": {
           "type": "integer",
           "title": "Maximum concurrency",
           "minimum": 2,
           "maximum": 1000
+        },
+        "arch": {
+          "type": "string",
+          "title": "Architecture",
+          "enum": ["x86", "arm64"],
+          "enumLabels": ["x86", "Graviton (arm64)"]
         }
       },
       "required": [],
@@ -1211,7 +1292,8 @@
     "defaults": {
       "memoryMB": 512,
       "durationMs": 28,
-      "batchSize": 10
+      "batchSize": 10,
+      "arch": "x86"
     },
     "latency": {
       "lfMs": 2,
@@ -1226,7 +1308,7 @@
       {
         "meterId": "steps",
         "priceIds": ["chart.workflow"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "quantityFormulaId": "cost.workflowSteps"
       }
     ],
     "costExclusions": [],
@@ -1401,7 +1483,18 @@
     "provider": "aws",
     "features": [],
     "limits": {},
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "data",
+        "priceIds": ["aws.elasticache.serverless.redis.dataGbHour"],
+        "quantityFormulaId": "cost.serverlessData"
+      },
+      {
+        "meterId": "ecpu",
+        "priceIds": ["aws.elasticache.serverless.redis.ecpu"],
+        "quantityFormulaId": "cost.ecpu"
+      }
+    ],
     "costExclusions": [],
     "cardId": "cache",
     "id": "cache.redisServerless",
@@ -1427,6 +1520,13 @@
           "type": "string",
           "title": "Write policy",
           "enum": ["invalidate", "write-through", "write-behind"]
+        },
+        "dataGB": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5000,
+          "title": "Data stored (average)",
+          "unit": "GB"
         }
       },
       "required": [],
@@ -1434,7 +1534,8 @@
     },
     "defaults": {
       "hitRatio": 0.75,
-      "writePolicy": "invalidate"
+      "writePolicy": "invalidate",
+      "dataGB": 1
     },
     "latency": {
       "lfMs": 0.3,
@@ -1685,7 +1786,33 @@
     "provider": "aws",
     "features": [],
     "limits": {},
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "instance",
+        "priceIds": [
+          "aws.rds.aurora.db.t4g.medium",
+          "aws.rds.aurora.db.r6g.large",
+          "aws.rds.aurora.db.r6g.xlarge",
+          "aws.rds.aurora.db.r6g.2xlarge"
+        ],
+        "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["aws.rds.aurora.storage"],
+        "quantityFormulaId": "cost.storage"
+      },
+      {
+        "meterId": "replicas",
+        "priceIds": [
+          "aws.rds.aurora.db.t4g.medium",
+          "aws.rds.aurora.db.r6g.large",
+          "aws.rds.aurora.db.r6g.xlarge",
+          "aws.rds.aurora.db.r6g.2xlarge"
+        ],
+        "quantityFormulaId": "cost.replicas"
+      }
+    ],
     "costExclusions": [],
     "cardId": "rdbms",
     "id": "rdbms.aurora",
@@ -1781,7 +1908,8 @@
           "rationale": "Writer plus two readable standbys on shared storage (A§5.6)"
         }
       }
-    ]
+    ],
+    "defaultTier": "aurora.r6g.large"
   },
   {
     "provider": "aws",
@@ -1792,13 +1920,13 @@
     "meters": [
       {
         "meterId": "reads",
-        "priceIds": ["chart.nosql.read"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "priceIds": ["chart.nosql.read", "aws.dynamodb.rcuHour"],
+        "quantityFormulaId": "cost.dynamoReads"
       },
       {
         "meterId": "writes",
-        "priceIds": ["chart.nosql.write"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "priceIds": ["chart.nosql.write", "aws.dynamodb.wcuHour"],
+        "quantityFormulaId": "cost.dynamoWrites"
       },
       {
         "meterId": "storage",
@@ -1905,6 +2033,11 @@
         "meterId": "instance",
         "priceIds": ["chart.search"],
         "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["aws.opensearch.gp3Storage"],
+        "quantityFormulaId": "cost.storage"
       }
     ],
     "costExclusions": [],
@@ -1926,18 +2059,48 @@
           "title": "Nodes",
           "minimum": 1,
           "maximum": 80
+        },
+        "cpuMsPerRequest": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10000,
+          "title": "CPU per query",
+          "unit": "ms"
+        },
+        "storageGB": {
+          "type": "number",
+          "minimum": 0,
+          "title": "Storage (gp3)",
+          "unit": "GB"
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "replicas": 1
+      "replicas": 1,
+      "cpuMsPerRequest": 10,
+      "storageGB": 100
     },
     "latency": {
       "lfMs": 1,
       "model": "mmc"
-    }
+    },
+    "defaultTier": "search",
+    "deployments": [
+      {
+        "deployment": "singleAz",
+        "priceSelector": "single",
+        "physicalInstancesPerNode": 1,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 1,
+          "storage": 1,
+          "rationale": "One data node per replica and one gp3 volume each (chart search, AWS gp3)"
+        }
+      }
+    ]
   },
   {
     "provider": "aws",
@@ -1948,14 +2111,19 @@
         "meterId": "storage",
         "priceIds": ["chart.objectstore"],
         "quantityFormulaId": "cost.storage"
-      }
-    ],
-    "costExclusions": [
+      },
       {
-        "meterId": "requests",
-        "reason": "S3 PUT/GET request fees are not in the organiser chart"
+        "meterId": "puts",
+        "priceIds": ["aws.s3.putRequests"],
+        "quantityFormulaId": "cost.s3Puts"
+      },
+      {
+        "meterId": "gets",
+        "priceIds": ["aws.s3.getRequests"],
+        "quantityFormulaId": "cost.s3Gets"
       }
     ],
+    "costExclusions": [],
     "cardId": "objectStorage",
     "id": "objectStorage.s3",
     "family": "objectStorage",
@@ -2056,7 +2224,21 @@
     "latency": {
       "lfMs": 0,
       "model": "delay"
-    }
+    },
+    "deployments": [
+      {
+        "deployment": "regional",
+        "priceSelector": "regional",
+        "physicalInstancesPerNode": 1,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 1,
+          "storage": 1,
+          "rationale": "Serverless workgroup; billed per RPU-hour and managed storage GB-month"
+        }
+      }
+    ]
   },
   {
     "provider": "aws",
@@ -2067,7 +2249,7 @@
     "meters": [
       {
         "meterId": "requests",
-        "priceIds": ["chart.queue"],
+        "priceIds": ["chart.queue", "chart.dlq"],
         "quantityFormulaId": "cost.sqsRequests"
       }
     ],
@@ -2107,6 +2289,12 @@
           "title": "Max receives",
           "minimum": 1,
           "maximum": 1000
+        },
+        "role": {
+          "type": "string",
+          "title": "Role",
+          "enum": ["processing", "deadLetter"],
+          "enumLabels": ["Processing queue", "Dead-letter queue"]
         }
       },
       "required": [],
@@ -2116,7 +2304,8 @@
       "batchSize": 10,
       "retentionSec": 345600,
       "dlq": true,
-      "maxReceives": 5
+      "maxReceives": 5,
+      "role": "processing"
     },
     "latency": {
       "lfMs": 10,
@@ -2129,7 +2318,13 @@
     "limits": {
       "maxPayloadKB": 256
     },
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["aws.sqs.fifo.requests"],
+        "quantityFormulaId": "cost.sqsRequests"
+      }
+    ],
     "costExclusions": [],
     "cardId": "queue",
     "id": "queue.sqsFifo",
@@ -2156,6 +2351,12 @@
           "minimum": 60,
           "maximum": 1209600,
           "unit": "s"
+        },
+        "role": {
+          "type": "string",
+          "title": "Role",
+          "enum": ["processing", "deadLetter"],
+          "enumLabels": ["Processing queue", "Dead-letter queue"]
         }
       },
       "required": [],
@@ -2163,7 +2364,8 @@
     },
     "defaults": {
       "batchSize": 10,
-      "retentionSec": 345600
+      "retentionSec": 345600,
+      "role": "processing"
     },
     "latency": {
       "lfMs": 10,
@@ -2181,6 +2383,11 @@
         "meterId": "shards",
         "priceIds": ["chart.stream"],
         "quantityFormulaId": "cost.fixedMonth"
+      },
+      {
+        "meterId": "putUnits",
+        "priceIds": ["aws.kinesis.putPayloadUnits"],
+        "quantityFormulaId": "cost.kinesisPut"
       }
     ],
     "costExclusions": [],
@@ -2232,6 +2439,11 @@
         "meterId": "brokers",
         "priceIds": ["chart.broker.small", "chart.broker.medium", "chart.broker.large"],
         "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["aws.msk.storage"],
+        "quantityFormulaId": "cost.brokerStorage"
       }
     ],
     "costExclusions": [],
@@ -2259,6 +2471,12 @@
           "title": "Partitions",
           "minimum": 1,
           "maximum": 1000
+        },
+        "storageGB": {
+          "type": "number",
+          "minimum": 1,
+          "title": "Storage per broker",
+          "unit": "GB"
         }
       },
       "required": [],
@@ -2266,18 +2484,26 @@
     },
     "defaults": {
       "brokers": 2,
-      "partitions": 6
+      "partitions": 6,
+      "storageGB": 100
     },
     "latency": {
       "lfMs": 5,
       "model": "delay"
-    }
+    },
+    "defaultTier": "broker.small"
   },
   {
     "provider": "aws",
     "features": [],
     "limits": {},
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "ingest",
+        "priceIds": ["aws.firehose.ingestGB"],
+        "quantityFormulaId": "cost.firehoseIngest"
+      }
+    ],
     "costExclusions": [],
     "cardId": "delivery",
     "id": "delivery.firehose",
@@ -2321,7 +2547,7 @@
       {
         "meterId": "publishes",
         "priceIds": ["chart.pubsub"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "quantityFormulaId": "cost.publishes"
       }
     ],
     "costExclusions": [],
@@ -2353,7 +2579,13 @@
     "limits": {
       "maxPayloadKB": 256
     },
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "events",
+        "priceIds": ["aws.eventbridge.customEvents"],
+        "quantityFormulaId": "cost.publishes"
+      }
+    ],
     "costExclusions": [],
     "cardId": "eventBus",
     "id": "eventBus.eventbridge",
@@ -2499,7 +2731,7 @@
       {
         "meterId": "emails",
         "priceIds": ["chart.email"],
-        "quantityFormulaId": "cost.requestsTiered"
+        "quantityFormulaId": "cost.requests"
       }
     ],
     "costExclusions": [],

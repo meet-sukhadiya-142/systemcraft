@@ -33,6 +33,7 @@ export async function testApp(
     migrationsFolder?: string;
     ai?: AiStatus;
     compute?: ComputePool | null;
+    logStream?: { write: (line: string) => void };
   } = {},
 ): Promise<{ app: FastifyInstance; lifecycle: Lifecycle }> {
   const lifecycle = createLifecycle({ graceMs: 1000, log: () => app.log });
@@ -45,6 +46,7 @@ export async function testApp(
     webDist: options.webDist ?? '/nonexistent',
     migrationsFolder: options.migrationsFolder,
     ai: options.ai,
+    logStream: options.logStream,
   });
   return { app, lifecycle };
 }

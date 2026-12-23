@@ -1,9 +1,30 @@
-import { type ProjectSummary, sanitiseLabel } from '@systemcraft/domain';
-import { ArrowRight, Boxes, FilePlus2, FolderOpen, Search, Sparkles, Users } from 'lucide-react';
-import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
+import {
+  type ArchitectureExport,
+  type ProjectSummary,
+  type SampleId,
+  sanitiseLabel,
+} from '@systemcraft/domain';
+import {
+  ArrowRight,
+  Boxes,
+  FilePlus2,
+  FileUp,
+  FolderOpen,
+  Search,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { type ChangeEvent, type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { type ProjectScope, useCreateProject, useMe, useProjects } from '@/shared/api/queries';
+import {
+  type ProjectScope,
+  useCreateProject,
+  useImportProject,
+  useMe,
+  useProjects,
+} from '@/shared/api/queries';
+import { copyName, parseImport } from '@/shared/exportFile';
 import { relativeTime } from '@/shared/format';
 import { Tour } from '@/shared/tour';
 import {
@@ -21,29 +42,92 @@ import {
 } from '@/shared/ui';
 import { HOME_TOUR } from './tour';
 
+/** The Appendix B samples (EDT-08): seeded documents with their own workloads and budgets. */
+const MORE_SAMPLES: readonly { id: SampleId; title: string; body: string }[] = [
+  {
+    id: 'B3',
+    title: 'Flash-sale checkout',
+    body: '20k RPS peaks, a waiting room, a hot stock key and an order queue behind a payment limit.',
+  },
+  {
+    id: 'B4',
+    title: 'Booking marketplace',
+    body: 'REST gateway, search, a booking saga and a hotel provider slower than its queue.',
+  },
+  {
+    id: 'B5',
+    title: 'Data pipeline',
+    body: 'Device events on Kinesis plus 20,000 nightly files through Glue into Redshift.',
+  },
+  {
+    id: 'B6',
+    title: 'SaaS multitenancy',
+    body: 'Cognito, tenant config, a usage stream and a scheduled billing job.',
+  },
+];
+
+const SAMPLE_NAMES: Partial<Record<SampleId, string>> = {
+  I1: 'Checkout API',
+  ...Object.fromEntries(MORE_SAMPLES.map((s) => [s.id, s.title])),
+};
+
 /** Home (EDT-08): start a project, then the caller's own projects and those shared with them. */
 export function ProjectsPage() {
   const { data: me } = useMe();
   const create = useCreateProject();
+  const importer = useImportProject();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<null | 'blank' | 'I1'>(null);
+  const [dialog, setDialog] = useState<null | 'blank' | 'import' | SampleId>(null);
+  const [imported, setImported] = useState<ArchitectureExport | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [filter, setFilter] = useState('');
   const mine = useProjects('mine');
   const shared = useProjects('shared');
   const hasProjects = [mine.data, shared.data].some((data) => data?.pages[0]?.projects.length);
 
-  const open = (kind: 'blank' | 'I1') => {
-    setName(kind === 'I1' ? 'Checkout API (sample)' : '');
+  const open = (kind: 'blank' | SampleId) => {
+    setName(kind === 'blank' ? '' : `${SAMPLE_NAMES[kind] ?? kind} (sample)`);
     setDialog(kind);
   };
+
+  const pickFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const parsed = parseImport(await file.text());
+    if (!parsed.ok) {
+      toast.error('Could not import the file', { description: parsed.reason });
+      return;
+    }
+    setImported(parsed.file);
+    setName(copyName(parsed.file.doc.name, '(imported)'));
+    setDialog('import');
+  };
+
+  const pending = create.isPending || importer.isPending;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = sanitiseLabel(name);
     if (!trimmed || !dialog) return;
+    if (dialog === 'import') {
+      if (!imported) return;
+      importer.mutate(
+        { name: trimmed, file: imported },
+        {
+          onSuccess: ({ projectId }) => {
+            setDialog(null);
+            void navigate(`/p/${projectId}`);
+          },
+          onError: (error) =>
+            toast.error('Could not import the file', { description: error.message }),
+        },
+      );
+      return;
+    }
     create.mutate(
-      { name: trimmed, sample: dialog === 'I1' ? 'I1' : null },
+      { name: trimmed, sample: dialog === 'blank' ? null : dialog },
       {
         onSuccess: ({ project }) => {
           setDialog(null);
@@ -68,7 +152,7 @@ export function ProjectsPage() {
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <section className="motion-safe:animate-[fade-up_240ms_ease-out]">
-          <p className="text-sm font-medium text-accent">
+          <p className="text-sm font-medium text-muted">
             {me ? `Welcome, ${me.user.firstName}` : 'Welcome'}
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -80,7 +164,7 @@ export function ProjectsPage() {
           </p>
         </section>
 
-        <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2">
+        <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StartCard
             tour="new-project"
             icon={<FilePlus2 className="h-5 w-5" />}
@@ -96,6 +180,43 @@ export function ProjectsPage() {
             badge="Reference"
             onClick={() => open('I1')}
           />
+          <StartCard
+            icon={<FileUp className="h-5 w-5" />}
+            title="Import a JSON file"
+            body="Open a SystemCraft export as a new project with its origins and verified hashes."
+            onClick={() => fileInput.current?.click()}
+          />
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-hidden
+            tabIndex={-1}
+            onChange={(event) => void pickFile(event)}
+          />
+        </section>
+
+        <section aria-labelledby="more-samples" className="mt-6">
+          <h2 id="more-samples" className="mb-3 text-sm font-medium text-muted">
+            More samples
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {MORE_SAMPLES.map((sample) => (
+              <button
+                key={sample.id}
+                type="button"
+                onClick={() => open(sample.id)}
+                className="group flex flex-col justify-start rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-panel"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  {sample.title}
+                  <ArrowRight className="ml-auto h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+                </div>
+                <p className="mt-1 text-xs text-muted">{sample.body}</p>
+              </button>
+            ))}
+          </div>
         </section>
 
         <ProjectSection
@@ -138,7 +259,13 @@ export function ProjectsPage() {
       <Dialog
         open={dialog !== null}
         onOpenChange={(next) => !next && setDialog(null)}
-        title={dialog === 'I1' ? 'Copy the checkout sample' : 'New blank project'}
+        title={
+          dialog === 'blank' || dialog === null
+            ? 'New blank project'
+            : dialog === 'import'
+              ? 'Import the architecture'
+              : `Copy the ${SAMPLE_NAMES[dialog] ?? dialog} sample`
+        }
         description="You can rename it later."
       >
         <form onSubmit={submit}>
@@ -158,12 +285,8 @@ export function ProjectsPage() {
             <Button variant="ghost" onClick={() => setDialog(null)}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={!sanitiseLabel(name) || create.isPending}
-            >
-              {create.isPending ? <Spinner /> : 'Create'}
+            <Button type="submit" variant="primary" disabled={!sanitiseLabel(name) || pending}>
+              {pending ? <Spinner /> : dialog === 'import' ? 'Import' : 'Create'}
             </Button>
           </div>
         </form>
@@ -271,7 +394,7 @@ function StartCard({
   badge,
   onClick,
 }: {
-  tour: string;
+  tour?: string;
   icon: ReactNode;
   title: string;
   body: string;

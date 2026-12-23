@@ -97,9 +97,7 @@ function ShareBody({
   return (
     <div>
       {isOwner && <InviteForm projectId={projectId} />}
-      <h3 className="mt-5 mb-2 text-xs font-medium tracking-wide text-subtle uppercase">
-        People with access
-      </h3>
+      <h3 className="mt-5 mb-2 text-xs font-medium text-muted">People with access</h3>
       {members.isPending ? (
         <div className="space-y-2">
           <Skeleton className="h-12" />

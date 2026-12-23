@@ -1,6 +1,8 @@
 import {
   Check,
   ChevronDown,
+  Copy,
+  Download,
   FolderOpen,
   History,
   LayoutGrid,
@@ -16,6 +18,7 @@ import { useCreateProject, useProjects } from '@/shared/api/queries';
 import { relativeTime } from '@/shared/format';
 import { Spinner, Tooltip, cn } from '@/shared/ui';
 import { useView } from '../model/view';
+import { useProjectFile } from './projectFile';
 
 const RECENT = 8;
 
@@ -25,10 +28,12 @@ const RECENT = 8;
  */
 export function ProjectMenu({
   projectId,
+  name,
   canRename,
   onRename,
 }: {
   projectId: string;
+  name: string;
   canRename: boolean;
   onRename: () => void;
 }) {
@@ -36,6 +41,7 @@ export function ProjectMenu({
   const mine = useProjects('mine');
   const shared = useProjects('shared');
   const create = useCreateProject();
+  const file = useProjectFile(name);
   const openHistory = () => useView.getState().set({ historyOpen: true });
   const recent = useMemo(
     () =>
@@ -57,6 +63,8 @@ export function ProjectMenu({
       },
     );
 
+  const busy = create.isPending || file.busy;
+
   return (
     <M.Root>
       <Tooltip content="Project menu">
@@ -64,11 +72,7 @@ export function ProjectMenu({
           aria-label="Project menu"
           className="flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none data-[state=open]:bg-tile-hover data-[state=open]:text-text"
         >
-          {create.isPending ? (
-            <Spinner className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronDown className="h-4 w-4" />
-          )}
+          {busy ? <Spinner className="h-3.5 w-3.5" /> : <ChevronDown className="h-4 w-4" />}
         </M.Trigger>
       </Tooltip>
       <M.Portal>
@@ -93,8 +97,14 @@ export function ProjectMenu({
           <Item icon={<History />} onSelect={openHistory}>
             Version history
           </Item>
+          <Item icon={<Copy />} onSelect={file.duplicateProject}>
+            Duplicate project
+          </Item>
+          <Item icon={<Download />} onSelect={file.exportJson}>
+            Export as JSON
+          </Item>
           <Separator />
-          <M.Label className="px-2 pt-1.5 pb-1 text-[11px] font-medium tracking-wide text-subtle uppercase">
+          <M.Label className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted">
             Recent projects
           </M.Label>
           {mine.isPending && <div className="px-2 py-1.5 text-xs text-muted">Loading…</div>}
@@ -154,7 +164,7 @@ function Item({
     >
       <span className="flex shrink-0 text-muted [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
       <span className="flex min-w-0 flex-1">{children}</span>
-      {hint && <span className="shrink-0 text-[11px] text-subtle">{hint}</span>}
+      {hint && <span className="shrink-0 text-xs text-muted">{hint}</span>}
     </M.Item>
   );
 }

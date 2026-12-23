@@ -12,6 +12,7 @@ interface ViewState {
   dockOpen: boolean;
   dockTab: DockTab;
   shortcutsOpen: boolean;
+  commandOpen: boolean;
   historyOpen: boolean;
   paletteOpen: boolean;
   inspectorOpen: boolean;
@@ -25,6 +26,7 @@ export const useView = create<ViewState>((set) => ({
   dockOpen: typeof window === 'undefined' || window.innerHeight >= 1000,
   dockTab: 'cost',
   shortcutsOpen: false,
+  commandOpen: false,
   historyOpen: false,
   paletteOpen: true,
   inspectorOpen: true,

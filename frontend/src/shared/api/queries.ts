@@ -1,6 +1,9 @@
 import type {
+  ArchitectureExport,
   CatalogResponse,
   CreateProjectResponse,
+  ImportResponse,
+  JudgeSessionRequest,
   ListMembersResponse,
   ListProjectsResponse,
   ListVersionsResponse,
@@ -66,6 +69,8 @@ function useEnter<Body>(path: string) {
   });
 }
 export const useSignUp = () => useEnter<SignupRequest>('/api/auth/signup');
+/** 06 IAM-FR-13: the judge access code opens the shared Judges guest session (crest only). */
+export const useJudgeSession = () => useEnter<JudgeSessionRequest>('/api/session');
 export const useSignIn = () => useEnter<LoginRequest>('/api/auth/login');
 
 export function useSignOut() {
@@ -172,6 +177,19 @@ export function useCreateProject() {
     onSuccess: () => client.invalidateQueries({ queryKey: keys.projects }),
   });
 }
+
+/** EDT-09/10: imports an export as a new project (`projectId: null`); Duplicate uses the same route. */
+export function useImportProject() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; file: ArchitectureExport }) =>
+      api<ImportResponse>('POST', '/api/import', { projectId: null, ...body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.projects }),
+  });
+}
+
+/** The server's bundle versions for a one-off export. */
+export const fetchMeta = () => api<Meta>('GET', '/api/meta');
 
 export function useRenameProject() {
   const client = useQueryClient();

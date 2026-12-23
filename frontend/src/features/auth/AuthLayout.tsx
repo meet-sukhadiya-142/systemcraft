@@ -52,7 +52,7 @@ export function AuthLayout({
           <h2 className="text-3xl leading-tight font-semibold tracking-tight">
             Design it.
             <br />
-            <span className="text-accent">See it computed.</span>
+            <span className="text-muted">See it computed.</span>
           </h2>
           <ul className="mt-8 space-y-5">
             {highlights.map(({ icon: Icon, title: heading, body }) => (

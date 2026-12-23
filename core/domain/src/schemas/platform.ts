@@ -43,6 +43,8 @@ export const metaSchema = z
     digests: z.record(z.string(), z.string()),
     /** Sign-up is open on local; preview and crest also need the team access code. */
     signup: z.object({ accessCodeRequired: z.boolean() }).strict(),
+    /** True when the judges' guest path is open (crest with JUDGE_ACCESS_CODE set). */
+    judgeAccess: z.boolean(),
   })
   .strict()
   .meta({ id: 'Meta' });

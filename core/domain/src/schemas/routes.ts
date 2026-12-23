@@ -265,6 +265,48 @@ export const moveHeadResponseSchema = z.strictObject({
   requirementRev: z.number().int().nullable(),
 });
 
+// ── §3.1 Export and §5.11 Import ────────────────────────────────────────────────────────────────
+
+export const EXPORT_MEDIA_TYPE = 'application/vnd.systemcraft.architecture+json';
+
+/** The portable JSON export (R1.6): the strict document plus an envelope with origins, versions and hashes. */
+export const architectureExportSchema = z
+  .strictObject({
+    mediaType: z.literal(EXPORT_MEDIA_TYPE),
+    formatVersion: z.literal('1.0'),
+    exportedAt: z.iso.datetime(),
+    doc: architectureDocSchema,
+    inputOrigins: inputOriginsSchema,
+    versions: z.strictObject({
+      engine: z.string().min(1).max(64),
+      catalog: z.string().min(1).max(64),
+      pricingSnapshot: z.string().min(1).max(64),
+      assumptions: z.string().min(1).max(64),
+      knowledge: z.string().min(1).max(64),
+    }),
+    digests: z.record(z.string().max(64), z.string().max(128)),
+    // The confirmed requirement arrives with module 11; until then exports carry null.
+    requirement: z.unknown().nullable(),
+    verification: z.strictObject({ inputHash: z.string(), resultHash: z.string() }).nullable(),
+  })
+  .meta({ id: 'ArchitectureExport' });
+export type ArchitectureExport = z.infer<typeof architectureExportSchema>;
+
+export const importRequestSchema = z
+  .strictObject({
+    /** null creates a new project; a project ID adds the file as a new head version of that project. */
+    projectId: idSchema('prj').nullable(),
+    name: projectNameSchema,
+    file: architectureExportSchema,
+  })
+  .meta({ id: 'ImportRequest' });
+export type ImportRequest = z.infer<typeof importRequestSchema>;
+
+export const importResponseSchema = z
+  .strictObject({ projectId: idSchema('prj'), version: savedVersionSchema })
+  .meta({ id: 'ImportResponse' });
+export type ImportResponse = z.infer<typeof importResponseSchema>;
+
 // ── §5.6 Engine runs ────────────────────────────────────────────────────────────────────────────
 
 export const engineRunRequestSchema = z

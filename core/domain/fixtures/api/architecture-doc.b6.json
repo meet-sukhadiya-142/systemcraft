@@ -1,0 +1,421 @@
+{
+  "schemaVersion": "1.0",
+  "id": "doc",
+  "name": "B.6 SaaS multitenancy",
+  "nodes": [
+    {
+      "id": "users",
+      "type": "client",
+      "variant": "client.web",
+      "label": "Tenant users",
+      "config": {}
+    },
+    {
+      "id": "cdn",
+      "type": "cdn",
+      "variant": "cdn.cloudfront",
+      "label": "CDN",
+      "config": {}
+    },
+    {
+      "id": "waf",
+      "type": "waf",
+      "variant": "waf.webAcl",
+      "label": "WAF",
+      "config": {}
+    },
+    {
+      "id": "idp",
+      "type": "identity",
+      "variant": "identity.cognito",
+      "label": "Sign-in (Cognito)",
+      "config": {}
+    },
+    {
+      "id": "gw",
+      "type": "apiGateway",
+      "variant": "apiGateway.rest",
+      "label": "API Gateway (REST)",
+      "config": {
+        "usagePlans": true
+      }
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "variant": "loadBalancer.alb",
+      "label": "Load balancer",
+      "config": {},
+      "tier": "lb.medium"
+    },
+    {
+      "id": "app",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "App service",
+      "config": {
+        "replicas": 6
+      },
+      "tier": "compute.medium"
+    },
+    {
+      "id": "cache",
+      "type": "cache",
+      "variant": "cache.redis",
+      "label": "Tenant cache",
+      "config": {
+        "hitRatio": 0.8
+      },
+      "tier": "cache.medium"
+    },
+    {
+      "id": "tenantdb",
+      "type": "rdbms",
+      "variant": "rdbms.aurora",
+      "label": "Tenant DB",
+      "config": {},
+      "tier": "aurora.r6g.large"
+    },
+    {
+      "id": "config",
+      "type": "nosql",
+      "variant": "nosql.dynamodb",
+      "label": "Tenant config",
+      "config": {}
+    },
+    {
+      "id": "usage",
+      "type": "stream",
+      "variant": "stream.kinesis",
+      "label": "Usage stream",
+      "config": {
+        "shards": 8
+      }
+    },
+    {
+      "id": "meter",
+      "type": "worker",
+      "variant": "worker.lambda",
+      "label": "Usage meter",
+      "config": {}
+    },
+    {
+      "id": "usagedb",
+      "type": "nosql",
+      "variant": "nosql.dynamodb",
+      "label": "Usage table",
+      "config": {}
+    },
+    {
+      "id": "billcron",
+      "type": "scheduler",
+      "variant": "scheduler.eventbridge",
+      "label": "Billing schedule",
+      "config": {}
+    },
+    {
+      "id": "billjob",
+      "type": "worker",
+      "variant": "worker.lambda",
+      "label": "Billing job",
+      "config": {}
+    },
+    {
+      "id": "biller",
+      "type": "external",
+      "variant": "external.payment",
+      "label": "Billing provider",
+      "config": {
+        "rateLimitRps": 100
+      }
+    },
+    {
+      "id": "hookq",
+      "type": "queue",
+      "variant": "queue.sqs",
+      "label": "Webhook queue",
+      "config": {
+        "dlq": true
+      }
+    },
+    {
+      "id": "hookw",
+      "type": "worker",
+      "variant": "worker.fargate",
+      "label": "Webhook worker",
+      "config": {},
+      "tier": "worker"
+    },
+    {
+      "id": "targets",
+      "type": "external",
+      "variant": "external.api",
+      "label": "Webhook targets",
+      "config": {
+        "rateLimitRps": 500
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "users__idp",
+      "source": "users",
+      "target": "idp",
+      "mode": "sync",
+      "carries": "both",
+      "share": {
+        "read": 0.01,
+        "write": 0.01
+      }
+    },
+    {
+      "id": "users__cdn",
+      "source": "users",
+      "target": "cdn",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "cdn__waf",
+      "source": "cdn",
+      "target": "waf",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "waf__gw",
+      "source": "waf",
+      "target": "gw",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "gw__lb",
+      "source": "gw",
+      "target": "lb",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "lb__app",
+      "source": "lb",
+      "target": "app",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "app__config",
+      "source": "app",
+      "target": "config",
+      "mode": "sync",
+      "carries": "reads",
+      "share": {
+        "read": 1
+      }
+    },
+    {
+      "id": "app__cache",
+      "source": "app",
+      "target": "cache",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "cache__tenantdb",
+      "source": "cache",
+      "target": "tenantdb",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "app__tenantdb",
+      "source": "app",
+      "target": "tenantdb",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "app__usage",
+      "source": "app",
+      "target": "usage",
+      "mode": "async",
+      "carries": "both",
+      "share": {
+        "read": 1,
+        "write": 1
+      },
+      "classMap": {
+        "read": {
+          "write": 1
+        },
+        "write": {
+          "write": 1
+        }
+      }
+    },
+    {
+      "id": "usage__meter",
+      "source": "usage",
+      "target": "meter",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "meter__usagedb",
+      "source": "meter",
+      "target": "usagedb",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "billcron__billjob",
+      "source": "billcron",
+      "target": "billjob",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "billjob__usagedb",
+      "source": "billjob",
+      "target": "usagedb",
+      "mode": "sync",
+      "carries": "writes",
+      "classMap": {
+        "write": {
+          "read": 1
+        }
+      }
+    },
+    {
+      "id": "billjob__biller",
+      "source": "billjob",
+      "target": "biller",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "app__hookq",
+      "source": "app",
+      "target": "hookq",
+      "mode": "async",
+      "carries": "writes",
+      "share": {
+        "write": 0.05
+      }
+    },
+    {
+      "id": "hookq__hookw",
+      "source": "hookq",
+      "target": "hookw",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "hookw__targets",
+      "source": "hookw",
+      "target": "targets",
+      "mode": "sync",
+      "carries": "writes"
+    }
+  ],
+  "workload": {
+    "rps": 3000,
+    "readShare": 0.85,
+    "payloadKB": 2,
+    "tenants": {
+      "count": 500,
+      "topTenantShare": 0.15
+    }
+  },
+  "constraints": {
+    "feasibilityMode": "no_critical",
+    "monthlyBudgetUsd": 8000,
+    "maxLatencyMs": 250
+  },
+  "settings": {
+    "provider": "aws",
+    "region": "us-east-1",
+    "pricingSnapshotId": "org-chart-2026-12-18",
+    "availabilityZones": 2,
+    "freeTier": false,
+    "purchaseOption": "onDemand"
+  },
+  "layout": {
+    "users": {
+      "x": 40,
+      "y": 40
+    },
+    "cdn": {
+      "x": 290,
+      "y": 40
+    },
+    "waf": {
+      "x": 540,
+      "y": 40
+    },
+    "idp": {
+      "x": 290,
+      "y": 170
+    },
+    "gw": {
+      "x": 790,
+      "y": 40
+    },
+    "lb": {
+      "x": 1040,
+      "y": 40
+    },
+    "app": {
+      "x": 40,
+      "y": 520
+    },
+    "cache": {
+      "x": 290,
+      "y": 520
+    },
+    "tenantdb": {
+      "x": 540,
+      "y": 520
+    },
+    "config": {
+      "x": 290,
+      "y": 650
+    },
+    "usage": {
+      "x": 290,
+      "y": 780
+    },
+    "meter": {
+      "x": 540,
+      "y": 650
+    },
+    "usagedb": {
+      "x": 790,
+      "y": 520
+    },
+    "billcron": {
+      "x": 40,
+      "y": 170
+    },
+    "billjob": {
+      "x": 290,
+      "y": 300
+    },
+    "biller": {
+      "x": 540,
+      "y": 170
+    },
+    "hookq": {
+      "x": 290,
+      "y": 910
+    },
+    "hookw": {
+      "x": 540,
+      "y": 780
+    },
+    "targets": {
+      "x": 790,
+      "y": 650
+    }
+  }
+}

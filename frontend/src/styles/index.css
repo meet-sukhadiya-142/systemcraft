@@ -1,3 +1,5 @@
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 @import 'tailwindcss';
 @import '@xyflow/react/dist/style.css' layer(base);
 
@@ -7,43 +9,43 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --page: #0b1016;
-  --surface: #111923;
-  --tile: #16212e;
-  --tile-hover: #1c2a3a;
-  --line: #2a3644;
-  --line-strong: #3a4a5c;
-  --text: #f0f5fa;
-  --muted: #abbbcd;
-  --subtle: #7d8fa3;
-  --accent: #68e6c1;
-  --accent-strong: #3fd3a8;
-  --accent-ink: #052a20;
-  --info: #7cb7ff;
-  --healthy: #4ade80;
-  --warning: #fbbf24;
-  --critical: #f87171;
-  --idle: #94a3b8;
+  --page: #09090b;
+  --surface: #0f0f12;
+  --tile: #18181b;
+  --tile-hover: #1f1f23;
+  --line: #27272a;
+  --line-strong: #3f3f46;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --subtle: #8b8b94;
+  --accent: #fafafa;
+  --accent-strong: #e4e4e7;
+  --accent-ink: #18181b;
+  --info: #60a5fa;
+  --healthy: #22c55e;
+  --warning: #f59e0b;
+  --critical: #ef4444;
+  --idle: #a1a1aa;
   --elastic: #a78bfa;
   --danger: #f87171;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.28);
-  --grid: rgb(171 187 205 / 0.09);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+  --grid: rgb(250 250 250 / 0.08);
 }
 
 [data-theme='light'] {
   color-scheme: light;
-  --page: #f4f7fa;
+  --page: #fafafa;
   --surface: #ffffff;
-  --tile: #f7f9fc;
-  --tile-hover: #eef3f8;
-  --line: #d9e1ea;
-  --line-strong: #c3cfdc;
-  --text: #0f1b28;
-  --muted: #4a5c70;
-  --subtle: #6b7d91;
-  --accent: #0f9e78;
-  --accent-strong: #0b7f60;
-  --accent-ink: #ffffff;
+  --tile: #f4f4f5;
+  --tile-hover: #e9e9ec;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --text: #09090b;
+  --muted: #52525b;
+  --subtle: #6b6b75;
+  --accent: #18181b;
+  --accent-strong: #27272a;
+  --accent-ink: #fafafa;
   --info: #2563eb;
   --healthy: #15803d;
   --warning: #b45309;
@@ -51,8 +53,8 @@
   --idle: #64748b;
   --elastic: #7c3aed;
   --danger: #c62828;
-  --shadow: 0 1px 2px rgb(15 27 40 / 0.08), 0 8px 24px rgb(15 27 40 / 0.08);
-  --grid: rgb(15 27 40 / 0.07);
+  --shadow: 0 1px 2px rgb(9 9 11 / 0.06), 0 8px 24px rgb(9 9 11 / 0.08);
+  --grid: rgb(9 9 11 / 0.1);
 }
 
 @theme inline {
@@ -77,9 +79,9 @@
   --color-danger: var(--danger);
   --shadow-panel: var(--shadow);
   --font-sans:
-    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @layer base {
@@ -94,9 +96,7 @@
     font-family: var(--font-sans);
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings:
-      'tnum' 1,
-      'cv11' 1;
+    font-feature-settings: 'tnum' 1;
   }
   :focus-visible {
     outline: 2px solid var(--accent);

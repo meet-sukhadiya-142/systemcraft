@@ -5,16 +5,24 @@ import { AppError } from '@systemcraft/domain';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ModuleContext, RequestAuth } from '#core/http/context.js';
+import { isApiRequest } from '#core/http/paths.js';
 import { newId } from '#core/ids.js';
 
 // Sessions (module 06 §2.3): a `sessions` row per sign-in, and an HttpOnly cookie that carries only the
 // session ID, sealed with AES-256-GCM under SESSION_SECRET. The row makes sign-out immediate; the seal
 // stops a guessed or tampered ID from reaching the database at all.
 
-const { sessions } = schema;
+const { sessions, users } = schema;
 
 export const SESSION_COOKIE = 'sc_session';
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * The shared Judges guest account (06 IAM-FR-13). Its password hash is a marker no password can match, so
+ * only the judge access code signs in to it; sign-up refuses its address.
+ */
+export const JUDGE_EMAIL = 'judges@guest.systemcraft.invalid';
+export const JUDGE_PASSWORD_MARKER = 'guest$judge';
 
 export interface CookieClaims {
   sid: string;
@@ -96,8 +104,9 @@ export async function lookupSession(
   const claims = value ? openSession(value, ctx.env.sessionKey) : null;
   if (!claims || !ctx.db) return null;
   const [row] = await ctx.db.db
-    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt })
+    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt, email: users.email })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(
       and(
         eq(sessions.id, claims.sid),
@@ -105,7 +114,9 @@ export async function lookupSession(
         gt(sessions.expiresAt, new Date()),
       ),
     );
-  return row ? { sessionId: claims.sid, userId: row.userId, expiresAt: row.expiresAt } : null;
+  if (!row) return null;
+  const scope = row.email === JUDGE_EMAIL ? 'judge' : 'team';
+  return { sessionId: claims.sid, userId: row.userId, expiresAt: row.expiresAt, scope };
 }
 
 /** Registered on the root instance, before routes, so the check covers every module's /api route. */
@@ -113,7 +124,7 @@ export async function registerSignInCheck(app: FastifyInstance, ctx: ModuleConte
   await app.register(cookie);
   app.decorateRequest('auth', null);
   app.addHook('onRequest', async (request) => {
-    if (!request.url.startsWith('/api/') || request.routeOptions.config?.public) return;
+    if (!isApiRequest(request) || request.routeOptions.config?.public) return;
     request.auth = await lookupSession(ctx, request.cookies[SESSION_COOKIE]);
     if (!request.auth) throw new AppError('E_UNAUTHENTICATED', 'Sign in to continue.');
   });

@@ -37,6 +37,8 @@ const sameRect = (a: Rect | null, b: Rect | null) =>
     a.width === b.width &&
     a.height === b.height);
 
+const OPEN_LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="menu"]';
+
 /**
  * The welcome tour for one page. It starts by itself while the account's tour state is `not_started`
  * and `ready` is true, and saves `completed` or `dismissed` when it ends. Steps whose element is not on
@@ -51,9 +53,14 @@ export function Tour({ id, steps, ready }: { id: TourId; steps: TourStep[]; read
 
   useEffect(() => {
     if (!ready || status !== 'not_started' || index !== null) return;
-    // Let the page settle (panels mount, fonts load) before measuring the first target.
-    const timer = setTimeout(() => setIndex(nextAvailable(steps, 0, 1, (t) => !!find(t))), 350);
-    return () => clearTimeout(timer);
+    // Let the page settle (panels mount, fonts load) before measuring the first target, and wait while
+    // the user already has a dialog or menu open so the tour never covers it.
+    const timer = setInterval(() => {
+      if (document.querySelector(OPEN_LAYER_SELECTOR)) return;
+      clearInterval(timer);
+      setIndex(nextAvailable(steps, 0, 1, (t) => !!find(t)));
+    }, 350);
+    return () => clearInterval(timer);
   }, [ready, status, index, steps]);
 
   const end = useCallback(
@@ -178,10 +185,10 @@ function TourStepView({
         <div
           aria-hidden
           className="pointer-events-none fixed rounded-xl ring-2 ring-accent/80 motion-safe:transition-all motion-safe:duration-200"
-          style={{ ...rect, boxShadow: '0 0 0 9999px rgb(5 8 12 / 0.62)' }}
+          style={{ ...rect, boxShadow: '0 0 0 9999px rgb(9 9 11 / 0.7)' }}
         />
       ) : (
-        <div aria-hidden className="fixed inset-0 bg-[rgb(5_8_12/0.62)]" />
+        <div aria-hidden className="fixed inset-0 bg-[rgb(9_9_11/0.7)]" />
       )}
       <div
         ref={card}

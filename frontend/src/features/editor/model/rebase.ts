@@ -1,5 +1,8 @@
 import type { ArchitectureDoc, InputOrigins } from '@systemcraft/domain';
 import { canonicalJson } from '@systemcraft/domain';
+import { freeSpot } from '../canvas/placement';
+import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
+import { edgeId, nodeId } from './ids';
 
 // Stale-parent rebase (EDT-07): replay my draft's changes since `base` onto the server head (`theirs`),
 // entity by entity. My edits win field-for-field over untouched or concurrently edited entities; the
@@ -75,6 +78,48 @@ function mergeEntities<T extends Entity>(
   return out;
 }
 
+/**
+ * Both sides added a different component under the same new ID (each tab picks the next free slug, so
+ * two people adding a cache both get `cache-2`). Mine moves to a fresh ID, with its connections, layout
+ * and group membership, so the merge keeps both instead of mine silently replacing theirs. Identical
+ * additions merge into one, as in any three-way merge; that also keeps a retried save idempotent.
+ */
+function rekeyCollisions(
+  b: ArchitectureDoc,
+  t: ArchitectureDoc,
+  m: ArchitectureDoc,
+): { doc: ArchitectureDoc; moved: string[] } {
+  const inBase = new Set(b.nodes.map((n) => n.id));
+  const theirsById = new Map(t.nodes.map((n) => [n.id, n]));
+  const clashes = m.nodes.filter((n) => {
+    const their = theirsById.get(n.id);
+    return !inBase.has(n.id) && their !== undefined && !same(their, n);
+  });
+  if (clashes.length === 0) return { doc: m, moved: [] };
+
+  const takenNodes = new Set([...b.nodes, ...t.nodes, ...m.nodes].map((n) => n.id));
+  const renamed = new Map<string, string>();
+  for (const node of clashes) {
+    const fresh = nodeId(node.id.replace(/-\d+$/, ''), takenNodes);
+    takenNodes.add(fresh);
+    renamed.set(node.id, fresh);
+  }
+  const to = (id: string) => renamed.get(id) ?? id;
+  const out = clone(m);
+  for (const node of out.nodes) node.id = to(node.id);
+  const takenEdges = new Set([...b.edges, ...t.edges, ...m.edges].map((e) => e.id));
+  for (const edge of out.edges) {
+    if (!renamed.has(edge.source) && !renamed.has(edge.target)) continue;
+    edge.source = to(edge.source);
+    edge.target = to(edge.target);
+    edge.id = edgeId(edge.source, edge.target, takenEdges);
+    takenEdges.add(edge.id);
+  }
+  out.layout = Object.fromEntries(Object.entries(m.layout).map(([id, at]) => [to(id), at]));
+  for (const group of out.groups ?? []) group.nodeIds = group.nodeIds.map(to);
+  return { doc: out, moved: [...renamed.values()] };
+}
+
 function mergeRecord<V>(
   base: Readonly<Record<string, V>>,
   theirs: Readonly<Record<string, V>>,
@@ -100,7 +145,7 @@ export function rebase(
   const kept = new Set<string>();
   const b = base.doc;
   const t = theirs.doc;
-  const m = mine.doc;
+  const { doc: m, moved } = rekeyCollisions(b, t, mine.doc);
 
   const nodes = mergeEntities(
     b.nodes,
@@ -131,6 +176,15 @@ export function rebase(
   );
   for (const node of nodes)
     layout[node.id] ??= m.layout[node.id] ?? t.layout[node.id] ?? { x: 0, y: 0 };
+  // Both sides usually placed their new component in the same free slot; keep mine visible beside theirs.
+  for (const id of moved) {
+    const at = layout[id];
+    if (!at) continue;
+    const others = Object.entries(layout)
+      .filter(([other]) => other !== id)
+      .map(([, p]) => ({ ...p, width: NODE_WIDTH, height: NODE_HEIGHT }));
+    layout[id] = freeSpot({ x: at.x + NODE_WIDTH / 2, y: at.y + NODE_HEIGHT / 2 }, others);
+  }
 
   const groups = mergeEntities(
     b.groups ?? [],

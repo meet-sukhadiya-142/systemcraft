@@ -1108,7 +1108,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 
 ## 5. REST API (`/api`)
 
-**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `/api/meta` and the health checks requires a valid session cookie. Every project-scoped route checks the caller's row in `project_members`: no row answers `404 E_NOT_FOUND` (never reveal existence) and a role that is too low answers `403 E_FORBIDDEN_ROLE` [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
+**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `/api/meta` and the health checks requires a valid session cookie. A `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` names another host, or that the browser marks `Sec-Fetch-Site: cross-site`, is refused with `400 E_BAD_REQUEST` (06 IAM-NFR-04). Every project-scoped route checks the caller's row in `project_members`: no row answers `404 E_NOT_FOUND` (never reveal existence) and a role that is too low answers `403 E_FORBIDDEN_ROLE` [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
 
 **Examples are illustrative, not fixtures** (errata 2026-12-19). In the JSON blocks below, `//` lines annotate, one block may hold several examples, and an unquoted `…` marks abridged fields or values, so some examples don't parse as written. The planned executable samples belong in `core/domain/fixtures/api/*.json`, parsed with their Zod schemas by the contracts job (§10 check 1).
 
@@ -1152,6 +1152,8 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 **`POST /api/auth/login`** `{ "email", "password" }` → `200 Me` with a new cookie; an older cookie sent with the request is revoked. Any wrong email or password is the same `401 E_INVALID_CREDENTIALS` (an unknown email still runs one scrypt check). 5 failures per IP or per email in 10 minutes → `429 E_RATE_LIMITED`.
 
+**`POST /api/session`** `{ "accessCode" }` → `200 Me` with a new cookie — the judges' guest path (06 IAM-FR-13, deviation D2). Only on `crest`, where `GET /api/meta` reports `judgeAccess: true`; the code is compared in constant time with `JUDGE_ACCESS_CODE`, and anything else (including every other environment) is `401 E_ACCESS_DENIED`. It signs in to the one shared Judges guest account, whose projects carry `accessScope: "judge"`. 5 failures per IP in 10 minutes → `429 E_RATE_LIMITED`.
+
 **`POST /api/auth/logout`** → `204`; revokes the session row and clears the cookie. Works without a valid session.
 
 **`GET /api/me`** → `200 Me` or `401 E_UNAUTHENTICATED`. **`PATCH /api/me/onboarding`** `{ "tour": "home" | "editor", "status": "not_started" | "completed" | "dismissed" }` → `200 Me` (the welcome tours; `not_started` replays one).
@@ -1186,14 +1188,15 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
   "build": { "sha": "3f1c2ab", "builtAt": "2026-12-20T17:40:00.000Z" },
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
-  "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" } }
+  "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" },
+  "signup": { "accessCodeRequired": true }, "judgeAccess": false }
 ```
 
 `aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
 
 ### 5.3 Catalog, pricing, reference and cards
 
-**`GET /api/catalog`** (ETag = catalog digest) — everything the palette, inspector forms and edge validation need.
+**`GET /api/catalog`** (ETag = SHA-256 of the body, so a price-only change also changes it) — everything the palette, inspector forms and edge validation need.
 
 ```json
 { "version": "cat-2026-12-18", "digest": "5d1e…",
@@ -1219,7 +1222,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 - `palettePrices` are computed server-side at startup from the default tier and default deployment for one 730-hour month (chart line × `billingFactor`) with `PricingProvider` (module 02 code); a variant whose default tier lacks a price shows `monthlyMicroUsd: null` and the missing price ID, never zero (G7).
 - `selectable` is computed by `loadBundles` from the §3.2 completeness check. It is derived, not authored data, and not part of any digest. The palette makes only selectable `P0`/`P0-lite` variants draggable.
-- **`GET /api/catalog/capacity`** → `{ "version": "…", "entries": CapacityEntry[] }`; **`GET /api/catalog/latency`** → `{ "version": "…", "entries": LatencyEntry[] }`.
+- **`GET /api/catalog/capacity`** → `{ "version": "…", "entries": CapacityEntry[] }`; **`GET /api/catalog/latency`** → `{ "version": "…", "entries": LatencyEntry[] }`. These and `GET /api/reference` carry an ETag (SHA-256 of the body) and answer `304` to a matching `If-None-Match`; every registry route sends `Cache-Control: private, no-cache`.
 - **`GET /api/pricing/:snapshotId`** → `PricingSnapshot & { digest }`; unknown ID → `404 E_NOT_FOUND`.
 - **`GET /api/reference`** → `{ "formulas": [{ "formulaId": "util.primaryReplica", "title": "Primary utilisation", "expression": "λw/μw + λr/μr", "section": "A§8.7" }], "assumptions": AssumptionEntry[], "capacity": CapacityEntry[], "latency": LatencyEntry[], "pricing": { "snapshotId": "…", "retrievedAt": "…", "entries": 312 } }` (generated by `tools/docs-gen` data, module 02).
 - **`GET /api/knowledge/cards/:id`** → `ComponentCard | PatternCard` (facts include `sourceUrl`); unknown → 404.

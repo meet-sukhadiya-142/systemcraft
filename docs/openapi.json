@@ -188,6 +188,9 @@
               "accessCodeRequired"
             ],
             "additionalProperties": false
+          },
+          "judgeAccess": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -199,7 +202,8 @@
           "build",
           "versions",
           "digests",
-          "signup"
+          "signup",
+          "judgeAccess"
         ],
         "additionalProperties": false
       },
@@ -289,6 +293,20 @@
         "required": [
           "email",
           "password"
+        ],
+        "additionalProperties": false
+      },
+      "JudgeSessionRequestInput": {
+        "type": "object",
+        "properties": {
+          "accessCode": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "accessCode"
         ],
         "additionalProperties": false
       },
@@ -6956,6 +6974,167 @@
         ],
         "additionalProperties": false
       },
+      "ArchitectureExportInput": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "const": "application/vnd.systemcraft.architecture+json"
+          },
+          "formatVersion": {
+            "type": "string",
+            "const": "1.0"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "doc": {
+            "$ref": "#/components/schemas/ArchitectureDocInput"
+          },
+          "inputOrigins": {
+            "$ref": "#/components/schemas/InputOriginsInput"
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "engine": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "catalog": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "pricingSnapshot": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "assumptions": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "knowledge": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "engine",
+              "catalog",
+              "pricingSnapshot",
+              "assumptions",
+              "knowledge"
+            ],
+            "additionalProperties": false
+          },
+          "digests": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "requirement": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "inputHash": {
+                    "type": "string"
+                  },
+                  "resultHash": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inputHash",
+                  "resultHash"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mediaType",
+          "formatVersion",
+          "exportedAt",
+          "doc",
+          "inputOrigins",
+          "versions",
+          "digests",
+          "requirement",
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "ImportRequestInput": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^prj_[a-z2-7]{16}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/components/schemas/ArchitectureExportInput"
+          }
+        },
+        "required": [
+          "projectId",
+          "name",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "ImportResponseInput": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[a-z2-7]{16}$"
+          },
+          "version": {
+            "$ref": "#/components/schemas/SavedVersionInput"
+          }
+        },
+        "required": [
+          "projectId",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "EngineRunRequestInput": {
         "type": "object",
         "properties": {
@@ -7382,6 +7561,9 @@
               "accessCodeRequired"
             ],
             "additionalProperties": false
+          },
+          "judgeAccess": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7393,7 +7575,8 @@
           "build",
           "versions",
           "digests",
-          "signup"
+          "signup",
+          "judgeAccess"
         ],
         "additionalProperties": false
       },
@@ -7492,6 +7675,20 @@
         "required": [
           "email",
           "password"
+        ],
+        "additionalProperties": false
+      },
+      "JudgeSessionRequest": {
+        "type": "object",
+        "properties": {
+          "accessCode": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "accessCode"
         ],
         "additionalProperties": false
       },
@@ -14164,6 +14361,168 @@
         ],
         "additionalProperties": false
       },
+      "ArchitectureExport": {
+        "type": "object",
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "const": "application/vnd.systemcraft.architecture+json"
+          },
+          "formatVersion": {
+            "type": "string",
+            "const": "1.0"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "doc": {
+            "$ref": "#/components/schemas/ArchitectureDoc"
+          },
+          "inputOrigins": {
+            "$ref": "#/components/schemas/InputOrigins"
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "engine": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "catalog": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "pricingSnapshot": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "assumptions": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "knowledge": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "engine",
+              "catalog",
+              "pricingSnapshot",
+              "assumptions",
+              "knowledge"
+            ],
+            "additionalProperties": false
+          },
+          "digests": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "requirement": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "inputHash": {
+                    "type": "string"
+                  },
+                  "resultHash": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inputHash",
+                  "resultHash"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mediaType",
+          "formatVersion",
+          "exportedAt",
+          "doc",
+          "inputOrigins",
+          "versions",
+          "digests",
+          "requirement",
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "ImportRequest": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^prj_[a-z2-7]{16}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "$ref": "#/components/schemas/ArchitectureExport"
+          }
+        },
+        "required": [
+          "projectId",
+          "name",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "ImportResponse": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^prj_[a-z2-7]{16}$"
+          },
+          "version": {
+            "$ref": "#/components/schemas/SavedVersion"
+          }
+        },
+        "required": [
+          "projectId",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "EngineRunRequest": {
         "type": "object",
         "properties": {
@@ -14462,6 +14821,35 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LoginRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session": {
+      "post": {
+        "tags": [
+          "identity"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JudgeSessionRequestInput"
               }
             }
           }
@@ -15104,6 +15492,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListProjectsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResponse"
                 }
               }
             }

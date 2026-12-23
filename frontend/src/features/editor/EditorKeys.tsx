@@ -15,9 +15,44 @@ import { useView } from './model/view';
 import { PALETTE_SEARCH_ID } from './palette/Palette';
 import { flush } from './sync/autosave';
 
-const typing = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+// Controls that own their keys: a focused size picker, menu, switch or tab must never let Delete remove
+// the selection or a letter re-lay out the canvas.
+const CONTROL_ROLES = [
+  'textbox',
+  'searchbox',
+  'combobox',
+  'listbox',
+  'option',
+  'menu',
+  'menubar',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'switch',
+  'checkbox',
+  'radio',
+  'slider',
+  'spinbutton',
+  'tab',
+];
+const CONTROL_SELECTOR = [
+  ...CONTROL_ROLES.map((role) => `[role="${role}"]`),
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+].join(',');
+// Radix popovers, selects and menus render as dialog, listbox and menu; tooltips (also poppers) don't count.
+const OPEN_LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]';
+
+/** True when a keystroke belongs to a field, a control or an open overlay rather than the canvas. */
+export function ownsKeys(target: EventTarget | null, doc: Document = document): boolean {
+  if (doc.querySelector(OPEN_LAYER_SELECTOR)) return true;
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+    target.closest(CONTROL_SELECTOR) !== null
+  );
+}
 
 /** Editor-wide shortcuts. Text fields keep their own keys (including native undo). */
 export function EditorKeys() {
@@ -32,12 +67,14 @@ export function EditorKeys() {
         void flush();
         return;
       }
-      if (
-        e.defaultPrevented ||
-        typing(e.target) ||
-        document.querySelector('[role="dialog"], [role="alertdialog"]')
-      )
+      if (mod && key === 'k' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        const view = useView.getState();
+        if (view.commandOpen || !document.querySelector('[role="dialog"], [role="alertdialog"]'))
+          view.set({ commandOpen: !view.commandOpen });
         return;
+      }
+      if (e.defaultPrevented || ownsKeys(e.target)) return;
       const view = useView.getState();
 
       if (mod && key === 'z') {

@@ -57,6 +57,12 @@ export const loginRequestSchema = z
   .meta({ id: 'LoginRequest' });
 export type LoginRequest = z.input<typeof loginRequestSchema>;
 
+/** The judges' guest path (06 IAM-FR-13): the judge access code, accepted only on crest. */
+export const judgeSessionRequestSchema = z
+  .strictObject({ accessCode: z.string().min(8).max(128) })
+  .meta({ id: 'JudgeSessionRequest' });
+export type JudgeSessionRequest = z.input<typeof judgeSessionRequestSchema>;
+
 export const userSchema = z
   .strictObject({
     userId: idSchema('usr'),

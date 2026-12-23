@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { usdCompact } from './format';
+import { seconds, usdCompact } from './format';
 
 describe('usdCompact', () => {
   it.each([
@@ -10,5 +10,14 @@ describe('usdCompact', () => {
     [12_345_000_000, '$12k'],
   ])('%i micro-USD → %s', (micro, text) => {
     expect(usdCompact(micro)).toBe(text);
+  });
+});
+
+describe('seconds', () => {
+  it('picks s, min or h and names an unbounded drain', () => {
+    expect(seconds(30)).toBe('30 s');
+    expect(seconds(237.4)).toBe('4 min');
+    expect(seconds(5400)).toBe('1.5 h');
+    expect(seconds('unbounded')).toBe('never');
   });
 });

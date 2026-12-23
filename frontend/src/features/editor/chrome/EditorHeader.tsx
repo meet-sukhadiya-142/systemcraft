@@ -1,4 +1,4 @@
-import { ChevronLeft, History, Keyboard, Redo2, Undo2 } from 'lucide-react';
+import { ChevronLeft, Command, History, Keyboard, Redo2, Undo2 } from 'lucide-react';
 import { type ProjectRole, codePointLength, sanitiseLabel } from '@systemcraft/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -58,6 +58,7 @@ export function EditorHeader({
         <ProjectName projectId={projectId} name={name} inputRef={nameRef} readOnly={readOnly} />
         <ProjectMenu
           projectId={projectId}
+          name={name}
           canRename={!readOnly}
           onRename={() => {
             nameRef.current?.focus();
@@ -107,14 +108,33 @@ export function EditorHeader({
                 <Redo2 className="h-4 w-4" />
               </Button>
             </Tooltip>
-            <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+            <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
           </>
         )}
+        <Tooltip
+          content={
+            <span className="flex items-center gap-1.5">
+              Command palette <Kbd>{MOD}</Kbd>
+              <Kbd>K</Kbd>
+            </span>
+          }
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Command palette"
+            className="hidden sm:inline-flex"
+            onClick={() => setView({ commandOpen: true })}
+          >
+            <Command className="h-4 w-4" />
+          </Button>
+        </Tooltip>
         <Tooltip content="Version history">
           <Button
             variant="ghost"
             size="icon"
             aria-label="Version history"
+            className="hidden sm:inline-flex"
             onClick={() => setView({ historyOpen: true })}
           >
             <History className="h-4 w-4" />

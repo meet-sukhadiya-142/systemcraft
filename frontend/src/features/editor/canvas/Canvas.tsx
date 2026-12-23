@@ -23,6 +23,7 @@ import { useCatalogIndex } from '../model/context';
 import { useEditor } from '../model/store';
 import { useView } from '../model/view';
 import { deriveCanvas } from './derive';
+import { settledPositions } from './moves';
 import { FlowEdge } from './FlowEdge';
 import { tidyLayout } from './layout';
 import { ServiceNode } from './ServiceNode';
@@ -139,7 +140,15 @@ export function Canvas() {
         if (!change.selected && at >= 0) selected.splice(at, 1);
       }
     }
-    if (positions) setOverlay((prev) => ({ ...prev, ...positions }));
+    const settled = settledPositions(changes);
+    if (settled) {
+      useEditor.getState().moveNodes(settled);
+      setOverlay((prev) => {
+        const next = { ...prev, ...positions };
+        for (const id of Object.keys(settled)) delete next[id];
+        return next;
+      });
+    } else if (positions) setOverlay((prev) => ({ ...prev, ...positions }));
     if (dims) setMeasured((prev) => ({ ...prev, ...dims }));
     if (selected && !sameSet(selected, useEditor.getState().selection.nodes)) {
       useEditor.getState().select({ nodes: selected });

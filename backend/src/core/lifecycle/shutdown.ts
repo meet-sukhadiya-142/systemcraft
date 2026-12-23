@@ -1,6 +1,8 @@
 // PLT-11 · Graceful shutdown. Modules register hooks in a phase; the kernel runs the phases in order,
 // once. Exit 0 when every hook finishes within the grace period, else exit 1 naming the stuck hook.
 
+import { loggableError } from '../http/errors.js';
+
 export const SHUTDOWN_PHASES = ['sse', 'http', 'jobs', 'compute', 'database'] as const;
 export type ShutdownPhase = (typeof SHUTDOWN_PHASES)[number];
 
@@ -30,7 +32,9 @@ export function createLifecycle(options: { graceMs: number; log: () => Logger })
         try {
           await entry.hook();
         } catch (error) {
-          options.log().error({ hook: state.current, err: error }, 'shutdown hook failed');
+          options
+            .log()
+            .error({ hook: state.current, error: loggableError(error) }, 'shutdown hook failed');
         }
       }
     }

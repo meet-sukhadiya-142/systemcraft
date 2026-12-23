@@ -1,6 +1,11 @@
 import type { z } from 'zod';
 import { errorEnvelopeSchema, healthzSchema, metaSchema, readyzSchema } from './platform.js';
-import { loginRequestSchema, meSchema, signupRequestSchema } from './identity.js';
+import {
+  judgeSessionRequestSchema,
+  loginRequestSchema,
+  meSchema,
+  signupRequestSchema,
+} from './identity.js';
 import { architectureDocSchema, engineInputSchema } from './graph.js';
 import { savedVersionSchema, storedRunSchema } from './engine.js';
 import {
@@ -31,6 +36,7 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   meta: metaSchema,
   'signup-request': signupRequestSchema,
   'login-request': loginRequestSchema,
+  'judge-session-request': judgeSessionRequestSchema,
   me: meSchema,
   'architecture-doc': architectureDocSchema,
   'engine-input': engineInputSchema,

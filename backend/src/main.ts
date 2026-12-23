@@ -4,6 +4,7 @@ import { ConfigError, providerConfig, readEnv } from '#core/config/env.js';
 import { paths } from '#core/config/paths.js';
 import { createComputePool } from '#core/compute/pool.js';
 import { buildApp } from '#core/http/app.js';
+import { loggableError } from '#core/http/errors.js';
 import { createLifecycle } from '#core/lifecycle/shutdown.js';
 import { createDiscovery } from '#core/llm/discovery.js';
 
@@ -60,7 +61,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 try {
   await app.listen({ port: env.port, host: env.host });
 } catch (error) {
-  app.log.error({ err: error }, 'failed to start');
+  app.log.error({ error: loggableError(error) }, 'failed to start');
   process.exit(1);
 }
 void discovery?.start();

@@ -1,5 +1,5 @@
 import type { Health } from '@systemcraft/domain';
-import type { Model, Propagation, RNode } from './model.js';
+import { isDeadLetter, isSource, type Model, type Propagation, type RNode } from './model.js';
 import {
   addFrac,
   classify,
@@ -30,6 +30,10 @@ export interface NodeLoad {
   opsPerSec?: number;
   dims: Dimension[];
   binding?: Dimension;
+  /** Effective replicas of an autoscaled pool at this load (A§8.7). */
+  replicas?: number;
+  /** Concurrent executions N of a function pool. */
+  concurrency?: number;
 }
 
 const num = (node: RNode, key: string, fallback: number): number => {
@@ -58,12 +62,118 @@ export function poolShape(node: RNode): PoolShape {
   return { replicas, cpuMs, perInstance, servers, baselineShare: node.tier?.baselineShare };
 }
 
+/** A§8.7 autoscaling: clamp(⌈λ ÷ (per-instance capacity × target)⌉, min, max); the maximum for ceilings. */
+export function autoscaledReplicas(
+  node: RNode,
+  lambda: number,
+  perInstance: number,
+  unit: boolean,
+): number | undefined {
+  const a = node.spec.policies?.autoscaling;
+  if (!a) return undefined;
+  if (unit) return a.max;
+  if (!(lambda > 0) || !(perInstance > 0)) return a.min;
+  return Math.min(a.max, Math.max(a.min, Math.ceil(lambda / (perInstance * a.target))));
+}
+
+export interface FunctionShape {
+  limit: number;
+  account: number;
+  durationMs: number;
+  /** Records per invocation: the batch size when fed by a queue or stream, else 1. */
+  batch: number;
+  memoryMB: number;
+  provisioned: number;
+  coldStartRate: number;
+}
+
+/** `pool.concurrency` (A§8.7): limit = maximum or reserved concurrency, else the account pool; stream consumers run one batch per shard. */
+export function functionShape(model: Model, node: RNode): FunctionShape {
+  const account = capacityValue(node, 'concurrency') ?? 1000;
+  const reserved = num(node, 'reservedConcurrency', 0);
+  let limit = num(node, 'maxConcurrency', reserved > 0 ? reserved : account);
+  let fromBuffer = false;
+  let shards = 0;
+  for (const e of model.in.get(node.id) ?? []) {
+    const source = model.nodes.get(e.source);
+    if (!source?.archetype.startsWith('buffer.')) continue;
+    fromBuffer = true;
+    if (source.archetype === 'buffer.stream' && typeof source.config['bufferSec'] !== 'number') {
+      shards += num(source, 'shards', num(source, 'partitions', 1));
+    }
+  }
+  if (shards > 0) limit = Math.min(limit, shards);
+  return {
+    limit,
+    account,
+    durationMs: num(node, 'durationMs', 100),
+    batch: fromBuffer ? num(node, 'batchSize', 1) : 1,
+    memoryMB: num(node, 'memoryMB', model.assumption('function.memoryMB', 512)),
+    provisioned: num(node, 'provisionedConcurrency', 0),
+    coldStartRate: num(node, 'coldStartRate', model.assumption('function.coldStartRate', 0.01)),
+  };
+}
+
+/** A sink's enforced rate: the provider limit, a sending quota or a fixed service rate. */
+export function sinkLimit(node: RNode): number | undefined {
+  if (node.archetype === 'sink.quota') return num(node, 'sendRateLimit', 14);
+  if (node.archetype !== 'sink.external') return undefined;
+  const rate = node.config['rateLimitRps'];
+  return typeof rate === 'number' ? rate : capacityValue(node, 'requests');
+}
+
+/** Messages/s one consumer can take from a buffer, capped by its synchronous sink limits (A§8.6). */
+function consumerRate(model: Model, edge: { target: string }): number {
+  const target = model.nodes.get(edge.target);
+  if (!target) return 0;
+  let rate = Number.POSITIVE_INFINITY;
+  if (target.archetype === 'pool.instances') {
+    const p = poolShape(target);
+    rate = (target.spec.policies?.autoscaling?.max ?? p.replicas) * p.perInstance;
+  } else if (target.archetype === 'pool.concurrency') {
+    const f = functionShape(model, target);
+    rate = f.durationMs > 0 ? (f.limit * f.batch * 1000) / f.durationMs : rate;
+  }
+  for (const out of model.out.get(target.id) ?? []) {
+    const sink = model.nodes.get(out.target);
+    const limit = out.mode === 'sync' && sink ? sinkLimit(sink) : undefined;
+    const factor = out.calls * out.attempts;
+    if (limit !== undefined && factor > 0) rate = Math.min(rate, limit / factor);
+  }
+  return rate;
+}
+
+/**
+ * Drain rate μ of a processing buffer (A§8.6): queues add competing consumers, streams take the slowest
+ * consumer group, capped at the drain-cap share. Undefined for dead-letter and delivery buffers; 0 with no
+ * consumer; Infinity when no consumer has a modelled limit.
+ */
+export function drainRate(model: Model, node: RNode): number | undefined {
+  if (!node.archetype.startsWith('buffer.') || isDeadLetter(node)) return undefined;
+  if (typeof node.config['bufferSec'] === 'number') return undefined;
+  const rates = (model.out.get(node.id) ?? []).map((e) => consumerRate(model, e));
+  if (rates.length === 0) return 0;
+  const raw =
+    node.archetype === 'buffer.stream'
+      ? rates.reduce((a, b) => Math.min(a, b))
+      : rates.reduce((a, b) => a + b, 0);
+  return Number.isFinite(raw)
+    ? raw * model.assumption('queue.consumerDrainCap', 0.95)
+    : Number.POSITIVE_INFINITY;
+}
+
 export interface StoreShape {
   vcpu: number;
   muRead: number;
   muWrite: number;
+  /** Readable standbys of a Multi-AZ DB cluster: the primary's instance class. */
+  standbys: number;
+  /** Read replicas: always one `sql.replica` each, whatever the primary's tier (A§5.15). */
+  replicas: number;
   readers: number;
   replicaOps: number;
+  replicaVcpu: number;
+  replicaBaseMs: number;
   applyFactor: number;
   writeExtraMs: number;
 }
@@ -73,17 +183,49 @@ export function storeShape(node: RNode, model: Model): StoreShape {
   const chart = capacityValue(node, 'ops');
   const muRead = chart ?? vcpu * model.assumption('rdbms.readsPerVcpu', 500);
   const muWrite = chart ?? vcpu * model.assumption('rdbms.writesPerVcpu', 150);
-  const standbyReaders = Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1);
+  const standbys = Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1);
+  const replicas = num(node, 'readReplicas', 0);
   return {
     vcpu,
     muRead,
     muWrite,
-    readers: num(node, 'readReplicas', 0) + standbyReaders,
+    standbys,
+    replicas,
+    readers: replicas + standbys,
     replicaOps: capacityValue(node, 'replicaOps') ?? muRead,
+    replicaVcpu: model.assumption('rdbms.replicaVcpu', 2),
+    replicaBaseMs: model.assumption('rdbms.replicaBaseMs', 5),
     applyFactor: model.assumption('rdbms.replicaApplyFactor', 0.25),
     writeExtraMs: (node.deployment?.writeLatencyExtraMs ?? 0) + (node.latency.lfWriteExtraMs ?? 0),
   };
 }
+
+/**
+ * The reader groups of a relational store (A§8.7). Reads split evenly over the n readers; each reader
+ * also replays writes at the apply factor. A standby has the primary's capacity, a replica `replicaOps`.
+ */
+export function readerGroups(
+  s: StoreShape,
+): { kind: 'standby' | 'replica'; count: number; muRead: number; muWrite: number }[] {
+  const groups: ReturnType<typeof readerGroups> = [];
+  if (s.standbys > 0)
+    groups.push({ kind: 'standby', count: s.standbys, muRead: s.muRead, muWrite: s.muWrite });
+  if (s.replicas > 0)
+    groups.push({
+      kind: 'replica',
+      count: s.replicas,
+      muRead: s.replicaOps,
+      muWrite: s.replicaOps,
+    });
+  return groups;
+}
+
+const readerUtil = (
+  s: StoreShape,
+  g: ReturnType<typeof readerGroups>[number],
+  read: number,
+  write: number,
+): Frac => addFrac(frac(read, s.readers * g.muRead), frac(s.applyFactor * write, g.muWrite));
 
 export interface CacheShape {
   shards: number;
@@ -103,6 +245,124 @@ export function cacheShape(node: RNode): CacheShape {
   };
 }
 
+export interface DynamoUnits {
+  kb: number;
+  rruPerRead: number;
+  wruPerWrite: number;
+  rru: number;
+  wru: number;
+  wruBase: number;
+  hot: number;
+  tableReads: number;
+  tableWrites: number;
+  partitionReads: number;
+  partitionWrites: number;
+}
+
+/**
+ * DynamoDB request units (A§8.7): WRU = ⌈KB⌉ × (1 + transactional share) per table write, plus one copy per
+ * GSI; RRU = ⌈KB ÷ 4⌉ × (½ eventual, 1 strong) for plain reads and × 2 for transactional reads.
+ */
+export function dynamoUnits(
+  node: RNode,
+  inflow: { read: number; write: number; bytes: number },
+  fallbackKB: number,
+): DynamoUnits {
+  const lambda = inflow.read + inflow.write;
+  const configured = node.config['itemSizeKB'];
+  const kb =
+    typeof configured === 'number'
+      ? configured
+      : lambda > 0 && inflow.bytes > 0
+        ? inflow.bytes / lambda / 1024
+        : fallbackKB;
+  const ts = num(node, 'transactionalShare', 0);
+  const gsi = num(node, 'gsiCount', 0);
+  const strong = node.config['readConsistency'] === 'strong';
+  const readBlocks = Math.ceil(kb / 4);
+  const rruPerRead = readBlocks * (strong ? 1 : 0.5) * (1 - ts) + readBlocks * 2 * ts;
+  const wruBasePerWrite = Math.ceil(kb) * (1 + ts);
+  const wruPerWrite = wruBasePerWrite * (1 + gsi);
+  return {
+    kb,
+    rruPerRead,
+    wruPerWrite,
+    rru: inflow.read * rruPerRead,
+    wru: inflow.write * wruPerWrite,
+    wruBase: inflow.write * wruBasePerWrite,
+    hot: num(node, 'hotKeyShare', 0),
+    tableReads: capacityValue(node, 'tableReads') ?? 40000,
+    tableWrites: capacityValue(node, 'tableWrites') ?? 40000,
+    partitionReads: capacityValue(node, 'partitionReads') ?? 3000,
+    partitionWrites: capacityValue(node, 'partitionWrites') ?? 1000,
+  };
+}
+
+/** Per-regime quota dimensions of a queue or stream, plus steady drain on the unit pass (A§8.6). */
+function bufferDims(
+  model: Model,
+  node: RNode,
+  inflow: { read: number; write: number; bytes: number },
+  prop: Propagation,
+  dims: Dimension[],
+): void {
+  const m = inflow.read + inflow.write;
+  const quota = (dim: string, rate: number, cap: number, expression: string) =>
+    dims.push({
+      dim,
+      capacity: cap,
+      util: frac(rate, cap),
+      formulaId: 'cap.bufferQuota',
+      expression: `${expression} = ${fmt(rate)} ÷ ${fmt(cap)}`,
+      inputs: { rate, capacity: cap },
+    });
+  const fifo = capacityValue(node, 'throughput');
+  if (fifo !== undefined) quota('throughput', m, fifo, 'messages/s ÷ FIFO throughput');
+  const shardRecords = capacityValue(node, 'shardRecords');
+  if (shardRecords !== undefined) {
+    const shards = num(node, 'shards', 1);
+    const consumers = Math.max(1, (model.out.get(node.id) ?? []).length);
+    quota('shardRecords', m, shards * shardRecords, 'records/s ÷ (shards × 1,000)');
+    quota(
+      'shardWriteBytes',
+      inflow.bytes,
+      shards * (capacityValue(node, 'shardWriteBytes') ?? 1048576),
+      'bytes/s ÷ (shards × 1 MiB)',
+    );
+    quota(
+      'shardReadBytes',
+      inflow.bytes * consumers,
+      shards * (capacityValue(node, 'shardReadBytes') ?? 2097152),
+      `bytes/s × ${consumers} consumer(s) ÷ (shards × 2 MiB)`,
+    );
+  }
+  const broker = capacityValue(node, 'brokerRequests');
+  if (broker !== undefined) {
+    const brokers = num(node, 'brokers', 2);
+    quota(
+      'brokerRequests',
+      m,
+      brokers * broker,
+      `messages/s ÷ (brokers × ${node.tier?.id ?? 'tier'} rate)`,
+    );
+  }
+  const records = capacityValue(node, 'records');
+  if (records !== undefined) quota('records', m, records, 'records/s ÷ delivery quota');
+  if (prop.unit) {
+    const mu = drainRate(model, node);
+    if (mu !== undefined && Number.isFinite(mu)) {
+      dims.push({
+        dim: 'steadyDrain',
+        capacity: mu,
+        util: frac(m, mu),
+        formulaId: 'queue.drain',
+        expression: `arrivals ÷ drain μ = ${fmt(m)} ÷ ${fmt(mu)}`,
+        inputs: { arrivalMps: m, drainRateMps: mu },
+      });
+    }
+  }
+}
+
 /** Every capacity dimension of a node at one propagation (A§8.7 table), in a fixed order. */
 export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad {
   const inflow = prop.nodeIn.get(node.id) ?? { read: 0, write: 0, bytes: 0 };
@@ -113,16 +373,22 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
   switch (node.archetype) {
     case 'pool.instances': {
       const p = poolShape(node);
-      const cap = p.replicas * p.perInstance;
+      const scaled = autoscaledReplicas(node, lambda, p.perInstance, prop.unit);
+      const replicas = scaled ?? p.replicas;
+      if (scaled !== undefined) load.replicas = scaled;
+      const cap = replicas * p.perInstance;
       dims.push({
         dim: 'cpu',
         capacity: cap,
         util: frac(lambda, cap),
-        formulaId: 'cap.pool',
-        expression: `λ ÷ (replicas × vCPU × 1,000 ÷ cpuMs) = ${fmt(lambda)} ÷ (${p.replicas} × ${fmt(p.perInstance)})`,
+        formulaId: scaled === undefined ? 'cap.pool' : 'cap.autoscale',
+        expression:
+          scaled === undefined
+            ? `λ ÷ (replicas × vCPU × 1,000 ÷ cpuMs) = ${fmt(lambda)} ÷ (${replicas} × ${fmt(p.perInstance)})`
+            : `λ ÷ (effective replicas × per-instance RPS) = ${fmt(lambda)} ÷ (${replicas} × ${fmt(p.perInstance)}); replicas = clamp(⌈λ ÷ (per-instance × target)⌉, min, max)`,
         inputs: {
           lambda,
-          replicas: p.replicas,
+          replicas,
           perInstanceRps: p.perInstance,
           cpuMsPerRequest: p.cpuMs,
         },
@@ -145,7 +411,8 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
       let shared = 0;
       for (const id of model.nodeIds) {
         const other = model.nodes.get(id);
-        if (other?.variant.id !== node.variant.id) continue;
+        if (other?.variant.family !== node.variant.family || other.archetype !== node.archetype)
+          continue;
         const f = prop.nodeIn.get(id);
         shared += (f?.read ?? 0) + (f?.write ?? 0);
       }
@@ -154,7 +421,7 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
         capacity: account,
         util: frac(shared, account),
         formulaId: 'util.law',
-        expression: `Σ λ over every ${node.variant.id} node ÷ account quota = ${fmt(shared)} ÷ ${fmt(account)}`,
+        expression: `Σ λ over every ${node.variant.family} node ÷ account quota = ${fmt(shared)} ÷ ${fmt(account)}`,
         inputs: { accountLambda: shared, accountQuotaRps: account },
       });
       const throttle = num(node, 'throttleRps', account);
@@ -228,24 +495,206 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
         },
       });
       if (s.readers > 0) {
+        // The busiest reader group binds; readers of one group are identical.
+        let worst: { g: ReturnType<typeof readerGroups>[number]; util: Frac } | undefined;
+        for (const g of readerGroups(s)) {
+          const util = readerUtil(s, g, inflow.read, inflow.write);
+          if (!worst || fracGreater(util, worst.util)) worst = { g, util };
+        }
+        if (worst) {
+          const { g, util } = worst;
+          dims.push({
+            dim: 'replica',
+            capacity: s.readers * g.muRead,
+            util,
+            formulaId: 'util.primaryReplica',
+            expression: `(λr ÷ n) ÷ μr + ${fmt(s.applyFactor)} × λw ÷ μw = (${fmt(inflow.read)} ÷ ${s.readers}) ÷ ${fmt(g.muRead)} + ${fmt(s.applyFactor)} × ${fmt(inflow.write)} ÷ ${fmt(g.muWrite)} (${g.kind})`,
+            inputs: {
+              readRps: inflow.read,
+              readers: s.readers,
+              writeRps: inflow.write,
+              readerKind: g.kind,
+              readerOps: g.muRead,
+              applyFactor: s.applyFactor,
+            },
+          });
+        }
+      }
+      break;
+    }
+    case 'router.fanout':
+    case 'sink.external':
+    case 'sink.quota': {
+      const limit =
+        node.archetype === 'router.fanout' ? capacityValue(node, 'requests') : sinkLimit(node);
+      if (limit === undefined) break;
+      const dim =
+        node.archetype === 'sink.quota'
+          ? 'sendRate'
+          : node.archetype === 'router.fanout'
+            ? 'requests'
+            : 'rateLimit';
+      let offered = lambda;
+      if (node.archetype === 'router.fanout') {
+        offered = 0;
+        for (const id of model.nodeIds) {
+          if (model.nodes.get(id)?.variant.id !== node.variant.id) continue;
+          const f = prop.nodeIn.get(id);
+          offered += (f?.read ?? 0) + (f?.write ?? 0);
+        }
+      }
+      dims.push({
+        dim,
+        capacity: limit,
+        util: frac(offered, limit),
+        formulaId: 'util.law',
+        expression: `${node.archetype === 'router.fanout' ? `Σ λ over every ${node.variant.id} node` : 'λ'} ÷ limit = ${fmt(offered)} ÷ ${fmt(limit)}`,
+        inputs: { lambda: offered, limitRps: limit },
+      });
+      break;
+    }
+    case 'limiter': {
+      const limit = node.config['limitRps'];
+      if (typeof limit !== 'number') break;
+      dims.push({
+        dim: 'admission',
+        capacity: limit,
+        util: frac(lambda, limit),
+        formulaId: 'cap.limiter',
+        expression: `offered ÷ limitRps = ${fmt(lambda)} ÷ ${fmt(limit)}; admitted = min(offered, limit)`,
+        inputs: { offeredRps: lambda, limitRps: limit },
+      });
+      break;
+    }
+    case 'pool.concurrency': {
+      const f = functionShape(model, node);
+      const invocations = lambda / f.batch;
+      const n = (invocations * f.durationMs) / 1000;
+      load.concurrency = n;
+      dims.push({
+        dim: 'concurrency',
+        capacity: f.limit,
+        util: frac(n, f.limit),
+        formulaId: 'cap.concurrency',
+        expression: `N = (λ ÷ batch) × duration ÷ 1,000 = (${fmt(lambda)} ÷ ${f.batch}) × ${fmt(f.durationMs)} ÷ 1,000 = ${fmt(n)}; N ÷ limit ${fmt(f.limit)}`,
+        inputs: { lambda, batchSize: f.batch, durationMs: f.durationMs, concurrencyLimit: f.limit },
+      });
+      const functions = model.nodeIds.filter(
+        (id) => model.nodes.get(id)?.archetype === 'pool.concurrency',
+      );
+      if (functions.length > 1) {
+        let shared = 0;
+        for (const id of functions) {
+          const other = model.nodes.get(id);
+          if (!other) continue;
+          const g = functionShape(model, other);
+          const fl = prop.nodeIn.get(id);
+          shared += (((fl?.read ?? 0) + (fl?.write ?? 0)) / g.batch) * (g.durationMs / 1000);
+        }
         dims.push({
-          dim: 'replica',
-          capacity: s.readers * s.replicaOps,
-          util: frac(
-            inflow.read + s.applyFactor * s.readers * inflow.write,
-            s.readers * s.replicaOps,
-          ),
-          formulaId: 'util.primaryReplica',
-          expression: `(λr ÷ n) ÷ μr + ${fmt(s.applyFactor)} × λw ÷ μw = (${fmt(inflow.read)} ÷ ${s.readers}) ÷ ${fmt(s.replicaOps)} + ${fmt(s.applyFactor)} × ${fmt(inflow.write)} ÷ ${fmt(s.replicaOps)}`,
-          inputs: {
-            readRps: inflow.read,
-            readers: s.readers,
-            writeRps: inflow.write,
-            replicaOps: s.replicaOps,
-            applyFactor: s.applyFactor,
-          },
+          dim: 'accountConcurrency',
+          capacity: f.account,
+          util: frac(shared, f.account),
+          formulaId: 'cap.concurrency',
+          expression: `Σ N over every function ÷ account concurrency = ${fmt(shared)} ÷ ${fmt(f.account)}`,
+          inputs: { accountConcurrency: shared, accountLimit: f.account },
         });
       }
+      break;
+    }
+    case 'store.requestUnits': {
+      const d = dynamoUnits(node, inflow, 1);
+      dims.push(
+        {
+          dim: 'tableReads',
+          capacity: d.tableReads,
+          util: frac(d.rru, d.tableReads),
+          formulaId: 'cap.requestUnits',
+          expression: `reads × RRU per read ÷ table limit = ${fmt(inflow.read)} × ${fmt(d.rruPerRead)} ÷ ${fmt(d.tableReads)}`,
+          inputs: { readRps: inflow.read, rruPerRead: d.rruPerRead, tableReadLimit: d.tableReads },
+        },
+        {
+          dim: 'tableWrites',
+          capacity: d.tableWrites,
+          util: frac(d.wru, d.tableWrites),
+          formulaId: 'cap.requestUnits',
+          expression: `writes × WRU per write ÷ table limit = ${fmt(inflow.write)} × ${fmt(d.wruPerWrite)} ÷ ${fmt(d.tableWrites)}`,
+          inputs: {
+            writeRps: inflow.write,
+            wruPerWrite: d.wruPerWrite,
+            tableWriteLimit: d.tableWrites,
+          },
+        },
+      );
+      if (d.hot > 0) {
+        dims.push(
+          {
+            dim: 'hotPartitionReads',
+            capacity: d.partitionReads,
+            util: frac(d.hot * d.rru, d.partitionReads),
+            formulaId: 'cap.hotPartition',
+            expression: `hot-key share × RRU/s ÷ partition limit = ${fmt(d.hot)} × ${fmt(d.rru)} ÷ ${fmt(d.partitionReads)}`,
+            inputs: { hotKeyShare: d.hot, rruPerSec: d.rru, partitionReadLimit: d.partitionReads },
+          },
+          {
+            dim: 'hotPartitionWrites',
+            capacity: d.partitionWrites,
+            util: frac(d.hot * d.wruBase, d.partitionWrites),
+            formulaId: 'cap.hotPartition',
+            expression: `hot-key share × base-table WRU/s ÷ partition limit = ${fmt(d.hot)} × ${fmt(d.wruBase)} ÷ ${fmt(d.partitionWrites)}`,
+            inputs: {
+              hotKeyShare: d.hot,
+              wruPerSec: d.wruBase,
+              partitionWriteLimit: d.partitionWrites,
+            },
+          },
+        );
+      }
+      break;
+    }
+    case 'store.requestQuota': {
+      const prefixes = num(node, 'prefixes', 1);
+      for (const [dim, rate] of [
+        ['writes', inflow.write],
+        ['reads', inflow.read],
+      ] as const) {
+        const perPrefix = capacityValue(node, dim);
+        if (perPrefix === undefined) continue;
+        dims.push({
+          dim,
+          capacity: prefixes * perPrefix,
+          util: frac(rate, prefixes * perPrefix),
+          formulaId: 'util.law',
+          expression: `${dim} ÷ (prefixes × ${fmt(perPrefix)}/s) = ${fmt(rate)} ÷ (${prefixes} × ${fmt(perPrefix)})`,
+          inputs: { rate, prefixes, perPrefixRps: perPrefix },
+        });
+      }
+      break;
+    }
+    case 'buffer.queue':
+    case 'buffer.stream':
+      bufferDims(model, node, inflow, prop, dims);
+      break;
+    case 'batch.window': {
+      const perUnit = capacityValue(node, 'records');
+      const units = num(node, 'dpus', num(node, 'rpus', 1));
+      const batch = model.batch;
+      const rate = batch
+        ? prop.batch && batch.windowSec > 0
+          ? batch.records / batch.windowSec
+          : 0
+        : lambda;
+      if (perUnit === undefined || !(rate > 0)) break;
+      dims.push({
+        dim: 'records',
+        capacity: units * perUnit,
+        util: frac(rate, units * perUnit),
+        formulaId: 'cap.batchWindow',
+        expression: batch
+          ? `(V ÷ W) ÷ (units × records/s per unit) = (${fmt(batch.records)} ÷ ${fmt(batch.windowSec)}) ÷ (${units} × ${fmt(perUnit)})`
+          : `λ ÷ (units × records/s per unit) = ${fmt(rate)} ÷ (${units} × ${fmt(perUnit)})`,
+        inputs: { recordsPerSec: rate, units, perUnitRecords: perUnit },
+      });
       break;
     }
     default:
@@ -258,10 +707,18 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
   return load;
 }
 
+/** Adds dimensions computed outside `nodeLoad` (queue simulation) and re-picks the binding one. */
+export function addDims(load: NodeLoad, extra: readonly Dimension[]): void {
+  for (const d of extra) {
+    load.dims.push(d);
+    if (!load.binding || fracGreater(d.util, load.binding.util)) load.binding = d;
+  }
+}
+
 export function healthOf(node: RNode, load: NodeLoad): Health {
   const work = load.read + load.write + (load.opsPerSec ?? 0);
   if (work <= 0) return 'idle';
-  if (!load.binding || node.archetype === 'source') return 'elastic';
+  if (!load.binding || isSource(node)) return 'elastic';
   return classify(load.binding.util);
 }
 
@@ -282,7 +739,8 @@ export function nodeLatency(model: Model, node: RNode, load: NodeLoad): NodeLate
   if (node.archetype === 'pool.instances') {
     const p = poolShape(node);
     const io = num(node, 'ioOverheadMs', 0);
-    const lambda = (load.read + load.write) / p.replicas;
+    const replicas = load.replicas ?? p.replicas;
+    const lambda = (load.read + load.write) / replicas;
     const serviceMs = (1000 * p.servers) / p.perInstance;
     const q = erlangC(p.servers, lambda, serviceMs);
     const baseline = load.dims.find((d) => d.dim === 'cpuBaseline');
@@ -308,7 +766,41 @@ export function nodeLatency(model: Model, node: RNode, load: NodeLoad): NodeLate
       },
     };
   }
-  if (node.archetype === 'cache.distributed') {
+  if (node.archetype === 'pool.concurrency') {
+    const f = functionShape(model, node);
+    const n = load.concurrency ?? 0;
+    const coldMs =
+      f.provisioned >= n ? 0 : f.coldStartRate * model.assumption('function.coldStartMs', 250);
+    const invocations = (load.read + load.write) / f.batch;
+    const q = erlangC(f.limit, invocations, f.durationMs);
+    const total = lf + f.durationMs + coldMs + q.waitMs;
+    return {
+      read: total,
+      write: total,
+      servers: f.limit,
+      serviceMs: f.durationMs,
+      waitMs: q.waitMs,
+      rhoService: q.rho,
+      expression: `L_f + duration + cold-start share × cold start + W_q = ${fmt(lf)} + ${fmt(f.durationMs)} + ${fmt(coldMs)} + ${fmt(q.waitMs)}`,
+      inputs: {
+        lfMs: lf,
+        durationMs: f.durationMs,
+        coldStartMs: coldMs,
+        waitMs: q.waitMs,
+        concurrencyLimit: f.limit,
+      },
+    };
+  }
+  if (node.archetype === 'sink.external') {
+    const base = num(node, 'baseLatencyMs', lf);
+    return {
+      read: base,
+      write: base,
+      expression: `L = provider base latency = ${fmt(base)} (delay model)`,
+      inputs: { baseLatencyMs: base },
+    };
+  }
+  if (node.archetype === 'cache.distributed' && node.latency.model !== 'delay') {
     const c = cacheShape(node);
     const ops = load.dims.find((d) => d.dim === 'ops');
     const rho = ops ? fracValue(ops.util) : 0;
@@ -340,13 +832,23 @@ export function nodeLatency(model: Model, node: RNode, load: NodeLoad): NodeLate
     let read = lf + sRead + q.waitMs;
     let replicaWait = 0;
     if (s.readers > 0) {
-      const replica = load.dims.find((d) => d.dim === 'replica');
-      const rho = replica ? fracValue(replica.util) : 0;
-      const sRep = (1000 * c) / s.replicaOps;
-      const lambdaRep = rho === 'unbounded' ? Number.POSITIVE_INFINITY : rho * s.replicaOps;
-      const rq = erlangC(c, lambdaRep, sRep);
-      replicaWait = rq.waitMs;
-      read = lf + sRep + rq.waitMs;
+      // Each reader group queues on its own servers with its own unloaded latency; the slowest binds.
+      // A standby is the primary's class (same L_f and c); a replica is an `sql.replica` (A§5.15).
+      let worstRead = Number.NEGATIVE_INFINITY;
+      for (const g of readerGroups(s)) {
+        const rho = fracValue(readerUtil(s, g, load.read, load.write));
+        const cg = g.kind === 'standby' ? c : Math.max(1, Math.floor(s.replicaVcpu));
+        const sg = (1000 * cg) / g.muRead;
+        const lfg = g.kind === 'standby' ? lf : Math.max(0, s.replicaBaseMs - sg);
+        const lambda = rho === 'unbounded' ? Number.POSITIVE_INFINITY : rho * g.muRead;
+        const rq = erlangC(cg, lambda, sg);
+        const candidate = lfg + sg + rq.waitMs;
+        if (candidate > worstRead) {
+          worstRead = candidate;
+          replicaWait = rq.waitMs;
+        }
+      }
+      read = worstRead;
     }
     return {
       read,

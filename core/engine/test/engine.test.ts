@@ -110,19 +110,72 @@ describe('edge cases', () => {
     expect(result.ceilings.breaksAtRps).toBe(1187.5);
   });
 
-  it('a burst surge adds a surge interval at the end of the month', () => {
+  it('a burst surge replaces the traffic from month start at k × the baseline when there is no peak', () => {
     const result = evaluate(
       { doc: i1(), scenario: { kind: 'surge', multiplier: 3, mode: 'burst', durationSec: 600 } },
       bundles,
     );
     expect(result.valid).toBe(true);
     if (!result.valid) return;
-    expect(result.timeline.entry.at(-1)).toMatchObject({
+    expect(result.timeline.entry[0]).toMatchObject({
       regime: 'surge',
-      startSec: 2627400,
-      endSec: 2628000,
+      startSec: 0,
+      endSec: 600,
       offeredRps: 3000,
     });
+    expect(result.timeline.entry[1]).toMatchObject({ regime: 'baseline', startSec: 600 });
     expect(result.regimes.surge?.nodes['db']?.health).toBe('critical');
+  });
+
+  it('a burst surge starts at the first peak at k × the peak rate for the peak duration (A§10)', () => {
+    const doc = i1();
+    doc.workload.rps = 100;
+    doc.workload.peak = { multiplier: 2, durationSec: 1800, perMonth: 2 };
+    const result = evaluate(
+      { doc, scenario: { kind: 'surge', multiplier: 5, mode: 'burst' } },
+      bundles,
+    );
+    expect(result.valid).toBe(true);
+    if (!result.valid) return;
+    const entry = result.timeline.entry;
+    expect(entry[0]).toMatchObject({
+      regime: 'surge',
+      startSec: 0,
+      endSec: 1800,
+      offeredRps: 1000,
+    });
+    expect(entry[1]).toMatchObject({ regime: 'baseline', startSec: 1800, offeredRps: 100 });
+    // The second peak is untouched and no second is counted twice.
+    expect(entry.filter((i) => i.regime === 'peak')).toHaveLength(1);
+    const total = entry.reduce((sum, i) => sum + (i.endSec - i.startSec), 0);
+    expect(total).toBe(2628000);
+  });
+});
+
+describe('relational readers (A§5.15, A§8.7)', () => {
+  it('a read replica is an sql.replica (2 vCPU, 5 ms) whatever the primary tier', () => {
+    const doc = i1();
+    const db = node(doc, 'db');
+    db.tier = 'sql.large';
+    db.config['deployment'] = 'singleAz';
+    db.config['readReplicas'] = 1;
+    const m = run(doc).regimes.baseline.nodes['db'];
+    // 200 reads on one replica plus 0.25 × 200 replayed writes at 1,500 ops/s.
+    expect(m?.utilisation['replica']).toBeCloseTo(250 / 1500, 12);
+    const expected = 5 + erlangC(2, 250, 4 / 3).waitMs;
+    expect(m?.latencyMs.read).toBeCloseTo(expected, 9);
+  });
+
+  it('a readable Multi-AZ cluster standby has the primary class, capacity and latency', () => {
+    const doc = i1();
+    const db = node(doc, 'db');
+    db.tier = 'sql.large';
+    db.config['deployment'] = 'multiAzCluster';
+    const m = run(doc).regimes.baseline.nodes['db'];
+    // Two standbys at 3,000 ops/s: (200 ÷ 2) ÷ 3,000 + 0.25 × 200 ÷ 3,000.
+    expect(m?.utilisation['replica']).toBeCloseTo(150 / 3000, 12);
+    expect(m?.capacity['replica']).toBe(6000);
+    const expected = 11 / 3 + 4 / 3 + erlangC(4, 150, 4 / 3).waitMs;
+    expect(m?.latencyMs.read).toBeCloseTo(expected, 9);
   });
 });

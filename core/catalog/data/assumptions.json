@@ -105,6 +105,20 @@
     "rationale": "A§8.7"
   },
   {
+    "key": "rdbms.replicaVcpu",
+    "value": 2,
+    "type": "Organiser assumption",
+    "usedFor": "Read replica servers and service time",
+    "rationale": "Chart sql.replica: 2 vCPU, 8 GB, whatever the primary's tier (A§5.15)"
+  },
+  {
+    "key": "rdbms.replicaBaseMs",
+    "value": 5,
+    "type": "Assumed",
+    "usedFor": "Read replica unloaded latency",
+    "rationale": "sql.replica sized as sql.medium: 5 ms (A§5.15)"
+  },
+  {
     "key": "cache.memoryWarnShare",
     "value": 0.8,
     "type": "Benchmark assumption",
@@ -166,5 +180,54 @@
     "type": "Scope",
     "usedFor": "Cost scope",
     "rationale": "A§8.13"
+  },
+  {
+    "key": "queue.consumerDrainCap",
+    "value": 0.95,
+    "type": "Assumed",
+    "usedFor": "Queue drain rate μ",
+    "rationale": "Consumers drain at most 95% of their capacity, the Critical band edge (A§8.6)"
+  },
+  {
+    "key": "function.coldStartMs",
+    "value": 250,
+    "type": "Benchmark assumption",
+    "usedFor": "Function latency",
+    "rationale": "Typical Node.js/Python cold start in a 512 MB function"
+  },
+  {
+    "key": "function.provisionedTargetShare",
+    "value": 1,
+    "type": "Assumed",
+    "usedFor": "Provisioned concurrency hours",
+    "rationale": "Provisioned concurrency is billed for the whole month"
+  },
+  {
+    "key": "dynamodb.provisionedTarget",
+    "value": 0.7,
+    "type": "Assumed",
+    "usedFor": "Provisioned RCU/WCU hours",
+    "rationale": "Auto scaling target utilisation for provisioned tables"
+  },
+  {
+    "key": "dns.queriesPerRequest",
+    "value": 0.01,
+    "type": "Assumed",
+    "usedFor": "Route 53 queries",
+    "rationale": "Resolvers cache by TTL; about one lookup per 100 requests when queriesPerMonth is not set"
+  },
+  {
+    "key": "nlb.requestsPerConnection",
+    "value": 20,
+    "type": "Assumed",
+    "usedFor": "NLCU of network load balancers",
+    "rationale": "Same connection reuse as the ALB LCU assumption (A§8.9)"
+  },
+  {
+    "key": "nlb.connectionDurationSec",
+    "value": 10,
+    "type": "Assumed",
+    "usedFor": "NLCU of network load balancers",
+    "rationale": "Same connection lifetime as the ALB LCU assumption (A§8.9)"
   }
 ]

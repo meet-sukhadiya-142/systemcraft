@@ -11,6 +11,20 @@ import {
 const loaded = loadBundles(defaultRawBundles());
 if (!loaded.ok) throw new Error(loaded.issues.join('\n'));
 
+/** The committed catalog with one variant moved out of the delivery scope (P2). */
+function withP2Variant(id: string) {
+  const raw = defaultRawBundles();
+  const result = loadBundles({
+    ...raw,
+    catalog: {
+      ...raw.catalog,
+      variants: raw.catalog.variants.map((v) => (v.id === id ? { ...v, priority: 'P2' } : v)),
+    },
+  });
+  if (!result.ok) throw new Error(result.issues.join('\n'));
+  return result;
+}
+
 describe('loadBundles', () => {
   it('loads the committed catalog with stable digests', () => {
     const again = loadBundles(defaultRawBundles());
@@ -34,12 +48,30 @@ describe('loadBundles', () => {
   });
 
   it('keeps unsupported variants unselectable with a reason', () => {
-    expect(loaded.selectable['loadBalancer.global']).toEqual({
+    expect(withP2Variant('cdn.cloudfront').selectable['cdn.cloudfront']).toEqual({
       selectable: false,
       reason: 'Outside the delivery scope (P2)',
     });
-    expect(loaded.selectable['queue.sqs']?.selectable).toBe(false);
-    expect(loaded.selectable['queue.sqs']?.reason).toMatch(/Capacity/);
+    const raw = defaultRawBundles();
+    const withoutSqs = loadBundles({
+      ...raw,
+      catalog: {
+        ...raw.catalog,
+        capacity: raw.catalog.capacity.filter((entry) => entry.variant !== 'queue.sqs'),
+      },
+    });
+    if (!withoutSqs.ok) throw new Error(withoutSqs.issues.join('\n'));
+    expect(withoutSqs.selectable['queue.sqs']).toEqual({
+      selectable: false,
+      reason: 'Capacity is not modelled yet',
+    });
+  });
+
+  it('makes every P0 and P0-lite variant selectable', () => {
+    const locked = Object.entries(loaded.selectable)
+      .filter(([, s]) => !s.selectable)
+      .map(([id]) => id);
+    expect(locked).toEqual([]);
   });
 
   it('prices the palette at the default tier and deployment, never $0', () => {
@@ -94,10 +126,14 @@ describe('loadBundles', () => {
   });
 
   it('builds the catalog route body with selectable flags', () => {
-    const body = catalogResponse(loaded);
-    const global = body.variants.find((v) => v.id === 'loadBalancer.global');
-    expect(global).toMatchObject({ selectable: false, unselectableReason: expect.any(String) });
-    expect(body.digest).toBe(loaded.bundles.catalog.digest);
+    const withP2 = withP2Variant('cdn.cloudfront');
+    const body = catalogResponse(withP2);
+    const p2 = body.variants.find((v) => v.id === 'cdn.cloudfront');
+    expect(p2).toMatchObject({ selectable: false, unselectableReason: expect.any(String) });
+    expect(body.variants.find((v) => v.id === 'loadBalancer.alb')).toMatchObject({
+      selectable: true,
+    });
+    expect(body.digest).toBe(withP2.bundles.catalog.digest);
   });
 });
 

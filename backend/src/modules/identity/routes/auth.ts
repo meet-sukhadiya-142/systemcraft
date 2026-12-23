@@ -1,5 +1,6 @@
 import {
   AppError,
+  judgeSessionRequestSchema,
   loginRequestSchema,
   meSchema,
   signupRequestSchema,
@@ -11,7 +12,14 @@ import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { authOf, type ModuleContext, requireDb } from '#core/http/context.js';
 import { rateLimited } from '#core/security/rate-limit.js';
-import { createUser, findUser, findUserByEmail, meOf, setTourStatus } from '../accounts.js';
+import {
+  createUser,
+  findUser,
+  findUserByEmail,
+  judgeUser,
+  meOf,
+  setTourStatus,
+} from '../accounts.js';
 import { burnPasswordCheck, verifyPassword } from '../password.js';
 import {
   cookieOptions,
@@ -26,6 +34,10 @@ const { users } = schema;
 
 /** Sign-up is open on a laptop; anywhere reachable by others it needs the team access code. */
 export const signupNeedsAccessCode = (ctx: ModuleContext): boolean => ctx.env.appEnv !== 'local';
+
+/** The judges' guest path exists only on crest (T1), where JUDGE_ACCESS_CODE is required. */
+export const judgeAccessOpen = (ctx: ModuleContext): boolean =>
+  ctx.env.appEnv === 'crest' && Boolean(ctx.env.judgeAccessCode);
 
 // CONTRACTS §5.1: sign-up, sign-in, sign-out, the current account and onboarding state.
 export const authRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (app, { ctx }) => {
@@ -91,6 +103,41 @@ export const authRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
         .where(eq(users.id, user.id))
         .returning();
       const expiresAt = await startSession(db, ctx, reply, user.id);
+      return meOf(updated!, expiresAt);
+    },
+  );
+
+  // 06 IAM-FR-13: the judge access code opens a session on the shared Judges guest account.
+  app.post(
+    '/api/session',
+    {
+      config: open,
+      schema: { tags, body: judgeSessionRequestSchema, response: { 200: meSchema } },
+    },
+    async (request, reply) => {
+      const db = requireDb(ctx);
+      const ipKey = `ip:${request.ip}`;
+      refuseWhenLimited(reply, [ipKey]);
+      if (!judgeAccessOpen(ctx) || !sameSecret(request.body.accessCode, ctx.env.judgeAccessCode)) {
+        limiter.hit(ipKey);
+        throw new AppError('E_ACCESS_DENIED', 'The judge access code is not valid.', {
+          details: [{ field: '/accessCode' }],
+        });
+      }
+      const judge = await judgeUser(db);
+      if (!judge) {
+        request.log.error('the judges guest address belongs to a person; judge access refused');
+        throw new AppError('E_UNAVAILABLE', 'Judge access is not available.');
+      }
+      const previous = await lookupSession(ctx, request.cookies[SESSION_COOKIE]);
+      if (previous) await revokeSession(db, previous.sessionId);
+      const [updated] = await db
+        .update(users)
+        .set({ lastLoginAt: new Date() })
+        .where(eq(users.id, judge.id))
+        .returning();
+      const expiresAt = await startSession(db, ctx, reply, judge.id);
+      request.log.info('judge session started');
       return meOf(updated!, expiresAt);
     },
   );

@@ -89,26 +89,23 @@ export function SimulatedAiBanner() {
 export const initials = (first: string, last: string) =>
   ([...first.trim()][0] ?? '').toUpperCase() + ([...last.trim()][0] ?? '').toUpperCase() || '?';
 
-/** A round avatar with the person's initials; the hue is stable per user. */
+/** A round avatar with the person's initials (shadcn AvatarFallback: neutral, no per-user hue). */
 export function Avatar({
   first,
   last,
-  seed,
   className,
 }: {
   first: string;
   last: string;
-  seed: string;
+  /** Kept so callers need no change; the avatar is neutral now. */
+  seed?: string;
   className?: string;
 }) {
-  let hash = 0;
-  for (const ch of seed) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return (
     <span
       aria-hidden
-      style={{ background: `hsl(${hash % 360} 55% 42%)` }}
       className={cn(
-        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white select-none',
+        'inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-line bg-tile text-[11px] font-semibold text-text select-none',
         className,
       )}
     >

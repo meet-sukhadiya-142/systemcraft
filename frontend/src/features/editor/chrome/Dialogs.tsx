@@ -87,6 +87,13 @@ const SHORTCUTS: { group: string; items: [ReactNode, string][] }[] = [
     items: [
       [
         <>
+          <Kbd>{modKey}</Kbd>
+          <Kbd>K</Kbd>
+        </>,
+        'Command palette',
+      ],
+      [
+        <>
           <Kbd>/</Kbd>
         </>,
         'Search components',
@@ -123,9 +130,7 @@ export function ShortcutsDialog() {
             key={section.group}
             className={section.group === 'Edit' ? 'sm:row-span-2' : undefined}
           >
-            <h3 className="mb-2 text-[11px] font-semibold tracking-wide text-subtle uppercase">
-              {section.group}
-            </h3>
+            <h3 className="mb-2 text-xs font-semibold text-muted">{section.group}</h3>
             <dl className="flex flex-col gap-1.5">
               {section.items.map(([keys, label]) => (
                 <div key={label} className="flex items-center justify-between gap-3 text-sm">

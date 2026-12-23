@@ -3,6 +3,7 @@ import {
   CLASSES,
   type EdgeFlow,
   type Flow,
+  isClient,
   type Model,
   type Propagation,
   type REdge,
@@ -13,13 +14,37 @@ import {
 // (R = 1) gives β for ceilings and decides which paths are active.
 
 const KB = 1024;
+const FIREHOSE_FLUSH_BYTES = 5 * 1048576;
+
+export interface PropagateOptions {
+  /** Unit or zero pass for ceilings: no clamps, autoscaled pools at their maximum. */
+  unit?: boolean;
+  /** Limiters admit min(λ, limit); the rest is shed or waits (regime and cost passes). */
+  clampLimiters?: boolean;
+  /** Buffer drain rates μ: a buffer passes on min(arrivals, μ) (regime passes, A§8.6). */
+  drain?: ReadonlyMap<string, number>;
+  /** Buffers clearing a backlog: they pass on μ (the recovery regime). */
+  forceDrain?: ReadonlySet<string>;
+  /** Adds the workload batch flows (V ÷ W records/s, or files ÷ W per file edge). */
+  batch?: boolean;
+  /** Seeds clients and schedules; false for the batch-only cost pass. */
+  requests?: boolean;
+}
+
+const cfg = (config: Record<string, unknown>, key: string, fallback: number): number => {
+  const value = config[key];
+  return typeof value === 'number' ? value : fallback;
+};
 
 export const hitRatio = (config: Record<string, unknown>): number =>
   Number(config['hitRatio'] ?? 0);
 
 /** Normalised client shares; validation guarantees at least one positive share. */
 export function clientShares(model: Model): Map<string, number> {
-  const clients = model.nodeIds.filter((id) => model.nodes.get(id)?.archetype === 'source');
+  const clients = model.nodeIds.filter((id) => {
+    const node = model.nodes.get(id);
+    return node !== undefined && isClient(node);
+  });
   const total = clients.reduce(
     (sum, id) => sum + Number(model.nodes.get(id)?.config['share'] ?? 0),
     0,
@@ -32,24 +57,92 @@ export function clientShares(model: Model): Map<string, number> {
   );
 }
 
-/** What a node sends out per class, before the per-edge split (A§8.4 routing defaults). */
-function outgoing(model: Model, id: string, inflow: Flow): Record<TrafficClass, number> {
+/** What a node sends out per class, before the per-edge split (A§8.4 transfer functions). */
+function outgoing(
+  model: Model,
+  id: string,
+  inflow: Flow,
+  opts: PropagateOptions,
+  limiters: Propagation['limiters'],
+): Record<TrafficClass, number> {
   const node = model.nodes.get(id);
   if (!node || node.archetype.startsWith('store.')) return { read: 0, write: 0 };
-  if (node.archetype === 'cache.distributed') {
-    const policy = String(node.config['writePolicy'] ?? 'invalidate');
-    const coalesce = Number(node.config['coalesceFactor'] ?? 1);
-    return {
-      read: inflow.read * (1 - hitRatio(node.config)),
-      write:
-        policy === 'write-through'
-          ? inflow.write
-          : policy === 'write-behind'
-            ? inflow.write * coalesce
-            : 0,
-    };
+  const lambda = inflow.read + inflow.write;
+  const scaled = (out: number): Record<TrafficClass, number> =>
+    lambda > 0
+      ? { read: (inflow.read * out) / lambda, write: (inflow.write * out) / lambda }
+      : { read: 0, write: out };
+  switch (node.archetype) {
+    case 'cache.distributed': {
+      const policy = String(node.config['writePolicy'] ?? 'invalidate');
+      const coalesce = Number(node.config['coalesceFactor'] ?? 1);
+      return {
+        read: inflow.read * (1 - hitRatio(node.config)),
+        write:
+          policy === 'write-through'
+            ? inflow.write
+            : policy === 'write-behind'
+              ? inflow.write * coalesce
+              : 0,
+      };
+    }
+    case 'cache.edge': {
+      const served = cfg(node.config, 'cacheableFraction', 0) * cfg(node.config, 'edgeHitRatio', 0);
+      return { read: inflow.read * (1 - served), write: inflow.write };
+    }
+    case 'filter': {
+      const pass = 1 - cfg(node.config, 'blockShare', 0);
+      return { read: inflow.read * pass, write: inflow.write * pass };
+    }
+    case 'limiter': {
+      const limit = node.config['limitRps'];
+      const admitted =
+        opts.clampLimiters && typeof limit === 'number' ? Math.min(lambda, limit) : lambda;
+      limiters.set(id, { offered: lambda, admitted });
+      return scaled(admitted);
+    }
+    case 'buffer.queue':
+    case 'buffer.stream': {
+      if (typeof node.config['bufferSec'] === 'number') {
+        // Delivery buffer (Firehose): one flush per buffer interval or per 5 MiB, whichever is sooner.
+        if (!(lambda > 0)) return { read: 0, write: 0 };
+        const perSec = Math.max(
+          1 / cfg(node.config, 'bufferSec', 300),
+          inflow.bytes / FIREHOSE_FLUSH_BYTES,
+        );
+        return { read: 0, write: perSec };
+      }
+      const mu = opts.drain?.get(id);
+      if (mu === undefined || !Number.isFinite(mu)) return scaled(lambda);
+      if (opts.forceDrain?.has(id)) return scaled(mu);
+      return scaled(Math.min(lambda, mu));
+    }
+    case 'batch.window':
+      return model.batch ? { read: 0, write: 0 } : { read: inflow.read, write: inflow.write };
+    case 'source.batch':
+      return { read: 0, write: 0 };
+    default:
+      return { read: inflow.read, write: inflow.write };
   }
-  return { read: inflow.read, write: inflow.write };
+}
+
+/** Batch emitters send V ÷ W records/s, or files ÷ W on `batchUnit: file` edges, to every out-edge. */
+function batchRoute(
+  model: Model,
+  edges: readonly REdge[],
+): Map<string, Record<TrafficClass, number>> {
+  const batch = model.batch;
+  const result = new Map<string, Record<TrafficClass, number>>();
+  for (const e of edges) {
+    if (!batch || !e.carries.write || !(batch.windowSec > 0)) {
+      result.set(e.id, { read: 0, write: 0 });
+      continue;
+    }
+    const files = Math.ceil(batch.records / (batch.recordsPerFile ?? batch.records));
+    const units = e.spec?.batchUnit === 'file' ? files : batch.records;
+    result.set(e.id, { read: 0, write: (units / batch.windowSec) * e.share.write });
+  }
+  return result;
 }
 
 /** Source-side amount of each class for every out-edge: split by normalised weight, fan-out by share. */
@@ -83,23 +176,41 @@ export function propagate(
   entryRps: number,
   readShare: number,
   payloadKB: number,
+  opts: PropagateOptions = {},
 ): Propagation {
-  const shares = clientShares(model);
   const nodeIn = new Map<string, Flow>(model.nodeIds.map((id) => [id, zeroFlow()]));
   const seeds = new Map<string, Flow>();
   const edges = new Map<string, EdgeFlow>();
-  for (const [id, share] of shares) {
-    const read = entryRps * share * readShare;
-    const write = entryRps * share - read;
-    const seed = { read, write, bytes: (read + write) * payloadKB * KB };
-    seeds.set(id, seed);
-    nodeIn.set(id, { ...seed });
+  const limiters: Propagation['limiters'] = new Map();
+  const batchActive = opts.batch === true && model.batch !== undefined;
+  const seed = (id: string, read: number, write: number) => {
+    const flow = { read, write, bytes: (read + write) * payloadKB * KB };
+    seeds.set(id, flow);
+    nodeIn.set(id, { ...flow });
+  };
+  if (opts.requests !== false) {
+    for (const [id, share] of clientShares(model)) {
+      const read = entryRps * share * readShare;
+      seed(id, read, entryRps * share - read);
+    }
+  }
+  for (const id of model.nodeIds) {
+    const node = model.nodes.get(id);
+    if (node?.archetype === 'source.schedule' && opts.requests !== false) {
+      seed(id, 0, cfg(node.config, 'invocationsPerMinute', 0) / 60);
+    } else if (node?.archetype === 'source.batch' && batchActive && model.batch) {
+      seed(id, 0, model.batch.windowSec > 0 ? model.batch.records / model.batch.windowSec : 0);
+    }
   }
 
   for (const id of model.order) {
     const inflow = nodeIn.get(id) ?? zeroFlow();
     const outEdges = model.out.get(id) ?? [];
-    const routed = routeOut(outEdges, outgoing(model, id, inflow));
+    const archetype = model.nodes.get(id)?.archetype;
+    const routed =
+      batchActive && (archetype === 'source.batch' || archetype === 'batch.window')
+        ? batchRoute(model, outEdges)
+        : routeOut(outEdges, outgoing(model, id, inflow, opts, limiters));
     for (const edge of outEdges) {
       const source = routed.get(edge.id) ?? { read: 0, write: 0 };
       const factor = edge.calls * edge.attempts;
@@ -137,5 +248,14 @@ export function propagate(
     });
   }
 
-  return { entryRps, seeds, nodeIn, edges, cacheOps };
+  return {
+    entryRps,
+    unit: opts.unit === true,
+    ...(batchActive && model.batch ? { batch: model.batch } : {}),
+    seeds,
+    nodeIn,
+    edges,
+    cacheOps,
+    limiters,
+  };
 }

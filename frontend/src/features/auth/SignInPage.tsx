@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { useMe, useSignIn } from '@/shared/api/queries';
+import { useJudgeSession, useMe, useMeta, useSignIn } from '@/shared/api/queries';
 import { Button, Input, Spinner } from '@/shared/ui';
 import { AuthLayout, Field, PasswordInput } from './AuthLayout';
 import { FormAlert } from './FormAlert';
@@ -13,6 +13,7 @@ export const returnTo = (state: unknown) => (state as { from?: string } | null)?
 export function SignInPage() {
   const me = useMe();
   const signIn = useSignIn();
+  const meta = useMeta();
   const navigate = useNavigate();
   const location = useLocation();
   const from = returnTo(location.state);
@@ -56,7 +57,7 @@ export function SignInPage() {
           <Link
             to="/signup"
             state={location.state}
-            className="font-medium text-accent hover:underline"
+            className="font-medium text-text underline underline-offset-4 hover:text-muted"
           >
             Create an account
           </Link>
@@ -104,6 +105,79 @@ export function SignInPage() {
           )}
         </Button>
       </form>
+      {meta.data?.judgeAccess && (
+        <JudgeAccess onEntered={() => void navigate(from, { replace: true })} />
+      )}
     </AuthLayout>
+  );
+}
+
+/** The judges' guest path (06 IAM-FR-13): shown only where the server opens it (crest). */
+function JudgeAccess({ onEntered }: { onEntered: () => void }) {
+  const judge = useJudgeSession();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [missing, setMissing] = useState(false);
+
+  if (!open) {
+    return (
+      <p className="mt-6 text-center text-sm text-muted">
+        Judging the hackathon?{' '}
+        <button
+          type="button"
+          className="font-medium text-text underline underline-offset-4 hover:text-muted"
+          onClick={() => setOpen(true)}
+        >
+          Judge access
+        </button>
+      </p>
+    );
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (code.trim().length < 8) {
+      setMissing(true);
+      return;
+    }
+    judge.mutate({ accessCode: code.trim() }, { onSuccess: onEntered });
+  };
+  const errors = serverErrors(judge.error);
+  const message =
+    errors.form ?? errors.accessCode ?? (missing ? 'Enter the judge access code.' : undefined);
+
+  return (
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-describedby="judge-alert"
+      className="mt-6 space-y-4 border-t border-line pt-6"
+    >
+      <FormAlert id="judge-alert" message={message} />
+      <Field id="judge-code" label="Judge access code">
+        <PasswordInput
+          id="judge-code"
+          autoComplete="off"
+          autoFocus
+          placeholder="Code from the organisers' brief"
+          value={code}
+          invalid={Boolean(message)}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setMissing(false);
+            if (judge.error) judge.reset();
+          }}
+        />
+      </Field>
+      <Button
+        type="submit"
+        variant="secondary"
+        size="lg"
+        className="w-full"
+        disabled={judge.isPending}
+      >
+        {judge.isPending ? <Spinner /> : 'Enter as a judge'}
+      </Button>
+    </form>
   );
 }

@@ -1,10 +1,13 @@
 import type { ArchitectureDoc, Issue, Regime, ScenarioSpec, Timeline } from '@systemcraft/domain';
 
-// Regimes and the month timeline (module 03 ENG-05, A§8.6): baseline always; peak when the workload has
-// one; a burst surge scenario adds a `surge` interval at the end of the month. Entry intervals are emitted in
-// time order and drive every per-request cost integral.
+// Regimes and the month timeline (module 03 ENG-05, A§8.4 clock model, A§8.6): baseline always; peak when
+// the workload has one; a burst surge scenario replaces the scheduled traffic over its window, starting at
+// the first peak (or month start), at k × the highest regime (A§10). Entry intervals are emitted in time
+// order and drive every per-request cost integral.
 
 export const HORIZON_SEC = 2628000;
+/** Burst length when neither the scenario nor the peak sets one (A§10, Assumed). */
+export const DEFAULT_BURST_SEC = 900;
 
 export interface RegimePlan {
   regimes: { name: Regime; rps: number }[];
@@ -59,26 +62,25 @@ export function planRegimes(
   }
 
   if (scenario?.mode === 'burst') {
-    const duration = scenario.durationSec ?? 0;
-    const last = entry[entry.length - 1];
-    if (
-      !(duration > 0) ||
-      !last ||
-      last.regime !== 'baseline' ||
-      last.endSec - last.startSec < duration
-    ) {
+    const duration =
+      scenario.durationSec ?? (hasPeak ? peak.durationSec : undefined) ?? DEFAULT_BURST_SEC;
+    if (!(duration > 0) || duration > HORIZON_SEC) {
       return {
         code: 'E_WORKLOAD_RANGE',
         severity: 'error',
-        message: 'A burst needs a duration that fits in the baseline time after the last peak',
+        message: 'A burst needs a duration between 1 second and one month',
         field: '/scenario/durationSec',
       };
     }
-    const surgeRps = doc.workload.rps * scenario.multiplier;
+    const highestRps = hasPeak ? base * peak.multiplier : base;
+    const surgeRps = highestRps * scenario.multiplier;
     regimes.push({ name: 'surge', rps: surgeRps });
-    last.endSec = HORIZON_SEC - duration;
-    if (last.endSec <= last.startSec) entry.pop();
-    push(HORIZON_SEC - duration, HORIZON_SEC, 'surge', surgeRps);
+    // The first peak (or the month) starts at 0, so the burst covers [0, duration).
+    const after = entry.filter((interval) => interval.endSec > duration);
+    for (const interval of after) interval.startSec = Math.max(interval.startSec, duration);
+    entry.length = 0;
+    push(0, duration, 'surge', surgeRps);
+    entry.push(...after);
   }
 
   return {

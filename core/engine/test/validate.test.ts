@@ -66,6 +66,24 @@ describe('validation (V1–V11)', () => {
     expect(codes(doc)).toContain('E_NO_WRITE_PATH');
   });
 
+  it('V7: a read-only lookup cache whose store receives no writes needs no write path', () => {
+    const doc = i1();
+    doc.edges = doc.edges.filter((e) => e.id !== 'app__db');
+    doc.workload.readShare = 1;
+    expect(codes(doc)).toEqual([]);
+    // As soon as writes are offered they need a path again.
+    doc.workload.readShare = 0.99;
+    expect(codes(doc)).toContain('E_NO_WRITE_PATH');
+  });
+
+  it('V7: writes converted to reads on the way in leave a lookup cache read-only (B.5 refcache)', () => {
+    const doc = i1();
+    doc.edges = doc.edges.filter((e) => e.id !== 'app__db');
+    const lbApp = doc.edges.find((e) => e.id === 'lb__app');
+    if (lbApp) lbApp.classMap = { write: { read: 1 } };
+    expect(codes(doc)).toEqual([]);
+  });
+
   it('V9: a client with a traffic share must route every class it sends', () => {
     const doc = i1();
     doc.nodes.push({

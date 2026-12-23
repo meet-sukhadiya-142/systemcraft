@@ -5,6 +5,8 @@ import {
   createProjectRequestSchema,
   createProjectResponseSchema,
   idSchema,
+  importRequestSchema,
+  importResponseSchema,
   type InputOrigins,
   type Issue,
   listProjectsQuerySchema,
@@ -33,6 +35,7 @@ import {
   type ProjectAccess,
   requireProject,
 } from '#modules/identity/index.js';
+import { checkBundles, checkVariants } from './import.js';
 import { startDocument } from './samples.js';
 import { resolveState, runJoin, type createVersionService } from './service.js';
 
@@ -93,13 +96,68 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       const { doc, inputOrigins } = startDocument(name, sample, snapshotId);
       const created = await versions.createProject(
         requireDb(ctx),
-        authOf(request).userId,
+        authOf(request),
         name,
         doc,
         inputOrigins,
         sample ? 'import' : 'user',
       );
       return reply.code(201).send(created);
+    },
+  );
+
+  app.post(
+    '/api/import',
+    {
+      schema: {
+        tags,
+        body: importRequestSchema,
+        response: { 201: importResponseSchema },
+      },
+    },
+    async (request, reply) => {
+      const { projectId, name, file } = request.body;
+      const db = requireDb(ctx);
+      const auth = authOf(request);
+      const userId = auth.userId;
+      if (projectId) await requireProject(db, projectId, userId, 'write');
+      checkBundles(file, ctx.bundles.manifest);
+      checkVariants(
+        file,
+        ctx.bundles.catalog.bundles.catalog.variants.map((v) => v.id),
+      );
+      // Imports, like explicit runs, are rejected rather than stored when invalid or unevaluated (A§12.2).
+      const evaluated = await versions.evaluateDoc(db, projectId, file.doc);
+      if (evaluated.state === 'invalid') {
+        throw new AppError('E_GRAPH_INVALID', 'The imported graph has validation errors.', {
+          details: evaluated.issues,
+        });
+      }
+      if (evaluated.state === 'pending') {
+        throw new AppError(evaluated.runError, 'The engine could not evaluate the import; retry.');
+      }
+      if (projectId) {
+        const version = await versions.appendImport(
+          db,
+          projectId,
+          file.doc,
+          file.inputOrigins,
+          evaluated,
+        );
+        return reply.code(201).send({ projectId, version });
+      }
+      const created = await versions.createProject(
+        db,
+        auth,
+        name,
+        file.doc,
+        file.inputOrigins,
+        'import',
+        evaluated,
+      );
+      return reply
+        .code(201)
+        .send({ projectId: created.project.projectId, version: created.version });
     },
   );
 

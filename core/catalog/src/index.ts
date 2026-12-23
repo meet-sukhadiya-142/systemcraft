@@ -12,8 +12,8 @@ import variants from '../data/variants.json' with { type: 'json' };
 import type { RawBundles } from './load.js';
 
 export const VERSION = '0.1.0';
-export const CATALOG_VERSION = 'cat-2026-12-18';
-export const ASSUMPTIONS_VERSION = 'asm-2026-12-18';
+export const CATALOG_VERSION = 'cat-2026-12-23';
+export const ASSUMPTIONS_VERSION = 'asm-2026-12-23';
 
 export * from './config-schema.js';
 export * from './load.js';

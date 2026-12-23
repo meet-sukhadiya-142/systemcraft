@@ -11,9 +11,10 @@ import {
   versionDetailSchema,
 } from '@systemcraft/domain';
 import { eq } from 'drizzle-orm';
-import type { LightMyRequestResponse } from 'fastify';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { dbTestApp, signUp, TEST_PASSWORD, testEnv } from '#core/testing.js';
+import { dbTestApp, signUp, TEST_ACCESS_CODE, TEST_PASSWORD, testEnv } from '#core/testing.js';
+import { JUDGE_EMAIL } from './sessions.js';
 
 // Module 06 core subset (CONTRACTS §5.1): accounts, sessions, onboarding and per-project sharing.
 
@@ -403,5 +404,91 @@ describe.skipIf(!testDatabaseUrl())('sign-up gate on preview', () => {
 
     const https = await signup(ACCESS, 'https@example.com', { 'x-forwarded-proto': 'https' });
     expect(https.cookies.find((c) => c.name === 'sc_session')!.secure).toBe(true);
+  });
+});
+
+describe.skipIf(!testDatabaseUrl())('IAM-FR-13 judge access', () => {
+  const JUDGE = 'judge-access-code-for-the-demo-24';
+  const session = (app: FastifyInstance, accessCode: string, ip = '10.9.0.1') =>
+    app.inject({
+      method: 'POST',
+      url: '/api/session',
+      payload: { accessCode },
+      remoteAddress: ip,
+    });
+
+  describe('on crest', () => {
+    let t: Awaited<ReturnType<typeof dbTestApp>>;
+    beforeAll(async () => {
+      t = await dbTestApp({ env: { ...testEnv(), appEnv: 'crest', judgeAccessCode: JUDGE } });
+    });
+    afterAll(async () => t?.close());
+
+    it('opens a guest session whose projects are judge-scoped, shared by every judge', async () => {
+      expect(metaSchema.parse((await t.app.inject('/api/meta')).json()).judgeAccess).toBe(true);
+      const first = await session(t.app, JUDGE);
+      expect(first.statusCode).toBe(200);
+      expect(meSchema.parse(first.json()).user).toMatchObject({
+        firstName: 'Judges',
+        email: JUDGE_EMAIL,
+      });
+      const cookieA = `sc_session=${first.cookies.find((c) => c.name === 'sc_session')!.value}`;
+      const created = await t.app.inject({
+        method: 'POST',
+        url: '/api/projects',
+        headers: { cookie: cookieA },
+        payload: { name: 'Judge demo', sample: 'I1' },
+      });
+      const project = createProjectResponseSchema.parse(created.json()).project;
+      expect(project.accessScope).toBe('judge');
+
+      const second = await session(t.app, JUDGE, '10.9.0.2');
+      const cookieB = `sc_session=${second.cookies.find((c) => c.name === 'sc_session')!.value}`;
+      const list = listProjectsResponseSchema.parse(
+        (await t.app.inject({ url: '/api/projects', headers: { cookie: cookieB } })).json(),
+      );
+      expect(list.projects.map((p) => p.projectId)).toContain(project.projectId);
+    });
+
+    it('refuses a wrong code, rate-limits guessing and never signs in with a password', async () => {
+      expect(status(await session(t.app, 'not-the-judge-code', '10.9.1.1'))).toEqual([
+        401,
+        'E_ACCESS_DENIED',
+      ]);
+      const password = await t.app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email: JUDGE_EMAIL, password: 'guest$judge' },
+      });
+      expect(status(password)).toEqual([401, 'E_INVALID_CREDENTIALS']);
+      for (let i = 0; i < 5; i += 1) await session(t.app, `wrong-code-${i}-long`, '10.9.2.2');
+      expect(status(await session(t.app, JUDGE, '10.9.2.2'))).toEqual([429, 'E_RATE_LIMITED']);
+    });
+
+    it('reserves the guest address at sign-up', async () => {
+      const response = await t.app.inject({
+        method: 'POST',
+        url: '/api/auth/signup',
+        payload: {
+          firstName: 'A',
+          lastName: 'B',
+          email: JUDGE_EMAIL,
+          password: TEST_PASSWORD,
+          accessCode: TEST_ACCESS_CODE,
+        },
+      });
+      expect(status(response)).toEqual([409, 'E_EMAIL_TAKEN']);
+    });
+  });
+
+  it('is closed outside crest, even with the right code', async () => {
+    const t = await dbTestApp();
+    try {
+      expect(metaSchema.parse((await t.app.inject('/api/meta')).json()).judgeAccess).toBe(false);
+      expect(status(await session(t.app, JUDGE))).toEqual([401, 'E_ACCESS_DENIED']);
+      await expect(signUp(t.app, { email: JUDGE_EMAIL })).rejects.toThrow(/409.*E_EMAIL_TAKEN/);
+    } finally {
+      await t.close();
+    }
   });
 });

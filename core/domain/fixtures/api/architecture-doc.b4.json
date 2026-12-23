@@ -1,0 +1,486 @@
+{
+  "schemaVersion": "1.0",
+  "id": "doc",
+  "name": "B.4 Experience booking marketplace",
+  "nodes": [
+    {
+      "id": "customer",
+      "type": "client",
+      "variant": "client.web",
+      "label": "Customers",
+      "config": {
+        "share": 0.9
+      }
+    },
+    {
+      "id": "partner",
+      "type": "client",
+      "variant": "client.partner",
+      "label": "Partners",
+      "config": {
+        "share": 0.1
+      }
+    },
+    {
+      "id": "cdn",
+      "type": "cdn",
+      "variant": "cdn.cloudfront",
+      "label": "CDN",
+      "config": {}
+    },
+    {
+      "id": "media",
+      "type": "objectStorage",
+      "variant": "objectStorage.s3",
+      "label": "Media bucket",
+      "config": {}
+    },
+    {
+      "id": "waf",
+      "type": "waf",
+      "variant": "waf.webAcl",
+      "label": "WAF",
+      "config": {}
+    },
+    {
+      "id": "gw",
+      "type": "apiGateway",
+      "variant": "apiGateway.rest",
+      "label": "API Gateway (REST)",
+      "config": {
+        "usagePlans": true
+      }
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "variant": "loadBalancer.alb",
+      "label": "Load balancer",
+      "config": {},
+      "tier": "lb.medium"
+    },
+    {
+      "id": "api",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Booking API",
+      "config": {
+        "replicas": 6
+      },
+      "tier": "compute.medium"
+    },
+    {
+      "id": "cache",
+      "type": "cache",
+      "variant": "cache.redis",
+      "label": "Cache",
+      "config": {
+        "hitRatio": 0.8
+      },
+      "tier": "cache.medium"
+    },
+    {
+      "id": "db",
+      "type": "rdbms",
+      "variant": "rdbms.postgres",
+      "label": "Bookings DB",
+      "config": {
+        "deployment": "multiAzInstance"
+      },
+      "tier": "sql.medium"
+    },
+    {
+      "id": "search",
+      "type": "search",
+      "variant": "search.opensearch",
+      "label": "Search",
+      "config": {
+        "replicas": 4
+      },
+      "tier": "search"
+    },
+    {
+      "id": "pay",
+      "type": "external",
+      "variant": "external.payment",
+      "label": "Payment provider",
+      "config": {
+        "rateLimitRps": 1000
+      }
+    },
+    {
+      "id": "saga",
+      "type": "workflow",
+      "variant": "workflow.stepFunctions",
+      "label": "Booking saga",
+      "config": {}
+    },
+    {
+      "id": "hotelq",
+      "type": "queue",
+      "variant": "queue.sqs",
+      "label": "Hotel queue",
+      "config": {
+        "dlq": true
+      }
+    },
+    {
+      "id": "hotelw",
+      "type": "worker",
+      "variant": "worker.fargate",
+      "label": "Hotel worker",
+      "config": {},
+      "tier": "worker"
+    },
+    {
+      "id": "hotel",
+      "type": "external",
+      "variant": "external.api",
+      "label": "Hotel provider",
+      "config": {
+        "rateLimitRps": 20,
+        "baseLatencyMs": 150
+      }
+    },
+    {
+      "id": "events",
+      "type": "eventBus",
+      "variant": "eventBus.eventbridge",
+      "label": "Event bus",
+      "config": {}
+    },
+    {
+      "id": "mailq",
+      "type": "queue",
+      "variant": "queue.sqs",
+      "label": "Mail queue",
+      "config": {
+        "dlq": true
+      }
+    },
+    {
+      "id": "mailer",
+      "type": "worker",
+      "variant": "worker.lambda",
+      "label": "Mailer",
+      "config": {}
+    },
+    {
+      "id": "ses",
+      "type": "email",
+      "variant": "email.ses",
+      "label": "Email (SES)",
+      "config": {
+        "sendRateLimit": 500
+      }
+    },
+    {
+      "id": "cron",
+      "type": "scheduler",
+      "variant": "scheduler.eventbridge",
+      "label": "Scheduler",
+      "config": {}
+    },
+    {
+      "id": "jobs",
+      "type": "worker",
+      "variant": "worker.lambda",
+      "label": "Scheduled jobs",
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "customer__cdn",
+      "source": "customer",
+      "target": "cdn",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "cdn__media",
+      "source": "cdn",
+      "target": "media",
+      "mode": "sync",
+      "carries": "reads",
+      "weight": 1
+    },
+    {
+      "id": "cdn__waf",
+      "source": "cdn",
+      "target": "waf",
+      "mode": "sync",
+      "carries": "both",
+      "weight": 4
+    },
+    {
+      "id": "partner__waf",
+      "source": "partner",
+      "target": "waf",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "waf__gw",
+      "source": "waf",
+      "target": "gw",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "gw__lb",
+      "source": "gw",
+      "target": "lb",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "lb__api",
+      "source": "lb",
+      "target": "api",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "api__cache",
+      "source": "api",
+      "target": "cache",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "cache__db",
+      "source": "cache",
+      "target": "db",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "api__db",
+      "source": "api",
+      "target": "db",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "api__search",
+      "source": "api",
+      "target": "search",
+      "mode": "sync",
+      "carries": "reads",
+      "share": {
+        "read": 0.3
+      }
+    },
+    {
+      "id": "api__pay",
+      "source": "api",
+      "target": "pay",
+      "mode": "sync",
+      "carries": "writes",
+      "share": {
+        "write": 0.2
+      }
+    },
+    {
+      "id": "api__saga",
+      "source": "api",
+      "target": "saga",
+      "mode": "async",
+      "carries": "writes",
+      "share": {
+        "write": 0.2
+      }
+    },
+    {
+      "id": "saga__hotelq",
+      "source": "saga",
+      "target": "hotelq",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "hotelq__hotelw",
+      "source": "hotelq",
+      "target": "hotelw",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "hotelw__hotel",
+      "source": "hotelw",
+      "target": "hotel",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "hotelw__db",
+      "source": "hotelw",
+      "target": "db",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "api__events",
+      "source": "api",
+      "target": "events",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "events__mailq",
+      "source": "events",
+      "target": "mailq",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "mailq__mailer",
+      "source": "mailq",
+      "target": "mailer",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "mailer__ses",
+      "source": "mailer",
+      "target": "ses",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "cron__jobs",
+      "source": "cron",
+      "target": "jobs",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "jobs__db",
+      "source": "jobs",
+      "target": "db",
+      "mode": "sync",
+      "carries": "writes",
+      "classMap": {
+        "write": {
+          "read": 1,
+          "write": 1
+        }
+      }
+    }
+  ],
+  "workload": {
+    "rps": 1500,
+    "readShare": 0.9,
+    "payloadKB": 4,
+    "peak": {
+      "multiplier": 3,
+      "durationSec": 7200,
+      "perMonth": 8
+    },
+    "asyncTargetSec": 600
+  },
+  "constraints": {
+    "feasibilityMode": "no_critical",
+    "monthlyBudgetUsd": 4000,
+    "maxLatencyMs": 300
+  },
+  "settings": {
+    "provider": "aws",
+    "region": "us-east-1",
+    "pricingSnapshotId": "org-chart-2026-12-18",
+    "availabilityZones": 2,
+    "freeTier": false,
+    "purchaseOption": "onDemand"
+  },
+  "layout": {
+    "customer": {
+      "x": 40,
+      "y": 40
+    },
+    "partner": {
+      "x": 40,
+      "y": 170
+    },
+    "cdn": {
+      "x": 290,
+      "y": 40
+    },
+    "media": {
+      "x": 540,
+      "y": 40
+    },
+    "waf": {
+      "x": 540,
+      "y": 170
+    },
+    "gw": {
+      "x": 790,
+      "y": 40
+    },
+    "lb": {
+      "x": 1040,
+      "y": 40
+    },
+    "api": {
+      "x": 40,
+      "y": 520
+    },
+    "cache": {
+      "x": 290,
+      "y": 520
+    },
+    "db": {
+      "x": 1040,
+      "y": 520
+    },
+    "search": {
+      "x": 290,
+      "y": 650
+    },
+    "pay": {
+      "x": 290,
+      "y": 780
+    },
+    "saga": {
+      "x": 290,
+      "y": 910
+    },
+    "hotelq": {
+      "x": 540,
+      "y": 520
+    },
+    "hotelw": {
+      "x": 790,
+      "y": 520
+    },
+    "hotel": {
+      "x": 1040,
+      "y": 650
+    },
+    "events": {
+      "x": 290,
+      "y": 1040
+    },
+    "mailq": {
+      "x": 540,
+      "y": 650
+    },
+    "mailer": {
+      "x": 790,
+      "y": 650
+    },
+    "ses": {
+      "x": 1040,
+      "y": 780
+    },
+    "cron": {
+      "x": 40,
+      "y": 300
+    },
+    "jobs": {
+      "x": 290,
+      "y": 170
+    }
+  }
+}

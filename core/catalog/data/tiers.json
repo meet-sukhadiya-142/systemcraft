@@ -251,5 +251,211 @@
     "vcpu": 4,
     "memoryGB": 16,
     "priceIds": ["chart.sql.large", "chart.sql.storage"]
+  },
+  {
+    "id": "vm.t4g.micro",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 1,
+    "baselineShare": 0.1,
+    "priceIds": ["chart.vm.t4g.micro"]
+  },
+  {
+    "id": "vm.t4g.small",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 2,
+    "baselineShare": 0.2,
+    "priceIds": ["chart.vm.t4g.small"]
+  },
+  {
+    "id": "vm.t4g.medium",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "baselineShare": 0.2,
+    "priceIds": ["chart.vm.t4g.medium"]
+  },
+  {
+    "id": "vm.t4g.large",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 8,
+    "baselineShare": 0.3,
+    "priceIds": ["chart.vm.t4g.large"]
+  },
+  {
+    "id": "vm.t4g.xlarge",
+    "variant": "compute.eks",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "baselineShare": 0.4,
+    "priceIds": ["chart.vm.t4g.xlarge"]
+  },
+  {
+    "id": "vm.t3.micro",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 1,
+    "baselineShare": 0.1,
+    "priceIds": ["chart.vm.t3.micro"]
+  },
+  {
+    "id": "vm.t3.small",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 2,
+    "baselineShare": 0.2,
+    "priceIds": ["chart.vm.t3.small"]
+  },
+  {
+    "id": "vm.t3.medium",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "baselineShare": 0.2,
+    "priceIds": ["chart.vm.t3.medium"]
+  },
+  {
+    "id": "vm.t3.large",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 8,
+    "baselineShare": 0.3,
+    "priceIds": ["chart.vm.t3.large"]
+  },
+  {
+    "id": "vm.t3.xlarge",
+    "variant": "compute.eks",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "baselineShare": 0.4,
+    "priceIds": ["chart.vm.t3.xlarge"]
+  },
+  {
+    "id": "vm.m7g.medium",
+    "variant": "compute.eks",
+    "vcpu": 1,
+    "memoryGB": 4,
+    "priceIds": ["chart.vm.m7g.medium"]
+  },
+  {
+    "id": "vm.m7g.large",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 8,
+    "priceIds": ["chart.vm.m7g.large"]
+  },
+  {
+    "id": "vm.m7g.xlarge",
+    "variant": "compute.eks",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "priceIds": ["chart.vm.m7g.xlarge"]
+  },
+  {
+    "id": "vm.m7g.2xlarge",
+    "variant": "compute.eks",
+    "vcpu": 8,
+    "memoryGB": 32,
+    "priceIds": ["chart.vm.m7g.2xlarge"]
+  },
+  {
+    "id": "vm.c7g.medium",
+    "variant": "compute.eks",
+    "vcpu": 1,
+    "memoryGB": 2,
+    "priceIds": ["chart.vm.c7g.medium"]
+  },
+  {
+    "id": "vm.c7g.large",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["chart.vm.c7g.large"]
+  },
+  {
+    "id": "vm.r7g.medium",
+    "variant": "compute.eks",
+    "vcpu": 1,
+    "memoryGB": 8,
+    "priceIds": ["chart.vm.r7g.medium"]
+  },
+  {
+    "id": "vm.r7g.large",
+    "variant": "compute.eks",
+    "vcpu": 2,
+    "memoryGB": 16,
+    "priceIds": ["chart.vm.r7g.large"]
+  },
+  {
+    "id": "vm.r7g.xlarge",
+    "variant": "compute.eks",
+    "vcpu": 4,
+    "memoryGB": 32,
+    "priceIds": ["chart.vm.r7g.xlarge"]
+  },
+  {
+    "id": "vm.r7g.2xlarge",
+    "variant": "compute.eks",
+    "vcpu": 8,
+    "memoryGB": 64,
+    "priceIds": ["chart.vm.r7g.2xlarge"]
+  },
+  {
+    "id": "aurora.t4g.medium",
+    "variant": "rdbms.aurora",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["aws.rds.aurora.db.t4g.medium"]
+  },
+  {
+    "id": "aurora.r6g.large",
+    "variant": "rdbms.aurora",
+    "vcpu": 2,
+    "memoryGB": 16,
+    "priceIds": ["aws.rds.aurora.db.r6g.large"]
+  },
+  {
+    "id": "aurora.r6g.xlarge",
+    "variant": "rdbms.aurora",
+    "vcpu": 4,
+    "memoryGB": 32,
+    "priceIds": ["aws.rds.aurora.db.r6g.xlarge"]
+  },
+  {
+    "id": "aurora.r6g.2xlarge",
+    "variant": "rdbms.aurora",
+    "vcpu": 8,
+    "memoryGB": 64,
+    "priceIds": ["aws.rds.aurora.db.r6g.2xlarge"]
+  },
+  {
+    "id": "search",
+    "variant": "search.opensearch",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["chart.search"]
+  },
+  {
+    "id": "broker.small",
+    "variant": "stream.msk",
+    "vcpu": 2,
+    "memoryGB": 2,
+    "priceIds": ["chart.broker.small"]
+  },
+  {
+    "id": "broker.medium",
+    "variant": "stream.msk",
+    "vcpu": 2,
+    "memoryGB": 8,
+    "priceIds": ["chart.broker.medium"]
+  },
+  {
+    "id": "broker.large",
+    "variant": "stream.msk",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "priceIds": ["chart.broker.large"]
   }
 ]

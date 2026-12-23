@@ -4,6 +4,7 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { FileWarning, PanelLeft, PanelRight, ServerCrash } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { toast } from 'sonner';
 import {
   ResultsDock,
   VerdictBar,
@@ -21,11 +22,13 @@ import {
   useProject,
   usePreviewBundle,
 } from '@/shared/api/queries';
+import { blockingError, refreshError } from '@/shared/api/refresh';
 import { Tour } from '@/shared/tour';
 import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
 import { Canvas } from './canvas/Canvas';
 import { viewport } from './canvas/viewport';
 import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
+import { CommandPalette } from './chrome/CommandPalette';
 import { EditorHeader } from './chrome/EditorHeader';
 import { HistoryPanel } from './chrome/HistoryPanel';
 import { StatusBar } from './chrome/StatusBar';
@@ -129,7 +132,19 @@ export function EditorPage() {
     return () => void (document.title = 'SystemCraft');
   }, [project.data]);
 
-  const failed = project.error ?? catalog.error ?? version.error ?? bundle.error;
+  // Once the editor is open, a failed refresh must not unmount it (and with it autosave and the leave
+  // guards); it only warns. Saving reports its own errors.
+  const stale = refreshError(project, catalog, bundle);
+  useEffect(() => {
+    if (!stale) return;
+    toast.warning('Could not refresh from the server', {
+      id: 'editor-refresh',
+      description:
+        'Your design stays open, and unsaved edits keep retrying until the server answers.',
+    });
+  }, [stale]);
+
+  const failed = blockingError(project, catalog, version, bundle);
   if (failed) {
     const missing = 'status' in failed && failed.status === 404;
     return (
@@ -326,6 +341,7 @@ function Workspace({
       <StatusBar />
       <EditorKeys />
       <ShortcutsDialog />
+      <CommandPalette name={name} />
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />

@@ -28,7 +28,9 @@ describe('pnpm data:check', () => {
     const failures = check((c) => ({
       ...c,
       capacity: c.capacity.map((e) =>
-        e.sourceType === 'official_quota' ? { ...e, sourceUrl: undefined } : e,
+        e.sourceType === 'official_quota' && e.variant === 'apiGateway.http'
+          ? { ...e, sourceUrl: undefined }
+          : e,
       ),
     }));
     expect(failures).toEqual(['capacity apiGateway.http: official_quota needs a direct https URL']);
@@ -59,9 +61,15 @@ describe('pnpm data:check', () => {
   });
 
   it('fails a delivered entry that is unknown or not selectable', () => {
-    const failures = check((c) => c, ['rdbms.postgres', 'queue.sqs', 'ghost.x']);
+    const failures = check(
+      (c) => ({
+        ...c,
+        variants: c.variants.map((v) => (v.id === 'cdn.cloudfront' ? { ...v, priority: 'P2' } : v)),
+      }),
+      ['rdbms.postgres', 'cdn.cloudfront', 'ghost.x'],
+    );
     expect(failures).toEqual([
-      'delivered queue.sqs: not selectable (Capacity is not modelled yet)',
+      'delivered cdn.cloudfront: not selectable (Outside the delivery scope (P2))',
       'delivered ghost.x: not in the catalog',
     ]);
   });

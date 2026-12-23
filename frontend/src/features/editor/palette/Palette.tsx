@@ -1,27 +1,20 @@
-import { useReactFlow } from '@xyflow/react';
 import { ChevronRight, Lock, Search, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useMemo, useState } from 'react';
 import { Kbd, Tooltip, cn } from '@/shared/ui';
 import { VARIANT_MIME } from '../canvas/Canvas';
-import { freeSpot, rightOf } from '../canvas/placement';
-import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
-import { fitAll, viewport } from '../canvas/viewport';
-import { addVariant } from '../model/actions';
 import { type CatalogVariant, priceHint } from '../model/catalog';
 import { useCatalogIndex } from '../model/context';
 import { familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
+import { usePlaceVariant } from './usePlaceVariant';
 
 export const PALETTE_SEARCH_ID = 'palette-search';
 
 /** The component palette (EDT-04): grouped by family, searchable, drag or Enter to place. */
 export function Palette() {
   const index = useCatalogIndex();
-  const flow = useReactFlow();
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const placed = useRef(0);
 
   const needle = query.trim().toLowerCase();
   const groups = useMemo(() => {
@@ -44,59 +37,7 @@ export function Palette() {
   }, [index, needle]);
   const firstMatch = groups[0]?.families.flatMap((f) => f.variants).find((v) => v.selectable);
 
-  const place = (variant: CatalogVariant) => {
-    const rect = document.querySelector('.react-flow')?.getBoundingClientRect();
-    const nodes = flow.getNodes();
-    const box = (n: (typeof nodes)[number]) => ({
-      ...n.position,
-      width: n.measured?.width ?? NODE_WIDTH,
-      height: n.measured?.height ?? NODE_HEIGHT,
-    });
-    const occupied = nodes.map(box);
-    // Continue the flow from a single selected component (the one just added); otherwise use the view.
-    const selected = nodes.filter((n) => n.selected);
-    const center =
-      selected.length === 1
-        ? rightOf(box(selected[0]!))
-        : rect
-          ? flow.screenToFlowPosition({
-              x: rect.left + rect.width / 2,
-              y: rect.top + rect.height / 2,
-            })
-          : { x: 0, y: 0 };
-    const at = freeSpot(center, occupied, placed.current);
-    placed.current += 1;
-    const id = addVariant(index, variant.id, at);
-    if (!id) return;
-    toast.success(`Added ${variant.label}`, { duration: 1500 });
-    if (!rect) return;
-    const inView = () => {
-      const topLeft = flow.screenToFlowPosition({ x: rect.left, y: rect.top });
-      const bottomRight = flow.screenToFlowPosition({ x: rect.right, y: rect.bottom });
-      return (
-        at.x >= topLeft.x &&
-        at.y >= topLeft.y &&
-        at.x + NODE_WIDTH <= bottomRight.x &&
-        at.y + NODE_HEIGHT <= bottomRight.y
-      );
-    };
-    const reveal = () => {
-      if (!inView()) {
-        viewport.fitted = false;
-        void flow.setCenter(at.x + NODE_WIDTH / 2, at.y + NODE_HEIGHT / 2, {
-          zoom: flow.getZoom(),
-          duration: 200,
-        });
-      }
-    };
-    if (inView()) return;
-    // A view that still shows the whole design keeps doing so; the newest node is always revealed.
-    if (viewport.fitted) {
-      requestAnimationFrame(() => void fitAll(flow.fitView, 200).then(reveal));
-    } else {
-      reveal();
-    }
-  };
+  const place = usePlaceVariant();
 
   const count = useEditor((s) => s.doc.nodes.length);
 
@@ -157,7 +98,7 @@ export function Palette() {
                 type="button"
                 aria-expanded={!closed}
                 onClick={() => setCollapsed((c) => ({ ...c, [group.group]: !c[group.group] }))}
-                className="flex w-full items-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold tracking-wide text-subtle uppercase hover:text-text"
+                className="flex w-full items-center gap-1 rounded-md px-1.5 py-1.5 text-xs font-semibold text-muted hover:text-text"
               >
                 <ChevronRight
                   className={cn('h-3 w-3 transition-transform', !closed && 'rotate-90')}

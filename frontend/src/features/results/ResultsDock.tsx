@@ -275,7 +275,7 @@ const num = (v: number | string) => (typeof v === 'number' ? v : Number.POSITIVE
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-line bg-tile px-2.5 py-1.5">
-      <div className="text-[10px] tracking-wide text-subtle uppercase">{label}</div>
+      <div className="text-xs text-muted">{label}</div>
       <div className="font-mono text-sm text-text tabular-nums">{value}</div>
     </div>
   );

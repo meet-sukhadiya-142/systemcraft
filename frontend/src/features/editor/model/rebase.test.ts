@@ -1,6 +1,7 @@
 import type { ArchitectureDoc } from '@systemcraft/domain';
 import i1 from '@systemcraft/domain/fixtures/api/architecture-doc.i1.json';
 import { describe, expect, it } from 'vitest';
+import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { rebase } from './rebase';
 
 const base = (): ArchitectureDoc => JSON.parse(JSON.stringify(i1)) as ArchitectureDoc;
@@ -74,5 +75,50 @@ describe('rebase', () => {
     const out = rebase(v(base()), v(theirs), v(base()));
     expect(out.conflicts).toEqual([]);
     expect(out.doc.edges.map((e) => e.id)).not.toContain('app__cache');
+  });
+});
+
+describe('rebase: both sides added under the same new ID', () => {
+  it('keeps both components, moving mine and its connection to fresh IDs', () => {
+    const cache = base().nodes.find((n) => n.id === 'cache')!;
+    const theirs = base();
+    theirs.nodes.push({ ...cache, id: 'cache-2', label: 'Rate-limit cache' });
+    theirs.layout['cache-2'] = { x: 10, y: 10 };
+    const mine = base();
+    mine.nodes.push({ ...cache, id: 'cache-2', label: 'Session cache' });
+    mine.layout['cache-2'] = { x: 20, y: 20 };
+    const app = mine.edges.find((e) => e.target === 'cache')!;
+    mine.edges.push({ ...app, id: `${app.source}__cache-2`, target: 'cache-2' });
+
+    const out = rebase(v(base()), v(theirs), v(mine));
+    expect(out.conflicts).toEqual([]);
+    const labels = Object.fromEntries(out.doc.nodes.map((n) => [n.label, n.id]));
+    expect(labels['Rate-limit cache']).toBe('cache-2');
+    const moved = labels['Session cache'];
+    expect(moved).toBe('cache-3');
+    expect(out.doc.layout['cache-2']).toEqual({ x: 10, y: 10 });
+    // Both were placed on the same spot; mine moves to a free one so neither hides the other.
+    const at = out.doc.layout[moved!]!;
+    for (const [id, other] of Object.entries(out.doc.layout)) {
+      if (id === moved) continue;
+      const apart =
+        Math.abs(at.x - other.x) >= NODE_WIDTH || Math.abs(at.y - other.y) >= NODE_HEIGHT;
+      expect(apart, `${moved} overlaps ${id}`).toBe(true);
+    }
+    expect(
+      out.doc.edges.some((e) => e.target === 'cache-3' && e.id === `${app.source}__cache-3`),
+    ).toBe(true);
+  });
+
+  it('leaves an identical addition on both sides as one component', () => {
+    const cache = base().nodes.find((n) => n.id === 'cache')!;
+    const theirs = base();
+    const mine = base();
+    for (const doc of [theirs, mine]) {
+      doc.nodes.push({ ...cache, id: 'cache-2', label: 'Same' });
+      doc.layout['cache-2'] = { x: 1, y: 1 };
+    }
+    const out = rebase(v(base()), v(theirs), v(mine));
+    expect(out.doc.nodes.filter((n) => n.label === 'Same')).toHaveLength(1);
   });
 });
