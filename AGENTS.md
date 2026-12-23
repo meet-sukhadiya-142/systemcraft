@@ -116,7 +116,7 @@ Setup ([SETUP-GUIDE §2](docs/SETUP-GUIDE.md#2-quick-start)). Node is pinned to 
 ./scripts/dev.sh                           # embedded PostgreSQL + server :3000 + web :5173; Ctrl+C stops all
 ./scripts/dev.sh --run pnpm <script>       # any command with the project toolchain
 ./scripts/teardown.sh                      # delete .toolchain/, node_modules, dist, .turbo (asks; keeps .env)
-./scripts/health-check.sh [url]            # /healthz, /readyz, /api/meta; VM: scripts/vm.sh (SETUP-GUIDE §6)
+./scripts/health-check.sh [url]            # /healthz, /readyz, /api/meta; VM: scripts/vm.sh, zip: scripts/make-zip.sh (SETUP-GUIDE §6)
 ```
 
 - **Run pnpm through the toolchain:** `./scripts/dev.sh --run pnpm …` or `source .toolchain/env.sh` first. A global `pnpm` or nvm Node may be a different version.

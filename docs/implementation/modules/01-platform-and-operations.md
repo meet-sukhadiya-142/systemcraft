@@ -434,7 +434,8 @@ This is the runbook for the Crest VM (T1). It uses placeholders only: the real g
 
 ```text
 /srv/systemcraft/                 mode 700
-  src/                            the git checkout (recommended place); vm.sh builds from the checkout it runs in
+  src/                            the source: an unpacked zip (scripts/make-zip.sh) or a git checkout; replaced
+                                  on every zip deploy, so nothing else lives in it
   images.log                      every image built and smoke-tested: tag, image ID, ref, time
   preview/                        mode 700  the preview project (systemcraft-preview, port 8080)
     compose.env                   mode 600  IMAGE, PREVIOUS_IMAGE, ENV_DIR, HTTP_PORT, SITE_ADDRESS,
@@ -511,6 +512,7 @@ DC="docker compose -p systemcraft --env-file $E/compose.env -f $E/infra/docker-c
 1. **Prerequisites.**
    - Crest VPN access for every team member who deploys, and an interactive login to the VM recorded.
    - Docker Engine with the Compose v2 and Buildx plugins on the VM, and the deploy user in the `docker` group ([setup guide §6.1](../../SETUP-GUIDE.md#61-check-the-vm-once)); record `docker version` and `docker compose version` in `T1-CUTOVER.md`.
+   - The source on the VM: an unpacked `scripts/make-zip.sh` zip (the VM cannot reach GitHub, D17) or a git checkout, and outbound access to `registry.npmjs.org` and Docker Hub for the build.
    - The organisers' approved TLS ingress (host name and certificate, or an approved alternative) and judge route.
    - From the private invitation: the gateway origin, the host mapping, the team key, the model prefix and the CA bundle `CDSYS-CA-bundle.crt` (not the old server certificate).
 2. **Create the host layout** above (`mkdir -p`, `chmod 700`), copy the committed `infra/` files, and place the CA bundle at `secrets/gateway-ca.pem` and the TLS files in `certs/`.
@@ -997,7 +999,7 @@ The modular monolith and the PostgreSQL queue stay; no new infrastructure is add
 
 *Increment 4 · implements PLT-FR-23 (Should)*
 
-> **Status: built, not yet run on a VM** ([3.5](#build-status) D12, D16). The image's build steps and runtime layout were run natively ([setup guide §6](../../SETUP-GUIDE.md#6-run-on-the-crest-vm)). See `scripts/vm.sh --help`.
+> **Status: built, not yet run on a VM** ([3.5](#build-status) D12, D16, D17). The image's build steps and runtime layout were run natively ([setup guide §6](../../SETUP-GUIDE.md#6-run-on-the-crest-vm)). See `scripts/vm.sh --help`.
 
 - **Goal.** Every Crest VM operation is one command that runs the documented steps in the right order.
 - **Needs.** [PLT-12](#plt-12).
@@ -1236,7 +1238,7 @@ These choices differ from the slice text above. Each was approved with the modul
 | D6 | **One `infra/Caddyfile`** for preview and T1: `{$CADDY_TLS}` is empty for plain HTTP or `tls /certs/<cert> /certs/<key>` on T1. No `Caddyfile.t1`. | One file to keep correct |
 | D7 | **Plain HTTP inside the VPN** (`SITE_ADDRESS=:80`) until the organisers approve a host name and certificate; HSTS is sent only over HTTPS. | No approved certificate yet |
 | D8 | **Preview on the company VM**, as a second Compose project (`systemcraft-preview`, port 8080, fixture AI, its own database). No CI deploy job; the preview is updated with `vm.sh preview update <ref>`. | No preview host exists (GD-6) |
-| D9 | **Images are built on the VM** from a git ref (`vm.sh … update <ref>`), smoke-tested, then deployed. T1 only runs an image already tested on the preview (`vm.sh t1 promote`), so the exact-image rule holds without a registry. CI still builds and smoke-tests the image. | No registry needed; the VM reaches npm and Docker Hub |
+| D9 | **Images are built on the VM** from a git ref (`vm.sh … update <ref>`) or an unpacked zip (D17), smoke-tested, then deployed. T1 only runs an image already tested on the preview (`vm.sh t1 promote`), so the exact-image rule holds without a registry. CI still builds and smoke-tests the image. | No registry needed; the VM reaches npm and Docker Hub |
 | D10 | **Per-environment host directories** `/srv/systemcraft/{preview,t1}/` (each with `compose.env`, `app.env`, `backups/`, a copy of `infra/` and `database/init/`; T1 also `secrets/` and `certs/`), instead of one `app.env`. `BACKUP_DIR` defaults to `/srv/systemcraft/<env>/backups`. | Two projects share one VM |
 | D11 | **`DATABASE_URL` is composed by Compose** from `SYSTEMCRAFT_DB_PASSWORD`, so `app.env` never holds it; database passwords are hex so they need no URL encoding. | One password, one place |
 | D12 | **`vm.sh` commands** are `init`, `update <ref>`, `promote`, `status`, `logs`, `backup`, `rollback`, `config`, `down`, `start` and `build`, instead of `up` and `update <image>`. | Follows D8 and D9 |
@@ -1244,6 +1246,7 @@ These choices differ from the slice text above. Each was approved with the modul
 | D14 | P-6 and P-7 **adopted**: retired variables and the gateway CA path on `local` are refused; `scripts/health-check.sh` / `.ps1` replace the proposed `infra/status.sh`. | Small and useful |
 | D15 | **Access-code session superseded.** The modules 02–04 branch replaced the sealed access-code session and `/api/session` with accounts: sign-up, sign-in and database sessions ([06 build status](./06-accounts-workspaces-and-access.md#build-status), CONTRACTS §5.1). `APP_ACCESS_CODE` now gates sign-up on `preview` and `crest`; the login rate limit and cookie rules are unchanged. | The team wanted personal accounts and per-person projects |
 | D16 | **`vm.sh` hardening for the first VM run:** it sets `umask 022`, so the build context and the copied `infra/` and `database/init/` stay readable for the `node` and `postgres` users on VMs with a strict default umask (env files, secrets and backups keep 600/700). It refuses to build without Docker Buildx (`RUN --mount` needs BuildKit), and it passes `SYSTEMCRAFT_EXTRA_CA` to `docker build` as the `extra_ca` secret for TLS-inspecting proxies. | With umask 027, the image could not read its migrations, and Postgres could not read its init script |
+| D17 | **Zip deploys without Git on the VM:** the company VM reaches only the enterprise GitLab, not GitHub. `scripts/make-zip.sh [ref]` packs one commit with `git archive` (committed files only) plus a `SOURCE_VERSION` file naming the commit. `vm.sh <env> update <folder>` and `vm.sh build <folder>` build an unpacked zip without Git: the image is `systemcraft:src-<hash12>` (SHA-256 over every path and content, so any change makes a new image), `BUILD_SHA` is the commit from `SOURCE_VERSION` (else `src-<hash12>`), and the copy is made readable with `*.sh` executable again, because some unzip tools drop modes. `vm.sh` calls its helper scripts with `bash`. | The VM still needs npm and Docker Hub for the build; only GitHub access is replaced |
 
 ## 4. Testing
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Runs SystemCraft on the company VM with Docker (PLT-14, Platform §2.7). Two Compose projects share
 # the VM: the preview (fixture AI, port 8080) and T1, the Crest deployment (live AI, port 80).
-# Images are built on the VM from a git ref, smoke-tested, then deployed; T1 only ever runs an image
-# already tested on the preview (promote). Each project keeps its files in /srv/systemcraft/<env>/.
+# Images are built on the VM from a git ref or from an unpacked zip (scripts/make-zip.sh; no git needed),
+# smoke-tested, then deployed; T1 only ever runs an image already tested on the preview (promote). Each
+# project keeps its files in /srv/systemcraft/<env>/. Run it with bash: zip tools may drop the exec bit.
 #
 #   scripts/vm.sh preview init            create /srv/systemcraft/preview with generated secrets
-#   scripts/vm.sh preview update <ref>    build <ref> (tag, branch or commit), smoke test, back up, deploy
+#   scripts/vm.sh preview update <src>    build <src> (folder, tag, branch or commit), smoke test, back up, deploy
 #   scripts/vm.sh t1 init                 the same for T1; then fill the <from the invitation> values
 #   scripts/vm.sh t1 promote [image]      deploy the image the preview runs (or [image]) to T1
 #   scripts/vm.sh <env> status            containers, image and the health check
@@ -15,7 +16,7 @@
 #   scripts/vm.sh <env> config            validate the Compose files and the server configuration
 #   scripts/vm.sh <env> down              stop the project (data volumes are kept)
 #   scripts/vm.sh <env> start             start the deployed image again (after down or a restore)
-#   scripts/vm.sh build <ref>             only build and smoke-test an image
+#   scripts/vm.sh build <src>             only build and smoke-test an image
 #
 # Environment: SYSTEMCRAFT_ROOT (default /srv/systemcraft); SYSTEMCRAFT_EXTRA_CA, a PEM file with the
 # root of a TLS-inspecting proxy, used by docker build only. Env files are never printed.
@@ -84,11 +85,30 @@ require_docker() {
   docker info >/dev/null 2>&1 || ui_fail "Cannot talk to Docker." "Is the daemon running, and are you in the docker group?"
 }
 
-# --- build: git ref -> systemcraft:<sha12>, smoke-tested ----------------------------------------------
+# --- build: git ref -> systemcraft:<sha12>, or source folder -> systemcraft:src-<hash12>; smoke-tested --
 BUILT_IMAGE='' BUILT_DIR=''
+# Copies an unpacked zip (scripts/make-zip.sh) into BUILT_DIR; needs no git. The tag hashes every path and
+# content, so a changed file always means a new image; SOURCE_VERSION names the commit for /api/meta.
+copy_source_dir() {
+  local dir="$1" commit='' sum=(sha256sum)
+  command -v sha256sum >/dev/null 2>&1 || sum=(shasum -a 256)
+  tar -C "$dir" --exclude=.git --exclude=node_modules --exclude=.toolchain --exclude=.turbo -cf - . \
+    | tar -x -C "$BUILT_DIR"
+  [ -f "$BUILT_DIR/SOURCE_VERSION" ] \
+    && commit="$(sed -n 's/^commit=\([0-9a-f]\{40\}\)$/\1/p' "$BUILT_DIR/SOURCE_VERSION" | head -n1)"
+  hash="$(cd "$BUILT_DIR" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 "${sum[@]}" \
+    | "${sum[@]}" | cut -d' ' -f1)"
+  sha="${commit:-src-${hash:0:12}}"
+  tag="systemcraft:src-${hash:0:12}"
+  ui_ok "Source folder $dir ${C_DIM}(${commit:+commit ${commit:0:12}, }content ${hash:0:12})${C_RESET}"
+}
 build_image() {
-  local ref="$1" sha tag id secret=()
-  need git
+  local ref="$1" sha tag id hash secret=() from_dir=''
+  if [ -d "$ref" ] && [ -f "$ref/infra/Dockerfile" ]; then
+    from_dir="$(cd "$ref" && pwd)"
+  else
+    need git "Or build from an unpacked zip: scripts/vm.sh <env> update <folder> (SETUP-GUIDE §6.2)"
+  fi
   require_docker
   docker buildx version >/dev/null 2>&1 \
     || ui_fail "Docker Buildx is required to build the image (it uses BuildKit)." \
@@ -98,15 +118,24 @@ build_image() {
     secret=(--secret "id=extra_ca,src=$SYSTEMCRAFT_EXTRA_CA")
   fi
   ui_step "Building $ref"
-  ui_spin "git fetch" git -C "$SRC" fetch --quiet --tags --force origin
-  sha="$(git -C "$SRC" rev-parse --verify --quiet "origin/$ref^{commit}" \
-    || git -C "$SRC" rev-parse --verify --quiet "$ref^{commit}")" \
-    || ui_fail "Unknown git ref $ref." "Use a tag, a branch on origin or a commit"
-  tag="systemcraft:${sha:0:12}"
   BUILT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/systemcraft-build.XXXXXX")"
   trap 'rm -rf "$BUILT_DIR"' EXIT
-  git -C "$SRC" archive "$sha" | tar -x -C "$BUILT_DIR"
-  ui_ok "Source of ${C_BOLD}${sha:0:12}${C_RESET} ${C_DIM}($(git -C "$SRC" log -1 --format=%s "$sha" | cut -c1-60))${C_RESET}"
+  if [ -n "$from_dir" ]; then
+    copy_source_dir "$from_dir"
+    ref="$from_dir@$sha"
+  else
+    ui_spin "git fetch" git -C "$SRC" fetch --quiet --tags --force origin
+    sha="$(git -C "$SRC" rev-parse --verify --quiet "origin/$ref^{commit}" \
+      || git -C "$SRC" rev-parse --verify --quiet "$ref^{commit}")" \
+      || ui_fail "Unknown git ref $ref." "Use a tag, a branch on origin, a commit, or an unpacked zip folder"
+    tag="systemcraft:${sha:0:12}"
+    git -C "$SRC" archive "$sha" | tar -x -C "$BUILT_DIR"
+    ui_ok "Source of ${C_BOLD}${sha:0:12}${C_RESET} ${C_DIM}($(git -C "$SRC" log -1 --format=%s "$sha" | cut -c1-60))${C_RESET}"
+  fi
+  # Unzipping under a strict umask, or tools that keep modes, leave files the containers cannot read; some
+  # unzip tools also drop the exec bit, and postgres would then source its init script instead of running it.
+  chmod -R u+rwX,go+rX "$BUILT_DIR"
+  find "$BUILT_DIR" -type f -name '*.sh' -exec chmod a+x {} +
   if docker image inspect "$tag" >/dev/null 2>&1; then
     ui_ok "Image $tag already built"
   else
@@ -155,7 +184,7 @@ start_services() {
   ui_spin "App and proxy healthy (/readyz)" compose up -d --wait --remove-orphans --no-deps app caddy \
     || ui_fail "The new version did not become ready." "scripts/vm.sh $env_name logs app" \
       "scripts/vm.sh $env_name rollback"
-  "$SRC/scripts/health-check.sh" "http://127.0.0.1:$(env_get HTTP_PORT)"
+  bash "$SRC/scripts/health-check.sh" "http://127.0.0.1:$(env_get HTTP_PORT)"
 }
 
 # --- commands ------------------------------------------------------------------------------------------
@@ -207,7 +236,7 @@ cmd_init() {
     next+=("Copy the organiser CA bundle to $ENV_DIR/secrets/gateway-ca.pem (chmod 644: the app user reads it)")
     next+=("Then: scripts/vm.sh t1 promote")
   else
-    next+=("Then: scripts/vm.sh preview update <ref>   (a tag, a branch such as main, or a commit)")
+    next+=("Then: bash scripts/vm.sh preview update .   (this unpacked zip; or a git tag, branch or commit)")
   fi
   next+=("The team code for sign-up is APP_ACCESS_CODE in $APP_ENV_FILE; read it on the VM, never paste it")
   ui_box "$env_name is set up" "${next[@]}"
@@ -220,7 +249,7 @@ cmd_status() {
   compose ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}' || true
   ui_step "Image"
   ui_info "Running $(env_get IMAGE) ${C_DIM}(previous: $(env_get PREVIOUS_IMAGE))${C_RESET}"
-  "$SRC/scripts/health-check.sh" "http://127.0.0.1:$(env_get HTTP_PORT)"
+  bash "$SRC/scripts/health-check.sh" "http://127.0.0.1:$(env_get HTTP_PORT)"
 }
 
 cmd_rollback() {
@@ -235,19 +264,19 @@ cmd_rollback() {
   env_set IMAGE "$previous"
   env_set PREVIOUS_IMAGE "$current"
   ui_spin "App healthy on $previous" compose up -d --wait --no-deps app caddy
-  "$SRC/scripts/health-check.sh" "http://127.0.0.1:$(env_get HTTP_PORT)"
+  bash "$SRC/scripts/health-check.sh" "http://127.0.0.1:$(env_get HTTP_PORT)"
 }
 
 case "$command_name" in
   init) cmd_init ;;
   build)
-    [ $# -ge 1 ] || ui_fail "Usage: scripts/vm.sh build <ref>"
+    [ $# -ge 1 ] || ui_fail "Usage: scripts/vm.sh build <folder|ref>"
     ui_banner "Build" "$1"
     build_image "$1"
     ui_box "Built and smoke-tested" "Image $BUILT_IMAGE"
     ;;
   update)
-    [ $# -ge 1 ] || ui_fail "Usage: scripts/vm.sh $env_name update <ref>"
+    [ $# -ge 1 ] || ui_fail "Usage: scripts/vm.sh $env_name update <folder|ref>"
     require_init
     ui_banner "Update $env_name" "$1"
     build_image "$1"
@@ -259,10 +288,10 @@ case "$command_name" in
     require_docker
     preview_env="$SYSTEMCRAFT_ROOT/preview/compose.env"
     image="${1:-$( [ -f "$preview_env" ] && sed -n 's/^IMAGE=//p' "$preview_env" | tail -n 1)}"
-    [ -n "$image" ] || ui_fail "No image given and the preview runs none." "scripts/vm.sh preview update <ref>"
+    [ -n "$image" ] || ui_fail "No image given and the preview runs none." "scripts/vm.sh preview update <folder|ref>"
     docker image inspect "$image" >/dev/null 2>&1 || ui_fail "Image $image is not on this VM."
     grep -q " $image " "$SYSTEMCRAFT_ROOT/images.log" 2>/dev/null \
-      || ui_fail "$image was not built and smoke-tested by vm.sh on this VM." "scripts/vm.sh build <ref>"
+      || ui_fail "$image was not built and smoke-tested by vm.sh on this VM." "scripts/vm.sh build <folder|ref>"
     ui_banner "Promote to t1" "$image ($(docker image inspect --format '{{.Id}}' "$image" | cut -c8-19))"
     [ -d "$SYSTEMCRAFT_ROOT/preview/infra" ] || ui_fail "The preview has no deployed infra folder."
     deploy "$image" "$SYSTEMCRAFT_ROOT/preview"
@@ -270,7 +299,7 @@ case "$command_name" in
   start)
     require_init
     require_docker
-    [ -n "$(env_get IMAGE)" ] || ui_fail "No image deployed to $env_name yet." "scripts/vm.sh $env_name update <ref>"
+    [ -n "$(env_get IMAGE)" ] || ui_fail "No image deployed to $env_name yet." "scripts/vm.sh $env_name update <folder|ref>"
     ui_banner "Start $env_name" "$(env_get IMAGE)"
     start_services
     ;;

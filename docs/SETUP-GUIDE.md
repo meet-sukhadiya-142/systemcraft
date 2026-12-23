@@ -244,35 +244,61 @@ Plain HTTP inside the VPN until the organisers approve a host name and certifica
 
 ### 6.1 Check the VM (once)
 
-You need a Linux VM (`x86_64` or `arm64`), with at least 2 CPUs, 4 GB of memory and 10 GB of free disk for building the image. It must reach GitHub, `registry.npmjs.org` and Docker Hub. Run these checks; each must print a version or `ok`:
+You need a Linux VM (`x86_64` or `arm64`), with at least 2 CPUs, 4 GB of memory and 10 GB of free disk for building the image. The image is built on the VM, so it must reach `registry.npmjs.org` (packages) and Docker Hub (the `node`, `postgres` and `caddy` base images). It needs GitHub only if you deploy with Git; with a zip ([§6.2](#62-start-the-preview-first-time)) it does not. Run these checks; each must print a version or `ok`:
 
 ```sh
 docker version --format '{{.Server.Version}}'    # Docker Engine is running
 docker compose version                           # Compose v2 plugin
 docker buildx version                            # Buildx: the image build needs BuildKit
-git --version && curl --version | head -n 1
+curl --version | head -n 1
+(command -v unzip || command -v python3) >/dev/null && echo ok   # to unpack the zip
 id -nG | grep -qw docker && echo ok              # you can use Docker without sudo
+curl -fsSI https://registry.npmjs.org/pnpm >/dev/null && echo ok   # the npm registry is reachable
+docker pull -q hello-world >/dev/null && echo ok                    # Docker Hub is reachable
 ```
 
 If one fails:
 
 - **Docker, Compose or Buildx missing.** Install Docker Engine from Docker's own package repository ([docs.docker.com/engine/install](https://docs.docker.com/engine/install/)), with the packages `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`. Distribution packages such as Ubuntu's `docker.io` often lack Buildx.
 - **Not in the `docker` group.** Run `sudo usermod -aG docker "$USER"`, then log out and back in.
+- **The npm registry or Docker Hub is blocked.** Ask IT to allow `registry.npmjs.org` and Docker Hub (`registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`), or to set a Docker Hub mirror in `/etc/docker/daemon.json` (`registry-mirrors`). Without them the image cannot be built on the VM, with Git or with a zip.
 - **Behind a proxy that re-signs HTTPS** (for example Zscaler). Docker itself must trust the proxy root (install it in the system store and restart Docker). For the image build, `export SYSTEMCRAFT_EXTRA_CA=/path/to/proxy-root.pem` before running `vm.sh`. It is passed to `docker build` as a BuildKit secret and never ends up in the image.
 
 ### 6.2 Start the preview (first time)
+
+The VM needs the source code in `/srv/systemcraft/src`. If the VM cannot reach GitHub, bring it as a zip; otherwise clone it with Git.
+
+**With a zip (no Git on the VM).** On your laptop, in the repository, commit your changes and run:
+
+```sh
+./scripts/make-zip.sh            # or: ./scripts/make-zip.sh main  (any branch, tag or commit)
+```
+
+It writes `dist/systemcraft-<commit>.zip` with only the committed files, so no `.env`, secrets or `node_modules`, plus a `SOURCE_VERSION` file that names the commit. Without Git Bash on Windows, `git archive --format=zip -o systemcraft.zip HEAD` gives the same zip without `SOURCE_VERSION`. Copy the zip to the VM (for example with `scp`, or your company's file transfer), then on the VM:
+
+```sh
+sudo mkdir -p /srv/systemcraft && sudo chown "$USER" /srv/systemcraft
+cd /srv/systemcraft
+unzip -q ~/systemcraft-<commit>.zip -d src   # no unzip? python3 -m zipfile -e ~/systemcraft-<commit>.zip src
+cd src
+bash scripts/vm.sh preview init           # folders, compose.env and app.env with generated secrets (mode 600)
+bash scripts/vm.sh preview update .       # build this folder, smoke-test, back up, migrate, start, health check
+```
+
+**With Git (the VM reaches GitHub):**
 
 ```sh
 sudo mkdir -p /srv/systemcraft && sudo chown "$USER" /srv/systemcraft
 git clone https://github.com/meet-sukhadiya-142/systemcraft.git /srv/systemcraft/src
 cd /srv/systemcraft/src
-scripts/vm.sh preview init           # folders, compose.env and app.env with generated secrets (mode 600)
-scripts/vm.sh preview update main    # build, smoke-test, back up, migrate, start, health check
+scripts/vm.sh preview init
+scripts/vm.sh preview update main         # a branch on GitHub, a tag or a commit
 ```
 
-- **`init`** prints `preview is set up`. It never overwrites existing env files, so running it again is safe.
-- **`update`** takes several minutes the first time, while it downloads the base images and packages. It shows each step and ends with the health check (`/healthz`, `/readyz`, `/api/meta`). `<ref>` can be a branch on GitHub, a tag or a commit; deploy `main` unless you are testing a branch.
-- **If a step fails,** `update` stops and names the next command, usually `scripts/vm.sh preview logs app`. Fix the problem and run the same `update` again. An unchanged commit reuses the image already built.
+- **Run `vm.sh` with `bash`** when the code came from a zip. Some unzip tools drop the executable bit; `vm.sh` restores it on the copy it builds.
+- **`init`** prints `preview is set up`. It never overwrites existing env files, so running it again is safe. The env files, secrets and backups live in `/srv/systemcraft/preview/`, outside `src`, so replacing `src` never touches them.
+- **`update`** takes several minutes the first time, while it downloads the base images and packages. It shows each step and ends with the health check (`/healthz`, `/readyz`, `/api/meta`). From a zip, the image is named `systemcraft:src-<content hash>`, and `/api/meta` shows the commit from `SOURCE_VERSION` as `build.sha`.
+- **If a step fails,** `update` stops and names the next command, usually `bash scripts/vm.sh preview logs app`. Fix the problem and run the same `update` again. Unchanged source reuses the image already built.
 
 ### 6.3 Sign up and check
 
@@ -307,9 +333,23 @@ scripts/vm.sh t1 promote     # the exact image the preview runs; never rebuilt
 
 ### 6.5 Every day
 
+Run these from `/srv/systemcraft/src`. With a zip, write `bash scripts/vm.sh` instead of `scripts/vm.sh`.
+
+**Deploy a new zip.** On the laptop, commit, run `./scripts/make-zip.sh` and copy the zip to the VM. Then on the VM, swap the source folder and update (the env files and data stay in `/srv/systemcraft/preview/`):
+
+```sh
+cd /srv/systemcraft
+rm -rf src.new && unzip -q ~/systemcraft-<commit>.zip -d src.new
+rm -rf src && mv src.new src
+cd src && bash scripts/vm.sh preview update .
+```
+
+When the preview looks right, `bash scripts/vm.sh t1 promote` deploys the same image to T1.
+
 | Task | Command |
 |---|---|
-| Deploy a branch, tag or commit to the preview | `scripts/vm.sh preview update <ref>` (backs up first, then builds, smoke-tests, migrates and swaps) |
+| Deploy a new zip to the preview | See the steps above the table |
+| Deploy a branch, tag or commit to the preview (Git) | `scripts/vm.sh preview update <ref>` (the same steps) |
 | Deploy the preview's image to T1 | `scripts/vm.sh t1 promote` |
 | Health, containers and image | `scripts/vm.sh <env> status` (runs `scripts/health-check.sh` against the project's port) |
 | Logs | `scripts/vm.sh <env> logs [app\|db\|migrate\|caddy]` |
@@ -317,14 +357,14 @@ scripts/vm.sh t1 promote     # the exact image the preview runs; never rebuilt
 | Go back to the previous image | `scripts/vm.sh <env> rollback` (migrations are not rolled back; see restore below) |
 | Validate the env files | `scripts/vm.sh <env> config` |
 | Stop / start again | `scripts/vm.sh <env> down` (data kept) / `scripts/vm.sh <env> start` |
-| Only build and smoke-test an image | `scripts/vm.sh build <ref>` |
+| Only build and smoke-test an image | `scripts/vm.sh build <folder\|ref>` |
 
 ### 6.6 Backups and restore
 
 **Nightly backups.** Add to the deploy user's crontab (`crontab -e`):
 
 ```text
-30 2 * * * /srv/systemcraft/src/scripts/vm.sh t1 backup >> /srv/systemcraft/t1/backups/cron.log 2>&1
+30 2 * * * bash /srv/systemcraft/src/scripts/vm.sh t1 backup >> /srv/systemcraft/t1/backups/cron.log 2>&1
 ```
 
 **Restore a backup** (replaces the project's data with the dump):
@@ -360,7 +400,7 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 | Written, not yet run | Status |
 |---|---|
 | GitHub Actions `ci.yml` and `setup.yml` (macOS, Ubuntu, Windows) | Runs on the first push |
-| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh` | Compose files validated statically (Compose loader, `caddy adapt`, `bash -n`). The image's build steps and runtime layout were run natively: migrations, `--check-config` for `preview` and `crest`, the server, sign-up and sign-in, graceful shutdown ([6](#6-run-on-the-crest-vm)). Docker itself still needs a Docker host and the VM |
+| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh`, `scripts/make-zip.sh` | Compose files validated statically (Compose loader, `caddy adapt`, `bash -n`). `vm.sh` was run against a stub Docker without Git, from a zip unpacked with `python3 -m zipfile` under umask 027 (`init`, `update .`, image tag, `build.sha`, file modes). The image's build steps and runtime layout were run natively: migrations, `--check-config` for `preview` and `crest`, the server, sign-up and sign-in, graceful shutdown ([6](#6-run-on-the-crest-vm)). Docker itself still needs a Docker host and the VM |
 | The Windows scripts | Parse-checked and analysed for PowerShell 5.1; the CI setup matrix runs them |
 
 | Arrives with | |
@@ -405,6 +445,9 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | Crest gateway: `key not allowed to access model` | Use `LLM_PRESET=crest` and only `Hack-C-` names in any `LLM_MODEL_ROUTES` override; `pnpm llm:check` lists what the key may use |
 | Crest gateway: cannot connect | Connect the VPN and check the gateway host mapping on the VM ([SOP](./hackathon2_api_sop.md)) |
 | `health-check` fails | It names the failing check and the next command. On the VM: `scripts/vm.sh <env> logs app` |
+| VM: `git is required on the VM` | The folder given to `update` has no `infra/Dockerfile`. Run it from the unpacked zip's root (`bash scripts/vm.sh preview update .`); a zip from GitHub's **Download ZIP** adds one more folder level |
+| VM: `Permission denied` running `scripts/vm.sh` | The unzip tool dropped the executable bit: run `bash scripts/vm.sh …` |
+| VM: `unzip: command not found` | `python3 -m zipfile -e <zip> <folder>`, or `sudo apt-get install unzip` |
 | VM: `Docker Buildx is required`, or the build says `--mount` needs BuildKit | Install `docker-buildx-plugin` from Docker's own repository ([6.1](#61-check-the-vm-once)) |
 | VM: `permission denied` on `/var/run/docker.sock` | `sudo usermod -aG docker "$USER"`, then log out and back in |
 | VM: the image build fails at `npm install` or `pnpm fetch` with a certificate error | A proxy re-signs HTTPS: `export SYSTEMCRAFT_EXTRA_CA=/path/to/proxy-root.pem` and run the same `vm.sh` command again ([6.1](#61-check-the-vm-once)) |
