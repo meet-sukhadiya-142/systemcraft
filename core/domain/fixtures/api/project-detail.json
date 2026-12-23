@@ -1,0 +1,54 @@
+{
+  "project": {
+    "projectId": "prj_checkoutapi23456",
+    "name": "Checkout API",
+    "workspaceId": "wsp_adaworkspace234a",
+    "headVersionId": "ver_versionone234567",
+    "updatedAt": "2026-12-23T10:00:00.000Z",
+    "role": "owner",
+    "createdBy": {
+      "userId": "usr_adalovelace2345a",
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "email": "ada@example.com"
+    }
+  },
+  "head": {
+    "versionId": "ver_versionone234567",
+    "state": "verified",
+    "runId": "run_runcheckout23456",
+    "resultHash": "b7c4000000000000000000000000000000000000000000000000000000000000",
+    "origin": "user",
+    "createdAt": "2026-12-23T10:00:00.000Z"
+  },
+  "requirement": {
+    "rev": 1,
+    "spec": {
+      "domain": "flash_sale",
+      "summary": "Checkout API at 1,000 RPS with a $1,500 monthly budget",
+      "capabilities": [
+        {
+          "id": "payments",
+          "level": "must"
+        }
+      ],
+      "stated": [
+        {
+          "name": "rps",
+          "inputId": "q1"
+        },
+        {
+          "name": "budgetUsd",
+          "inputId": "q2"
+        }
+      ],
+      "unmapped": [],
+      "assumptions": ["80% reads"]
+    },
+    "traits": ["flash_sale"],
+    "source": "user",
+    "confirmed": true,
+    "createdAt": "2026-12-23T10:00:00.000Z"
+  },
+  "coverage": null
+}

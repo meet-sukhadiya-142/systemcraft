@@ -1,0 +1,32 @@
+{
+  "events": [
+    {
+      "auditId": "aud_auditrolechange2",
+      "workspaceId": "wsp_adaworkspace234a",
+      "actorUserId": "usr_adalovelace2345a",
+      "actorName": "Ada Lovelace",
+      "action": "member.role_changed",
+      "targetType": "user",
+      "targetId": "usr_gracehopper23456",
+      "details": {
+        "from": "viewer",
+        "to": "editor"
+      },
+      "at": "2026-12-23T10:00:00.000Z"
+    },
+    {
+      "auditId": "aud_auditinvite23456",
+      "workspaceId": "wsp_adaworkspace234a",
+      "actorUserId": "usr_adalovelace2345a",
+      "actorName": "Ada Lovelace",
+      "action": "invitation.created",
+      "targetType": "invitation",
+      "targetId": "inv_invitegrace23456",
+      "details": {
+        "role": "editor"
+      },
+      "at": "2026-12-23T10:00:00.000Z"
+    }
+  ],
+  "next": null
+}

@@ -1,0 +1,19 @@
+{
+  "projects": [
+    {
+      "projectId": "prj_checkoutapi23456",
+      "name": "Checkout API",
+      "workspaceId": "wsp_adaworkspace234a",
+      "headVersionId": "ver_versionone234567",
+      "updatedAt": "2026-12-23T10:00:00.000Z",
+      "role": "owner",
+      "createdBy": {
+        "userId": "usr_adalovelace2345a",
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.com"
+      }
+    }
+  ],
+  "next": null
+}

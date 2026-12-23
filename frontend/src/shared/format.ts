@@ -62,3 +62,15 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (days < 30) return `${days} d ago`;
   return new Date(iso).toLocaleDateString();
 }
+
+/** A future moment, such as an invitation's or a session's expiry: "in 6 d", or "expired". */
+export function timeUntil(iso: string, now = Date.now()): string {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  if (seconds <= 0) return 'expired';
+  if (seconds < 60) return 'in under a minute';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `in ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `in ${hours} h`;
+  return `in ${Math.round(hours / 24)} d`;
+}

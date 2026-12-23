@@ -1,10 +1,21 @@
 import type {
   ArchitectureDoc,
+  EdgeSpec,
   EngineResult,
   Issue,
   NodeMetrics,
   Regime,
+  ValidResult,
 } from '@systemcraft/domain';
+import {
+  healthText,
+  latencyUnstable,
+  pathOverlays,
+  regimeOf,
+  ringOf,
+  worsened,
+} from '@/features/results';
+import { rps } from '@/shared/format';
 import type { CatalogIndex } from '../model/catalog';
 import { configProperties, effectiveConfig } from '../model/actions';
 import type { FlowEdgeData, ServiceNodeData } from './types';
@@ -32,17 +43,57 @@ const issuesBy = (issues: Issue[], key: 'nodeId' | 'edgeId') => {
   return map;
 };
 
+/** What the canvas shows from the preview: the newest answer and the valid result on screen. */
+export interface CanvasPreview {
+  /** The newest engine answer; its issues mark nodes and edges. */
+  result: EngineResult | null;
+  /** The valid result whose numbers are drawn (the newest, or the last one while `stale`). */
+  shown: ValidResult | null;
+  /** The valid result before `shown`, to tell when health got worse. */
+  previous: ValidResult | null;
+  stale: boolean;
+}
+
+type Hop = { ms: number; origin: 'explicit' | 'assumed' } | null;
+
+/** The hop delay: the edge's own value, else the assumed default the engine applied, else unknown. */
+function hopOf(spec: EdgeSpec, assumed: Hop): Hop {
+  if (spec.hopLatencyMs !== undefined) return { ms: spec.hopLatencyMs, origin: 'explicit' };
+  return assumed;
+}
+
+/** "Read · 800/s · hop 0 ms": the resolved operation, its rate and the hop delay (RES-FR-10). */
+export function edgeLabel(read: number, write: number, hop: Hop): { short: string; full: string } {
+  const operation =
+    read > 0 && write > 0 ? 'Read + write' : read > 0 ? 'Read' : write > 0 ? 'Write' : 'Idle';
+  const rate = `${rps(read > 0 && write > 0 ? read + write : read > 0 ? read : write)}/s`;
+  const hopShort = hop
+    ? `hop ${hop.ms} ms${hop.origin === 'assumed' ? ' (assumed)' : ''}`
+    : 'hop unknown';
+  const hopFull = hop
+    ? hop.origin === 'explicit'
+      ? `hop delay ${hop.ms} ms, set on this connection`
+      : `hop delay ${hop.ms} ms, the assumed default (edge.hopLatencyMs)`
+    : 'hop delay not reported';
+  return {
+    short: `${operation} · ${rate} · ${hopShort}`,
+    full: `Read ${rps(read)}/s · Write ${rps(write)}/s · ${hopFull}. The target's service time is part of its own latency, not of the hop.`,
+  };
+}
+
 export function deriveCanvas(
   doc: ArchitectureDoc,
   index: CatalogIndex,
-  result: EngineResult | null,
+  preview: CanvasPreview,
   regime: Regime,
   highlightedPath: string | null,
 ) {
-  const valid = result?.valid ? result : null;
-  const metrics = valid ? (valid.regimes[regime] ?? valid.regimes.baseline) : null;
-  const costByNode = valid && valid.cost.status === 'AVAILABLE' ? valid.cost.byNode : null;
-  const issues = result ? result.issues : [];
+  const { shown, previous, stale } = preview;
+  const metrics = shown ? regimeOf(shown, regime) : null;
+  const regimeKey = shown && shown.regimes[regime] ? regime : 'baseline';
+  const before = previous?.regimes[regimeKey] ?? null;
+  const costByNode = shown && shown.cost.status === 'AVAILABLE' ? shown.cost.byNode : null;
+  const issues = preview.result ? preview.result.issues : [];
   const nodeIssues = issuesBy(issues, 'nodeId');
   const edgeIssues = issuesBy(issues, 'edgeId');
   const path =
@@ -51,7 +102,13 @@ export function deriveCanvas(
       : undefined;
   const pathNodes = new Set(path?.nodeIds ?? []);
   const pathEdges = new Set(path?.edgeIds ?? []);
-  const breaksAt = valid?.ceilings.breaksAtNodeId;
+  const overlays = pathOverlays(shown, regime);
+  const breaksAt = shown?.ceilings.breaksAtNodeId;
+  const assumedHop = shown?.assumptionsApplied.find((a) => a.key === 'edge.hopLatencyMs');
+  const defaultHop: Hop =
+    assumedHop && typeof assumedHop.value === 'number'
+      ? { ms: assumedHop.value, origin: 'assumed' }
+      : null;
 
   const nodes = new Map<string, ServiceNodeData>();
   for (const spec of doc.nodes) {
@@ -62,6 +119,8 @@ export function deriveCanvas(
     const own = nodeIssues.get(spec.id) ?? [];
     const errors = own.filter((i) => i.severity === 'error');
     const warnings = own.filter((i) => i.severity === 'warning');
+    const was = before?.nodes[spec.id]?.health;
+    const rhoPointer = `/regimes/${regimeKey}/nodes/${spec.id}/rho`;
     nodes.set(spec.id, {
       spec,
       family: variant?.family ?? spec.type,
@@ -76,8 +135,10 @@ export function deriveCanvas(
             }
           : null,
       health: m?.health ?? null,
-      utilisation: bindingUtilisation(m),
-      binding: m?.binding ?? null,
+      ring: ringOf(m),
+      healthText: m ? healthText(m) : null,
+      rhoPointer: shown && rhoPointer in shown.derivations ? rhoPointer : null,
+      unstable: latencyUnstable(m),
       monthlyMicroUsd: costByNode ? (costByNode[spec.id] ?? 0) : null,
       issues: {
         errors: errors.length,
@@ -87,6 +148,11 @@ export function deriveCanvas(
       onPath: pathNodes.has(spec.id),
       dimmed: Boolean(path) && !pathNodes.has(spec.id),
       breaks: breaksAt === spec.id,
+      critical: overlays.critical?.nodeIds.has(spec.id) ?? false,
+      miss: overlays.miss?.nodeIds.has(spec.id) ?? false,
+      worsened: m && was && worsened(was, m.health) ? { from: was, to: m.health } : null,
+      resultKey: shown?.resultHash ?? null,
+      stale: Boolean(m) && stale,
     });
   }
 
@@ -99,8 +165,12 @@ export function deriveCanvas(
       carries: spec.carries,
       readRps: rates ? rates.readRps : null,
       writeRps: rates ? rates.writeRps : null,
+      label: rates ? edgeLabel(rates.readRps, rates.writeRps, hopOf(spec, defaultHop)) : null,
       onPath: pathEdges.has(spec.id),
       dimmed: Boolean(path) && !pathEdges.has(spec.id),
+      critical: overlays.critical?.edgeIds.has(spec.id) ?? false,
+      miss: overlays.miss?.edgeIds.has(spec.id) ?? false,
+      stale: Boolean(rates) && stale,
       problem: problem
         ? problem.hint
           ? `${problem.message} ${problem.hint}`
@@ -108,5 +178,5 @@ export function deriveCanvas(
         : null,
     });
   }
-  return { nodes, edges };
+  return { nodes, edges, overlays };
 }

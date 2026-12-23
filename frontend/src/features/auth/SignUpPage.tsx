@@ -1,8 +1,8 @@
 import { PASSWORD_MIN } from '@systemcraft/domain';
 import { ArrowRight, Check } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { useMe, useMeta, useSignUp } from '@/shared/api/queries';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useInvitationPreview, useMe, useMeta, useSignUp } from '@/shared/api/queries';
 import { Button, Input, Spinner, cn } from '@/shared/ui';
 import { AuthLayout, Field, PasswordInput, describedBy } from './AuthLayout';
 import { FormAlert } from './FormAlert';
@@ -17,18 +17,32 @@ const EMPTY: SignUpFields = {
   accessCode: '',
 };
 
-/** First-run sign-up: name, email and password; the access code only where the server asks for one. */
+/**
+ * First-run sign-up: name, email and password; the access code only where the server asks for one. Through an
+ * invitation link (`?invite=`) the person joins that workspace: no access code, and the email is fixed when
+ * the invitation names one (IAM-FR-04, IAM-07).
+ */
 export function SignUpPage() {
   const me = useMe();
   const meta = useMeta();
   const signUp = useSignUp();
   const navigate = useNavigate();
   const location = useLocation();
+  const [params] = useSearchParams();
+  const invite = params.get('invite');
+  const preview = useInvitationPreview(invite ?? '');
+  const invitation = invite ? preview.data : undefined;
   const [fields, setFields] = useState(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<keyof SignUpFields, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [server, setServer] = useState<FieldErrors>({});
-  const codeRequired = meta.data?.signup.accessCodeRequired ?? false;
+  const codeRequired = !invite && (meta.data?.signup.accessCodeRequired ?? false);
+  const inviteOnly = !invite && (meta.data?.signup.invitationRequired ?? false);
+  const lockedEmail = invitation?.email ?? null;
+
+  useEffect(() => {
+    if (lockedEmail) setFields((f) => ({ ...f, email: lockedEmail }));
+  }, [lockedEmail]);
 
   if (me.data) return <Navigate to={returnTo(location.state)} replace />;
 
@@ -66,10 +80,14 @@ export function SignUpPage() {
         email: fields.email.trim(),
         password: fields.password,
         ...(codeRequired ? { accessCode: fields.accessCode.trim() } : {}),
+        ...(invite ? { invitationToken: invite } : {}),
       },
       {
-        // New accounts land on the home page, where the welcome tour starts.
-        onSuccess: () => void navigate('/', { replace: true }),
+        // New accounts land on the home page, where the welcome tour starts; an invitation may name a project.
+        onSuccess: () =>
+          void navigate(invitation?.projectId ? `/p/${invitation.projectId}` : '/', {
+            replace: true,
+          }),
         onError: (error) => setServer(serverErrors(error)),
       },
     );
@@ -97,6 +115,32 @@ export function SignUpPage() {
     >
       <form onSubmit={submit} noValidate aria-describedby="signup-alert" className="space-y-4">
         <FormAlert id="signup-alert" message={server.form} />
+        {invite && (
+          <p
+            role="note"
+            className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-muted"
+          >
+            {invitation ? (
+              <>
+                You are joining{' '}
+                <span className="font-medium text-text">{invitation.workspaceName}</span> at the
+                invitation of {invitation.inviterName}.
+              </>
+            ) : preview.isError ? (
+              'This invitation link is no longer valid; ask for a new one.'
+            ) : (
+              'Checking your invitation…'
+            )}
+          </p>
+        )}
+        {inviteOnly && (
+          <p
+            role="note"
+            className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-muted"
+          >
+            Sign-up here needs an invitation link from a workspace. Ask a teammate to invite you.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <TextField
             id="signup-firstName"
@@ -125,6 +169,8 @@ export function SignUpPage() {
           autoComplete="email"
           placeholder="you@company.com"
           value={fields.email}
+          readOnly={Boolean(lockedEmail)}
+          hint={lockedEmail ? 'The invitation is for this address.' : undefined}
           error={errorOf('email')}
           onChange={set('email')}
           onBlur={blur('email')}
@@ -181,7 +227,7 @@ export function SignUpPage() {
           variant="primary"
           size="lg"
           className="w-full"
-          disabled={signUp.isPending}
+          disabled={signUp.isPending || inviteOnly || Boolean(invite && preview.isError)}
         >
           {signUp.isPending ? (
             <Spinner />

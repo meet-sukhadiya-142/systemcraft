@@ -1,0 +1,35 @@
+{
+  "user": {
+    "userId": "usr_judgesguest23456",
+    "email": "judges@guest.systemcraft.invalid",
+    "firstName": "Judges",
+    "lastName": "Guest",
+    "createdAt": "2026-12-23T10:00:00.000Z"
+  },
+  "session": {
+    "kind": "guest",
+    "expiresAt": "2026-12-23T22:00:00.000Z"
+  },
+  "onboarding": {
+    "tours": {
+      "home": "not_started",
+      "editor": "not_started"
+    }
+  },
+  "activeWorkspace": {
+    "workspaceId": "wsp_judgesworkspace2",
+    "name": "Judges",
+    "kind": "demo",
+    "createdAt": "2026-12-23T10:00:00.000Z",
+    "role": "editor"
+  },
+  "workspaces": [
+    {
+      "workspaceId": "wsp_judgesworkspace2",
+      "name": "Judges",
+      "kind": "demo",
+      "createdAt": "2026-12-23T10:00:00.000Z",
+      "role": "editor"
+    }
+  ]
+}

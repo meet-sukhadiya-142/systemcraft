@@ -1,25 +1,33 @@
 import type { FastifyInstance } from 'fastify';
 import type { ModuleContext } from '#core/http/context.js';
-import { authRoutes, judgeAccessOpen, signupNeedsAccessCode } from './routes/auth.js';
-import { memberRoutes } from './routes/members.js';
+import { authRoutes, judgeAccessOpen, signupGate } from './routes/auth.js';
+import { workspaceRoutes } from './routes/workspaces.js';
 import { registerSignInCheck } from './sessions.js';
 
 export {
-  type Executor,
-  ownerColumns,
-  ownerMember,
-  ownerMemberOn,
-  ownerUser,
-  ownerUserOn,
+  canOnProject,
+  creatorColumns,
   type ProjectAccess,
   type ProjectAction,
+  projectElsewhere,
   requireProject,
+  requireWorkspace,
+  roleOf,
+  type TenantDb,
+  tenantDb,
+  type WorkspaceAccess,
+  type WorkspaceAction,
 } from './access.js';
-export { judgeAccessOpen, signupNeedsAccessCode };
+export { audit, type AuditInput } from './audit.js';
+export { membershipEvents } from './workspaces.js';
+export { judgeAccessOpen, signupGate };
 
-/** Identity (module 06 core subset): accounts, sessions, onboarding state and per-project sharing. */
+/**
+ * Accounts, workspaces and access (module 06): sessions with an active workspace, the request context every
+ * route reads, workspaces, memberships and roles, invitations, the audit trail and the judges' guest path.
+ */
 export async function identity(app: FastifyInstance, ctx: ModuleContext): Promise<void> {
   await registerSignInCheck(app, ctx);
   await app.register(authRoutes, { ctx });
-  await app.register(memberRoutes, { ctx });
+  await app.register(workspaceRoutes, { ctx });
 }

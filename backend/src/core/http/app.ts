@@ -5,7 +5,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
 import { migrationStatus } from '@systemcraft/db';
-import { registerModules } from '#modules/index.js';
+import { createSettings, registerModules } from '#modules/index.js';
 import { paths } from '../config/paths.js';
 import { newId } from '../ids.js';
 import { registerSecurityHeaders } from '../security/headers.js';
@@ -48,9 +48,11 @@ export const REDACT_PATHS = [
   '*.question',
 ];
 
-export type AppDeps = Omit<ModuleContext, 'readiness' | 'limiters' | 'ai'> & {
+export type AppDeps = Omit<ModuleContext, 'readiness' | 'limiters' | 'ai' | 'settings' | 'jobs'> & {
   /** Default: unverified when live, null when simulated. */
   ai?: AiStatus;
+  /** Module 08: the job runner and pipelines. Default: no runner, no pipelines. */
+  jobs?: ModuleContext['jobs'];
   migrationsFolder?: string;
   webDist?: string;
   logger?: boolean;
@@ -80,7 +82,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.setSerializerCompiler(serializerCompiler);
   // Only JSON bodies are accepted; any other content type is 400 E_BAD_REQUEST.
   app.removeContentTypeParser('text/plain');
-  app.decorateRequest('session', null);
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
   });
@@ -114,8 +115,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   readiness.register('bundles', () => 'ok');
 
+  const settings = createSettings({ env, db, log: () => app.log });
   const ctx: ModuleContext = {
     ...deps,
+    settings,
+    jobs: deps.jobs ?? { runner: false, pipelines: {} },
     ai:
       deps.ai ??
       (env.llm.transport === 'direct'
@@ -129,7 +133,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerOriginCheck(app);
   await app.register(healthRoutes, { ctx });
   await app.register(metaRoutes, { ctx });
-  await registerModules(app, ctx);
+  await registerModules(app, ctx, settings);
   await registerWebApp(app, deps.webDist ?? paths.webDist);
   return app;
 }

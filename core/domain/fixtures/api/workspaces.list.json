@@ -1,0 +1,18 @@
+{
+  "workspaces": [
+    {
+      "workspaceId": "wsp_adaworkspace234a",
+      "name": "Ada's workspace",
+      "kind": "standard",
+      "createdAt": "2026-12-23T10:00:00.000Z",
+      "role": "owner"
+    },
+    {
+      "workspaceId": "wsp_platformteam2345",
+      "name": "Platform team",
+      "kind": "standard",
+      "createdAt": "2026-12-23T10:00:00.000Z",
+      "role": "editor"
+    }
+  ]
+}

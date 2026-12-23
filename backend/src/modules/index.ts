@@ -1,20 +1,33 @@
 import type { FastifyInstance } from 'fastify';
 import type { ModuleContext } from '#core/http/context.js';
+import { admin, type SettingsService } from './admin/index.js';
 import { catalog } from './catalog/index.js';
 import { editor } from './editor/index.js';
+import { createVersionService } from './editor/index.js';
 import { createRunService, engine } from './engine/index.js';
 import { identity } from './identity/index.js';
+import { jobs } from './jobs/index.js';
 
-export { judgeAccessOpen, signupNeedsAccessCode } from './identity/index.js';
+export { createSettings, type SettingsService } from './admin/index.js';
+export { judgeAccessOpen, signupGate } from './identity/index.js';
 
 /**
  * The composition root: every feature module plugs in here, one line each, in request-pipeline order.
- * Identity comes first because its sign-in check guards every later module's routes.
+ * Identity comes first because its sign-in check builds the request context every later route reads; the
+ * settings service (module 07) is created by the kernel and shared, so identity and admin never import
+ * each other.
  */
-export async function registerModules(app: FastifyInstance, ctx: ModuleContext): Promise<void> {
+export async function registerModules(
+  app: FastifyInstance,
+  ctx: ModuleContext,
+  settings: SettingsService,
+): Promise<void> {
   await identity(app, ctx);
+  await admin(app, ctx, settings);
   await catalog(app, ctx);
   const runs = createRunService(ctx);
+  const versions = createVersionService(runs);
   await engine(app, ctx, runs);
-  await editor(app, ctx, runs);
+  await editor(app, ctx, versions);
+  await jobs(app, ctx, { runs, versions });
 }

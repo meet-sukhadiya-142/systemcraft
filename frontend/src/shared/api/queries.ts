@@ -1,30 +1,38 @@
 import type {
+  AcceptInvitationResponse,
   ArchitectureExport,
   CatalogResponse,
+  CreateInvitationRequest,
+  CreateInvitationResponse,
   CreateProjectResponse,
+  EffectiveSettingsResponse,
   ImportResponse,
+  InvitationPreview,
   JudgeSessionRequest,
-  ListMembersResponse,
+  ListAuditResponse,
+  ListInvitationsResponse,
   ListProjectsResponse,
+  ListSessionsResponse,
   ListVersionsResponse,
+  ListWorkspaceMembersResponse,
   LoginRequest,
   Me,
   Meta,
   PreviewBundle,
   ProjectDetail,
+  Role,
   SampleId,
-  ShareRole,
   SignupRequest,
   TourId,
   TourStatus,
   VersionDetail,
+  Workspace,
+  WorkspaceMember,
 } from '@systemcraft/domain';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isApiError } from './client';
 
 // TanStack Query keys and hooks for server state. Editor drafts live in the editor store, never here.
-
-export type ProjectScope = 'mine' | 'shared';
 
 export const keys = {
   me: ['me'] as const,
@@ -33,11 +41,19 @@ export const keys = {
   previewBundle: ['preview-bundle'] as const,
   /** Prefix of every project query, so one invalidation refreshes lists, details and versions. */
   projects: ['projects'] as const,
-  projectList: (scope: ProjectScope) => ['projects', 'list', scope] as const,
+  /** The active workspace's projects (IAM-02): switching workspace removes every project query. */
+  projectList: ['projects', 'list'] as const,
   project: (id: string) => ['projects', id] as const,
-  members: (id: string) => ['projects', id, 'members'] as const,
   versions: (id: string) => ['projects', id, 'versions'] as const,
   version: (id: string) => ['versions', id] as const,
+  /** Prefix of every workspace query (members, invitations, audit, settings). */
+  workspaces: ['workspaces'] as const,
+  members: (workspaceId: string) => ['workspaces', workspaceId, 'members'] as const,
+  invitations: (workspaceId: string) => ['workspaces', workspaceId, 'invitations'] as const,
+  audit: (workspaceId: string) => ['workspaces', workspaceId, 'audit'] as const,
+  settings: (workspaceId: string) => ['workspaces', workspaceId, 'settings'] as const,
+  invitation: (token: string) => ['invitation', token] as const,
+  sessions: ['me', 'sessions'] as const,
 };
 
 /** The signed-in account, or `null` when signed out (401 is an answer here, not an error). */
@@ -64,6 +80,7 @@ function useEnter<Body>(path: string) {
     mutationFn: (body: Body) => api<Me>('POST', path, body),
     onSuccess: (me) => {
       client.removeQueries({ queryKey: keys.projects });
+      client.removeQueries({ queryKey: keys.workspaces });
       client.setQueryData(keys.me, me);
     },
   });
@@ -124,15 +141,15 @@ export const usePreviewBundle = (enabled = true) =>
 
 export const PROJECTS_PAGE_SIZE = 24;
 
-/** Most recently edited first; each page follows the server's keyset cursor. */
-export const useProjects = (scope: ProjectScope = 'mine', enabled = true) =>
+/** The active workspace's projects, most recently edited first; pages follow the server's keyset cursor. */
+export const useProjects = (enabled = true) =>
   useInfiniteQuery({
-    queryKey: keys.projectList(scope),
+    queryKey: keys.projectList,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       api<ListProjectsResponse>(
         'GET',
-        `/api/projects?scope=${scope}&limit=${PROJECTS_PAGE_SIZE}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+        `/api/projects?limit=${PROJECTS_PAGE_SIZE}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
       ),
     getNextPageParam: (last) => last.next,
     enabled,
@@ -203,48 +220,234 @@ export function useRenameProject() {
   });
 }
 
-export const useMembers = (projectId: string, enabled = true) =>
-  useQuery({
-    queryKey: keys.members(projectId),
-    queryFn: () => api<ListMembersResponse>('GET', `/api/projects/${projectId}/members`),
-    enabled,
-  });
+// ── Module 06 workspaces (IAM-07) ──
 
-/** Sharing changes who sees a project, so the lists and the project itself refresh with the members. */
-function useMemberChange<Vars>(request: (vars: Vars) => Promise<unknown>) {
+/**
+ * Switches the session's active workspace (IAM-FR-09). Every project query belonged to the old workspace, so
+ * they are removed rather than refetched into 404s.
+ */
+export function useSwitchWorkspace() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: request,
-    onSuccess: (data, vars) => {
-      const { projectId, userId } = vars as { projectId: string; userId?: string };
-      // Leaving: this account can no longer read the project, so drop its queries instead of
-      // refetching them into 404s.
-      if (userId && userId === client.getQueryData<Me | null>(keys.me)?.user.userId) {
-        client.removeQueries({ queryKey: keys.project(projectId) });
-        void client.invalidateQueries({ queryKey: ['projects', 'list'] });
-        return;
-      }
-      if (data && typeof data === 'object' && 'members' in data)
-        client.setQueryData(keys.members(projectId), data);
-      else void client.invalidateQueries({ queryKey: keys.members(projectId) });
-      void client.invalidateQueries({ queryKey: ['projects', 'list'] });
+    mutationFn: (workspaceId: string) =>
+      api<Me>('PUT', '/api/me/active-workspace', { workspaceId }),
+    onSuccess: (me) => {
+      client.removeQueries({ queryKey: keys.projects });
+      client.setQueryData(keys.me, me);
     },
   });
 }
 
-export const useAddMember = () =>
+/** "Create workspace" asks only for a name; the creator becomes its owner and switches to it. */
+export function useCreateWorkspace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string) => {
+      const workspace = await api<Workspace>('POST', '/api/workspaces', { name });
+      return api<Me>('PUT', '/api/me/active-workspace', { workspaceId: workspace.workspaceId });
+    },
+    onSuccess: (me) => {
+      client.removeQueries({ queryKey: keys.projects });
+      client.setQueryData(keys.me, me);
+    },
+  });
+}
+
+export function useRenameWorkspace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, name }: { workspaceId: string; name: string }) =>
+      api<Workspace>('PATCH', `/api/workspaces/${workspaceId}`, { name }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.me }),
+  });
+}
+
+export const useWorkspaceMembers = (workspaceId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.members(workspaceId),
+    queryFn: () =>
+      api<ListWorkspaceMembersResponse>('GET', `/api/workspaces/${workspaceId}/members`),
+    enabled,
+  });
+
+/** A role change or removal can change what this account may do, so the account refreshes too. */
+function useMemberChange<Vars extends { workspaceId: string }, Result>(
+  request: (vars: Vars) => Promise<Result>,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: request,
+    onSuccess: (_data, vars) => {
+      void client.invalidateQueries({ queryKey: keys.members(vars.workspaceId) });
+      void client.invalidateQueries({ queryKey: keys.audit(vars.workspaceId) });
+      void client.invalidateQueries({ queryKey: keys.me });
+    },
+  });
+}
+
+export const useUpdateWorkspaceMember = () =>
   useMemberChange(
-    ({ projectId, email, role }: { projectId: string; email: string; role: ShareRole }) =>
-      api<ListMembersResponse>('POST', `/api/projects/${projectId}/members`, { email, role }),
+    ({ workspaceId, userId, role }: { workspaceId: string; userId: string; role: Role }) =>
+      api<WorkspaceMember>('PATCH', `/api/workspaces/${workspaceId}/members/${userId}`, { role }),
   );
 
-export const useUpdateMember = () =>
-  useMemberChange(
-    ({ projectId, userId, role }: { projectId: string; userId: string; role: ShareRole }) =>
-      api<ListMembersResponse>('PATCH', `/api/projects/${projectId}/members/${userId}`, { role }),
+export const useRemoveWorkspaceMember = () =>
+  useMemberChange(({ workspaceId, userId }: { workspaceId: string; userId: string }) =>
+    api<void>('DELETE', `/api/workspaces/${workspaceId}/members/${userId}`),
   );
 
-export const useRemoveMember = () =>
-  useMemberChange(({ projectId, userId }: { projectId: string; userId: string }) =>
-    api<void>('DELETE', `/api/projects/${projectId}/members/${userId}`),
-  );
+export const useInvitations = (workspaceId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.invitations(workspaceId),
+    queryFn: () =>
+      api<ListInvitationsResponse>('GET', `/api/workspaces/${workspaceId}/invitations`),
+    enabled,
+  });
+
+/** The link is returned once, by this call: the caller shows it with Copy (there is no email delivery). */
+export function useCreateInvitation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, ...body }: CreateInvitationRequest & { workspaceId: string }) =>
+      api<CreateInvitationResponse>('POST', `/api/workspaces/${workspaceId}/invitations`, body),
+    onSuccess: (_data, { workspaceId }) => {
+      void client.invalidateQueries({ queryKey: keys.invitations(workspaceId) });
+      void client.invalidateQueries({ queryKey: keys.audit(workspaceId) });
+    },
+  });
+}
+
+export function useRevokeInvitation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, invitationId }: { workspaceId: string; invitationId: string }) =>
+      api<void>('DELETE', `/api/workspaces/${workspaceId}/invitations/${invitationId}`),
+    onSuccess: (_data, { workspaceId }) => {
+      void client.invalidateQueries({ queryKey: keys.invitations(workspaceId) });
+      void client.invalidateQueries({ queryKey: keys.audit(workspaceId) });
+    },
+  });
+}
+
+/** Public: what `/invite/:token` shows before anyone signs in. */
+export const useInvitationPreview = (token: string) =>
+  useQuery({
+    queryKey: keys.invitation(token),
+    queryFn: () => api<InvitationPreview>('GET', `/api/invitations/${encodeURIComponent(token)}`),
+    enabled: token.length > 0,
+    retry: false,
+  });
+
+/** Joins the workspace; the server switches this session to it, so the account is refetched. */
+export function useAcceptInvitation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) =>
+      api<AcceptInvitationResponse>('POST', `/api/invitations/${encodeURIComponent(token)}/accept`),
+    onSuccess: async () => {
+      client.removeQueries({ queryKey: keys.projects });
+      await client.invalidateQueries({ queryKey: keys.me });
+    },
+  });
+}
+
+export const useAudit = (workspaceId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.audit(workspaceId),
+    queryFn: () => api<ListAuditResponse>('GET', `/api/workspaces/${workspaceId}/audit?limit=50`),
+    enabled,
+  });
+
+export const useSessions = (enabled = true) =>
+  useQuery({
+    queryKey: keys.sessions,
+    queryFn: () => api<ListSessionsResponse>('GET', '/api/me/sessions'),
+    enabled,
+  });
+
+export function useRevokeSession() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => api<void>('DELETE', `/api/me/sessions/${sessionId}`),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.sessions }),
+  });
+}
+
+/** Module 07 ADM-02: the workspace's effective settings (members read; owners and admins change). */
+export const useWorkspaceSettings = (workspaceId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.settings(workspaceId),
+    queryFn: () => api<EffectiveSettingsResponse>('GET', `/api/workspaces/${workspaceId}/settings`),
+    enabled,
+  });
+
+export function useUpdateWorkspaceSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      workspaceId,
+      patch,
+      reason,
+    }: {
+      workspaceId: string;
+      patch: Record<string, unknown>;
+      reason?: string;
+    }) =>
+      api<EffectiveSettingsResponse>('PATCH', `/api/workspaces/${workspaceId}/settings`, {
+        patch,
+        ...(reason ? { reason } : {}),
+      }),
+    onSuccess: (data, { workspaceId }) => {
+      client.setQueryData(keys.settings(workspaceId), data);
+      void client.invalidateQueries({ queryKey: keys.audit(workspaceId) });
+    },
+  });
+}
+
+// ── Module 05 Results ──
+import type {
+  derivationResponseSchema,
+  referenceResponseSchema,
+  StoredRun,
+} from '@systemcraft/domain';
+
+type Output<T extends { _zod: { output: unknown } }> = T['_zod']['output'];
+export type ReferenceResponse = Output<typeof referenceResponseSchema>;
+export type DerivationResponse = Output<typeof derivationResponseSchema>;
+
+export const resultsKeys = {
+  reference: ['reference'] as const,
+  run: (runId: string) => ['engine-runs', runId] as const,
+  derivation: (runId: string, pointer: string) =>
+    ['engine-runs', runId, 'derivations', pointer] as const,
+};
+
+/** RES-06: every formula, registry entry, the pricing snapshot summary and the assumptions register. */
+export const useReference = () =>
+  useQuery({
+    queryKey: resultsKeys.reference,
+    queryFn: () => api<ReferenceResponse>('GET', '/api/reference'),
+    staleTime: Infinity,
+  });
+
+/** RES-04: a stored run never changes, so it is fetched once. */
+export const useEngineRun = (runId: string | null) =>
+  useQuery({
+    queryKey: resultsKeys.run(runId ?? ''),
+    queryFn: () => api<StoredRun>('GET', `/api/engine/runs/${encodeURIComponent(runId ?? '')}`),
+    enabled: Boolean(runId),
+    staleTime: Infinity,
+  });
+
+/** RES-04: the derivation of one number of a pinned run, by JSON Pointer. */
+export const useRunDerivation = (runId: string | null, pointer: string) =>
+  useQuery({
+    queryKey: resultsKeys.derivation(runId ?? '', pointer),
+    queryFn: () =>
+      api<DerivationResponse>(
+        'GET',
+        `/api/engine/runs/${encodeURIComponent(runId ?? '')}/derivations?pointer=${encodeURIComponent(pointer)}`,
+      ),
+    enabled: Boolean(runId),
+    staleTime: Infinity,
+  });

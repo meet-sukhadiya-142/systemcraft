@@ -1,0 +1,31 @@
+{
+  "jobId": "job_scriptedreview23",
+  "projectId": "prj_checkoutapi23456",
+  "versionId": "ver_versionone234567",
+  "kind": "review",
+  "status": "succeeded",
+  "stage": "render",
+  "progress": {
+    "done": 3,
+    "total": 3
+  },
+  "origin": "fixture",
+  "llmCostMicroUsd": 0,
+  "proposal": null,
+  "result": {
+    "type": "report",
+    "id": "rpt_reportscripted23"
+  },
+  "basisId": null,
+  "requirementRev": 1,
+  "basis": null,
+  "baselineRunId": null,
+  "destinationHeadVersionId": "ver_versionone234567",
+  "attempt": 1,
+  "cancelRequested": false,
+  "tags": ["fixture:unknown"],
+  "error": null,
+  "createdAt": "2026-12-23T10:00:00.000Z",
+  "startedAt": "2026-12-23T10:00:00.000Z",
+  "finishedAt": "2026-12-23T10:00:04.000Z"
+}

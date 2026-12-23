@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
+import { workspaces } from './tenancy.js';
 
 // Module 04 (editor and projects). CONTRACTS §9 is the source of truth; contract check 13 compares them.
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -19,7 +20,11 @@ export const projects = pgTable(
   'projects',
   {
     id: text('id').primaryKey(),
-    accessScope: text('access_scope').notNull(),
+    /** The tenant (IAM-02). Null only for global, read-only templates. */
+    workspaceId: text('workspace_id').references(() => workspaces.id),
+    isTemplate: boolean('is_template').notNull().default(false),
+    /** The account that created the project; a plain ID, so an account change never blocks the project. */
+    createdBy: text('created_by'),
     name: text('name').notNull(),
     headVersionId: text('head_version_id'),
     requirementRev: integer('requirement_rev'),
@@ -27,7 +32,10 @@ export const projects = pgTable(
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check('projects_access_scope', sql`${t.accessScope} IN ('team','judge','sample')`)],
+  (t) => [
+    check('projects_owner', sql`${t.isTemplate} OR ${t.workspaceId} IS NOT NULL`),
+    index('projects_workspace_updated').on(t.workspaceId, t.updatedAt.desc()),
+  ],
 );
 
 export const requirementRevisions = pgTable(

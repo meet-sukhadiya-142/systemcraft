@@ -22,6 +22,14 @@ export const ID_PREFIXES = {
   trace: 'trc',
   user: 'usr',
   session: 'ses',
+  workspace: 'wsp',
+  membership: 'mbr',
+  invitation: 'inv',
+  audit: 'aud',
+  /** A budget-ledger row (reservation, settlement or the T1 opening entry). */
+  ledger: 'led',
+  /** A redacted prompt record behind an LLM span. */
+  prompt: 'prm',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

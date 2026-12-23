@@ -3,6 +3,8 @@
 > **In one line:** lets SystemCraft be run and tuned without code changes. One settings resolver turns code defaults, environment defaults, platform settings and workspace settings into one bounded, audited set of values per request. On top of it sit feature availability, model routing, usage limits and metering, and the platform administrator, who manages workspaces without seeing their content.
 >
 > Area: Platform · Release: Core and extended · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
+>
+> **Status:** the settings registry and resolver (ADM-01, ADM-02) are built; the administration slices (ADM-03 to ADM-08) are not. See [build status](#build-status).
 
 ## 1. Requirements
 
@@ -504,6 +506,19 @@ The admin reset link ([06](./06-accounts-workspaces-and-access.md#acc-02)), the 
   - A history view for each setting, with one-click re-apply of an earlier value.
   - Support access: a time-limited membership that a workspace owner grants to a platform administrator, audited and visible to every member.
 - **Done when.** An earlier value can be re-applied from the history, and a support membership expires on its own.
+
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built (core release, as [P-07-01](#proposals-for-review) proposes):** [ADM-01](#adm-01) for the settings registry and [ADM-02](#adm-02). **Not built:** [ADM-03](#adm-03) to [ADM-08](#adm-08) (extended release, D-34), and the ADM-01 types that only they use (`PlatformRole`, `WorkspaceStatus`, `UsageMetric`, `UsageLine`, the admin routes).
+
+- **Registry** (`core/domain/src/schemas/settings.ts`): `auth.signup`, `auth.sessionHours`, `auth.passwordMinLength`, `limits.apiPerUserPerMin` (env default `RATE_LIMIT_API_PER_MIN`), `limits.aiJobsPerUserPer10Min` (`RATE_LIMIT_AI_JOBS`), `limits.aiJobsPerWorkspacePer10Min`, `jobs.<kind>.maxDurationSec` for the six job kinds, `ai.routes` (`LLM_MODEL_ROUTES`, never shown to workspaces) and the workspace key `workspace.defaultInviteRole`. Each has a schema, a code default, bounds, its tier and the module that reads it. The pure `resolveSettings` applies the precedence workspace → platform → environment → code and clamps every value to its code bounds; the environment may narrow a bound but never widen it (open sign-up only where `APP_ENV=local`). Property tests: `settings.test.ts`.
+- **Store and resolver** (`backend/src/modules/admin/settings.ts`): `platform_settings` and `workspace_settings` (under row-level security) from migration `0002_tenancy`; a 30 s cache per workspace, invalidated at once by `NOTIFY settings_changed` from any process, with the last good value kept for up to 5 minutes if the tables are unreachable (then the code and environment defaults). Writes validate the schema, tier and bounds (`422 E_SETTING_INVALID`), record an `audit_events` row with the old and new values, the actor and the reason, and notify. `req.ctx.config` carries the effective values of the request's workspace; each job pins its workspace's values in `jobs.config` at creation, so a later change never reaches a running job (module 08 reads the attempt deadlines from it). Tests: `backend/src/modules/admin/settings.test.ts`.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **One workspace route and one screen section ship early.** `GET /api/workspaces/:id/settings` (any member; only the keys a workspace may see, with their source and bounds) and `PATCH /api/workspaces/:id/settings` `{ patch, reason? }` (owners and admins) serve `workspace.defaultInviteRole`, shown as **Settings** on `/settings/workspace` ([06 IAM-07](./06-accounts-workspaces-and-access.md#iam-07)). Platform values have a service-level writer only; there is no platform route or admin console. | Without a route the one workspace key could not be used; every platform write stays with ADM-03 and ADM-07 |
+| D2 | **Settings come first in the request pipeline.** The kernel builds the settings service and hands it to the identity module, which resolves `req.ctx.config` in its sign-in hook; public routes (sign-up) read the platform values. | Keeps modules 06 and 07 free of an import cycle |
 
 ## 4. Testing
 

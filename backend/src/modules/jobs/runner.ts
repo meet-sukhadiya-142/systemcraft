@@ -1,0 +1,328 @@
+import { schema, type Tx, withSystem, withTenant } from '@systemcraft/db';
+import {
+  AppError,
+  architectureDocSchema,
+  type EngineInput,
+  engineInputSchema,
+  hashCanonical,
+  type JobContext,
+  jobInputSchema,
+  jobKindSchema,
+  type JobOutcome,
+  type PolicyContext,
+} from '@systemcraft/domain';
+import { and, eq, lt, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { requirementAt } from '#modules/editor/index.js';
+import { allowanceSchema, checkpointSchema } from './checkpoint.js';
+import type { JobsCore } from './core.js';
+import { buildDeps } from './deps.js';
+import { isReplay, KINDS } from './kinds.js';
+import type { Claimed, Own } from './types.js';
+import {
+  type AttemptRef,
+  type Final,
+  finaliseLocked,
+  StaleAttempt,
+  withOwnership,
+} from './ownership.js';
+import { runReplay } from './replay.js';
+import { traceIdOf } from './tracing/span.js';
+
+const { engineRuns, jobs, projects, proposals } = schema;
+
+// Module 08 §2.3 "Claim", "Lease", "Deadlines in the pipeline", "Cancel" and "Outcome": one attempt of one
+// job on this process. The claim is an idempotent UPDATE; every later write is fenced by withOwnership.
+
+const interval = (seconds: number) => sql`make_interval(secs => ${seconds})`;
+
+export type { Claimed };
+
+const configDurationSchema = z.number().int().min(1);
+
+/** The pinned attempt deadline of a job, from its settings snapshot (module 07 `jobs.<kind>.maxDurationSec`). */
+function durationOf(kindValue: string, config: unknown): number {
+  const kind = jobKindSchema.parse(kindValue);
+  const key = KINDS[kind].durationKey;
+  const pinned = z.record(z.string(), z.unknown()).safeParse(config);
+  const value = pinned.success && Object.hasOwn(pinned.data, key) ? pinned.data[key] : undefined;
+  const parsed = configDurationSchema.safeParse(value);
+  return parsed.success ? parsed.data : kind === 'alternatives' ? 10 : 60;
+}
+
+/** Starts an attempt, or returns null (already running, finished, cancelled or out of attempts). */
+export async function claim(core: JobsCore, jobId: string): Promise<Claimed | null> {
+  return withSystem(core.db, async (tx) => {
+    const [job] = await tx
+      .select({ kind: jobs.kind, config: jobs.config })
+      .from(jobs)
+      .where(eq(jobs.id, jobId));
+    if (!job) return null;
+    const kindSec = durationOf(job.kind, job.config);
+    const leaseSec = core.timings.leaseSec;
+    const infinity = sql`'infinity'::timestamptz`;
+    const [row] = await tx
+      .update(jobs)
+      .set({
+        status: 'running',
+        attempt: sql`${jobs.attempt} + 1`,
+        leaseOwner: core.owner,
+        leaseExpiresAt: sql`least(now() + ${interval(leaseSec)}, now() + ${interval(kindSec)}, coalesce(${jobs.jobDeadline}, ${infinity}))`,
+        attemptDeadline: sql`least(now() + ${interval(kindSec)}, coalesce(${jobs.jobDeadline}, ${infinity}))`,
+        jobDeadline: sql`coalesce(${jobs.jobDeadline}, now() + ${interval(2 * kindSec + leaseSec)})`,
+        startedAt: sql`coalesce(${jobs.startedAt}, now())`,
+      })
+      .where(and(eq(jobs.id, jobId), eq(jobs.status, 'queued'), lt(jobs.attempt, 2)))
+      .returning();
+    if (!row) return null;
+    const [project] = await tx
+      .select({ workspaceId: projects.workspaceId })
+      .from(projects)
+      .where(eq(projects.id, row.projectId));
+    if (!project?.workspaceId) return null;
+    return { ...row, workspaceId: project.workspaceId, input: jobInputSchema.parse(row.input) };
+  });
+}
+
+/** Stops the attempt: `stale` and `deadline` are hard stops; `cancelled` lets an in-flight call finish. */
+type StopReason = 'stale' | 'deadline' | 'cancelled';
+
+export interface RunningAttempt {
+  ref: AttemptRef;
+  attemptDeadline: Date;
+  stop(reason: StopReason): void;
+}
+
+async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Promise<JobContext> {
+  return withTenant(core.db, job.workspaceId, async (tx: Tx) => {
+    const requirement = await requirementAt(tx, job.projectId, job.requirementRev);
+    let proposal: JobContext['proposal'] = null;
+    let policy: PolicyContext = {};
+    if (job.proposalId) {
+      const [p] = await tx.select().from(proposals).where(eq(proposals.id, job.proposalId));
+      if (!p) throw new AppError('E_NOT_FOUND', 'The pinned proposal no longer exists.');
+      const stored = z.record(z.string(), z.unknown()).parse(p.policy);
+      // A job naming a proposal runs under its stored policy, never a rebuilt one (errata 2026-12-19).
+      if (hashCanonical(stored) !== p.policyDigest) {
+        throw new AppError('E_PROOF_STALE', "The proposal's policy no longer matches its digest.");
+      }
+      policy = stored;
+      proposal = {
+        proposalId: p.id,
+        doc: architectureDocSchema.parse(p.doc),
+        inputHash: p.inputHash,
+        runId: p.runId,
+        policyDigest: p.policyDigest,
+      };
+    }
+    let baseline: JobContext['baseline'] = null;
+    if (job.baselineRunId) {
+      const [run] = await tx
+        .select({ input: engineRuns.input, inputHash: engineRuns.inputHash })
+        .from(engineRuns)
+        .where(eq(engineRuns.id, job.baselineRunId));
+      if (run) {
+        const input: EngineInput = engineInputSchema.parse(run.input);
+        baseline = {
+          input,
+          inputHash: run.inputHash,
+          runId: job.baselineRunId,
+          source: job.proposalId ? 'proposal' : 'basis',
+        };
+      }
+    }
+    const input = job.input;
+    return {
+      jobId: job.id,
+      projectId: job.projectId,
+      workspaceId: job.workspaceId,
+      kind: input.kind,
+      input,
+      tags: job.tags,
+      baseVersionId: job.versionId,
+      basis: 'basis' in input && input.basis ? input.basis : null,
+      requirementRev: job.requirementRev,
+      requirement,
+      policy,
+      proposal,
+      baseline,
+      destinationHeadVersionId: job.destinationHeadId,
+      attempt: job.attempt,
+      attemptDeadline: (job.attemptDeadline ?? new Date()).toISOString(),
+      jobDeadline: (job.jobDeadline ?? new Date()).toISOString(),
+      remaining: allowanceSchema.parse(job.remaining),
+      checkpoint: checkpointSchema.parse(job.checkpoint),
+      config: z.record(z.string(), z.unknown()).parse(job.config),
+      signal,
+    };
+  });
+}
+
+const outcomeToFinal = (outcome: JobOutcome): Final => ({
+  status: outcome.status,
+  result: outcome.result,
+  ...(outcome.search ? { search: outcome.search } : {}),
+  error: outcome.error ?? null,
+});
+
+/** Runs one claimed attempt to its end; registers it in `active` while it runs. */
+export async function runAttempt(
+  core: JobsCore,
+  job: Claimed,
+  active: Map<string, RunningAttempt>,
+): Promise<void> {
+  const ref: AttemptRef = {
+    jobId: job.id,
+    projectId: job.projectId,
+    workspaceId: job.workspaceId,
+    attempt: job.attempt,
+    owner: core.owner,
+  };
+  const hard = new AbortController();
+  const soft = new AbortController();
+  let reason: StopReason | null = null;
+  const stop = (why: StopReason) => {
+    reason ??= why;
+    soft.abort(why);
+    if (why !== 'cancelled') hard.abort(why);
+  };
+  const own: Own = async (fn) => {
+    try {
+      return await withOwnership(core, ref, async (owned) => {
+        if (owned.cancelRequested) stop('cancelled');
+        return fn(owned);
+      });
+    } catch (error) {
+      if (error instanceof StaleAttempt) stop('stale');
+      throw error;
+    }
+  };
+  const attemptDeadline = job.attemptDeadline ?? new Date();
+  active.set(job.id, { ref, attemptDeadline, stop });
+
+  const renew = setInterval(() => {
+    void own(({ tx }) =>
+      tx
+        .update(jobs)
+        .set({
+          leaseExpiresAt: sql`least(now() + ${interval(core.timings.leaseSec)}, ${jobs.attemptDeadline})`,
+        })
+        .where(eq(jobs.id, job.id)),
+    ).catch(() => undefined);
+  }, core.timings.leaseRenewSec * 1000);
+  renew.unref();
+  // JOBS_DEADLINE_MARGIN_SEC before the deadline the pipeline's signal asks it to wrap up (an Architect search
+  // persists its frontier and returns INCOMPLETE); its writes stay open until the deadline itself.
+  const wrapUp = setTimeout(
+    () => soft.abort('deadline'),
+    Math.max(0, attemptDeadline.getTime() - core.timings.deadlineMarginSec * 1000 - Date.now()),
+  );
+  wrapUp.unref();
+  const deadline = setTimeout(
+    () => stop('deadline'),
+    Math.max(0, attemptDeadline.getTime() - Date.now()),
+  );
+  deadline.unref();
+
+  const finalise = (final: Final) =>
+    own(async (owned) => {
+      await finaliseLocked(owned.tx, owned.append, job.id, final);
+    });
+
+  let stageSpan: { end(status: 'ok' | 'error'): Promise<void> } | null = null;
+  try {
+    if (isReplay(job.input)) {
+      await runReplay(core, job, own);
+      return;
+    }
+    const pipeline = core.ctx.jobs.pipelines[job.input.kind];
+    if (!pipeline) {
+      await finalise({
+        status: 'failed',
+        result: null,
+        error: { code: 'E_UNAVAILABLE', message: `No ${job.input.kind} pipeline is registered.` },
+      });
+      return;
+    }
+    const context = await contextOf(core, job, soft.signal);
+    const deps = buildDeps(
+      { ...core, bundles: core.ctx.bundles.catalog.bundles },
+      {
+        jobId: job.id,
+        projectId: job.projectId,
+        workspaceId: job.workspaceId,
+        kind: job.kind,
+        attempt: job.attempt,
+        traceId: traceIdOf(job.id),
+        tags: job.tags,
+        versionId: job.versionId,
+        requirementRev: job.requirementRev,
+        basisId: job.basisId,
+        clientRev: job.clientRev,
+        baseVersionId: job.versionId,
+        baselineRunId: job.baselineRunId,
+        destinationHeadId: job.destinationHeadId,
+        proposalId: job.proposalId,
+      },
+      own,
+      hard.signal,
+      () => reason === 'stale',
+    );
+    stageSpan = await deps.span.start('job', `${job.kind} attempt ${job.attempt}`, {
+      kind: job.kind,
+    });
+
+    const run = pipeline(context, deps);
+    let outcome: JobOutcome | null = null;
+    // Each yielded event is a step boundary: it is appended under ownership, then cancel is honoured.
+    while (reason !== 'cancelled') {
+      const step = await run.next();
+      if (step.done) {
+        outcome = step.value;
+        break;
+      }
+      const event = step.value;
+      await own((owned) => owned.append(event.type, event.data));
+    }
+    if (!outcome) {
+      await run.return({ status: 'failed', result: null }).catch(() => undefined);
+      await stageSpan.end('ok');
+      await finalise({ status: 'cancelled', result: null, error: null });
+      return;
+    }
+    await stageSpan.end(outcome.status === 'failed' ? 'error' : 'ok');
+    await finalise(outcomeToFinal(outcome));
+  } catch (error) {
+    if (reason === 'stale' || error instanceof StaleAttempt) {
+      core.log().info({ jobId: job.id, attempt: job.attempt }, 'job attempt lost its lease');
+      return;
+    }
+    if (reason === 'cancelled') {
+      await stageSpan?.end('ok').catch(() => undefined);
+      await finalise({ status: 'cancelled', result: null, error: null }).catch(() => undefined);
+      return;
+    }
+    const known = error instanceof AppError;
+    core.log().warn(
+      {
+        jobId: job.id,
+        attempt: job.attempt,
+        error: error instanceof Error ? error.message : 'unknown',
+      },
+      'job attempt failed',
+    );
+    await stageSpan?.end('error').catch(() => undefined);
+    await finalise({
+      status: 'failed',
+      result: null,
+      error: known
+        ? { code: error.code, message: error.message }
+        : { code: 'E_INTERNAL', message: 'The job failed unexpectedly.' },
+    }).catch(() => undefined);
+  } finally {
+    clearInterval(renew);
+    clearTimeout(wrapUp);
+    clearTimeout(deadline);
+    active.delete(job.id);
+  }
+}

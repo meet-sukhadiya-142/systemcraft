@@ -1,0 +1,10 @@
+{
+  "type": "stage",
+  "seq": 8,
+  "data": {
+    "stage": "render",
+    "label": "Writing the answer",
+    "index": 3,
+    "total": 3
+  }
+}

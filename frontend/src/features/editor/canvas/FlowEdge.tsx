@@ -1,31 +1,28 @@
 import { BaseEdge, EdgeLabelRenderer, type EdgeProps, getBezierPath } from '@xyflow/react';
 import { memo } from 'react';
-import { rps } from '@/shared/format';
 import { cn } from '@/shared/ui';
-import type { FlowEdgeType } from './types';
+import type { FlowEdgeData, FlowEdgeType } from './types';
 
 /** Stroke width grows with log₁₀(1 + RPS), so a 10× busier edge is visibly but not absurdly thicker. */
 export const edgeWidth = (total: number | null) =>
   total === null ? 1.5 : Math.min(6, 1.25 + Math.log10(1 + Math.max(0, total)) * 0.9);
 
-function rateLabel(
-  read: number | null,
-  write: number | null,
-): { short: string; full: string } | null {
-  if (read === null || write === null) return null;
-  if (read === 0 && write === 0) return { short: 'idle', full: 'No traffic' };
-  if (write === 0) return { short: `Read · ${rps(read)}/s`, full: `Read ${rps(read)}/s` };
-  if (read === 0) return { short: `Write · ${rps(write)}/s`, full: `Write ${rps(write)}/s` };
-  return {
-    short: `${rps(read + write)}/s`,
-    full: `Read ${rps(read)}/s · Write ${rps(write)}/s`,
-  };
-}
-
 // 10 px monospace is about 6.1 px a character, plus padding and a little air at each end.
 const labelFits = (text: string, length: number) => length >= text.length * 6.1 + 28;
 
-/** A connection (EDT-03): sync solid, async dashed and flowing, thickness by traffic, label by rate. */
+/** Problems first, then selection, then the focused path, then the engine's path overlays. */
+export function edgeColour(data: FlowEdgeData | undefined, selected: boolean | undefined) {
+  if (data?.problem) return 'var(--critical)';
+  if (selected) return 'var(--accent)';
+  if (data?.onPath || data?.critical) return 'var(--warning)';
+  if (data?.miss) return 'var(--info)';
+  return 'var(--line-strong)';
+}
+
+/**
+ * A connection (EDT-03, RES-02): sync solid, async dashed and flowing, thickness by the displayed regime's
+ * traffic, and a compact label with the operation, its rate and the hop delay.
+ */
 export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
   const {
     id,
@@ -49,24 +46,16 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
   });
   const total =
     data && data.readRps !== null && data.writeRps !== null ? data.readRps + data.writeRps : null;
-  const rate = data ? rateLabel(data.readRps, data.writeRps) : null;
-  const text = data?.problem
-    ? '⚠ not allowed'
-    : rate
-      ? `${rate.short}${data?.mode === 'async' ? ' async' : ''}`
-      : null;
+  const text = data?.problem ? '⚠ not allowed' : (data?.label?.short ?? null);
   const showLabel =
     text !== null &&
     (selected ||
       Boolean(data?.problem) ||
-      labelFits(text, Math.hypot(targetX - sourceX, targetY - sourceY)));
-  const color = data?.problem
-    ? 'var(--critical)'
-    : selected
-      ? 'var(--accent)'
-      : data?.onPath
-        ? 'var(--warning)'
-        : 'var(--line-strong)';
+      labelFits(
+        `${text}${data?.mode === 'async' ? ' async' : ''}`,
+        Math.hypot(targetX - sourceX, targetY - sourceY),
+      ));
+  const overlay = data?.critical || data?.miss;
 
   return (
     <>
@@ -76,10 +65,10 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
         markerEnd={markerEnd}
         className={cn(data?.mode === 'async' && 'edge-async')}
         style={{
-          stroke: color,
-          strokeWidth: edgeWidth(total) + (selected ? 0.75 : 0),
+          stroke: edgeColour(data, selected),
+          strokeWidth: edgeWidth(total) + (selected ? 0.75 : 0) + (overlay ? 0.5 : 0),
           strokeDasharray: data?.mode === 'async' ? '6 5' : undefined,
-          opacity: data?.dimmed ? 0.35 : 1,
+          opacity: data?.dimmed ? 0.35 : data?.stale ? 0.6 : 1,
           transition: 'stroke 150ms, opacity 150ms',
         }}
         interactionWidth={18}
@@ -94,12 +83,12 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
                 : selected
                   ? 'border-accent/50 bg-surface text-text'
                   : 'border-line bg-surface/95 text-muted',
-              data?.dimmed && 'opacity-40',
+              (data?.dimmed || data?.stale) && 'opacity-40',
             )}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
-            title={data?.problem ?? rate?.full}
+            title={data?.problem ?? data?.label?.full}
           >
-            {data?.problem ? '⚠ not allowed' : rate?.short}
+            {text}
             {data?.mode === 'async' && !data.problem && (
               <span className="ml-1 text-elastic">async</span>
             )}

@@ -5,6 +5,7 @@ export const VERSION = '0.0.0';
 export * from './canonical.js';
 export * from './errors.js';
 export * from './ids.js';
+export * from './pipeline.js';
 export * from './pointer.js';
 export * from './text.js';
 export * from './schemas/index.js';

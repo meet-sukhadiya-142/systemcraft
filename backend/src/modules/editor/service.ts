@@ -1,5 +1,6 @@
-import { type Database, schema } from '@systemcraft/db';
+import { type Executor, schema } from '@systemcraft/db';
 import {
+  type AiVersionOrigin,
   AppError,
   type ArchitectureDoc,
   hashCanonical,
@@ -10,14 +11,17 @@ import {
   type VersionState,
 } from '@systemcraft/domain';
 import { and, eq } from 'drizzle-orm';
+import type { RequestContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
-import type { Executor, RunService } from '#modules/engine/index.js';
+import type { RunService } from '#modules/engine/index.js';
+import type { TenantDb } from '#modules/identity/index.js';
 
-const { engineRuns, graphVersions, projectMembers, projects } = schema;
+const { engineRuns, graphVersions, projects } = schema;
 
 // Module 04 version saves (CONTRACTS §5.5, flow F2): validation, canonicalisation and evaluation (or the
 // canonical-run lookup) run first and outside any lock; then one transaction locks the project row, checks
-// parent = head, stores the run, inserts the version and moves the head.
+// parent = head, stores the run, inserts the version and moves the head. Every database step runs in the
+// request's tenant transaction (module 06 IAM-06); the evaluation runs between them.
 
 export type Evaluated =
   | { state: 'invalid'; docHash: string; issues: Issue[] }
@@ -59,7 +63,7 @@ export const runJoin = and(
 
 export function createVersionService(runs: RunService) {
   async function evaluateDoc(
-    db: Database,
+    tenant: TenantDb,
     projectId: string | null,
     doc: ArchitectureDoc,
   ): Promise<Evaluated> {
@@ -68,7 +72,7 @@ export function createVersionService(runs: RunService) {
     const issues = runs.validate(input);
     if (issues.some((i) => i.severity === 'error')) return { state: 'invalid', docHash, issues };
     const inputHash = runs.inputHash(input);
-    if (projectId && (await runs.find(db, projectId, inputHash)))
+    if (projectId && (await tenant((tx) => runs.find(tx, projectId, inputHash))))
       return { state: 'verified', docHash, issues, inputHash };
     try {
       const out = await runs.compute(input);
@@ -99,7 +103,16 @@ export function createVersionService(runs: RunService) {
     doc: ArchitectureDoc,
     inputOrigins: InputOrigins,
     evaluated: Evaluated,
-    meta: { origin: 'user' | 'import'; changeSummary?: string; clientRev?: number; now: Date },
+    meta: {
+      /** AI origins come from an applied proposal (CONTRACTS §5.8 apply rule 4). */
+      origin: 'user' | 'import' | AiVersionOrigin;
+      jobId?: string;
+      changeSummary?: string;
+      clientRev?: number;
+      now: Date;
+      /** The project's requirement revision when the version is created (CONTRACTS §5.5). */
+      requirementRev: number | null;
+    },
   ): Promise<SavedVersion> {
     let run: { runId: string; resultHash: string } | undefined;
     if (evaluated.state === 'verified') {
@@ -119,7 +132,9 @@ export function createVersionService(runs: RunService) {
       inputHash,
       runId: run?.runId ?? null,
       inputOrigins,
+      requirementRev: meta.requirementRev,
       origin: meta.origin,
+      jobId: meta.jobId ?? null,
       changeSummary: meta.changeSummary ?? null,
       createdAt: meta.now,
     });
@@ -158,35 +173,39 @@ export function createVersionService(runs: RunService) {
     evaluateDoc,
     insertVersion,
 
+    /** A new project in the caller's active workspace, created by them, with its first version. */
     async createProject(
-      db: Database,
-      owner: { userId: string; scope: 'team' | 'judge' },
+      tenant: TenantDb,
+      ctx: RequestContext,
       name: string,
       doc: ArchitectureDoc,
       inputOrigins: InputOrigins,
       origin: 'user' | 'import',
       evaluatedDoc?: Evaluated,
     ) {
-      const { userId: ownerId, scope: accessScope } = owner;
-      const evaluated = evaluatedDoc ?? (await evaluateDoc(db, null, doc));
+      const evaluated = evaluatedDoc ?? (await evaluateDoc(tenant, null, doc));
       const now = new Date();
       const projectId = newId('prj');
-      return db.transaction(async (tx) => {
-        await tx
-          .insert(projects)
-          .values({ id: projectId, accessScope, name, createdAt: now, updatedAt: now });
-        await tx
-          .insert(projectMembers)
-          .values({ projectId, userId: ownerId, role: 'owner', addedBy: ownerId, createdAt: now });
+      const workspaceId = ctx.workspace.id;
+      return tenant(async (tx) => {
+        await tx.insert(projects).values({
+          id: projectId,
+          workspaceId,
+          createdBy: ctx.actor.userId,
+          name,
+          createdAt: now,
+          updatedAt: now,
+        });
         const version = await insertVersion(tx, projectId, null, doc, inputOrigins, evaluated, {
           origin,
           now,
+          requirementRev: null,
         });
         return {
           project: {
             projectId,
             name,
-            accessScope,
+            workspaceId,
             headVersionId: version.versionId,
             createdAt: now.toISOString(),
           },
@@ -196,7 +215,7 @@ export function createVersionService(runs: RunService) {
     },
 
     async saveVersion(
-      db: Database,
+      tenant: TenantDb,
       projectId: string,
       body: {
         parentId: string | null;
@@ -206,10 +225,10 @@ export function createVersionService(runs: RunService) {
         changeSummary?: string;
       },
     ): Promise<SavedVersion> {
-      const evaluated = await evaluateDoc(db, projectId, body.doc);
-      return db.transaction(async (tx) => {
+      const evaluated = await evaluateDoc(tenant, projectId, body.doc);
+      return tenant(async (tx) => {
         const [project] = await tx
-          .select({ head: projects.headVersionId })
+          .select({ head: projects.headVersionId, requirementRev: projects.requirementRev })
           .from(projects)
           .where(eq(projects.id, projectId))
           .for('update');
@@ -228,21 +247,22 @@ export function createVersionService(runs: RunService) {
           changeSummary: body.changeSummary,
           clientRev: body.clientRev,
           now: new Date(),
+          requirementRev: project.requirementRev,
         });
       });
     },
 
     /** Adds an evaluated import as the new head of an existing project (CONTRACTS §5.11). */
     async appendImport(
-      db: Database,
+      tenant: TenantDb,
       projectId: string,
       doc: ArchitectureDoc,
       inputOrigins: InputOrigins,
       evaluated: Evaluated,
     ): Promise<SavedVersion> {
-      return db.transaction(async (tx) => {
+      return tenant(async (tx) => {
         const [project] = await tx
-          .select({ head: projects.headVersionId })
+          .select({ head: projects.headVersionId, requirementRev: projects.requirementRev })
           .from(projects)
           .where(eq(projects.id, projectId))
           .for('update');
@@ -251,8 +271,11 @@ export function createVersionService(runs: RunService) {
           origin: 'import',
           changeSummary: 'Imported from a file',
           now: new Date(),
+          requirementRev: project.requirementRev,
         });
       });
     },
   };
 }
+
+export type VersionService = ReturnType<typeof createVersionService>;

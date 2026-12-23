@@ -1,7 +1,16 @@
 import type { z } from 'zod';
 import { errorEnvelopeSchema, healthzSchema, metaSchema, readyzSchema } from './platform.js';
 import {
+  acceptInvitationResponseSchema,
+  createInvitationRequestSchema,
+  createInvitationResponseSchema,
+  invitationPreviewSchema,
   judgeSessionRequestSchema,
+  listAuditResponseSchema,
+  listInvitationsResponseSchema,
+  listSessionsResponseSchema,
+  listWorkspaceMembersResponseSchema,
+  listWorkspacesResponseSchema,
   loginRequestSchema,
   meSchema,
   signupRequestSchema,
@@ -14,8 +23,23 @@ import {
   engineRunRequestSchema,
   engineRunResponseSchema,
   listProjectsResponseSchema,
+  previewBundleSchema,
+  projectDetailSchema,
   saveVersionRequestSchema,
 } from './routes.js';
+import { confirmedRequirementSchema } from './ai.js';
+import {
+  budgetSummarySchema,
+  createJobRequestSchema,
+  createJobResponseSchema,
+  jobEventSchema,
+  jobSchema,
+  listRecordingsResponseSchema,
+  projectTracesResponseSchema,
+  promptRecordResponseSchema,
+  traceResponseSchema,
+} from './jobs.js';
+import { effectiveSettingsResponseSchema } from './settings.js';
 
 export * from './platform.js';
 export * from './graph.js';
@@ -23,6 +47,9 @@ export * from './catalog.js';
 export * from './engine.js';
 export * from './routes.js';
 export * from './identity.js';
+export * from './ai.js';
+export * from './jobs.js';
+export * from './settings.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -45,7 +72,32 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'project-create-request': createProjectRequestSchema,
   'project-create-response': createProjectResponseSchema,
   'project-list': listProjectsResponseSchema,
+  'project-detail': projectDetailSchema,
   'version-save-request': saveVersionRequestSchema,
   'engine-run-request': engineRunRequestSchema,
   'engine-run-response': engineRunResponseSchema,
+  'preview-bundle': previewBundleSchema,
+  // 06 Accounts (IAM-01)
+  workspaces: listWorkspacesResponseSchema,
+  'workspace-members': listWorkspaceMembersResponseSchema,
+  'invitation-create-request': createInvitationRequestSchema,
+  'invitation-create-response': createInvitationResponseSchema,
+  invitations: listInvitationsResponseSchema,
+  'invitation-preview': invitationPreviewSchema,
+  'invitation-accept-response': acceptInvitationResponseSchema,
+  audit: listAuditResponseSchema,
+  sessions: listSessionsResponseSchema,
+  // 07 Settings (ADM-01)
+  settings: effectiveSettingsResponseSchema,
+  // 08 Jobs
+  requirement: confirmedRequirementSchema,
+  'job-create-request': createJobRequestSchema,
+  'job-create-response': createJobResponseSchema,
+  job: jobSchema,
+  'job-event': jobEventSchema,
+  budget: budgetSummarySchema,
+  trace: traceResponseSchema,
+  'project-traces': projectTracesResponseSchema,
+  prompt: promptRecordResponseSchema,
+  recordings: listRecordingsResponseSchema,
 };

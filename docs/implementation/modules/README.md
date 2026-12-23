@@ -136,7 +136,7 @@ Only through these seams. Each has a committed fixture, so a consumer starts imm
 | `core/engine/`, `tests/e2e/cross-runtime.spec.ts`, `backend/src/modules/engine/`, `database/src/schema/engine.ts` | 03 Engine |
 | `frontend/` by default, with `frontend/src/app/` and `frontend/src/shared/`; `frontend/src/features/editor/`, `backend/src/modules/editor/`, `database/src/schema/editor.ts`; `tests/e2e/` by default | 04 Editor |
 | `frontend/src/workers/`, `frontend/src/features/results/` | 05 Results |
-| `backend/src/modules/identity/`, `backend/src/modules/accounts/`, `database/src/tenant.ts`, `database/src/schema/identity.ts`, `database/src/schema/accounts.ts`, `backend/test/isolation/`, `frontend/src/features/identity/`, `frontend/src/features/accounts/` | 06 Accounts |
+| `backend/src/modules/identity/`, `backend/src/modules/accounts/`, `database/src/tenant.ts`, `database/src/schema/identity.ts`, `database/src/schema/tenancy.ts` (the `workspaces` table, split out so `editor.ts` and `identity.ts` can both reference it), `database/src/schema/accounts.ts`, `backend/test/isolation/`, `frontend/src/features/identity/`, `frontend/src/features/accounts/`, `frontend/src/features/auth/` | 06 Accounts |
 | `backend/src/modules/admin/`, `frontend/src/features/admin/`, `database/src/schema/admin.ts`, `tools/admin/` | 07 Settings |
 | `backend/src/modules/jobs/`, `database/src/schema/jobs.ts`, `frontend/src/features/jobs/` | 08 Jobs |
 | `ai/llm/` (including `ai/llm/src/limiter/` and `ai/llm/src/credentials/`), `ai/fixtures/`, `tools/probe/`, `backend/src/modules/ai-provider/`, `frontend/src/features/ai-provider/`, `database/src/schema/ai-provider.ts` | 09 AI gateway |

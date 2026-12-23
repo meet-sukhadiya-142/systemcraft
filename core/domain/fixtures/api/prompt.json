@@ -1,0 +1,16 @@
+{
+  "promptVersion": "review@v1",
+  "promptHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "redactedMessages": [
+    {
+      "role": "system",
+      "text": "You review architecture findings. Cite only the issued facts."
+    },
+    {
+      "role": "user",
+      "text": "Review the design of project Checkout API."
+    }
+  ],
+  "retrievalManifest": null,
+  "expiresAt": "2026-12-30T10:00:00.000Z"
+}

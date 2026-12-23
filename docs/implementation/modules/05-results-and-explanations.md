@@ -3,6 +3,8 @@
 > **In one line:** how the engine's numbers reach the user. A background browser thread (the preview worker) recalculates instantly as you edit. The results appear as health rings on components, the highlighted slowest path, a cost table with price links, a latency breakdown per hop, a peak-traffic and backlog chart, an "Explain this number" side panel, and a reference page of every formula and source. **This module never calculates anything itself**: it only shows what the engine returned.
 >
 > Area: Workspace · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
+>
+> **Status:** RES-01 to RES-06 are built; G4/G5 findings wait for module 10. See [build status](#build-status).
 
 ## 1. Requirements
 
@@ -305,15 +307,31 @@ frontend/src/features/results/   CostPanel.tsx, LatencyPanel.tsx (path witnesses
 - **Done when.** Every formula in the [engine formula reference](./03-calculation-engine.md#engine-formula-reference) and every registry entry appears with its source.
 
 <a id="build-status"></a>
-### 3.5 Build status
+### 3.5 Build status and recorded deviations
 
-**Not started as a module.** To make the editor usable, modules 02–04 built minimal stand-ins in `frontend/src/features/results` that this module extends rather than replaces ([module 04 build status](./04-canvas-editor-and-projects.md#build-status)):
+**Built:** [RES-01](#res-01) to [RES-06](#res-06), in `frontend/src/workers` (`engine.worker.ts`, `previewApi.ts`, `previewClient.ts`), `frontend/src/features/results` and `frontend/src/shared/ui/MoneyLink.tsx`, with the editor's canvas and page wired to them. **Not built:** G4/G5 in the worker and the saved findings with Dismiss and Fix (module 10 and `GET /api/findings` do not exist yet: findings are empty, coverage is `null`, and the Messages tab says so), and proposals P-1 to P-5.
 
-- **RES-01 (part).** `workers/engine.worker.ts` runs the same `evaluate()` as the server through Comlink. `preview.ts` keeps one evaluation in flight and at most one pending, replaces the pending one with a newer edit and drops replies for an older sequence number. Not built: the typing debounce, the duplicate-hash skip, the digest check against `/api/meta`, the policy channel, G4/G5 and the commit-to-paint measurement.
-- **RES-02 (part).** Nodes show utilisation, the binding dimension and health as colour, icon and text; the critical path can be highlighted on the canvas. Not built: bottleneck pulses and the other path overlays.
-- **RES-03 (part).** `ResultsDock.tsx` has Cost (every line with its official price link), Latency (every path, the critical one marked) and Issues tabs. `VerdictBar.tsx` shows the three checks and "Breaks at"; a check with a limiting node selects it on click.
-- **Money.** There is no `MoneyLink.tsx` yet: every amount goes through `frontend/src/shared/format.ts`, which `MoneyLink` should use when it is built ([module 04 D12](./04-canvas-editor-and-projects.md#build-status)).
-- **Not built:** [RES-04](#res-04) (the run inspector; `GET /api/engine/runs/:id` and its derivations exist on the server), [RES-05](#res-05) and [RES-06](#res-06) (`GET /api/reference` exists; the page does not).
+- **RES-01:** the worker implements every CONTRACTS §7 call. `init` validates the preview bundle and returns its digests under the names `/api/meta` uses; a repeated input hash (a label-only edit) never re-runs the engine. The client numbers requests, debounces typing by 50 ms (flushed on commit), keeps one request in flight and one pending, drops stale replies, initialises once per digest and compares digests with `/api/meta` ("Engine data out of date — reload"). The policy channel refreshes G4/G5 without the engine; an invalid graph keeps the last results greyed and labelled "Stale", and `usePreviewBlocked` disables report and Architect buttons. Performance marks cover submit, reply and paint.
+- **RES-02:** a legend in colour, icon and text; health rings; "80% cpu · Warning" text that opens the inspector; a one-time "New" pulse (none with reduced motion); edge labels such as `Read · 800/s · hop 0 ms (assumed)`; the critical-path and miss-path overlays from the engine's path witnesses.
+- **RES-03:** metric cards, a message filter that never hides the verdict, a cost panel (one row per line, rows summing exactly to the total) and a latency panel. `MoneyLink.tsx` is the only place money is formatted.
+- **RES-04:** the run inspector shows formula, inputs (each with its own derivation where it has one), catalog entries, prices, assumptions and hashes; preview numbers come from the worker's `explain()`, stored runs from the server. A delta chip compares two runs; `/p/:projectId/runs/:runId` works after sign-in.
+- **RES-05:** the peak timeline charts traffic, latency (unstable marked), queue backlog and the overlap warning band, with a table linking each segment to its pointer.
+- **RES-06:** `/reference` is one sortable table with a `?q=` filter the inspector links to.
+- **Tests (24 web test files at the time of writing):** check 12 (the fixture initialises unchanged; a policy-only refresh keeps both hashes), 2 s of typing, stale replies dropped, duplicates skipped, digest mismatch, invalid and stale states, S-I1 "80% cpu · Warning", a 0.6 hit ratio giving "104% cpu · Critical" with unstable latency, 3,000 RPS recolouring App and PostgreSQL, the critical path gw→lb→app→cache→db, the $2,395.20 line with its source, rows summing to the total, latency 40.45 / 39.44 / 28.33 / 31.36 ms with confidence Medium, PostgreSQL utilisation → `util.primaryReplica`, the deep link after sign-in, the §8.6 timeline and reference sorting.
+- **Gap for modules 02 and 03:** several engine formula IDs (for example `cap.pool`, `latency.node`, `ceiling.beta`) are missing from `GET /api/reference`, so acceptance criterion 10 is not met until they are added there.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **Deep link by redirect.** `/p/:projectId/runs/:runId` redirects to `/p/:projectId?run=…&pointer=…&vs=…`; the parameters are removed when the inspector closes. | Importing the editor from this feature would create an import cycle |
+| D2 | **Lazy loading.** The dock, the inspector and the reference page load on demand. | Exporting the routes from the feature index otherwise added Recharts to the main bundle (+152 KB gzipped; now +9.5 KB) |
+| D3 | **Inspector sheet.** A non-modal Radix sheet rather than the shared `Sheet`, which is modal and fixed at 400 px. | Compare mode needs two columns beside the canvas |
+| D4 | **Names.** The overlays are node and edge flags rather than `CriticalPath.tsx` and `MissPath.tsx`; `Findings.tsx` is `Messages.tsx` (the tab ID stays `issues`). | One overlay mechanism; the tab lists engine messages until module 10's findings exist |
+| D5 | **Surge preview.** Plain inputs always carry the surge scenario, even at 1×; a what-if nests the surge only above 1× (§5.6). | Keeps the preview hash equal to the server's for the same input |
+| D6 | **Duplicate skip in two layers.** A cheap document key on the client and the input hash in the worker. | No hashing on the main thread |
+| D7 | **Node height** is 110 px (was 96) because nodes gained a health row; placement and tidy-layout spacing follow. | Room for the health text |
+| D8 | **"Breaks at" precision** shows one decimal (1,187.5 RPS), also in module 04's node inspector, which shares the helper. | The engine's ceiling is not a whole number |
+| D9 | **Performance test.** It checks the median of the 100-node engine time with two retries, not the browser p95 paint (RES-NFR-01 is not yet measured in a browser). | The shared build machine's load made a p95 gate flaky |
+| D10 | **Typing debounce** is built and tested, but no editor input sends typing edits yet (inputs commit on blur or Enter). | Module 04's inputs commit on blur today |
 
 ## 4. Testing
 

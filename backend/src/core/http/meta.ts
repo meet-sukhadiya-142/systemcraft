@@ -1,6 +1,6 @@
 import { type Meta, metaSchema } from '@systemcraft/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import { judgeAccessOpen, signupNeedsAccessCode } from '#modules/index.js';
+import { judgeAccessOpen, signupGate } from '#modules/index.js';
 import type { ModuleContext } from './context.js';
 
 // CONTRACTS §5.1. Public, so the sign-in and sign-up pages can show the environment and the sign-up gate. No AI provider value appears here.
@@ -12,7 +12,7 @@ export const metaRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
   app.get(
     '/api/meta',
     { config: { public: true }, schema: { response: { 200: metaSchema } } },
-    (): Meta => ({
+    async (): Promise<Meta> => ({
       appEnv: env.appEnv,
       role: env.role,
       aiMode: live ? 'live' : 'simulated',
@@ -22,7 +22,7 @@ export const metaRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
       build: env.build,
       versions,
       digests,
-      signup: { accessCodeRequired: signupNeedsAccessCode(ctx) },
+      signup: await signupGate(ctx),
       judgeAccess: judgeAccessOpen(ctx),
     }),
   );

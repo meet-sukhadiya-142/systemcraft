@@ -1,0 +1,7 @@
+{
+  "code": "E_INVITE_INVALID",
+  "message": "This invitation link is not valid any more. Ask for a new one.",
+  "details": [],
+  "nodeId": null,
+  "edgeId": null
+}

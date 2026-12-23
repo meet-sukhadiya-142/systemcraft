@@ -85,6 +85,17 @@ const schema = z.object({
   RATE_LIMIT_LOGIN_FAILURES: int(1, 50).default(5),
   RATE_LIMIT_AI_JOBS: int(1, 30).default(10),
   RATE_LIMIT_API_PER_MIN: int(60, 1200).default(300),
+  // Module 08 §1.5: the job runner, tracing and prompt retention.
+  JOBS_LLM_CONCURRENCY: int(1, 8).default(2),
+  JOBS_ALT_CONCURRENCY: int(1, 16).default(4),
+  JOBS_DISPATCH_INTERVAL_MS: int(500, 10_000).default(2000),
+  JOBS_SWEEP_INTERVAL_MS: int(2000, 60_000).default(10_000),
+  JOBS_REDISPATCH_AFTER_SEC: int(10, 300).default(60),
+  JOBS_LEASE_RENEW_SEC: int(5, 30).default(20),
+  JOBS_DEADLINE_MARGIN_SEC: int(1, 15).default(5),
+  TRACE_FLUSH_MS: int(100, 5000).default(1000),
+  TRACE_FLUSH_MAX_SPANS: int(10, 1000).default(100),
+  PROMPT_RETENTION_DAYS: int(1, 30).default(7),
   BUILD_SHA: z.string().default('dev'),
   BUILD_TIME: z.iso.datetime().optional(),
 });
@@ -124,6 +135,24 @@ export interface Env {
   shutdownGraceMs: number;
   computeThreads: number;
   rateLimits: { loginFailures: number; aiJobs: number; apiPerMin: number };
+  /** Module 08 §1.5. */
+  jobs: {
+    llmConcurrency: number;
+    altConcurrency: number;
+    dispatchIntervalMs: number;
+    sweepIntervalMs: number;
+    redispatchAfterSec: number;
+    leaseRenewSec: number;
+    deadlineMarginSec: number;
+    traceFlushMs: number;
+    traceFlushMaxSpans: number;
+    promptRetentionDays: number;
+  };
+  /**
+   * The variables that set a setting's environment default (module 07 §2.2), exactly as given: absent
+   * when unset, so the resolver can tell an operator's value from the code default.
+   */
+  settingDefaults: Readonly<Record<string, string | undefined>>;
   build: { sha: string; builtAt: string };
   /** Caddy is the only ingress on preview and T1, so the client IP comes from X-Forwarded-For. */
   trustProxy: boolean;
@@ -338,6 +367,23 @@ export function readEnv(input: NodeJS.ProcessEnv = process.env): Env {
       loginFailures: raw.RATE_LIMIT_LOGIN_FAILURES,
       aiJobs: raw.RATE_LIMIT_AI_JOBS,
       apiPerMin: raw.RATE_LIMIT_API_PER_MIN,
+    },
+    jobs: {
+      llmConcurrency: raw.JOBS_LLM_CONCURRENCY,
+      altConcurrency: raw.JOBS_ALT_CONCURRENCY,
+      dispatchIntervalMs: raw.JOBS_DISPATCH_INTERVAL_MS,
+      sweepIntervalMs: raw.JOBS_SWEEP_INTERVAL_MS,
+      redispatchAfterSec: raw.JOBS_REDISPATCH_AFTER_SEC,
+      leaseRenewSec: raw.JOBS_LEASE_RENEW_SEC,
+      deadlineMarginSec: raw.JOBS_DEADLINE_MARGIN_SEC,
+      traceFlushMs: raw.TRACE_FLUSH_MS,
+      traceFlushMaxSpans: raw.TRACE_FLUSH_MAX_SPANS,
+      promptRetentionDays: raw.PROMPT_RETENTION_DAYS,
+    },
+    settingDefaults: {
+      RATE_LIMIT_API_PER_MIN: source.RATE_LIMIT_API_PER_MIN,
+      RATE_LIMIT_AI_JOBS: source.RATE_LIMIT_AI_JOBS,
+      LLM_MODEL_ROUTES: source.LLM_MODEL_ROUTES,
     },
     build: { sha: raw.BUILD_SHA, builtAt: raw.BUILD_TIME ?? new Date().toISOString() },
     trustProxy: raw.APP_ENV !== 'local',

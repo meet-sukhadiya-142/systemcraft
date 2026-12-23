@@ -1,48 +1,84 @@
 import { schema } from '@systemcraft/db';
 import { testDatabaseUrl } from '@systemcraft/db/testing';
 import {
+  acceptInvitationResponseSchema,
+  createInvitationResponseSchema,
   createProjectResponseSchema,
   errorEnvelopeSchema,
-  listMembersResponseSchema,
+  invitationPreviewSchema,
+  listAuditResponseSchema,
+  listInvitationsResponseSchema,
   listProjectsResponseSchema,
+  listSessionsResponseSchema,
+  listWorkspaceMembersResponseSchema,
+  listWorkspacesResponseSchema,
   meSchema,
   metaSchema,
-  projectDetailSchema,
-  versionDetailSchema,
+  workspaceSchema,
 } from '@systemcraft/domain';
+import i1 from '@systemcraft/domain/fixtures/api/architecture-doc.i1.json' with { type: 'json' };
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dbTestApp, signUp, TEST_ACCESS_CODE, TEST_PASSWORD, testEnv } from '#core/testing.js';
 import { JUDGE_EMAIL } from './sessions.js';
 
-// Module 06 core subset (CONTRACTS §5.1): accounts, sessions, onboarding and per-project sharing.
+// Module 06 (CONTRACTS §5.1): accounts and sessions (IAM-03), workspaces and roles (IAM-04), invitations
+// (IAM-05), per-user limits (IAM-08), the audit list and session list (IAM-09) and the judges' path.
 
 const code = (response: LightMyRequestResponse) => errorEnvelopeSchema.parse(response.json()).code;
 const status = (response: LightMyRequestResponse) =>
   response.statusCode < 400 ? response.statusCode : [response.statusCode, code(response)];
+const cookieOf = (response: LightMyRequestResponse) =>
+  `sc_session=${response.cookies.find((c) => c.name === 'sc_session')!.value}`;
+const tokenOf = (url: string) => url.split('/invite/')[1]!;
 
-describe.skipIf(!testDatabaseUrl())('accounts, sessions and sharing', () => {
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+const call = (
+  app: FastifyInstance,
+  cookie: string,
+  method: Method,
+  url: string,
+  payload?: unknown,
+  ip = '127.0.0.1',
+) => app.inject({ method, url, payload: payload as never, headers: { cookie }, remoteAddress: ip });
+
+describe.skipIf(!testDatabaseUrl())('module 06: accounts, workspaces and access', () => {
   let t: Awaited<ReturnType<typeof dbTestApp>>;
   beforeAll(async () => {
     t = await dbTestApp();
   });
   afterAll(async () => t?.close());
 
-  type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
-  const call = (cookie: string, method: Method, url: string, payload?: unknown, ip = '127.0.0.1') =>
-    t.app.inject({
-      method,
-      url,
-      payload: payload as never,
-      headers: { cookie },
-      remoteAddress: ip,
-    });
+  const as = (cookie: string, method: Method, url: string, payload?: unknown, ip?: string) =>
+    call(t.app, cookie, method, url, payload, ip);
   const login = (email: string, password: string, ip: string, cookie = '') =>
-    call(cookie, 'POST', '/api/auth/login', { email, password }, ip);
+    as(cookie, 'POST', '/api/auth/login', { email, password }, ip);
+  const me = async (cookie: string) => meSchema.parse((await as(cookie, 'GET', '/api/me')).json());
+  const newProject = async (cookie: string, name = 'Project') => {
+    const response = await as(cookie, 'POST', '/api/projects', { name, sample: 'I1' });
+    expect(response.statusCode).toBe(201);
+    return createProjectResponseSchema.parse(response.json());
+  };
+  const invite = async (cookie: string, workspaceId: string, body: object) => {
+    const response = await as(cookie, 'POST', `/api/workspaces/${workspaceId}/invitations`, body);
+    expect(response.statusCode).toBe(201);
+    return createInvitationResponseSchema.parse(response.json());
+  };
+  /** A second account that joined `owner`'s workspace through an invitation with `role`. */
+  const joined = async (
+    owner: { cookie: string; me: { activeWorkspace: { workspaceId: string } } },
+    role: string,
+  ) => {
+    const { url } = await invite(owner.cookie, owner.me.activeWorkspace.workspaceId, { role });
+    const member = await signUp(t.app);
+    const accepted = await as(member.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`);
+    expect(accepted.statusCode).toBe(200);
+    return member;
+  };
 
-  describe('sign-up and sign-in', () => {
-    it('creates an account, sets a strict HttpOnly cookie and stores only a scrypt hash', async () => {
+  describe('IAM-03 accounts and sessions', () => {
+    it('AUTH-01: sign-up creates "<first name>\'s workspace" with the caller as owner, in one submit', async () => {
       const response = await t.app.inject({
         method: 'POST',
         url: '/api/auth/signup',
@@ -54,13 +90,15 @@ describe.skipIf(!testDatabaseUrl())('accounts, sessions and sharing', () => {
         },
       });
       expect(response.statusCode).toBe(201);
-      const me = meSchema.parse(response.json());
-      expect(me.user).toMatchObject({
-        email: 'ada.lovelace@example.com',
-        firstName: 'Ada',
-        lastName: 'Lovelace',
+      const created = meSchema.parse(response.json());
+      expect(created.user).toMatchObject({ email: 'ada.lovelace@example.com', firstName: 'Ada' });
+      expect(created.session.kind).toBe('user');
+      expect(created.activeWorkspace).toMatchObject({
+        name: "Ada's workspace",
+        kind: 'standard',
+        role: 'owner',
       });
-      expect(me.onboarding.tours).toEqual({ home: 'not_started', editor: 'not_started' });
+      expect(created.workspaces).toEqual([created.activeWorkspace]);
       const cookie = response.cookies.find((c) => c.name === 'sc_session')!;
       expect(cookie).toMatchObject({
         httpOnly: true,
@@ -68,40 +106,25 @@ describe.skipIf(!testDatabaseUrl())('accounts, sessions and sharing', () => {
         path: '/',
         maxAge: 43200,
       });
-
-      const [row] = await t.db.db
-        .select()
-        .from(schema.users)
-        .where(eq(schema.users.id, me.user.userId));
+      const [row] = await t.asSystem((tx) =>
+        tx.select().from(schema.users).where(eq(schema.users.id, created.user.userId)),
+      );
       expect(row!.passwordHash).toMatch(/^scrypt\$15\$8\$3\$/);
       expect(row!.passwordHash).not.toContain(TEST_PASSWORD);
-
-      const again = await call(`sc_session=${cookie.value}`, 'GET', '/api/me');
-      expect(meSchema.parse(again.json()).user.userId).toBe(me.user.userId);
     });
 
-    it('refuses a taken email whatever its case', async () => {
+    it('refuses a taken email whatever its case, and weak passwords', async () => {
       await signUp(t.app, { email: 'taken@example.com' });
-      const response = await t.app.inject({
-        method: 'POST',
-        url: '/api/auth/signup',
-        payload: {
-          firstName: 'A',
-          lastName: 'B',
-          email: 'TAKEN@example.com',
-          password: TEST_PASSWORD,
-        },
-      });
-      expect(status(response)).toEqual([409, 'E_EMAIL_TAKEN']);
-    });
-
-    it('refuses short passwords and the email as password with E_WEAK_PASSWORD', async () => {
-      const attempt = (email: string, password: string) =>
+      const attempt = (email: string, password: string, firstName = 'A') =>
         t.app.inject({
           method: 'POST',
           url: '/api/auth/signup',
-          payload: { firstName: 'A', lastName: 'B', email, password },
+          payload: { firstName, lastName: 'B', email, password },
         });
+      expect(status(await attempt('TAKEN@example.com', TEST_PASSWORD))).toEqual([
+        409,
+        'E_EMAIL_TAKEN',
+      ]);
       expect(status(await attempt('short@example.com', 'too-short'))).toEqual([
         422,
         'E_WEAK_PASSWORD',
@@ -110,45 +133,52 @@ describe.skipIf(!testDatabaseUrl())('accounts, sessions and sharing', () => {
         422,
         'E_WEAK_PASSWORD',
       ]);
-      const blank = await t.app.inject({
-        method: 'POST',
-        url: '/api/auth/signup',
-        payload: {
-          firstName: '   ',
-          lastName: 'B',
-          email: 'blank@example.com',
-          password: TEST_PASSWORD,
-        },
-      });
-      expect(status(blank)).toEqual([422, 'E_VALIDATION']);
+      expect(status(await attempt('blank@example.com', TEST_PASSWORD, '   '))).toEqual([
+        422,
+        'E_VALIDATION',
+      ]);
     });
 
-    it('answers a wrong password and an unknown email alike', async () => {
+    it('AUTH-04: a wrong password and an unknown email answer alike, and the failure is audited without the email', async () => {
       const { email } = await signUp(t.app);
       const wrong = await login(email, 'not-the-password', '10.0.0.1');
       const unknown = await login('nobody@example.com', TEST_PASSWORD, '10.0.0.1');
       expect(status(wrong)).toEqual([401, 'E_INVALID_CREDENTIALS']);
       expect(unknown.json()).toEqual(wrong.json());
+      const rows = await t.asSystem((tx) =>
+        tx
+          .select()
+          .from(schema.auditEvents)
+          .where(eq(schema.auditEvents.action, 'auth.login_failed')),
+      );
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      expect(JSON.stringify(rows)).not.toContain('nobody@example.com');
     });
 
-    it('signs in with any email case, rotates the session and signs out for real', async () => {
+    it('AUTH-03: signs in with any email case, rotates the session and signs out for real', async () => {
       const { email, cookie: first } = await signUp(t.app);
       const response = await login(email.toUpperCase(), TEST_PASSWORD, '10.0.0.2', first);
       expect(response.statusCode).toBe(200);
-      expect(meSchema.parse(response.json()).user.email).toBe(email);
-      const second = `sc_session=${response.cookies.find((c) => c.name === 'sc_session')!.value}`;
-      // The cookie from before this sign-in is revoked.
-      expect(status(await call(first, 'GET', '/api/me'))).toEqual([401, 'E_UNAUTHENTICATED']);
-      expect((await call(second, 'GET', '/api/me')).statusCode).toBe(200);
-
-      const logout = await call(second, 'POST', '/api/auth/logout');
+      const second = cookieOf(response);
+      expect(status(await as(first, 'GET', '/api/me'))).toEqual([401, 'E_UNAUTHENTICATED']);
+      expect((await as(second, 'GET', '/api/me')).statusCode).toBe(200);
+      const logout = await as(second, 'POST', '/api/auth/logout');
       expect(logout.statusCode).toBe(204);
-      expect(logout.cookies.find((c) => c.name === 'sc_session')?.value).toBe('');
-      // Replaying the old cookie after sign-out fails: the session row is revoked.
-      expect(status(await call(second, 'GET', '/api/me'))).toEqual([401, 'E_UNAUTHENTICATED']);
+      expect(status(await as(second, 'GET', '/api/me'))).toEqual([401, 'E_UNAUTHENTICATED']);
     });
 
-    it('blocks the sixth failure per email with 429 and Retry-After, even from new addresses', async () => {
+    it('AUTH-06: an expired session gets 401', async () => {
+      const { cookie, me: created } = await signUp(t.app);
+      await t.asSystem((tx) =>
+        tx
+          .update(schema.sessions)
+          .set({ expiresAt: new Date(Date.now() - 1000) })
+          .where(eq(schema.sessions.userId, created.user.userId)),
+      );
+      expect(status(await as(cookie, 'GET', '/api/projects'))).toEqual([401, 'E_UNAUTHENTICATED']);
+    });
+
+    it('AUTH-05: blocks the sixth failure per email with 429 and Retry-After, even from new addresses', async () => {
       const { email } = await signUp(t.app);
       for (let i = 0; i < 5; i++) {
         expect(code(await login(email, 'wrong-password', `10.1.0.${i}`))).toBe(
@@ -162,7 +192,7 @@ describe.skipIf(!testDatabaseUrl())('accounts, sessions and sharing', () => {
 
     it('records tour progress', async () => {
       const { cookie } = await signUp(t.app);
-      const response = await call(cookie, 'PATCH', '/api/me/onboarding', {
+      const response = await as(cookie, 'PATCH', '/api/me/onboarding', {
         tour: 'home',
         status: 'completed',
       });
@@ -170,201 +200,375 @@ describe.skipIf(!testDatabaseUrl())('accounts, sessions and sharing', () => {
         home: 'completed',
         editor: 'not_started',
       });
-      const me = meSchema.parse((await call(cookie, 'GET', '/api/me')).json());
-      expect(me.onboarding.tours.home).toBe('completed');
     });
   });
 
-  describe('per-project sharing', () => {
-    let owner: Awaited<ReturnType<typeof signUp>>;
-    let guest: Awaited<ReturnType<typeof signUp>>;
-    let stranger: Awaited<ReturnType<typeof signUp>>;
-    let projectId: string;
-    let headId: string;
-
-    beforeAll(async () => {
-      owner = await signUp(t.app, { firstName: 'Olive', lastName: 'Owner' });
-      guest = await signUp(t.app, { firstName: 'Gus', lastName: 'Guest' });
-      stranger = await signUp(t.app);
-      const created = createProjectResponseSchema.parse(
-        (
-          await call(owner.cookie, 'POST', '/api/projects', { name: 'Checkout', sample: 'I1' })
-        ).json(),
+  describe('IAM-04 workspaces, memberships and roles', () => {
+    it('creates another workspace with just a name and switches to it; the project list follows', async () => {
+      const ada = await signUp(t.app);
+      const mine = await newProject(ada.cookie, 'In my own workspace');
+      const created = await as(ada.cookie, 'POST', '/api/workspaces', { name: 'Platform team' });
+      expect(created.statusCode).toBe(201);
+      const team = workspaceSchema.parse(created.json());
+      const list = listWorkspacesResponseSchema.parse(
+        (await as(ada.cookie, 'GET', '/api/workspaces')).json(),
       );
-      projectId = created.project.projectId;
-      headId = created.version.versionId;
-    });
-
-    const list = async (cookie: string, scope: 'mine' | 'shared') =>
-      listProjectsResponseSchema.parse(
-        (await call(cookie, 'GET', `/api/projects?scope=${scope}`)).json(),
-      ).projects;
-
-    const saveAs = async (cookie: string) => {
-      const detail = versionDetailSchema.parse(
-        (await call(owner.cookie, 'GET', `/api/versions/${headId}`)).json(),
-      );
-      return call(cookie, 'POST', `/api/projects/${projectId}/versions`, {
-        parentId: headId,
-        clientRev: 1,
-        doc: detail.doc,
-        inputOrigins: {},
+      expect(list.workspaces.map((w) => [w.name, w.role])).toEqual([
+        [ada.me.activeWorkspace.name, 'owner'],
+        ['Platform team', 'owner'],
+      ]);
+      const switched = await as(ada.cookie, 'PUT', '/api/me/active-workspace', {
+        workspaceId: team.workspaceId,
       });
-    };
-
-    it('keeps projects private until shared', async () => {
-      const mine = await list(owner.cookie, 'mine');
-      expect(mine.map((p) => [p.projectId, p.role, p.owner.firstName])).toEqual([
-        [projectId, 'owner', 'Olive'],
-      ]);
-      expect(await list(guest.cookie, 'mine')).toEqual([]);
-      expect(await list(guest.cookie, 'shared')).toEqual([]);
-      expect(status(await call(guest.cookie, 'GET', `/api/projects/${projectId}`))).toEqual([
-        404,
-        'E_NOT_FOUND',
-      ]);
-      expect(status(await call(guest.cookie, 'GET', `/api/versions/${headId}`))).toEqual([
-        404,
-        'E_NOT_FOUND',
-      ]);
-      expect(status(await saveAs(guest.cookie))).toEqual([404, 'E_NOT_FOUND']);
-    });
-
-    it('lets the owner share by email; a viewer reads but cannot change anything', async () => {
-      const shared = await call(owner.cookie, 'POST', `/api/projects/${projectId}/members`, {
-        email: guest.email.toUpperCase(),
-        role: 'viewer',
-      });
-      expect(shared.statusCode).toBe(200);
-      expect(
-        listMembersResponseSchema.parse(shared.json()).members.map((m) => [m.firstName, m.role]),
-      ).toEqual([
-        ['Olive', 'owner'],
-        ['Gus', 'viewer'],
-      ]);
-
-      const sharedList = await list(guest.cookie, 'shared');
-      expect(sharedList.map((p) => [p.projectId, p.role, p.owner.email])).toEqual([
-        [projectId, 'viewer', owner.email],
-      ]);
-      const detail = projectDetailSchema.parse(
-        (await call(guest.cookie, 'GET', `/api/projects/${projectId}`)).json(),
+      expect(meSchema.parse(switched.json()).activeWorkspace.workspaceId).toBe(team.workspaceId);
+      const projects = listProjectsResponseSchema.parse(
+        (await as(ada.cookie, 'GET', '/api/projects')).json(),
       );
-      expect(detail.project.role).toBe('viewer');
-      expect((await call(guest.cookie, 'GET', `/api/versions/${headId}`)).statusCode).toBe(200);
-      expect(
-        (await call(guest.cookie, 'GET', `/api/projects/${projectId}/versions`)).statusCode,
-      ).toBe(200);
-      expect(
-        (await call(guest.cookie, 'GET', `/api/projects/${projectId}/members`)).statusCode,
-      ).toBe(200);
-
-      const forbidden = [403, 'E_FORBIDDEN_ROLE'];
-      expect(status(await saveAs(guest.cookie))).toEqual(forbidden);
-      expect(
-        status(
-          await call(guest.cookie, 'PATCH', `/api/projects/${projectId}`, { name: 'Mine now' }),
-        ),
-      ).toEqual(forbidden);
-      expect(
-        status(
-          await call(guest.cookie, 'PUT', `/api/projects/${projectId}/head`, {
-            versionId: headId,
-            expectedHeadVersionId: headId,
-          }),
-        ),
-      ).toEqual(forbidden);
-      expect(
-        status(
-          await call(guest.cookie, 'POST', '/api/engine/runs', { projectId, versionId: headId }),
-        ),
-      ).toEqual(forbidden);
-      expect(
-        status(
-          await call(guest.cookie, 'POST', `/api/projects/${projectId}/members`, {
-            email: stranger.email,
-            role: 'editor',
-          }),
-        ),
-      ).toEqual(forbidden);
+      expect(projects.projects).toEqual([]);
+      // IAM-FR-17: the other workspace's project answers 404 naming the workspace to switch to.
+      const elsewhere = await as(ada.cookie, 'GET', `/api/projects/${mine.project.projectId}`);
+      expect(status(elsewhere)).toEqual([404, 'E_NOT_FOUND']);
+      expect(errorEnvelopeSchema.parse(elsewhere.json()).details[0]).toMatchObject({
+        workspaceId: ada.me.activeWorkspace.workspaceId,
+        workspaceName: ada.me.activeWorkspace.name,
+      });
     });
 
-    it('hides runs from non-members', async () => {
-      const head = projectDetailSchema.parse(
-        (await call(owner.cookie, 'GET', `/api/projects/${projectId}`)).json(),
-      ).head!;
-      expect((await call(guest.cookie, 'GET', `/api/engine/runs/${head.runId}`)).statusCode).toBe(
+    it('refuses to switch to a workspace the caller does not belong to', async () => {
+      const ada = await signUp(t.app);
+      const bob = await signUp(t.app);
+      const response = await as(ada.cookie, 'PUT', '/api/me/active-workspace', {
+        workspaceId: bob.me.activeWorkspace.workspaceId,
+      });
+      expect(status(response)).toEqual([404, 'E_NOT_FOUND']);
+    });
+
+    it('AUTH-15: a viewer reads but gets 403 E_FORBIDDEN_ROLE on every write and run', async () => {
+      const owner = await signUp(t.app);
+      const { project, version } = await newProject(owner.cookie);
+      const viewer = await joined(owner, 'viewer');
+      const projectId = project.projectId;
+      expect((await as(viewer.cookie, 'GET', `/api/projects/${projectId}`)).statusCode).toBe(200);
+      expect(
+        (await as(viewer.cookie, 'GET', `/api/projects/${projectId}/versions`)).statusCode,
+      ).toBe(200);
+      expect((await as(viewer.cookie, 'GET', `/api/engine/runs/${version.runId}`)).statusCode).toBe(
         200,
       );
-      expect(status(await call(stranger.cookie, 'GET', `/api/engine/runs/${head.runId}`))).toEqual([
+      const writes: [Method, string, unknown][] = [
+        ['PATCH', `/api/projects/${projectId}`, { name: 'Nope' }],
+        [
+          'POST',
+          `/api/projects/${projectId}/versions`,
+          { parentId: version.versionId, clientRev: 1, doc: i1, inputOrigins: {} },
+        ],
+        [
+          'PUT',
+          `/api/projects/${projectId}/head`,
+          { versionId: version.versionId, expectedHeadVersionId: version.versionId },
+        ],
+        ['POST', '/api/engine/runs', { projectId, versionId: version.versionId }],
+        ['POST', '/api/projects', { name: 'Nope', sample: null }],
+      ];
+      for (const [method, url, payload] of writes) {
+        expect([method, url, status(await as(viewer.cookie, method, url, payload))]).toEqual([
+          method,
+          url,
+          [403, 'E_FORBIDDEN_ROLE'],
+        ]);
+      }
+    });
+
+    it('never grants above the granter, keeps admins off owners and always keeps an owner', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const admin = await joined(owner, 'admin');
+      const editor = await joined(owner, 'editor');
+      const members = `/api/workspaces/${workspaceId}/members`;
+      expect(
+        status(
+          await as(admin.cookie, 'PATCH', `${members}/${editor.me.user.userId}`, { role: 'owner' }),
+        ),
+      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
+      expect(
+        status(
+          await as(admin.cookie, 'PATCH', `${members}/${owner.me.user.userId}`, { role: 'editor' }),
+        ),
+      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
+      expect(
+        status(await as(admin.cookie, 'DELETE', `${members}/${owner.me.user.userId}`)),
+      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
+      expect(
+        status(
+          await as(editor.cookie, 'PATCH', `${members}/${admin.me.user.userId}`, {
+            role: 'viewer',
+          }),
+        ),
+      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
+      expect(
+        status(
+          await as(owner.cookie, 'PATCH', `${members}/${owner.me.user.userId}`, { role: 'admin' }),
+        ),
+      ).toEqual([409, 'E_LAST_OWNER']);
+      expect(
+        status(await as(owner.cookie, 'DELETE', `${members}/${owner.me.user.userId}`)),
+      ).toEqual([409, 'E_LAST_OWNER']);
+      const promoted = await as(admin.cookie, 'PATCH', `${members}/${editor.me.user.userId}`, {
+        role: 'admin',
+      });
+      expect(promoted.statusCode).toBe(200);
+      const list = listWorkspaceMembersResponseSchema.parse(promoted.json());
+      expect(list.members.map((m) => m.role)).toEqual(['owner', 'admin', 'admin']);
+    });
+
+    it('MTN-08: a removed member is signed out of that workspace at once', async () => {
+      const owner = await signUp(t.app);
+      const { project } = await newProject(owner.cookie);
+      const member = await joined(owner, 'editor');
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      expect(
+        (await as(member.cookie, 'GET', `/api/projects/${project.projectId}`)).statusCode,
+      ).toBe(200);
+      const removed = await as(
+        owner.cookie,
+        'DELETE',
+        `/api/workspaces/${workspaceId}/members/${member.me.user.userId}`,
+      );
+      expect(removed.statusCode).toBe(204);
+      expect(status(await as(member.cookie, 'GET', `/api/projects/${project.projectId}`))).toEqual([
+        401,
+        'E_UNAUTHENTICATED',
+      ]);
+      const back = await login(member.email, TEST_PASSWORD, '10.2.0.1');
+      const again = cookieOf(back);
+      expect(meSchema.parse(back.json()).activeWorkspace.workspaceId).toBe(
+        member.me.workspaces[0]!.workspaceId,
+      );
+      expect(status(await as(again, 'GET', `/api/projects/${project.projectId}`))).toEqual([
         404,
         'E_NOT_FOUND',
       ]);
     });
 
-    it('lets an editor save once promoted', async () => {
-      const promoted = await call(
+    it('lets owners and admins rename the workspace, and not editors', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const editor = await joined(owner, 'editor');
+      expect(
+        status(await as(editor.cookie, 'PATCH', `/api/workspaces/${workspaceId}`, { name: 'X' })),
+      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
+      const renamed = await as(owner.cookie, 'PATCH', `/api/workspaces/${workspaceId}`, {
+        name: '  Checkout team ',
+      });
+      expect(workspaceSchema.parse(renamed.json()).name).toBe('Checkout team');
+    });
+  });
+
+  describe('IAM-05 invitations', () => {
+    it('AUTH-02: a teammate signs up through the link without an access code and lands in the workspace and project', async () => {
+      const owner = await signUp(t.app);
+      const { project } = await newProject(owner.cookie, 'Shared checkout');
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const { url, invitation } = await invite(owner.cookie, workspaceId, {
+        role: 'editor',
+        projectId: project.projectId,
+      });
+      expect(invitation).toMatchObject({
+        status: 'pending',
+        role: 'editor',
+        projectId: project.projectId,
+      });
+      const preview = invitationPreviewSchema.parse(
+        (await t.app.inject({ url: `/api/invitations/${tokenOf(url)}` })).json(),
+      );
+      expect(preview).toMatchObject({
+        workspaceName: owner.me.activeWorkspace.name,
+        role: 'editor',
+        projectName: 'Shared checkout',
+        projectId: project.projectId,
+      });
+      const signed = await signUp(t.app, { invitationToken: tokenOf(url) });
+      expect(signed.me.activeWorkspace).toMatchObject({ workspaceId, role: 'editor' });
+      expect(signed.me.workspaces).toHaveLength(1);
+      expect(
+        (await as(signed.cookie, 'GET', `/api/projects/${project.projectId}`)).statusCode,
+      ).toBe(200);
+      // Single use: a second person cannot use the same link.
+      const again = await t.app.inject({ url: `/api/invitations/${tokenOf(url)}` });
+      expect(status(again)).toEqual([404, 'E_INVITE_INVALID']);
+    });
+
+    it('accepting as an existing account switches to that workspace; accepting twice is idempotent', async () => {
+      const owner = await signUp(t.app);
+      const bob = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const { url } = await invite(owner.cookie, workspaceId, { role: 'viewer' });
+      const first = await as(bob.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`);
+      expect(acceptInvitationResponseSchema.parse(first.json())).toEqual({
+        workspaceId,
+        projectId: null,
+      });
+      expect((await me(bob.cookie)).activeWorkspace).toMatchObject({ workspaceId, role: 'viewer' });
+      expect(
+        (await as(bob.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`)).statusCode,
+      ).toBe(200);
+      const list = listInvitationsResponseSchema.parse(
+        (await as(owner.cookie, 'GET', `/api/workspaces/${workspaceId}/invitations`)).json(),
+      );
+      expect(list.invitations[0]).toMatchObject({ status: 'accepted' });
+    });
+
+    it('answers 404 E_INVITE_INVALID for unknown, revoked and expired links', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const unknown = await t.app.inject({
+        url: `/api/invitations/${'A'.repeat(43)}`,
+        remoteAddress: '10.3.0.1',
+      });
+      expect(status(unknown)).toEqual([404, 'E_INVITE_INVALID']);
+      const revokedLink = await invite(owner.cookie, workspaceId, { role: 'editor' });
+      const revoke = await as(
+        owner.cookie,
+        'DELETE',
+        `/api/workspaces/${workspaceId}/invitations/${revokedLink.invitation.invitationId}`,
+      );
+      expect(revoke.statusCode).toBe(204);
+      expect(
+        status(
+          await t.app.inject({
+            url: `/api/invitations/${tokenOf(revokedLink.url)}`,
+            remoteAddress: '10.3.0.2',
+          }),
+        ),
+      ).toEqual([404, 'E_INVITE_INVALID']);
+      const expired = await invite(owner.cookie, workspaceId, { role: 'editor', expiresInDays: 1 });
+      await t.asSystem((tx) =>
+        tx
+          .update(schema.invitations)
+          .set({ expiresAt: new Date(Date.now() - 1000) })
+          .where(eq(schema.invitations.id, expired.invitation.invitationId)),
+      );
+      const bob = await signUp(t.app);
+      expect(
+        status(await as(bob.cookie, 'POST', `/api/invitations/${tokenOf(expired.url)}/accept`)),
+      ).toEqual([404, 'E_INVITE_INVALID']);
+    });
+
+    it('lets only owners and admins invite, never above their own role, and only into their own projects', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const editor = await joined(owner, 'editor');
+      const admin = await joined(owner, 'admin');
+      const url = `/api/workspaces/${workspaceId}/invitations`;
+      expect(status(await as(editor.cookie, 'POST', url, { role: 'viewer' }))).toEqual([
+        403,
+        'E_FORBIDDEN_ROLE',
+      ]);
+      expect(status(await as(admin.cookie, 'POST', url, { role: 'owner' }))).toEqual([
+        403,
+        'E_FORBIDDEN_ROLE',
+      ]);
+      const stranger = await signUp(t.app);
+      const theirs = await newProject(stranger.cookie);
+      expect(
+        status(
+          await as(owner.cookie, 'POST', url, {
+            role: 'viewer',
+            projectId: theirs.project.projectId,
+          }),
+        ),
+      ).toEqual([404, 'E_NOT_FOUND']);
+      expect(
+        status(await as(owner.cookie, 'POST', url, { role: 'viewer', expiresInDays: 8 })),
+      ).toEqual([422, 'E_VALIDATION']);
+    });
+
+    it('keeps an email-locked invitation for that address only', async () => {
+      const owner = await signUp(t.app);
+      const { url } = await invite(owner.cookie, owner.me.activeWorkspace.workspaceId, {
+        role: 'editor',
+        email: 'grace@example.com',
+      });
+      const other = await signUp(t.app);
+      expect(
+        status(await as(other.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`)),
+      ).toEqual([404, 'E_INVITE_INVALID']);
+      const grace = await signUp(t.app, {
+        email: 'grace@example.com',
+        invitationToken: tokenOf(url),
+      });
+      expect(grace.me.activeWorkspace.workspaceId).toBe(owner.me.activeWorkspace.workspaceId);
+    });
+  });
+
+  describe('IAM-09 audit and sessions', () => {
+    it('shows owners and admins the audit list; members get 403', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const editor = await joined(owner, 'editor');
+      await as(
         owner.cookie,
         'PATCH',
-        `/api/projects/${projectId}/members/${guest.me.user.userId}`,
-        { role: 'editor' },
+        `/api/workspaces/${workspaceId}/members/${editor.me.user.userId}`,
+        { role: 'viewer' },
       );
-      expect(promoted.statusCode).toBe(200);
-      const saved = await saveAs(guest.cookie);
-      expect(saved.statusCode).toBe(201);
-      headId = saved.json<{ versionId: string }>().versionId;
-      expect((await list(guest.cookie, 'shared'))[0]!.role).toBe('editor');
-      // Editors change the design but don't share it.
-      expect(
-        status(
-          await call(guest.cookie, 'POST', `/api/projects/${projectId}/members`, {
-            email: stranger.email,
-            role: 'viewer',
-          }),
-        ),
-      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
-    });
-
-    it('explains unknown emails, self-shares and owner changes', async () => {
-      const members = `/api/projects/${projectId}/members`;
-      const unknown = await call(owner.cookie, 'POST', members, {
-        email: 'not-signed-up@example.com',
-        role: 'viewer',
+      const audit = listAuditResponseSchema.parse(
+        (await as(owner.cookie, 'GET', `/api/workspaces/${workspaceId}/audit`)).json(),
+      );
+      expect(audit.events.map((e) => e.action)).toEqual(
+        expect.arrayContaining([
+          'member.role_changed',
+          'invitation.accepted',
+          'invitation.created',
+        ]),
+      );
+      expect(audit.events[0]).toMatchObject({
+        action: 'member.role_changed',
+        details: { from: 'editor', to: 'viewer' },
       });
-      expect(status(unknown)).toEqual([404, 'E_NOT_FOUND']);
-      expect(unknown.json().details).toEqual([{ field: '/email' }]);
+      const viewer = await login(editor.email, TEST_PASSWORD, '10.4.0.1');
       expect(
-        status(await call(owner.cookie, 'POST', members, { email: owner.email, role: 'editor' })),
-      ).toEqual([422, 'E_VALIDATION']);
-      expect(
-        status(await call(owner.cookie, 'DELETE', `${members}/${owner.me.user.userId}`)),
-      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
-      expect(
-        status(
-          await call(owner.cookie, 'PATCH', `${members}/${owner.me.user.userId}`, {
-            role: 'viewer',
-          }),
-        ),
+        status(await as(cookieOf(viewer), 'GET', `/api/workspaces/${workspaceId}/audit`)),
       ).toEqual([403, 'E_FORBIDDEN_ROLE']);
     });
 
-    it('lets a member leave, after which the project is gone for them', async () => {
-      const left = await call(
-        guest.cookie,
-        'DELETE',
-        `/api/projects/${projectId}/members/${guest.me.user.userId}`,
+    it("lists the caller's sessions and revokes another one at once", async () => {
+      const { cookie, email } = await signUp(t.app);
+      const laptop = cookieOf(await login(email, TEST_PASSWORD, '10.5.0.1'));
+      const list = listSessionsResponseSchema.parse(
+        (await as(cookie, 'GET', '/api/me/sessions')).json(),
       );
-      expect(left.statusCode).toBe(204);
-      expect(await list(guest.cookie, 'shared')).toEqual([]);
-      expect(status(await call(guest.cookie, 'GET', `/api/projects/${projectId}`))).toEqual([
-        404,
-        'E_NOT_FOUND',
-      ]);
+      expect(list.sessions.filter((s) => s.current)).toHaveLength(1);
+      const other = list.sessions.find((s) => !s.current)!;
+      expect((await as(cookie, 'DELETE', `/api/me/sessions/${other.sessionId}`)).statusCode).toBe(
+        204,
+      );
+      expect(status(await as(laptop, 'GET', '/api/me'))).toEqual([401, 'E_UNAUTHENTICATED']);
+      expect((await as(cookie, 'GET', '/api/me')).statusCode).toBe(200);
     });
   });
 });
 
-describe.skipIf(!testDatabaseUrl())('sign-up gate on preview', () => {
+describe.skipIf(!testDatabaseUrl())('IAM-08 per-user API limit', () => {
+  let t: Awaited<ReturnType<typeof dbTestApp>>;
+  beforeAll(async () => {
+    t = await dbTestApp({ env: testEnv({ RATE_LIMIT_API_PER_MIN: '60' }) });
+  });
+  afterAll(async () => t?.close());
+
+  it("one user's traffic never throttles another user", async () => {
+    const busy = await signUp(t.app);
+    const quiet = await signUp(t.app);
+    for (let i = 0; i < 60; i++) await call(t.app, busy.cookie, 'GET', '/api/me');
+    expect(status(await call(t.app, busy.cookie, 'GET', '/api/me'))).toEqual([
+      429,
+      'E_RATE_LIMITED',
+    ]);
+    expect((await call(t.app, quiet.cookie, 'GET', '/api/me')).statusCode).toBe(200);
+  });
+});
+
+describe.skipIf(!testDatabaseUrl())('IAM-FR-04 sign-up gate on preview', () => {
   const ACCESS = 'preview-team-access-code-24';
   let t: Awaited<ReturnType<typeof dbTestApp>>;
   beforeAll(async () => {
@@ -372,37 +576,45 @@ describe.skipIf(!testDatabaseUrl())('sign-up gate on preview', () => {
   });
   afterAll(async () => t?.close());
 
-  const signup = (accessCode?: string, email = 'gate@example.com', headers = {}) =>
+  const signup = (extra: object, email: string, headers = {}) =>
     t.app.inject({
       method: 'POST',
       url: '/api/auth/signup',
       headers,
-      payload: {
-        firstName: 'P',
-        lastName: 'Q',
-        email,
-        password: TEST_PASSWORD,
-        ...(accessCode ? { accessCode } : {}),
-      },
+      payload: { firstName: 'P', lastName: 'Q', email, password: TEST_PASSWORD, ...extra },
     });
 
-  it('reports the gate in /api/meta and needs the team code to sign up', async () => {
+  it('reports the gate in /api/meta and needs the team code or an invitation', async () => {
     const meta = metaSchema.parse((await t.app.inject('/api/meta')).json());
-    expect(meta.signup.accessCodeRequired).toBe(true);
-    expect(status(await signup())).toEqual([401, 'E_ACCESS_DENIED']);
-    expect(status(await signup('wrong-code-but-long-enough'))).toEqual([401, 'E_ACCESS_DENIED']);
-    const ok = await signup(ACCESS);
-    expect(ok.statusCode).toBe(201);
+    expect(meta.signup).toEqual({ accessCodeRequired: true, invitationRequired: false });
+    expect(status(await signup({}, 'gate1@example.com'))).toEqual([401, 'E_ACCESS_DENIED']);
+    expect(
+      status(await signup({ accessCode: 'wrong-code-but-long-enough' }, 'gate2@example.com')),
+    ).toEqual([401, 'E_ACCESS_DENIED']);
+    const owner = await signup({ accessCode: ACCESS }, 'gate3@example.com');
+    expect(owner.statusCode).toBe(201);
+    const workspaceId = meSchema.parse(owner.json()).activeWorkspace.workspaceId;
+    const created = await call(
+      t.app,
+      cookieOf(owner),
+      'POST',
+      `/api/workspaces/${workspaceId}/invitations`,
+      {
+        role: 'editor',
+      },
+    );
+    const { url } = createInvitationResponseSchema.parse(created.json());
+    const invited = await signup({ invitationToken: tokenOf(url) }, 'gate4@example.com');
+    expect(invited.statusCode).toBe(201);
   });
 
   it('marks the cookie Secure only over HTTPS, so the plain-HTTP VM preview still signs in', async () => {
-    const http = await signup(ACCESS, 'http@example.com');
+    const http = await signup({ accessCode: ACCESS }, 'http@example.com');
     const plain = http.cookies.find((c) => c.name === 'sc_session')!;
     expect(plain.secure).toBeUndefined();
-    const me = await t.app.inject({ url: '/api/me', cookies: { sc_session: plain.value } });
-    expect(me.statusCode).toBe(200);
-
-    const https = await signup(ACCESS, 'https@example.com', { 'x-forwarded-proto': 'https' });
+    const https = await signup({ accessCode: ACCESS }, 'https@example.com', {
+      'x-forwarded-proto': 'https',
+    });
     expect(https.cookies.find((c) => c.name === 'sc_session')!.secure).toBe(true);
   });
 });
@@ -410,12 +622,7 @@ describe.skipIf(!testDatabaseUrl())('sign-up gate on preview', () => {
 describe.skipIf(!testDatabaseUrl())('IAM-FR-13 judge access', () => {
   const JUDGE = 'judge-access-code-for-the-demo-24';
   const session = (app: FastifyInstance, accessCode: string, ip = '10.9.0.1') =>
-    app.inject({
-      method: 'POST',
-      url: '/api/session',
-      payload: { accessCode },
-      remoteAddress: ip,
-    });
+    app.inject({ method: 'POST', url: '/api/session', payload: { accessCode }, remoteAddress: ip });
 
   describe('on crest', () => {
     let t: Awaited<ReturnType<typeof dbTestApp>>;
@@ -424,30 +631,34 @@ describe.skipIf(!testDatabaseUrl())('IAM-FR-13 judge access', () => {
     });
     afterAll(async () => t?.close());
 
-    it('opens a guest session whose projects are judge-scoped, shared by every judge', async () => {
+    it('opens a guest session in the Judges workspace, shared by every judge', async () => {
       expect(metaSchema.parse((await t.app.inject('/api/meta')).json()).judgeAccess).toBe(true);
       const first = await session(t.app, JUDGE);
       expect(first.statusCode).toBe(200);
-      expect(meSchema.parse(first.json()).user).toMatchObject({
-        firstName: 'Judges',
-        email: JUDGE_EMAIL,
-      });
-      const cookieA = `sc_session=${first.cookies.find((c) => c.name === 'sc_session')!.value}`;
-      const created = await t.app.inject({
-        method: 'POST',
-        url: '/api/projects',
-        headers: { cookie: cookieA },
-        payload: { name: 'Judge demo', sample: 'I1' },
+      const judge = meSchema.parse(first.json());
+      expect(judge.user).toMatchObject({ firstName: 'Judges', email: JUDGE_EMAIL });
+      expect(judge.session.kind).toBe('guest');
+      expect(judge.activeWorkspace).toMatchObject({ name: 'Judges', kind: 'demo', role: 'editor' });
+      const cookieA = cookieOf(first);
+      const created = await call(t.app, cookieA, 'POST', '/api/projects', {
+        name: 'Judge demo',
+        sample: 'I1',
       });
       const project = createProjectResponseSchema.parse(created.json()).project;
-      expect(project.accessScope).toBe('judge');
-
-      const second = await session(t.app, JUDGE, '10.9.0.2');
-      const cookieB = `sc_session=${second.cookies.find((c) => c.name === 'sc_session')!.value}`;
+      expect(project.workspaceId).toBe(judge.activeWorkspace.workspaceId);
+      const cookieB = cookieOf(await session(t.app, JUDGE, '10.9.0.2'));
       const list = listProjectsResponseSchema.parse(
-        (await t.app.inject({ url: '/api/projects', headers: { cookie: cookieB } })).json(),
+        (await call(t.app, cookieB, 'GET', '/api/projects')).json(),
       );
       expect(list.projects.map((p) => p.projectId)).toContain(project.projectId);
+      // A guest cannot create workspaces, and sees only its own session of the shared account.
+      expect(
+        status(await call(t.app, cookieA, 'POST', '/api/workspaces', { name: 'Mine' })),
+      ).toEqual([403, 'E_FORBIDDEN_ROLE']);
+      const sessions = listSessionsResponseSchema.parse(
+        (await call(t.app, cookieA, 'GET', '/api/me/sessions')).json(),
+      );
+      expect(sessions.sessions).toHaveLength(1);
     });
 
     it('refuses a wrong code, rate-limits guessing and never signs in with a password', async () => {

@@ -1,0 +1,7 @@
+{
+  "code": "E_LAST_OWNER",
+  "message": "A workspace needs at least one owner. Make someone else an owner first.",
+  "details": [],
+  "nodeId": null,
+  "edgeId": null
+}

@@ -1,25 +1,28 @@
 import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
 import cookie from '@fastify/cookie';
-import { type Database, schema } from '@systemcraft/db';
+import { type Executor, schema } from '@systemcraft/db';
 import { AppError } from '@systemcraft/domain';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { ModuleContext, RequestAuth } from '#core/http/context.js';
+import type { ModuleContext, RequestContext } from '#core/http/context.js';
 import { isApiRequest } from '#core/http/paths.js';
 import { newId } from '#core/ids.js';
+import { roleOf } from './access.js';
 
-// Sessions (module 06 §2.3): a `sessions` row per sign-in, and an HttpOnly cookie that carries only the
-// session ID, sealed with AES-256-GCM under SESSION_SECRET. The row makes sign-out immediate; the seal
-// stops a guessed or tampered ID from reaching the database at all.
+// Sessions (module 06 §2.3): a `sessions` row per sign-in holding the user, the active workspace, the expiry
+// and the revocation, and an HttpOnly cookie that carries only the session ID, sealed with AES-256-GCM under
+// SESSION_SECRET. Every request reads the row, so sign-out, removal and role changes apply at once
+// (IAM-NFR-05); the seal stops a guessed or tampered ID from reaching the database at all.
 
-const { sessions, users } = schema;
+const { memberships, sessions, workspaces } = schema;
 
 export const SESSION_COOKIE = 'sc_session';
-export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/** The longest `auth.sessionHours` allows; the row's own expiry is what decides. */
+export const SESSION_MAX_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The shared Judges guest account (06 IAM-FR-13). Its password hash is a marker no password can match, so
- * only the judge access code signs in to it; sign-up refuses its address.
+ * The shared Judges guest account (IAM-FR-13, deviation D2). Its password hash is a marker no password can
+ * match, so only the judge access code signs in to it; sign-up refuses its address.
  */
 export const JUDGE_EMAIL = 'judges@guest.systemcraft.invalid';
 export const JUDGE_PASSWORD_MARKER = 'guest$judge';
@@ -36,7 +39,7 @@ export function sealSession(claims: CookieClaims, key: Buffer): string {
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
 }
 
-/** The claims, or null when the value is forged, corrupted, from another key or expired. */
+/** The claims, or null when the value is forged, corrupted, from another key or too old. */
 export function openSession(value: string, key: Buffer, now = Date.now()): CookieClaims | null {
   try {
     const raw = Buffer.from(value, 'base64url');
@@ -46,7 +49,7 @@ export function openSession(value: string, key: Buffer, now = Date.now()): Cooki
       'utf8',
     );
     const claims = JSON.parse(text) as CookieClaims;
-    return typeof claims.sid === 'string' && now - claims.issuedAt < SESSION_TTL_MS ? claims : null;
+    return typeof claims.sid === 'string' && now - claims.issuedAt < SESSION_MAX_MS ? claims : null;
   } catch {
     return null;
   }
@@ -71,61 +74,137 @@ export const cookieOptions = (request: FastifyRequest) => ({
   secure: request.protocol === 'https',
 });
 
-/** Starts a session for the user, sets the cookie and returns its expiry. */
-export async function startSession(
-  db: Database,
-  ctx: ModuleContext,
-  reply: FastifyReply,
-  userId: string,
-): Promise<Date> {
-  const now = Date.now();
-  const id = newId('ses');
-  const expiresAt = new Date(now + SESSION_TTL_MS);
-  await db.insert(sessions).values({ id, userId, createdAt: new Date(now), expiresAt });
-  reply.setCookie(SESSION_COOKIE, sealSession({ sid: id, issuedAt: now }, ctx.env.sessionKey), {
-    ...cookieOptions(reply.request),
-    maxAge: SESSION_TTL_MS / 1000,
-  });
-  return expiresAt;
+export interface NewSession {
+  userId: string;
+  workspaceId: string;
+  kind: 'user' | 'guest';
+  /** `auth.sessionHours`, the absolute lifetime. */
+  hours: number;
 }
 
-export async function revokeSession(db: Database, sessionId: string): Promise<void> {
-  await db
+/** Starts a session in a workspace, sets the cookie and returns the row's ID and expiry. */
+export async function startSession(
+  tx: Executor,
+  module: ModuleContext,
+  reply: FastifyReply,
+  session: NewSession,
+): Promise<{ sessionId: string; expiresAt: Date }> {
+  const now = Date.now();
+  const sessionId = newId('ses');
+  const ttlMs = session.hours * 60 * 60 * 1000;
+  const expiresAt = new Date(now + ttlMs);
+  await tx.insert(sessions).values({
+    id: sessionId,
+    kind: session.kind,
+    userId: session.userId,
+    workspaceId: session.workspaceId,
+    createdAt: new Date(now),
+    expiresAt,
+  });
+  reply.setCookie(
+    SESSION_COOKIE,
+    sealSession({ sid: sessionId, issuedAt: now }, module.env.sessionKey),
+    { ...cookieOptions(reply.request), maxAge: ttlMs / 1000 },
+  );
+  return { sessionId, expiresAt };
+}
+
+export async function revokeSession(tx: Executor, sessionId: string): Promise<void> {
+  await tx
     .update(sessions)
     .set({ revokedAt: new Date() })
     .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)));
 }
 
-/** The live session behind a cookie value, or null. */
-export async function lookupSession(
-  ctx: ModuleContext,
-  value: string | undefined,
-): Promise<RequestAuth | null> {
-  const claims = value ? openSession(value, ctx.env.sessionKey) : null;
-  if (!claims || !ctx.db) return null;
-  const [row] = await ctx.db.db
-    .select({ userId: sessions.userId, expiresAt: sessions.expiresAt, email: users.email })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
+/** IAM-FR-10: a member's sessions in one workspace end when they are removed or their role changes. */
+export async function revokeSessionsIn(
+  tx: Executor,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  await tx
+    .update(sessions)
+    .set({ revokedAt: new Date() })
     .where(
       and(
-        eq(sessions.id, claims.sid),
+        eq(sessions.workspaceId, workspaceId),
+        eq(sessions.userId, userId),
         isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, new Date()),
       ),
     );
+}
+
+/** Every other live session of a user (IAM-09 "sign out everywhere else"). */
+export async function revokeOtherSessions(
+  tx: Executor,
+  userId: string,
+  keepSessionId: string,
+): Promise<void> {
+  await tx
+    .update(sessions)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId), isNull(sessions.revokedAt)),
+    );
+}
+
+/** The session ID behind a cookie value, if the seal is valid (the row may still be revoked). */
+export const sessionIdOf = (module: ModuleContext, value: string | undefined) =>
+  value ? (openSession(value, module.env.sessionKey)?.sid ?? null) : null;
+
+/** The request context behind a cookie value: a live session whose user is still a member. */
+export async function lookupContext(
+  module: ModuleContext,
+  value: string | undefined,
+): Promise<RequestContext | null> {
+  const sid = sessionIdOf(module, value);
+  if (!sid || !module.db) return null;
+  const [row] = await module.db.db
+    .select({
+      kind: sessions.kind,
+      userId: sessions.userId,
+      expiresAt: sessions.expiresAt,
+      workspaceId: workspaces.id,
+      workspaceKind: workspaces.kind,
+      workspaceName: workspaces.name,
+      role: memberships.role,
+    })
+    .from(sessions)
+    .innerJoin(workspaces, eq(workspaces.id, sessions.workspaceId))
+    .innerJoin(
+      memberships,
+      and(
+        eq(memberships.workspaceId, sessions.workspaceId),
+        eq(memberships.userId, sessions.userId),
+      ),
+    )
+    .where(
+      and(eq(sessions.id, sid), isNull(sessions.revokedAt), gt(sessions.expiresAt, new Date())),
+    );
   if (!row) return null;
-  const scope = row.email === JUDGE_EMAIL ? 'judge' : 'team';
-  return { sessionId: claims.sid, userId: row.userId, expiresAt: row.expiresAt, scope };
+  return {
+    actor: { kind: row.kind === 'guest' ? 'guest' : 'user', userId: row.userId, sessionId: sid },
+    workspace: {
+      id: row.workspaceId,
+      kind: row.workspaceKind === 'demo' ? 'demo' : 'standard',
+      role: roleOf(row.role),
+      name: row.workspaceName,
+    },
+    session: { expiresAt: row.expiresAt },
+    config: await module.settings.forWorkspace(row.workspaceId),
+  };
 }
 
 /** Registered on the root instance, before routes, so the check covers every module's /api route. */
-export async function registerSignInCheck(app: FastifyInstance, ctx: ModuleContext): Promise<void> {
+export async function registerSignInCheck(
+  app: FastifyInstance,
+  module: ModuleContext,
+): Promise<void> {
   await app.register(cookie);
-  app.decorateRequest('auth', null);
+  app.decorateRequest('ctx', null);
   app.addHook('onRequest', async (request) => {
     if (!isApiRequest(request) || request.routeOptions.config?.public) return;
-    request.auth = await lookupSession(ctx, request.cookies[SESSION_COOKIE]);
-    if (!request.auth) throw new AppError('E_UNAUTHENTICATED', 'Sign in to continue.');
+    request.ctx = await lookupContext(module, request.cookies[SESSION_COOKIE]);
+    if (!request.ctx) throw new AppError('E_UNAUTHENTICATED', 'Sign in to continue.');
   });
 }

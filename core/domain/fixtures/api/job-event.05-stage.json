@@ -1,0 +1,10 @@
+{
+  "type": "stage",
+  "seq": 5,
+  "data": {
+    "stage": "check",
+    "label": "Checking the result",
+    "index": 2,
+    "total": 3
+  }
+}

@@ -1,18 +1,13 @@
 import { sql } from 'drizzle-orm';
-import {
-  check,
-  index,
-  jsonb,
-  pgTable,
-  primaryKey,
-  text,
-  timestamp,
-  uniqueIndex,
-} from 'drizzle-orm/pg-core';
+import { check, index, jsonb, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { projects } from './editor.js';
+import { workspaces } from './tenancy.js';
 
-// Module 06 core subset (accounts, sessions, per-project sharing). CONTRACTS §9 is the source of truth.
+// Module 06 (accounts, sessions, memberships, invitations and the audit trail). CONTRACTS §9 is the source
+// of truth. Identity data is platform data: it stays outside row-level security, and every route reaches
+// it through the request context, never through a workspace ID the client names.
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const ROLE_CHECK = sql`IN ('owner','admin','editor','viewer')`;
 
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
@@ -26,39 +21,88 @@ export const users = pgTable('users', {
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
 });
 
+/** One row per sign-in; the sealed cookie carries only the ID. `workspace_id` is the active workspace. */
 export const sessions = pgTable(
   'sessions',
   {
     id: text('id').primaryKey(),
+    kind: text('kind').notNull().default('user'),
     userId: text('user_id')
       .notNull()
       .references(() => users.id),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
     createdAt: createdAt(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
-  (t) => [index('sessions_user_idx').on(t.userId)],
+  (t) => [
+    check('sessions_kind', sql`${t.kind} IN ('user','guest')`),
+    index('sessions_user_idx').on(t.userId),
+    index('sessions_workspace_user_idx').on(t.workspaceId, t.userId),
+  ],
 );
 
-export const projectMembers = pgTable(
-  'project_members',
+export const memberships = pgTable(
+  'memberships',
   {
-    projectId: text('project_id')
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
       .notNull()
-      .references(() => projects.id),
+      .references(() => workspaces.id),
     userId: text('user_id')
       .notNull()
       .references(() => users.id),
     role: text('role').notNull(),
-    addedBy: text('added_by').references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [
-    primaryKey({ columns: [t.projectId, t.userId] }),
-    check('project_members_role', sql`${t.role} IN ('owner','editor','viewer')`),
-    uniqueIndex('project_members_one_owner')
-      .on(t.projectId)
-      .where(sql`${t.role} = 'owner'`),
-    index('project_members_user_idx').on(t.userId),
+    unique('memberships_workspace_user').on(t.workspaceId, t.userId),
+    check('memberships_role', sql`${t.role} ${ROLE_CHECK}`),
+    index('memberships_user_idx').on(t.userId),
   ],
+);
+
+/** Single-use invitation links; only the token's SHA-256 is stored. */
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id),
+    role: text('role').notNull(),
+    tokenHash: text('token_hash').notNull().unique('invitations_token_hash_key'),
+    email: text('email'),
+    projectId: text('project_id').references(() => projects.id),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedBy: text('accepted_by').references(() => users.id),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('invitations_role', sql`${t.role} ${ROLE_CHECK}`),
+    index('invitations_workspace_idx').on(t.workspaceId, t.createdAt),
+  ],
+);
+
+/** IAM-FR-16; platform rows (failed sign-ins) have no workspace. */
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').references(() => workspaces.id),
+    actorUserId: text('actor_user_id'),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id'),
+    details: jsonb('details').notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_events_workspace_created').on(t.workspaceId, t.createdAt.desc())],
 );

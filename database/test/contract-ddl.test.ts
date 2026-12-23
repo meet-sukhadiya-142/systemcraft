@@ -8,6 +8,10 @@ import { type TestDb, testDatabaseUrl, withTestDb } from '../src/testing.js';
 // CONTRACTS §10 check 13: the §9 DDL runs on an empty PostgreSQL 16 database, and the Drizzle
 // migrations create the same tables and columns.
 
+/** Raised by every migration that adds a table (0002: +workspaces, memberships, invitations, audit_events,
+ * platform_settings, workspace_settings; −project_members). */
+const TABLE_COUNT = 28;
+
 const root = new URL('../../', import.meta.url);
 const migrations = fileURLToPath(new URL('database/migrations', root));
 
@@ -56,7 +60,7 @@ describe.skipIf(!testDatabaseUrl())('contract check 13: §9 DDL matches the migr
     await runMigrations(fromMigrations.url, migrations);
 
     const [ddl, drizzle] = await Promise.all([columns(fromDdl.url), columns(fromMigrations.url)]);
-    expect(new Set(ddl.columns.map((c) => c.split('.')[0])).size).toBe(23);
+    expect(new Set(ddl.columns.map((c) => c.split('.')[0])).size).toBe(TABLE_COUNT);
     expect(drizzle.columns).toEqual(ddl.columns);
     expect(drizzle.fkCount).toBe(ddl.fkCount);
   });

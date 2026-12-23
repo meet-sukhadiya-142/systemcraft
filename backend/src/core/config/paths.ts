@@ -25,6 +25,16 @@ export const paths = {
   migrations: join(root, '..', 'database', 'migrations'),
   webDist: join(root, '..', 'frontend', 'dist'),
   bundlesManifest: join(root, 'bundles.manifest.json'),
+  /** CONTRACTS §10 check 12: the body of GET /api/preview-bundle, written by `pnpm bundles:manifest`. */
+  previewBundleFixture: join(
+    root,
+    '..',
+    'core',
+    'domain',
+    'fixtures',
+    'api',
+    'preview-bundle.json',
+  ),
   /** True when running the tsup bundle rather than TypeScript sources through tsx or Vitest. */
   compiled: fileURLToPath(import.meta.url).endsWith('.js'),
 };

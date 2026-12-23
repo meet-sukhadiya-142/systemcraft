@@ -38,17 +38,14 @@ export function ProjectMenu({
   onRename: () => void;
 }) {
   const navigate = useNavigate();
-  const mine = useProjects('mine');
-  const shared = useProjects('shared');
+  const projects = useProjects();
   const create = useCreateProject();
   const file = useProjectFile(name);
   const openHistory = () => useView.getState().set({ historyOpen: true });
+  // The active workspace's projects, most recently edited first (the list query's own order).
   const recent = useMemo(
-    () =>
-      [...(mine.data?.pages[0]?.projects ?? []), ...(shared.data?.pages[0]?.projects ?? [])]
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, RECENT),
-    [mine.data, shared.data],
+    () => (projects.data?.pages[0]?.projects ?? []).slice(0, RECENT),
+    [projects.data],
   );
   // Runs once the menu has closed, instead of Radix returning focus to the trigger.
   const afterClose = useRef<(() => void) | null>(null);
@@ -107,7 +104,7 @@ export function ProjectMenu({
           <M.Label className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted">
             Recent projects
           </M.Label>
-          {mine.isPending && <div className="px-2 py-1.5 text-xs text-muted">Loading…</div>}
+          {projects.isPending && <div className="px-2 py-1.5 text-xs text-muted">Loading…</div>}
           {recent.map((p) => {
             const current = p.projectId === projectId;
             return (

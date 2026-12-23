@@ -1,0 +1,13 @@
+{
+  "code": "E_SETTING_INVALID",
+  "message": "auth.sessionHours: outside the allowed values (1\u201324).",
+  "details": [
+    {
+      "field": "/patch/auth.sessionHours",
+      "min": 1,
+      "max": 24
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

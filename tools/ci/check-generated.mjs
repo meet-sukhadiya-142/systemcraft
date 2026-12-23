@@ -12,10 +12,14 @@ const tracked = [
   'database/migrations',
   'core/catalog/data/pricing',
   'backend/bundles.manifest.json',
+  'core/domain/fixtures/api/preview-bundle.json',
 ];
 const generators = [
   ['pricing:build', 'the pricing snapshot from the organiser chart and AWS reference record'],
-  ['bundles:manifest', 'backend/bundles.manifest.json from the catalog data'],
+  [
+    'bundles:manifest',
+    'backend/bundles.manifest.json and the preview-bundle fixture from the catalog data',
+  ],
   ['openapi:gen', 'docs/openapi.json from the server routes'],
   ['db:generate', 'database/migrations from the Drizzle schema'],
 ];

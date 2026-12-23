@@ -1,71 +1,157 @@
-import { type Database, schema } from '@systemcraft/db';
-import { AppError, type Person, type ProjectRole } from '@systemcraft/domain';
-import { and, eq, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { type Executor, schema, type Tx, withTenant } from '@systemcraft/db';
+import { AppError, type Person, type Role } from '@systemcraft/domain';
+import { and, eq } from 'drizzle-orm';
+import { type ModuleContext, type RequestContext, requireDb } from '#core/http/context.js';
 
-// Per-project sharing (module 06 core subset): every project has one owner, who can add editors and
-// viewers by email. Reading needs any role, changing the design needs owner or editor, and sharing needs
-// the owner. A project the caller is not a member of answers 404, so its existence never leaks.
+// Module 06 §2.2, the second isolation layer: every project-scoped route resolves its project through
+// requireProject, which loads it only inside the active workspace and checks the role table. A project of
+// another workspace answers 404, never 403, so an ID reveals nothing (A§12.1). Row-level security (the
+// third layer, migration 0002) stops anything this layer misses, so every call runs inside withTenant.
 
-const { projects, projectMembers, users } = schema;
+const { memberships, projects, users, workspaces } = schema;
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
-export type Executor = Database | Tx;
+/** CONTRACTS §11.1 `ProjectAction`. */
+export type ProjectAction = 'read' | 'write' | 'run_job' | 'apply' | 'manage';
 
-export type ProjectAction = 'read' | 'write' | 'manage';
-
-const ALLOWED: Record<ProjectAction, readonly ProjectRole[]> = {
-  read: ['owner', 'editor', 'viewer'],
-  write: ['owner', 'editor'],
-  manage: ['owner'],
+/** The role table of module 06 §2.2. The judges' guest account is an editor in the Judges workspace. */
+const PROJECT_ROLES: Record<ProjectAction, readonly Role[]> = {
+  read: ['owner', 'admin', 'editor', 'viewer'],
+  write: ['owner', 'admin', 'editor'],
+  run_job: ['owner', 'admin', 'editor'],
+  apply: ['owner', 'admin', 'editor'],
+  manage: ['owner', 'admin'],
 };
 
-/** Aliases for joining each project's owner next to the caller's own membership row. */
-export const ownerMember = alias(projectMembers, 'owner_member');
-export const ownerUser = alias(users, 'owner_user');
-export const ownerMemberOn: SQL = and(
-  eq(ownerMember.projectId, projects.id),
-  eq(ownerMember.role, 'owner'),
-)!;
-export const ownerUserOn: SQL = eq(ownerUser.id, ownerMember.userId);
-export const ownerColumns = {
-  userId: ownerUser.id,
-  firstName: ownerUser.firstName,
-  lastName: ownerUser.lastName,
-  email: ownerUser.email,
+export type WorkspaceAction = 'read' | 'manage_members' | 'rename' | 'audit' | 'settings';
+
+/** Renaming is owner and admin (CONTRACTS §11.2, which wins over the guide's owner-only line; P-06-01). */
+const WORKSPACE_ROLES: Record<WorkspaceAction, readonly Role[]> = {
+  read: ['owner', 'admin', 'editor', 'viewer'],
+  manage_members: ['owner', 'admin'],
+  rename: ['owner', 'admin'],
+  audit: ['owner', 'admin'],
+  settings: ['owner', 'admin'],
+};
+
+export const canOnProject = (role: Role, action: ProjectAction) =>
+  PROJECT_ROLES[action].includes(role);
+
+const article = (role: Role) => (role === 'owner' || role === 'admin' ? 'an' : 'a');
+
+function roleError(role: Role, allowed: readonly Role[]): AppError {
+  const need = allowed.length === 2 ? 'an owner or admin' : 'an owner, admin or editor';
+  return new AppError(
+    'E_FORBIDDEN_ROLE',
+    `Only ${need} can do this; you are ${article(role)} ${role}.`,
+  );
+}
+
+/** A transaction runner bound to one workspace (row-level security reads `app.workspace_id`). */
+export type TenantDb = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+
+export function tenantDb(module: ModuleContext, ctx: RequestContext): TenantDb {
+  const db = requireDb(module);
+  return (fn) => withTenant(db, ctx.workspace.id, fn);
+}
+
+export const creatorColumns = {
+  userId: users.id,
+  firstName: users.firstName,
+  lastName: users.lastName,
+  email: users.email,
 };
 
 export interface ProjectAccess {
   project: typeof projects.$inferSelect;
-  role: ProjectRole;
-  owner: Person;
+  role: Role;
+  createdBy: Person | null;
 }
 
-/** The project and the caller's role, or 404 for non-members and 403 when the role is not enough. */
+/** The project in the active workspace and the caller's role; 404 elsewhere, 403 when the role is too low. */
 export async function requireProject(
-  db: Executor,
+  tx: Executor,
+  ctx: RequestContext,
   projectId: string,
-  userId: string,
   action: ProjectAction,
 ): Promise<ProjectAccess> {
-  const [row] = await db
-    .select({ project: projects, role: projectMembers.role, owner: ownerColumns })
+  const [row] = await tx
+    .select({ project: projects, creator: creatorColumns })
     .from(projects)
-    .innerJoin(
-      projectMembers,
-      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
-    )
-    .innerJoin(ownerMember, ownerMemberOn)
-    .innerJoin(ownerUser, ownerUserOn)
-    .where(eq(projects.id, projectId));
+    .leftJoin(users, eq(users.id, projects.createdBy))
+    .where(and(eq(projects.id, projectId), eq(projects.workspaceId, ctx.workspace.id)));
   if (!row) {
     throw new AppError('E_NOT_FOUND', 'No such project.', { details: [{ field: 'projectId' }] });
   }
-  const role = row.role as ProjectRole;
-  if (!ALLOWED[action].includes(role)) {
-    const need = action === 'manage' ? 'the owner' : 'an owner or editor';
-    const you = role === 'editor' ? 'an editor' : 'a viewer';
-    throw new AppError('E_FORBIDDEN_ROLE', `Only ${need} can do this; you are ${you}.`);
+  if (!canOnProject(ctx.workspace.role, action)) {
+    throw roleError(ctx.workspace.role, PROJECT_ROLES[action]);
   }
-  return { project: row.project, role, owner: row.owner };
+  return { project: row.project, role: ctx.workspace.role, createdBy: row.creator };
+}
+
+export interface WorkspaceAccess {
+  workspace: typeof workspaces.$inferSelect;
+  role: Role;
+}
+
+/**
+ * A workspace the caller is a member of, with their role there; any other ID answers 404. A workspace route
+ * may name any workspace the caller belongs to, not only the active one (the settings page lists them all).
+ */
+export async function requireWorkspace(
+  tx: Executor,
+  ctx: RequestContext,
+  workspaceId: string,
+  action: WorkspaceAction,
+): Promise<WorkspaceAccess> {
+  const [row] = await tx
+    .select({ workspace: workspaces, role: memberships.role })
+    .from(workspaces)
+    .innerJoin(
+      memberships,
+      and(eq(memberships.workspaceId, workspaces.id), eq(memberships.userId, ctx.actor.userId)),
+    )
+    .where(eq(workspaces.id, workspaceId));
+  if (!row) throw new AppError('E_NOT_FOUND', 'No such workspace.');
+  const role = roleOf(row.role);
+  if (!WORKSPACE_ROLES[action].includes(role)) throw roleError(role, WORKSPACE_ROLES[action]);
+  if (ctx.actor.kind === 'guest' && action !== 'read') {
+    throw new AppError('E_FORBIDDEN_ROLE', 'Judge access cannot change the workspace.');
+  }
+  return { workspace: row.workspace, role };
+}
+
+/**
+ * IAM-FR-17: the other workspace of the caller's that holds this project, so the app can offer to switch.
+ * Each workspace is searched under its own tenant context; non-members learn nothing.
+ */
+export async function projectElsewhere(
+  module: ModuleContext,
+  ctx: RequestContext,
+  projectId: string,
+): Promise<{ workspaceId: string; workspaceName: string } | null> {
+  const db = requireDb(module);
+  const others = await db
+    .select({ id: workspaces.id, name: workspaces.name })
+    .from(memberships)
+    .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+    .where(eq(memberships.userId, ctx.actor.userId));
+  for (const other of others) {
+    if (other.id === ctx.workspace.id) continue;
+    const found = await withTenant(db, other.id, (tx) =>
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(and(eq(projects.id, projectId), eq(projects.workspaceId, other.id))),
+    );
+    if (found.length) return { workspaceId: other.id, workspaceName: other.name };
+  }
+  return null;
+}
+
+const ROLE_VALUES: readonly string[] = ['owner', 'admin', 'editor', 'viewer'];
+
+/** A stored role (the check constraint guarantees one of the four). */
+export function roleOf(value: string): Role {
+  if (!ROLE_VALUES.includes(value)) throw new AppError('E_INTERNAL', 'Unknown role.');
+  return value as Role;
 }

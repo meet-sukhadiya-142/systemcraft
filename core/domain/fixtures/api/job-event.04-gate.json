@@ -1,0 +1,9 @@
+{
+  "type": "gate",
+  "seq": 4,
+  "data": {
+    "gate": "G1",
+    "status": "pass",
+    "details": []
+  }
+}

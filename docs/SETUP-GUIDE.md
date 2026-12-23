@@ -303,7 +303,8 @@ scripts/vm.sh preview update main         # a branch on GitHub, a tag or a commi
 ### 6.3 Sign up and check
 
 1. **Read the team code on the VM:** `grep '^APP_ACCESS_CODE=' /srv/systemcraft/preview/app.env | cut -d= -f2-`. It has 32 characters. Share it only through the team password manager, never in chat or tickets.
-2. **Open `http://<vm-address>:8080` from a laptop on the VPN.** Choose **Create an account** and enter your first name, last name, email, a password (at least 10 characters) and the team code. Everyone signs up once; after that, sign in with email and password only.
+2. **Open `http://<vm-address>:8080` from a laptop on the VPN.** Choose **Create an account** and enter your first name, last name, email, a password (at least 10 characters) and the team code. You get your own workspace. Everyone signs up once; after that, sign in with email and password only.
+   - **To work together,** one person opens **Workspace settings** from the workspace menu at the top left, creates an invitation link under **Invitations** and sends it to a teammate. The teammate opens the link, signs up without the team code (or signs in), and joins that workspace. Everyone in a workspace sees all its projects.
 3. **Check the app works:** on the home page, choose **Load the checkout sample**, then **Create**. The project opens and the status bar shows **Verified**.
 4. **If the page does not open** but `scripts/vm.sh preview status` is green on the VM, open TCP port 8080 in the VM's firewall (for example `sudo ufw allow 8080/tcp`) and check that the VPN is connected.
 
@@ -329,7 +330,16 @@ scripts/vm.sh t1 promote     # the exact image the preview runs; never rebuilt
 
 - **The team code.** T1 has its own `APP_ACCESS_CODE` (in `t1/app.env`), so accounts are separate from the preview's.
 - **The gateway check.** `http://<vm-address>/api/meta` shows `aiMode: "live"`. `routesVerified: true` means the server reached the gateway's free model list. If it stays `false`, check the VPN, `GATEWAY_*` and the CA bundle (`scripts/vm.sh t1 logs app`). A failed check never stops the app.
-- **AI budget.** No feature in this build calls the AI gateway beyond that model list check, so `t1 promote` is the whole deploy. When the AI features and their budget ledger ship (modules 08–09), the first promotion of that release follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the ledger must be opened between migrating and starting the app.
+- **AI budget and the ledger opening.** The budget ledger (module 08) is the app-side cap for every paid AI call. On T1 the app stays not ready (`/readyz` reports `ledgerOpening: "missing"`) and refuses paid calls with `E_LEDGER_UNRECONCILED` until the one opening entry records the probe's spend. Record it once, after the migrations and before traffic ([PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step 5), from `/srv/systemcraft/src`:
+
+  ```sh
+  docker compose -p systemcraft --env-file /srv/systemcraft/t1/compose.env \
+    -f /srv/systemcraft/t1/infra/docker-compose.yml -f /srv/systemcraft/t1/infra/docker-compose.t1.yml \
+    run --rm --no-deps app node dist/modules/jobs/ledger-opening.js \
+    --micro-usd <probe spend in micro-USD> --status settled --source "<probe report reference>"
+  ```
+
+  Use `--status unknown` with the full $1.00 probe cap (`--micro-usd 1000000`) when the probe's usage is unresolved, and `--micro-usd 0 --status settled --source "no probe"` when no probe ran (module 08 proposal P-2, pending review). A second run changes nothing and prints the existing row. No AI pipeline is registered in this build yet (modules 11–13), so only replays and the ledger itself run (`scripts/vm.sh` names the T1 Compose project `systemcraft`).
 
 ### 6.5 Every day
 
@@ -387,14 +397,17 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 |---|---|
 | The documentation site (section 4) | — |
 | `scripts/setup.*`, `scripts/dev.*`, `scripts/teardown.*`, `pnpm run doctor`, the embedded PostgreSQL, `pnpm dev` and `pnpm start` | [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13) |
-| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 23 tables (20 from `0000_init`, plus `users`, `sessions` and `project_members` from `0001_accounts`), `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
+| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 28 tables (20 from `0000_init`, `users` and `sessions` from `0001_accounts`, and `workspaces`, `memberships`, `invitations`, `audit_events`, `platform_settings` and `workspace_settings` from `0002_tenancy`, which also adds row-level security), `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04), [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status) |
 | The server kernel: configuration rules and `--check-config`, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, static web app, `pnpm openapi:gen`, graceful shutdown | [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-11](./implementation/modules/01-platform-and-operations.md#plt-11) |
 | `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `ci:checks`, `ci:generated`, `ci:audit` | [PLT-03](./implementation/modules/01-platform-and-operations.md#plt-03) |
 | `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
 | The catalog and pricing data, `pnpm pricing:build` / `pricing:verify`, `pnpm bundles:manifest`, `pnpm data:check` and the catalog routes | [02 Catalog](./implementation/modules/02-component-catalog-and-pricing.md#build-status) |
 | The calculation engine 0.3.0 (health, latency, cost, ceilings, verdict, queues and streams, batch, functions and stores) for all 43 delivered components, in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
 | The editor: projects, the canvas, palette and ⌘K command palette, inspector, workload bar, autosave with verification, history and restore, the samples (I1 and B.3–B.6), JSON export and import (`POST /api/import`) and Duplicate project | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
-| Accounts: sign-up, sign-in and sign-out; **My projects** and **Shared with me**; sharing a project as editor or viewer; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |
+| Accounts and workspaces: sign-up, sign-in and sign-out; your own workspace, creating and switching workspaces; members with roles (owner, admin, editor, viewer); invitation links; the activity list and your sessions on **Workspace settings**; row-level security with the T-25 isolation suite; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |
+| Settings: the registry and resolver (limits, session hours, sign-up gate, job deadlines, model routes) and the workspace's default invitation role | [07 Settings](./implementation/modules/07-settings-and-administration.md#build-status) |
+| Results: the preview worker, health rings and path overlays, the results dock (cost, latency, messages), "Explain this number" (the run inspector), the peak timeline and `/reference` | [05 Results](./implementation/modules/05-results-and-explanations.md#build-status) |
+| Jobs: the job runner (outbox, leases, sweeper, boot reclaim, cancel, apply), live progress over server-sent events, traces, prompt records, the budget ledger with `GET /api/budget` and `ledger-opening`, replay recordings; in the editor, **AI runs** (trace list and timeline, prompt inspector, replays and the budget) | [08 Jobs](./implementation/modules/08-jobs-events-and-tracing.md#build-status) |
 | The AI provider layer: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta` | [LLM-02](./implementation/modules/09-ai-gateway-and-providers.md#llm-02) |
 
 | Written, not yet run | Status |
@@ -406,7 +419,7 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 | Arrives with | |
 |---|---|
 | `samples:load`, PNG, SVG and PDF export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
-| AI features (fixtures, prompts, the ledger), the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md) |
+| AI pipelines (drafts, Advisor, reports, reviews, the Architect), their fixtures and prompts, the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md), [11](./implementation/modules/11-ai-draft-and-advisor.md), [13](./implementation/modules/13-ai-decisions-and-approaches.md) |
 | The other tests and generators in sections 4 and 5 | The slices that add them |
 
 The macOS laptop path is verified end to end. Report the first Windows, Docker and VM runs in the pull request. If a command in this guide is missing from `package.json`, it has not been built yet: report the check as not run, never as passing.

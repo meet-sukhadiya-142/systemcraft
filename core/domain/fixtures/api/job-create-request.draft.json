@@ -1,0 +1,11 @@
+{
+  "kind": "draft",
+  "projectId": "prj_checkoutapi23456",
+  "versionId": "ver_versionone234567",
+  "idempotencyKey": "c0d2c6d4-draft-1",
+  "clientRev": 42,
+  "input": {
+    "kind": "draft",
+    "requirement": "Flash-sale checkout, 2,000 RPS normally, 10x peaks, $3,000/month"
+  }
+}

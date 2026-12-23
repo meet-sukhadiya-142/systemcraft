@@ -1,4 +1,4 @@
-import { type Database, schema } from '@systemcraft/db';
+import { type Executor, schema } from '@systemcraft/db';
 import {
   AppError,
   type EngineInput,
@@ -9,7 +9,7 @@ import {
 import { canonicalise, evaluate, inputHashOf, validate } from '@systemcraft/engine';
 import { and, eq } from 'drizzle-orm';
 import type { ModuleContext } from '#core/http/context.js';
-import { requireProject } from '#modules/identity/index.js';
+import type { TenantDb } from '#modules/identity/index.js';
 import { newId } from '#core/ids.js';
 import type { EvaluateOutput } from '#core/compute/tasks/evaluate.js';
 
@@ -20,8 +20,7 @@ const { engineRuns } = schema;
 
 export const ENGINE_TIMEOUT_MS = 2000;
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
-export type Executor = Database | Tx;
+export type { Executor };
 
 export interface RunRef {
   runId: string;
@@ -98,42 +97,38 @@ export function createRunService(ctx: ModuleContext) {
       return { run, cached: inserted.length === 0 };
     },
 
-    /** The stored run for this input, or a new evaluation stored under the hash of the resolved input. */
-    async run(db: Database, projectId: string, input: EngineInput): Promise<RunOutcome> {
+    /**
+     * The stored run for this input, or a new evaluation stored under the hash of the resolved input. The
+     * lookups and the insert run in the caller's tenant transactions; the evaluation runs between them, so
+     * no connection is held while the engine works.
+     */
+    async run(tenant: TenantDb, projectId: string, input: EngineInput): Promise<RunOutcome> {
       const issues = validate(input, bundles);
       if (issues.some((i) => i.severity === 'error')) return { kind: 'invalid', issues };
-      const existing = await find(db, projectId, this.inputHash(input));
+      const inputHash = this.inputHash(input);
+      const existing = await tenant(async (tx) => {
+        const found = await find(tx, projectId, inputHash);
+        return found ? { run: found, stored: await this.get(tx, found.runId) } : undefined;
+      });
       if (existing) {
-        const stored = await this.get(db, existing.runId);
-        return { kind: 'ok', run: existing, cached: true, result: stored.result };
+        return { kind: 'ok', run: existing.run, cached: true, result: existing.stored.result };
       }
       const out = await compute(input);
       if (!out.result.valid) return { kind: 'invalid', issues: out.result.issues };
-      const { run, cached } = await this.store(db, projectId, input, {
-        result: out.result,
-        durationMs: out.durationMs,
-      });
-      return { kind: 'ok', run, cached, result: out.result };
+      const result = out.result;
+      const { run, cached } = await tenant((tx) =>
+        this.store(tx, projectId, input, { result, durationMs: out.durationMs }),
+      );
+      return { kind: 'ok', run, cached, result };
     },
 
-    /** A stored run; with `userId`, only from a project that user can read (else 404). */
-    async get(
-      db: Executor,
-      runId: string,
-      userId?: string,
-    ): Promise<StoredRun & { projectId: string }> {
+    /** A stored run visible in the caller's tenant transaction (row-level security hides the others). */
+    async get(db: Executor, runId: string): Promise<StoredRun & { projectId: string }> {
       const [row] = await db
         .select({ run: engineRuns })
         .from(engineRuns)
         .where(eq(engineRuns.id, runId));
       if (!row) throw new AppError('E_NOT_FOUND', 'No such run.');
-      if (userId) {
-        await requireProject(db, row.run.projectId, userId, 'read').catch((error: unknown) => {
-          throw error instanceof AppError && error.code === 'E_NOT_FOUND'
-            ? new AppError('E_NOT_FOUND', 'No such run.')
-            : error;
-        });
-      }
       return {
         runId: row.run.id,
         projectId: row.run.projectId,

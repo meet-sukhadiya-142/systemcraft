@@ -1,0 +1,69 @@
+{
+  "traceId": "trc_tracescripted234",
+  "jobId": "job_scriptedreview23",
+  "spans": [
+    {
+      "spanId": "spn_spanjobstage2345",
+      "traceId": "trc_tracescripted234",
+      "parentId": null,
+      "jobId": "job_scriptedreview23",
+      "attempt": 1,
+      "kind": "job",
+      "name": "review",
+      "startedAt": "2026-12-23T10:00:00.000Z",
+      "endedAt": "2026-12-23T10:00:04.000Z",
+      "status": "ok",
+      "attrs": {
+        "stage": "render"
+      }
+    },
+    {
+      "spanId": "spn_spanllmcall23456",
+      "traceId": "trc_tracescripted234",
+      "parentId": "spn_spanjobstage2345",
+      "jobId": "job_scriptedreview23",
+      "attempt": 1,
+      "kind": "llm",
+      "name": "review",
+      "startedAt": "2026-12-23T10:00:01.000Z",
+      "endedAt": "2026-12-23T10:00:01.004Z",
+      "status": "ok",
+      "attrs": {},
+      "llm": {
+        "origin": "fixture",
+        "model": "fixture",
+        "promptVersion": "review@v1",
+        "promptHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "promptRef": "prm_promptreview2345",
+        "ledgerId": null,
+        "tokensIn": null,
+        "tokensOut": null,
+        "costMicroUsd": 0,
+        "cacheHit": false,
+        "attempt": 1,
+        "servedModel": null,
+        "servedDeploymentId": null,
+        "attemptedRetries": null,
+        "attemptedFallbacks": null,
+        "costSource": null
+      }
+    },
+    {
+      "spanId": "spn_spanenginerun234",
+      "traceId": "trc_tracescripted234",
+      "parentId": "spn_spanjobstage2345",
+      "jobId": "job_scriptedreview23",
+      "attempt": 1,
+      "kind": "engine",
+      "name": "evaluate",
+      "startedAt": "2026-12-23T10:00:02.000Z",
+      "endedAt": "2026-12-23T10:00:02.006Z",
+      "status": "ok",
+      "attrs": {
+        "runId": "run_runcheckout23456",
+        "cached": false
+      }
+    }
+  ],
+  "gaps": []
+}
