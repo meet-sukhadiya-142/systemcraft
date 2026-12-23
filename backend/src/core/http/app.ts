@@ -9,6 +9,7 @@ import { registerModules } from '#modules/index.js';
 import { paths } from '../config/paths.js';
 import { newId } from '../ids.js';
 import { registerSecurityHeaders } from '../security/headers.js';
+import { registerOriginCheck } from '../security/origin.js';
 import {
   createAiJobLimiter,
   createLoginLimiter,
@@ -53,6 +54,8 @@ export type AppDeps = Omit<ModuleContext, 'readiness' | 'limiters' | 'ai'> & {
   migrationsFolder?: string;
   webDist?: string;
   logger?: boolean;
+  /** Where log lines go (default stdout); tests capture them. */
+  logStream?: { write: (line: string) => void };
 };
 
 /** Builds the Fastify instance in request-pipeline order (Platform §2.3). Does not listen. */
@@ -62,7 +65,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     logger:
       deps.logger === false
         ? false
-        : { level: env.logLevel, redact: { paths: REDACT_PATHS, censor: '[REDACTED]' } },
+        : {
+            level: env.logLevel,
+            redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
+            ...(deps.logStream ? { stream: deps.logStream } : {}),
+          },
     genReqId: () => newId('req'),
     requestIdHeader: false,
     bodyLimit: BODY_LIMIT,
@@ -119,6 +126,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
 
   await registerApiRateLimit(app, env);
+  registerOriginCheck(app);
   await app.register(healthRoutes, { ctx });
   await app.register(metaRoutes, { ctx });
   await registerModules(app, ctx);

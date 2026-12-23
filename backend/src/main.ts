@@ -4,6 +4,7 @@ import { ConfigError, providerConfig, readEnv } from '#core/config/env.js';
 import { paths } from '#core/config/paths.js';
 import { createComputePool } from '#core/compute/pool.js';
 import { buildApp } from '#core/http/app.js';
+import { loggableError } from '#core/http/errors.js';
 import { createLifecycle } from '#core/lifecycle/shutdown.js';
 import { createDiscovery } from '#core/llm/discovery.js';
 
@@ -30,7 +31,8 @@ if (process.argv.includes('--check-config')) {
   process.stdout.write(
     `config ok: APP_ENV=${env.appEnv} ROLE=${env.role} LLM_TRANSPORT=${env.llm.transport} ` +
       `LLM_PRESET=${env.llm.preset} ` +
-      `bundles=${bundles.stub ? 'stub' : 'verified'}\n`,
+      `bundles=verified catalog=${bundles.manifest.catalog} pricing=${bundles.manifest.pricingSnapshot}` +
+      `${bundles.stub ? ' (knowledge, prompts: stub)' : ''}\n`,
   );
   process.exit(0);
 }
@@ -59,7 +61,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 try {
   await app.listen({ port: env.port, host: env.host });
 } catch (error) {
-  app.log.error({ err: error }, 'failed to start');
+  app.log.error({ error: loggableError(error) }, 'failed to start');
   process.exit(1);
 }
 void discovery?.start();

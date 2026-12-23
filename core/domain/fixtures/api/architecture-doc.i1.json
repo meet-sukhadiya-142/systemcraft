@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1.0",
+  "id": "doc",
+  "name": "I1 sample",
+  "nodes": [
+    {
+      "id": "client",
+      "type": "client",
+      "variant": "client.web",
+      "label": "Web clients",
+      "config": {
+        "share": 1
+      }
+    },
+    {
+      "id": "gw",
+      "type": "apiGateway",
+      "variant": "apiGateway.http",
+      "label": "API Gateway",
+      "config": {
+        "throttleRps": 10000
+      }
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "variant": "loadBalancer.alb",
+      "label": "Load balancer",
+      "tier": "lb.medium",
+      "config": {
+        "scheme": "internetFacing",
+        "publicIPv4Count": 2
+      }
+    },
+    {
+      "id": "app",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "App service",
+      "tier": "compute.medium",
+      "config": {
+        "replicas": 4
+      }
+    },
+    {
+      "id": "cache",
+      "type": "cache",
+      "variant": "cache.redis",
+      "label": "Redis cache",
+      "tier": "cache.medium",
+      "config": {
+        "shards": 1,
+        "replicasPerShard": 1,
+        "hitRatio": 0.75,
+        "writePolicy": "invalidate"
+      }
+    },
+    {
+      "id": "db",
+      "type": "rdbms",
+      "variant": "rdbms.postgres",
+      "label": "PostgreSQL",
+      "tier": "sql.small",
+      "config": {
+        "deployment": "singleAz",
+        "storageGB": 100
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "client__gw",
+      "source": "client",
+      "target": "gw",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "gw__lb",
+      "source": "gw",
+      "target": "lb",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "lb__app",
+      "source": "lb",
+      "target": "app",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "app__cache",
+      "source": "app",
+      "target": "cache",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "cache__db",
+      "source": "cache",
+      "target": "db",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "app__db",
+      "source": "app",
+      "target": "db",
+      "mode": "sync",
+      "carries": "writes"
+    }
+  ],
+  "workload": {
+    "rps": 1000,
+    "readShare": 0.8,
+    "payloadKB": 2
+  },
+  "constraints": {
+    "monthlyBudgetUsd": 1500,
+    "maxLatencyMs": 200,
+    "feasibilityMode": "no_critical"
+  },
+  "settings": {
+    "provider": "aws",
+    "region": "us-east-1",
+    "pricingSnapshotId": "org-chart-2026-12-18",
+    "availabilityZones": 2,
+    "freeTier": false,
+    "purchaseOption": "onDemand"
+  },
+  "layout": {
+    "client": {
+      "x": 0,
+      "y": 180
+    },
+    "gw": {
+      "x": 320,
+      "y": 180
+    },
+    "lb": {
+      "x": 640,
+      "y": 180
+    },
+    "app": {
+      "x": 960,
+      "y": 180
+    },
+    "cache": {
+      "x": 1300,
+      "y": 50
+    },
+    "db": {
+      "x": 1300,
+      "y": 310
+    }
+  }
+}

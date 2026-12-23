@@ -4,3 +4,4 @@ export * from './engine.js';
 export * from './scenarios.js';
 export * from './jobs.js';
 export * from './knowledge.js';
+export * from './identity.js';

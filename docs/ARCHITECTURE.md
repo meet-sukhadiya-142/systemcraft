@@ -2,7 +2,7 @@
 
 > *Test your architecture before you build it.* An Architecture Decision Intelligence Platform: a visual canvas for backend system design, a deterministic throughput, cost and latency engine, one-click scenarios, and an AI Advisor and Architect that recommend and verify changes using only engine numbers.
 
-**Design only, not a running product.** [Interactive architecture](./index.html) · [Published site](https://meet-sukhadiya-142.github.io/systemcraft/) · [Six-day scope](#delivery-scope) · [Implementation guide](./implementation/README.md) · [Platform architecture, M1 (proposed)](./PLATFORM-ARCHITECTURE.md) · [One-page note](./systemcraft-architecture-note.pdf)
+**Design authority. Modules 01–04 run in the developer build; nothing here is a production claim.** [Interactive architecture](./index.html) · [Published site](https://meet-sukhadiya-142.github.io/systemcraft/) · [Six-day scope](#delivery-scope) · [Implementation guide](./implementation/README.md) · [Platform architecture, M1 (proposed)](./PLATFORM-ARCHITECTURE.md) · [One-page note](./systemcraft-architecture-note.pdf)
 
 ---
 
@@ -10,7 +10,7 @@
 
 | | |
 |---|---|
-| **Status** | v1.4 · lean revision, 20 December 2026. Only the documentation site exists, locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). No application, production evaluations or deployed environments are claimed. |
+| **Status** | v1.4 · lean revision, 20 December 2026. The documentation site runs locally and on [GitHub Pages](https://meet-sukhadiya-142.github.io/systemcraft/). The platform foundation (module 01) and the core editing loop (modules 02–04: catalog, pricing snapshot, engine, editor and projects) are built; each module guide's build status says what is not. No production evaluations or deployed environments are claimed. |
 | **Supersedes** | Two earlier plans outside this repository. In Appendix A, `docs/` means the old 01–15 drafts. This file is the design authority; the implementation guide specifies the contracts. |
 | **Inputs** | SystemCraft problem statement (Crest Data Hackathon 2.0, problem statement 2, 3 pages); the two earlier plans; the hackathon LLM gateway notice (as recorded in the blueprint); team answers given during consolidation; a hands-on review of the systemcraft.in simulator (2026-12-17, §6.13); the team's copies of *System Design Interview* Vol. 1 (2nd ed.) and Vol. 2 by Alex Xu, used at chapter level only (§10.4.3) |
 | **Validation status** | Design, not a working platform or an eval report. §3 maps the brief to acceptance tests; §16 distinguishes checked examples from measurements still required |
@@ -1293,7 +1293,7 @@ The single-meter rows map one to one and keep §5.11's quotas and §5.12's laten
 
 | Folder (`frontend/src/…`) | Responsibility |
 |---|---|
-| `app/` | Shell, routes (start screen, project, trace), access-code session |
+| `app/` | Shell, routes (start screen, project, trace), session guard |
 | `shared/store/` | Project store (document, selection, view, preview result, sync state) with grouped undo |
 | `shared/api/`, `shared/ui/` | REST client (TanStack Query) and the shared UI kit |
 | `features/editor/` | `canvas/` (React Flow canvas, custom node and edge renderers, deterministic tidy layout), `palette/` (catalog-driven, with filter and capability-level expansion), `inspector/` (overview, node and edge inspectors; forms generated from config schemas), `workload/` (workload and constraints bar, advanced peak settings, "Assumed" chips), `export/` (PNG, SVG, PDF and JSON exporters) |
@@ -2907,7 +2907,7 @@ Tokens follow §2.6. Resolve RFC 6901 pointers relative to the stored result, e.
 
 | Method and path | Purpose |
 |---|---|
-| `POST /session` | Exchange the access code for a session cookie |
+| `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /me` | Accounts and the session cookie (CONTRACTS §5.1); the original access-code `POST /session` was replaced |
 | `GET /healthz`, `GET /readyz`, `GET /meta` | Liveness, readiness, versions (engine, catalog, snapshot, knowledge, prompts) and response mode, never gateway secrets |
 | `GET /catalog`, `GET /catalog/capacity`, `GET /catalog/latency` | Palette, config schemas, registries with sources (ETag = catalog version) |
 | `GET /pricing/:snapshotId` | Price entries with official URLs and dates |

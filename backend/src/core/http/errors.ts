@@ -67,10 +67,35 @@ export function toAppError(error: unknown): AppError {
   return new AppError('E_INTERNAL', 'Internal error.');
 }
 
+/**
+ * A log-safe view of an error (REPO §9). A failed query's message carries its bound parameters (emails,
+ * password hashes, documents) and a driver error's `detail` repeats key values, so neither is logged:
+ * only the type, SQLSTATE or error code, the message up to any parameter list, the stack frames and the
+ * same view of the cause.
+ */
+export function loggableError(error: unknown, depth = 0): Record<string, unknown> {
+  if (!(error instanceof Error)) return { type: typeof error };
+  const message = error.message.split('\nparams:', 1)[0] ?? '';
+  const frames = (error.stack ?? '')
+    .split('\n')
+    .filter((line) => line.startsWith('    at '))
+    .join('\n');
+  const code = (error as { code?: unknown }).code;
+  const view: Record<string, unknown> = {
+    type: error.name,
+    message,
+    ...(typeof code === 'string' ? { code } : {}),
+    stack: frames,
+  };
+  if (error.cause !== undefined && depth < 2) view['cause'] = loggableError(error.cause, depth + 1);
+  return view;
+}
+
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error, request, reply) => {
     const appError = toAppError(error);
-    if (appError.status >= 500) request.log.error({ err: error }, 'request failed');
+    if (appError.status >= 500)
+      request.log.error({ error: loggableError(error) }, 'request failed');
     else request.log.info({ code: appError.code }, 'request rejected');
     return reply.code(appError.status).send(envelope(appError));
   });

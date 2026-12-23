@@ -296,6 +296,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 1 · implements ENG-FR-01*
 
+> **Status: built.** CONTRACTS §3.1–§3.3 and the §5.3–§5.6 route shapes are transcribed in `core/domain` with parse tests; `contracts-v1` is not tagged yet.
+
 - **Goal.** The contracts and the hand-built I1 fixtures are correct from the engine's point of view before anyone builds on them.
 - **Needs.** [PLT-02](./01-platform-and-operations.md#plt-02); [ENG-02](#eng-02) for the fixtures.
 - **Build.**
@@ -308,6 +310,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-02 · I1 result and scenario fixtures
 
 *Increment 1 · implements ENG-FR-01*
+
+> **Status: partly built.** The I1 document fixture and its golden values are tests (`core/engine/test/i1.test.ts`). Scenario fixtures wait for module 12.
 
 - **Goal.** Frontend and AI work can start immediately against realistic engine output.
 - **Needs.** The `contracts-v1` freeze ([PLT-02](./01-platform-and-operations.md#plt-02)).
@@ -327,6 +331,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 2 · implements ENG-FR-02, ENG-FR-14*
 
+> **Status: built.** Canonical JSON and a pure-JS SHA-256 shared by the browser and Node; label and layout changes leave `inputHash` unchanged.
+
 - **Goal.** Equal inputs always produce equal fingerprints, so results can be cached, compared and verified.
 - **Needs.** [CAT-01](./02-component-catalog-and-pricing.md#cat-01).
 - **Build.** The `evaluate()` [pipeline](#23-pipeline) with empty stages; `canonicalise(input, bundles)`; `inputHash` and `resultHash`; the engine-run routes and the `engine_runs` table as thin adapters.
@@ -338,6 +344,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-04 · Validation rules V1–V11 (gates G1, G2)
 
 *Increment 2 · implements ENG-FR-03*
+
+> **Status: built.** V6 warns `W_NO_CONSUMER`; V10 checks autoscaling (instance pools only, 1 ≤ min ≤ max, target in (0, 1]) ([E3](#build-status)).
 
 - **Goal.** An invalid diagram returns clear, node-specific issues instead of wrong numbers or a crash.
 - **Needs.** [ENG-03](#eng-03); `resolveEdgeRule` ([CAT-01](./02-component-catalog-and-pricing.md#cat-01)).
@@ -363,6 +371,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 2 · implements ENG-FR-04*
 
+> **Status: built.**
+
 - **Goal.** Every node and edge knows how many reads, writes and bytes per second reach it in each regime.
 - **Needs.** [ENG-04](#eng-04).
 - **Build.** `resolve` (variant, tier, defaults with origin, assumptions applied); topological order (Kahn's algorithm, ties broken by ID); the regime set (baseline, plus peak when set); seeding; routing; and transfer functions for `source`, `router.*`, `filter`, `limiter` (shed mode), `cache.edge`, `cache.distributed`, `pool.*`, `store.*` and `sink.*`. Flows use the `Flow` [structure](#25-data-structures).
@@ -382,6 +392,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 2 · implements ENG-FR-05*
 
+> **Status: built** for `pool.instances`, `router.quota`, `router.elastic`, `cache.distributed` and `store.primaryReplica`.
+
 - **Goal.** Every node gets a utilisation per resource, a binding resource and a health colour.
 - **Needs.** [ENG-05](#eng-05); the capacity registry ([CAT-01](./02-component-catalog-and-pricing.md#cat-01)).
 - **Build.** Capacity models for `pool.instances`, `store.primaryReplica`, `cache.distributed`, `router.quota` (an account quota shared by all nodes of the service), `router.elastic` (reported Elastic unless a chart tier sets a provisioned limit, `cap.lbTier`) and `store.requestQuota` (ARCHITECTURE §8.7). Per node: utilisation per dimension, the binding dimension and health.
@@ -398,6 +410,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-07 · Latency: Erlang C, delay model, slowest active sync path
 
 *Increment 2 · implements ENG-FR-06*
+
+> **Status: built.**
 
 - **Goal.** End-to-end latency along the slowest active sync path, starting from each component's base latency and rising with utilisation, as the brief requires.
 - **Needs.** [ENG-06](#eng-06); the latency registry.
@@ -429,6 +443,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-08 · Queue and stream fluid model
 
 *Increment 3 · implements ENG-FR-07*
+
+> **Status: built** (`core/engine/src/queue.ts`): backlog, drain, oldest age, retention, departures at most μ, SQS request units and Kinesis/MSK shard limits. The A§8.6 oracle (6,000 messages, 30 s, 60 s) is a test ([E6](#build-status)).
 
 - **Goal.** Queues absorb write bursts correctly: backlog, drain time, message age and retention are computed exactly, and departures flow downstream.
 - **Needs.** [ENG-05](#eng-05), [ENG-06](#eng-06).
@@ -465,6 +481,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 3 · implements ENG-FR-08*
 
+> **Status: built:** `source.schedule`, `source.batch` with records per file and `batch.window` (Glue, Redshift Serverless). B.5's 20,000 files a run and 600,000 a month are a test.
+
 - **Goal.** Scheduled jobs and batch uploads (the data-pipeline sample) produce the right operation counts, independently of live traffic.
 - **Needs.** [ENG-05](#eng-05), [ENG-08](#eng-08).
 - **Build.** `source.schedule` seeding (`invocationsPerMinute ÷ 60`, independent of RPS); `source.batch` seeding over its window intervals; `batchUnit` conversion on edges; `batch.window` capacity and completion.
@@ -482,6 +500,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 3 · implements ENG-FR-09*
 
+> **Status: built:** DynamoDB request units with GSIs and the hot partition, Lambda concurrency with the shared account pool and cold starts, replicas, S3 request quotas, external sinks and quotas, fan-out, the WAF filter share and the limiter reject and wait modes. B.3's hot SKU (3.6, Critical) and gateway throttle (11,180 RPS against 10,000) are tests.
+
 - **Goal.** The remaining capacity models the sample systems need (ARCHITECTURE §8.7) give correct utilisation and failures.
 - **Needs.** [ENG-06](#eng-06), [ENG-08](#eng-08).
 - **Build.** `store.requestUnits`, `pool.concurrency`, replica reads and write replay on `store.primaryReplica`, database connections, `sink.external` and `sink.quota`, `router.fanout`, the `filter` block share, and the `limiter` wait mode. See [proposal P-1](#proposals-for-review) for splitting this slice.
@@ -497,6 +517,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-11 · Cost model and line items
 
 *Increment 4 · implements ENG-FR-10*
+
+> **Status: built for every selectable variant.** 30 cost builders, from `cost.tierInstance` and `cost.requestsTiered` to SQS requests, Kinesis PUT units, DynamoDB reads and writes, Lambda requests and duration, NLCU-hours, CloudFront egress, Step Functions steps and monthly active users. Provider-billed sinks have no AWS line ([E7](#build-status)).
 
 - **Goal.** A monthly cost per component and in total, from the price snapshot, with every line traceable and the total exactly the sum of its lines.
 - **Needs.** [CAT-02](./02-component-catalog-and-pricing.md#cat-02) (the snapshot), [ENG-08](#eng-08) (the clock and intervals).
@@ -540,6 +562,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 4 · implements ENG-FR-11*
 
+> **Status: built.**
+
 - **Goal.** Every result says at what traffic level the system first goes Critical and where it saturates, naming the node and resource.
 - **Needs.** [ENG-06](#eng-06), [ENG-10](#eng-10).
 - **Build.** `ceilings/beta.ts`: a unit-load pass computing β (utilisation per entry RPS) for every node and dimension, including shared pools; saturation ceiling 1/β and the no-Critical boundary 0.95/β; the system values are the minimum, with node, dimension and regime. `bisect.ts` for nonlinear cases (limiters, autoscaling steps, queue drains).
@@ -551,6 +575,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-13 · Verdict and derivations
 
 *Increment 4 · implements ENG-FR-12, ENG-FR-13*
+
+> **Status: built.** Derivations are served by pointer from `GET /api/engine/runs/:runId/derivations?pointer=`.
 
 - **Goal.** A FEASIBLE / INFEASIBLE / UNAVAILABLE verdict against the RPS, latency and budget targets, and a linkable derivation behind every reported number.
 - **Needs.** [ENG-07](#eng-07), [ENG-11](#eng-11), [ENG-12](#eng-12).
@@ -572,6 +598,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 5 · implements ENG-FR-15*
 
+> **Status: partly built.** Property tests run with their slices ([P-2](#proposals-for-review)); the 1,000-seed suites, the cross-runtime hash check and fuzzing are not built.
+
 - **Goal.** Prove, not just claim, that the engine is deterministic, conserves traffic and survives unexpected inputs.
 - **Needs.** Increments 2–4. The generators and properties are added per archetype as each slice lands; this slice runs the full suites and fixes what they find. See [proposal P-2](#proposals-for-review).
 - **Build.**
@@ -588,6 +616,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 6 · implements ENG-FR-16*
 
+> **Status: not built** (T1 release work).
+
 - **Goal.** The engine on T1 produces exactly the same results as on the preview.
 - **Needs.** [PLT-10](./01-platform-and-operations.md#plt-10).
 - **Build.** Run the golden suite and B10 against the T1 deployment through the API; compare result hashes with the preview; record both in `evidence/release/PARITY.md`.
@@ -597,6 +627,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-16 · Engine defect fixes and live-trial support
 
 *Increment 6 · implements ENG-FR-16*
+
+> **Status: not built** (T1 release work).
 
 - **Goal.** Defects found by the evaluation and judge-path tests are fixed without breaking traceability.
 - **Needs.** [ENG-15](#eng-15); the evaluation runs in [18 Evaluation and release](./18-evaluation-and-release.md).
@@ -611,6 +643,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 6 · implements ENG-FR-16*
 
+> **Status: not built** (T1 release work).
+
 - **Goal.** A frozen, tagged engine whose reference documentation matches its formulas.
 - **Needs.** [ENG-16](#eng-16).
 - **Build.** Rerun the golden, B4, B10, property and cross-runtime suites on the frozen build; tag `engine@1.0.0`; confirm the reference page data (`tools/docs-gen`) matches the frozen formulas.
@@ -620,6 +654,8 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 #### ENG-18 · Demo numbers verified on T1
 
 *Increment 6 · implements ENG-FR-16*
+
+> **Status: not built** (T1 release work).
 
 - **Goal.** Every number shown in the demo is verified on T1 before rehearsal.
 - **Needs.** [ENG-17](#eng-17).
@@ -641,10 +677,35 @@ Every formula is documented in ARCHITECTURE §8 and exposed through `explain()` 
 
 *Increment 6 · implements ENG-FR-16*
 
+> **Status: not built** (T1 release work).
+
 - **Goal.** After the final freeze, only demo-blocking engine defects are fixed.
 - **Needs.** [ENG-17](#eng-17).
 - **Rules.** Any engine change after the final freeze needs the whole team's approval, follows the [ENG-16](#eng-16) rules and triggers the release rebuild rule ([EVR-13](./18-evaluation-and-release.md#evr-13)).
 - **Done when.** No unapproved engine change exists after the freeze.
+
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built:** [ENG-01](#eng-01), [ENG-03](#eng-03) to [ENG-13](#eng-13), plus part of [ENG-02](#eng-02) and [ENG-14](#eng-14). Engine version **0.3.0** models every P0 and P0-lite archetype, so all 43 delivered variants are selectable. The I1 story is unchanged: $3,341.34 a month, $946.14 with ALB-only ingress, the database at 80% (Warning), breaking at 1,187.5 RPS, 40.4 ms, and Infeasible against a $1,500 budget. The Appendix B samples B.3–B.6 evaluate with their oracle checks in `core/engine/test/breadth.test.ts`.
+
+The routes are `POST /api/engine/runs` (`versionId` xor `doc`), `GET /api/engine/runs/:runId` and the derivations route. They run on the Piscina `evaluate` task with the 2 s limit, and runs are keyed by `(project, inputHash)`.
+
+**Not built:** the rest of [ENG-14](#eng-14) (1,000-seed suites, fuzzing, the Node-versus-Chromium hash check), bisection for ceilings over nonlinear regions (ceilings still come from the linear unit pass), the per-queue `Timeline` series, and [ENG-15](#eng-15) to [ENG-19](#eng-19) (T1 release work).
+
+These choices differ from the slice text above. They were approved with the modules 02–04 plan; the slice text is kept as the original intent.
+
+| # | Deviation | Why |
+|---|---|---|
+| E1 | **I1 end to end before breadth.** Cost, ceilings and verdict ([ENG-11](#eng-11) to [ENG-13](#eng-13)) were built for the core archetypes first, then widened by the breadth pass ([ENG-08](#eng-08) to [ENG-10](#eng-10), engine 0.2.0). This is [P-1](#proposals-for-review). | The demo story needed only the core archetypes first |
+| E2 | [P-2](#proposals-for-review) **adopted:** property tests (fast-check) for determinism, flow conservation and load monotonicity live in `core/engine/test/properties.test.ts`, with 25–50 runs each. | Engine bugs found late are the most expensive |
+| E3 | **V6 and V10 built with the breadth pass.** V6 is a warning, not an error, so a half-drawn pipeline still evaluates. V10 accepts autoscaling on instance pools only; the effective replicas per interval hold the target utilisation between min and max. | A queue without a consumer is a common drawing step |
+| E4 | **Extra V9 check:** every traffic class a client sends must leave that client by at least one edge. Otherwise the request share would silently vanish from the flow. | Found while testing the canvas; without it a drawn client could carry no load and still pass |
+| E5 | **Flat source layout:** `core/engine/src/{evaluate,validate,propagate,regimes,capacity,paths,cost,derive,model,numeric}.ts` instead of one folder per stage. The pipeline order and the public API (`evaluate`, `validate`, `canonicalise`, `explain`, `inputHashOf`) are as specified. | Each stage is one file today; folders add nothing yet |
+| E6 | **Queue simplifications.** Autoscaled pools behind a queue are costed on the unclamped arrivals; a chained queue does not see the upstream recovery tail; the `steadyDrain` check is skipped in burst regimes; the Fargate worker's `drainCapMps` is not honoured. | Conservative and simple; each is a small, explained gap |
+| E7 | **Cost simplifications.** Provisioned-concurrency invocations are billed at the on-demand duration rate (the provisioned-duration prices are in the snapshot but unused). The third-party API and payment provider cost nothing on the AWS bill and say "billed by the provider". | Keeps one Lambda duration path; never a $0 line |
+| E8 | **Not modelled:** `workload.tenants` (tenant count and top share). Sample parameters that Appendix B does not state are assumptions recorded in the sample's notes. | No sample result depends on them |
+| E9 | **Review fixes in 0.3.0** (team review of PR #10). The engine normalises the document first (nodes and edges sorted by ID, object keys sorted), so edge order can no longer change the critical path (A§2.8 B7). Issue messages name nodes by variant and ID, never by label, so a rename keeps the result hash. V7 follows write traffic through each connection's class map: a read-only lookup cache whose store receives no writes needs no write path (A§8.3 errata, B.5 refcache). A burst surge runs at k × the highest regime from the first peak (or month start) for the scenario's duration, else the peak's, else 900 s (A§8.4 clock model, A§10). Read replicas are `sql.replica` (2 vCPU, 1,500 ops/s, 5 ms) whatever the primary tier; Multi-AZ cluster standbys keep the primary's class (A§5.15, A§8.7). | Each was a reproduced defect against the architecture |
 
 ## 4. Testing
 

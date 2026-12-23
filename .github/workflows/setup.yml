@@ -45,6 +45,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
+    # GitHub's macOS arm64 runners are often short of capacity; a queue timeout there must not fail CI.
+    continue-on-error: ${{ matrix.os == 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

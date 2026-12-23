@@ -1068,12 +1068,12 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | HTTP | When | Codes |
 |---|---|---|
 | 400 | Malformed JSON, wrong content type, bad query parameter | `E_BAD_REQUEST` |
-| 401 | No or expired session; wrong access code | `E_UNAUTHENTICATED`, `E_ACCESS_DENIED` |
-| 403 | Authenticated session lacks permission for a team-only action such as publishing a demo recording | `E_ACCESS_DENIED` |
+| 401 | No or expired session; wrong email or password; wrong team access code at sign-up | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
+| 403 | The caller's project role is not enough (a viewer saving, anyone but the owner sharing); a team-only action such as publishing a demo recording | `E_FORBIDDEN_ROLE`, `E_ACCESS_DENIED` |
 | 404 | Unknown ID **or** an ID outside the session's scope (never reveal existence) | `E_NOT_FOUND` |
-| 409 | Stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs | `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE` |
+| 409 | Email already registered at sign-up; stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs | `E_EMAIL_TAKEN`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE` |
 | 413 | Body > 1 MB; graph > 100 nodes or > 300 edges | `E_PAYLOAD_TOO_LARGE`, `E_GRAPH_TOO_LARGE` |
-| 422 | Schema violation (malformed doc); invalid graph on explicit evaluation or import; text over limit; unknown variant/bundle on import | `E_VALIDATION`, `E_GRAPH_INVALID` (details = `Issue[]`), `E_TEXT_LIMIT`, `E_UNKNOWN_VARIANT`, `E_BUNDLE_MISSING` |
+| 422 | Schema violation (malformed doc); invalid graph on explicit evaluation or import; text over limit; unknown variant/bundle on import; a password under 10 characters or equal to the email | `E_VALIDATION`, `E_WEAK_PASSWORD`, `E_GRAPH_INVALID` (details = `Issue[]`), `E_TEXT_LIMIT`, `E_UNKNOWN_VARIANT`, `E_BUNDLE_MISSING` |
 | 429 | Rate limit (AI jobs 10 per 10 minutes per session and IP [A]; general API 300/min per session [GD-16]) | `E_RATE_LIMITED` (+ `Retry-After`) |
 | 503 | Engine pool timeout (2 s); database unavailable; readiness failing; gateway unavailable for a synchronous check | `E_ENGINE_TIMEOUT`, `E_UNAVAILABLE` |
 | 500 | Unexpected exception (logged with stack; body never contains internals) | `E_INTERNAL` |
@@ -1097,7 +1097,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `E_TEXT_LIMIT` [A] | 422 | domain schemas | Requirement > 2,000 or label > 60 code points |
 | `E_CONTEXT_LIMIT` [A] | Job error | `llm` | Complete prompt exceeds 100,000 input tokens, its bound is unverified, or prompt plus output cap exceeds the route's window |
 | `E_FIXTURE_MISSING` [A] | Job error | `llm` fixture transport | No synthetic response for this request |
-| `E_GRAPH_TOO_LARGE`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_ENGINE_TIMEOUT`, `E_ACCESS_DENIED`, `E_UNAUTHENTICATED`, `E_NOT_FOUND`, `E_RATE_LIMITED`, `E_VALIDATION`, `E_GRAPH_INVALID`, `E_BAD_REQUEST`, `E_PAYLOAD_TOO_LARGE`, `E_UNAVAILABLE`, `E_INTERNAL` [GD] | HTTP | server | See the table above |
+| `E_GRAPH_TOO_LARGE`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_ENGINE_TIMEOUT`, `E_ACCESS_DENIED`, `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_FORBIDDEN_ROLE`, `E_EMAIL_TAKEN`, `E_WEAK_PASSWORD`, `E_NOT_FOUND`, `E_RATE_LIMITED`, `E_VALIDATION`, `E_GRAPH_INVALID`, `E_BAD_REQUEST`, `E_PAYLOAD_TOO_LARGE`, `E_UNAVAILABLE`, `E_INTERNAL` [GD] | HTTP | server | See the table above |
 | `E_PLAN_INVALID`, `E_SCHEMA_INVALID`, `E_CLAIMS_WITHHELD`, `E_BUDGET_BLOCKED`, `E_GATEWAY_UNAVAILABLE`, `E_REFUSED`, `E_INCOMPLETE_RESPONSE` [GD] | Job error / gate detail | `ai`, `llm`, `quality` | Invalid plan (nothing executes); invalid model output after repairs; withheld claims; budget block; gateway down; refusal; truncation |
 | `E_MOVE_PRECONDITION`, `E_MOVE_BLOCKED`, `E_MOVE_UNKNOWN` [GD] | Candidate reason | `optimizer` | Move not applicable, blocked by a requirement, or unknown |
 | `E_LEASE_EXPIRED`, `E_DEADLINE` [GD] | Job error | server job runner | The lease expired, or an attempt overran its deadline, on the last allowed attempt. The job is finalised explicitly; checked proposals and a search's `INCOMPLETE` frontier are kept ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
@@ -1108,13 +1108,13 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 
 ## 5. REST API (`/api`)
 
-**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/session`, `/api/meta` and the health checks requires a valid session cookie. Every project-scoped route checks the session's scope against `projects.access_scope` and answers `404 E_NOT_FOUND` for foreign IDs [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
+**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `/api/meta` and the health checks requires a valid session cookie. A `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` names another host, or that the browser marks `Sec-Fetch-Site: cross-site`, is refused with `400 E_BAD_REQUEST` (06 IAM-NFR-04). Every project-scoped route checks the caller's row in `project_members`: no row answers `404 E_NOT_FOUND` (never reveal existence) and a role that is too low answers `403 E_FORBIDDEN_ROLE` [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
 
 **Examples are illustrative, not fixtures** (errata 2026-12-19). In the JSON blocks below, `//` lines annotate, one block may hold several examples, and an unquoted `…` marks abridged fields or values, so some examples don't parse as written. The planned executable samples belong in `core/domain/fixtures/api/*.json`, parsed with their Zod schemas by the contracts job (§10 check 1).
 
 | # | Method and path | Service (module) | Query key (web) |
 |---|---|---|---|
-| 5.1 | `POST /api/session`, `GET /api/session`, `DELETE /api/session` | server access (06) | `['session']` |
+| 5.1 | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `PATCH /api/me/onboarding`; `GET`/`POST /api/projects/:id/members`, `PATCH`/`DELETE /api/projects/:id/members/:userId` | server identity (06, delivered early) | `['me']`, `['projects', id, 'members']` |
 | 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta` | server (01) | `['meta']` |
 | 5.3 | `GET /api/catalog`, `/api/catalog/capacity`, `/api/catalog/latency`, `/api/pricing/:snapshotId`, `/api/reference`, `/api/knowledge/cards/:id`, `/api/preview-bundle` | catalog, knowledge (02, 10) | `['catalog']`, `['reference']`, `['card', id]`, `['previewBundle']` |
 | 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
@@ -1128,23 +1128,52 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | 5.12 | `GET /api/search/scopes/:scopeId`, `GET /api/search/coverage/:coverageId`, `GET /api/search/certificates/:certificateId` | optimizer records (12) via server (01) | `['scope', id]`, `['coverage', id]`, `['certificate', id]` |
 | 5.13 | `GET /api/recordings`, `POST /api/recordings`, `POST /api/recordings/:id/publish` | server replay (08) | `['recordings']` |
 
-### 5.1 Session
+### 5.1 Accounts, sessions and project members
 
-**`POST /api/session`** — exchange an access code for an encrypted HttpOnly cookie [GD-4].
+**Delivered early with modules 02–04** (the access-code session of module 01 is retired). Accounts are an email and a password; a session is a database row whose ID travels in an encrypted HttpOnly cookie, so sign-out and revocation take effect at once. Sharing is per project for now; workspaces (D-31) are still planned ([06 Accounts](./modules/06-accounts-workspaces-and-access.md)).
+
+**`POST /api/auth/signup`** — create an account and sign in.
 
 ```json
 // request
-{ "accessCode": "<team or judge code, provided out of band>" }
+{ "firstName": "Ada", "lastName": "Lovelace", "email": "ada@example.com",
+  "password": "correct-horse-battery", "accessCode": "<preview and crest only>" }
 ```
 
 ```text
-204 No Content
-Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200
+201 Created   body: Me (below)
+Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200
 ```
 
-- Validation: `accessCode` 8–128 characters. Compare in constant time against `APP_ACCESS_CODE` (scope `team`) and `JUDGE_ACCESS_CODE` (scope `judge`, T1 only). `Secure` is omitted only when `APP_ENV=local`.
-- Errors: `401 E_ACCESS_DENIED`; after 5 failures per IP in 10 minutes `429 E_RATE_LIMITED` with `Retry-After`.
-- **`GET /api/session`** → `200 {"scope":"team","expiresAt":"2026-12-18T09:00:00.000Z"}` or `401 E_UNAUTHENTICATED`. **`DELETE /api/session`** → `204` and clears the cookie.
+- Validation: names 1–60 code points after trimming; email lower-cased, at most 254 characters; password 10–128 code points and not equal to the email (`422 E_WEAK_PASSWORD`). Passwords are hashed with scrypt (N=2^15, r=8, p=3, 32 MiB).
+- `accessCode` is required when `APP_ENV` is not `local` and is compared in constant time with `APP_ACCESS_CODE`; a wrong code is `401 E_ACCESS_DENIED`. `GET /api/meta` reports this as `signup.accessCodeRequired`.
+- `Secure` is set only when the browser used HTTPS (directly, or through the proxy's `X-Forwarded-Proto`), because browsers drop a `Secure` cookie on plain HTTP, which the VM uses inside the VPN.
+- Errors: `409 E_EMAIL_TAKEN`; after 5 failures per IP in 10 minutes `429 E_RATE_LIMITED` with `Retry-After`.
+
+**`POST /api/auth/login`** `{ "email", "password" }` → `200 Me` with a new cookie; an older cookie sent with the request is revoked. Any wrong email or password is the same `401 E_INVALID_CREDENTIALS` (an unknown email still runs one scrypt check). 5 failures per IP or per email in 10 minutes → `429 E_RATE_LIMITED`.
+
+**`POST /api/session`** `{ "accessCode" }` → `200 Me` with a new cookie — the judges' guest path (06 IAM-FR-13, deviation D2). Only on `crest`, where `GET /api/meta` reports `judgeAccess: true`; the code is compared in constant time with `JUDGE_ACCESS_CODE`, and anything else (including every other environment) is `401 E_ACCESS_DENIED`. It signs in to the one shared Judges guest account, whose projects carry `accessScope: "judge"`. 5 failures per IP in 10 minutes → `429 E_RATE_LIMITED`.
+
+**`POST /api/auth/logout`** → `204`; revokes the session row and clears the cookie. Works without a valid session.
+
+**`GET /api/me`** → `200 Me` or `401 E_UNAUTHENTICATED`. **`PATCH /api/me/onboarding`** `{ "tour": "home" | "editor", "status": "not_started" | "completed" | "dismissed" }` → `200 Me` (the welcome tours; `not_started` replays one).
+
+```json
+// Me
+{ "user": { "userId": "usr_…", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
+            "createdAt": "2026-12-20T09:00:00.000Z" },
+  "session": { "expiresAt": "2026-12-20T21:00:00.000Z" },
+  "onboarding": { "tours": { "home": "completed", "editor": "not_started" } } }
+```
+
+**Project roles.** Creating a project makes the caller its `owner`. An `editor` can rename, save, restore and start engine runs; only the owner shares. A `viewer` can read the project, its versions, members and engine runs, and nothing else. `GET /api/projects?scope=mine|shared` lists owned or shared projects; each `ProjectSummary` carries the caller's `role` and the `owner` (`userId`, names, email).
+
+| Request | Who | Response |
+|---|---|---|
+| `GET /api/projects/:id/members` | any member | `200 { "members": [ { "userId", "firstName", "lastName", "email", "role", "addedAt" } ] }`, owner first |
+| `POST /api/projects/:id/members` `{ "email", "role": "editor" \| "viewer" }` | owner | `200` members. Unknown email → `404 E_NOT_FOUND` on `/email` ("ask them to sign up first"); own email → `422 E_VALIDATION`; an existing member gets the new role |
+| `PATCH /api/projects/:id/members/:userId` `{ "role" }` | owner | `200` members; the owner's row → `403 E_FORBIDDEN_ROLE` |
+| `DELETE /api/projects/:id/members/:userId` | owner, or the member themself (leave) | `204`; the owner's row → `403 E_FORBIDDEN_ROLE` |
 
 ### 5.2 Health and metadata
 
@@ -1159,14 +1188,15 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
   "build": { "sha": "3f1c2ab", "builtAt": "2026-12-20T17:40:00.000Z" },
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
-  "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" } }
+  "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" },
+  "signup": { "accessCodeRequired": true }, "judgeAccess": false }
 ```
 
 `aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
 
 ### 5.3 Catalog, pricing, reference and cards
 
-**`GET /api/catalog`** (ETag = catalog digest) — everything the palette, inspector forms and edge validation need.
+**`GET /api/catalog`** (ETag = SHA-256 of the body, so a price-only change also changes it) — everything the palette, inspector forms and edge validation need.
 
 ```json
 { "version": "cat-2026-12-18", "digest": "5d1e…",
@@ -1192,7 +1222,7 @@ Set-Cookie: sc_session=<encrypted>; HttpOnly; Secure; SameSite=Strict; Path=/; M
 
 - `palettePrices` are computed server-side at startup from the default tier and default deployment for one 730-hour month (chart line × `billingFactor`) with `PricingProvider` (module 02 code); a variant whose default tier lacks a price shows `monthlyMicroUsd: null` and the missing price ID, never zero (G7).
 - `selectable` is computed by `loadBundles` from the §3.2 completeness check. It is derived, not authored data, and not part of any digest. The palette makes only selectable `P0`/`P0-lite` variants draggable.
-- **`GET /api/catalog/capacity`** → `{ "version": "…", "entries": CapacityEntry[] }`; **`GET /api/catalog/latency`** → `{ "version": "…", "entries": LatencyEntry[] }`.
+- **`GET /api/catalog/capacity`** → `{ "version": "…", "entries": CapacityEntry[] }`; **`GET /api/catalog/latency`** → `{ "version": "…", "entries": LatencyEntry[] }`. These and `GET /api/reference` carry an ETag (SHA-256 of the body) and answer `304` to a matching `If-None-Match`; every registry route sends `Cache-Control: private, no-cache`.
 - **`GET /api/pricing/:snapshotId`** → `PricingSnapshot & { digest }`; unknown ID → `404 E_NOT_FOUND`.
 - **`GET /api/reference`** → `{ "formulas": [{ "formulaId": "util.primaryReplica", "title": "Primary utilisation", "expression": "λw/μw + λr/μr", "section": "A§8.7" }], "assumptions": AssumptionEntry[], "capacity": CapacityEntry[], "latency": LatencyEntry[], "pricing": { "snapshotId": "…", "retrievedAt": "…", "entries": 312 } }` (generated by `tools/docs-gen` data, module 02).
 - **`GET /api/knowledge/cards/:id`** → `ComponentCard | PatternCard` (facts include `sourceUrl`); unknown → 404.
@@ -1748,6 +1778,21 @@ CREATE TABLE projects (
   name text NOT NULL, head_version_id text, requirement_rev integer,
   requirement_rev_seq integer NOT NULL DEFAULT 0,   -- last allocated revision: monotonic, independent of the pointer (§5.4)
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE users (                        -- module 06 core subset (§5.1): email stored trimmed and lower-cased
+  id text PRIMARY KEY, email text NOT NULL CONSTRAINT users_email_key UNIQUE, first_name text NOT NULL, last_name text NOT NULL,
+  password_hash text NOT NULL,              -- scrypt$<log2 N>$<r>$<p>$<salt b64url>$<key b64url>
+  onboarding jsonb NOT NULL DEFAULT '{}',   -- { tours: { home, editor } } (§5.1)
+  created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz);
+CREATE TABLE sessions (                     -- the sealed cookie carries only the id; sign-out sets revoked_at
+  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id), created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL, revoked_at timestamptz);
+CREATE INDEX sessions_user_idx ON sessions (user_id);
+CREATE TABLE project_members (              -- per-project sharing; exactly one owner, set when the project is created
+  project_id text NOT NULL REFERENCES projects(id), user_id text NOT NULL REFERENCES users(id),
+  role text NOT NULL CHECK (role IN ('owner','editor','viewer')), added_by text REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (project_id, user_id));
+CREATE UNIQUE INDEX project_members_one_owner ON project_members (project_id) WHERE role = 'owner';
+CREATE INDEX project_members_user_idx ON project_members (user_id);
 CREATE TABLE requirement_revisions (                                   -- [GD-22]
   project_id text NOT NULL REFERENCES projects(id), rev integer NOT NULL, spec jsonb NOT NULL, traits text[] NOT NULL,
   source text NOT NULL CHECK (source IN ('draft','user','sample')), confirmed boolean NOT NULL,
@@ -1901,6 +1946,8 @@ Each check is **enabled in the stage its producer delivers**. Before that stage 
 ## 11. Planned contracts: identity, tenancy, collaboration and onboarding
 
 > **Planned, not frozen.** These contracts arrive with the [Identity](./modules/06-accounts-workspaces-and-access.md), [Collaboration](./modules/16-real-time-collaboration.md) and [Onboarding](./modules/15-onboarding-and-templates.md) modules (A§14.5, D-31–D-33). Each part moves into §2–§8 through its module's contract PR ([IAM-01](./modules/06-accounts-workspaces-and-access.md#iam-01), [COL-01](./modules/16-real-time-collaboration.md#col-01), [ONB-01](./modules/15-onboarding-and-templates.md#onb-01)). Each table moves into the §9 DDL in the pull request that adds its migration, because contract check 13 compares the two. Until then CI checks nothing in this section, and its examples are illustrative.
+
+> **Delivered early (modules 02–04 branch).** A core subset is live and now specified in §5.1 and §9: sign-up, sign-in, sign-out, `GET /api/me`, the welcome tours in `PATCH /api/me/onboarding` (`{ tour, status }`), and per-project sharing through `project_members` (owner, editor, viewer). It differs from this plan: there are no workspaces, guests or invitations yet, so `POST /api/session` is gone instead of opening a guest session; sign-up takes `firstName` and `lastName`, not `name`; login answers `200 Me`, not `204`; and a session is a row in `sessions` named by an encrypted cookie. Workspaces, invitations and the rest of this section stay planned.
 
 ### 11.1 Identity and tenancy types
 

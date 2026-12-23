@@ -1,0 +1,72 @@
+chartId	usd	per	rps	ms	condition
+lb.small	22.27	instance-month	1,000	1	Load balancer · 1 LCU
+lb.medium	45.63	instance-month	5,000	1	Load balancer · 5 LCUs
+lb.large	133.23	instance-month	20,000	1	Load balancer · 20 LCUs
+compute.small	36.04	instance-month	250	20	1 vCPU · 2 GB
+compute.medium	72.08	instance-month	500	20	2 vCPU · 4 GB
+compute.large	144.16	instance-month	1,000	20	4 vCPU · 8 GB
+function	1.03	1M requests	—	30	512 MB · 100 ms billed
+worker	72.08	instance-month	—	—	2 vCPU · 4 GB
+batch	0.10	instance-hour	—	—	2 vCPU · 4 GB
+scheduler	1.00	1M runs	—	—	First 14M runs per month free
+workflow	0.03	1,000 steps	—	—	Standard workflow
+apigw.tier1	1.00	1M HTTP requests	—	5	API Gateway · first 300M per month
+apigw.tier2	0.90	1M HTTP requests	—	5	API Gateway · above 300M per month
+websocket	1.00	1M messages	—	—	WebSocket messages
+sql.small	47.45	instance-month	500	5	Relational DB · 2 vCPU · 4 GB
+sql.medium	122.64	instance-month	1,500	5	Relational DB · 2 vCPU · 8 GB
+sql.large	246.01	instance-month	3,000	5	Relational DB · 4 vCPU · 16 GB
+sql.replica	122.64	instance-month	—	—	Read replica · 2 vCPU · 8 GB
+sql.storage	0.12	GB-month	—	—	Single zone
+pooler	0.02	vCPU-hour	—	—	Connection pooler
+nosql.read	0.13	1M reads	—	5	NoSQL read operations
+nosql.write	0.63	1M writes	—	5	NoSQL write operations
+nosql.storage	0.25	GB-month	—	—	NoSQL storage
+cache.small	37.96	instance-month	10,000	1	3 GB
+cache.medium	92.27	instance-month	30,000	1	6 GB
+cache.large	127.90	instance-month	60,000	1	13 GB
+broker.small	33.29	broker-month	1,000	5	2 vCPU · 2 GB
+broker.medium	148.92	broker-month	10,000	5	2 vCPU · 8 GB
+broker.large	297.84	broker-month	20,000	5	4 vCPU · 16 GB
+queue	0.40	1M requests	—	—	Message queue
+dlq	0.40	1M requests	—	—	Dead-letter queue
+pubsub	0.50	1M publishes	—	—	Notifications
+stream	10.95	shard-month	—	—	Provisioned stream
+etl	0.44	DPU-hour	—	—	ETL processing
+warehouse	0.38	RPU-hour	—	—	Data warehouse
+objectstore	0.02	GB-month	—	—	Object storage
+search	82.49	instance-month	—	—	2 vCPU · 4 GB
+cdn	0.09	GB out	—	—	CDN data transfer
+dns.zone	0.50	zone-month	—	—	DNS hosted zone
+dns.query	0.40	1M queries	—	—	DNS queries
+waf.acl	5.00	list-month	—	—	Web ACL · until 31 January 2027
+waf.rule	1.00	rule-month	—	—	WAF rule · until 31 January 2027
+waf.request	0.60	1M requests	—	—	WAF inspection · no stated expiry
+auth	0.02	monthly active user	—	—	First 10,000 active users per month free
+email	0.10	1,000 emails	—	—	Outbound
+secrets	0.40	secret-month	—	—	Secret storage
+logging	0.50	GB ingested	—	—	Log ingestion
+monitoring	0.30	custom metric-month	—	—	Monitoring
+nat.base	32.85	gateway-month	—	—	NAT gateway · Ohio
+nat.data	0.05	GB	—	—	NAT data processing · Ohio
+vm.t4g.micro	6.13	instance-month	—	—	2 vCPU · 1 GB
+vm.t4g.small	12.26	instance-month	—	—	2 vCPU · 2 GB
+vm.t4g.medium	24.53	instance-month	—	—	2 vCPU · 4 GB
+vm.t4g.large	49.06	instance-month	—	—	2 vCPU · 8 GB
+vm.t4g.xlarge	98.11	instance-month	—	—	4 vCPU · 16 GB
+vm.t3.micro	7.59	instance-month	—	—	2 vCPU · 1 GB
+vm.t3.small	15.18	instance-month	—	—	2 vCPU · 2 GB
+vm.t3.medium	30.37	instance-month	—	—	2 vCPU · 4 GB
+vm.t3.large	60.74	instance-month	—	—	2 vCPU · 8 GB
+vm.t3.xlarge	121.47	instance-month	—	—	4 vCPU · 16 GB
+vm.m7g.medium	29.78	instance-month	—	—	1 vCPU · 4 GB
+vm.m7g.large	59.57	instance-month	—	—	2 vCPU · 8 GB
+vm.m7g.xlarge	119.14	instance-month	—	—	4 vCPU · 16 GB
+vm.m7g.2xlarge	238.27	instance-month	—	—	8 vCPU · 32 GB
+vm.c7g.medium	26.50	instance-month	—	—	1 vCPU · 2 GB
+vm.c7g.large	52.93	instance-month	—	—	2 vCPU · 4 GB
+vm.r7g.medium	39.13	instance-month	—	—	1 vCPU · 8 GB
+vm.r7g.large	78.18	instance-month	—	—	2 vCPU · 16 GB
+vm.r7g.xlarge	156.37	instance-month	—	—	4 vCPU · 32 GB
+vm.r7g.2xlarge	312.73	instance-month	—	—	8 vCPU · 64 GB
+k8s.cluster	73.00	cluster-month	—	—	EKS · standard support

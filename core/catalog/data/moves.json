@@ -1,0 +1,176 @@
+[
+  {
+    "moveId": "add_cache",
+    "precondition": "A store has read load and no cache in front of it",
+    "addresses": ["throughput", "latency"],
+    "searchedBy": ["enumerator", "agent"],
+    "inProof": true,
+    "params": {
+      "hitRatio": "int"
+    }
+  },
+  {
+    "moveId": "add_read_replicas",
+    "precondition": "A relational store is read-bound",
+    "addresses": ["throughput"],
+    "searchedBy": ["enumerator", "sizer"],
+    "inProof": true,
+    "params": {
+      "count": "int"
+    }
+  },
+  {
+    "moveId": "make_async_via_queue",
+    "precondition": "A synchronous call can complete later",
+    "addresses": ["throughput", "latency"],
+    "searchedBy": ["enumerator", "agent"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "swap",
+    "precondition": "A swap-matrix rule matches and no blocker applies",
+    "addresses": ["cost", "throughput", "latency"],
+    "searchedBy": ["enumerator", "agent"],
+    "inProof": true,
+    "params": {
+      "target": "variant"
+    }
+  },
+  {
+    "moveId": "add_cdn",
+    "precondition": "Read-heavy public traffic without a CDN",
+    "addresses": ["cost", "latency"],
+    "searchedBy": ["enumerator", "checklist"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "dynamo_capacity_mode",
+    "precondition": "DynamoDB with steady load",
+    "addresses": ["cost"],
+    "searchedBy": ["sizer"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "apigw_rest_to_http",
+    "precondition": "REST API without REST-only features",
+    "addresses": ["cost"],
+    "searchedBy": ["enumerator", "checklist"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "apigw_to_alb",
+    "precondition": "Single synchronous pass-through route through an API gateway",
+    "addresses": ["cost", "quota"],
+    "searchedBy": ["enumerator", "checklist"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "to_graviton",
+    "precondition": "x86 compute with a Graviton equivalent",
+    "addresses": ["cost"],
+    "searchedBy": ["enumerator"],
+    "inProof": true,
+    "params": {}
+  },
+  {
+    "moveId": "enable_multi_az",
+    "precondition": "Single-AZ store with an availability requirement",
+    "addresses": ["availability"],
+    "searchedBy": ["checklist"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "add_rds_proxy",
+    "precondition": "Functions or many clients connect to a relational store",
+    "addresses": ["connections"],
+    "searchedBy": ["checklist"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "shard_db",
+    "precondition": "Write-bound relational store at the largest tier",
+    "addresses": ["throughput"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {
+      "shards": "int"
+    }
+  },
+  {
+    "moveId": "hot_key_sharding",
+    "precondition": "A hot key binds a partition",
+    "addresses": ["throughput"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "provisioned_concurrency",
+    "precondition": "Cold starts dominate function latency",
+    "addresses": ["latency"],
+    "searchedBy": ["sizer"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "queue_batching",
+    "precondition": "Queue request units dominate cost",
+    "addresses": ["cost"],
+    "searchedBy": ["sizer"],
+    "inProof": false,
+    "params": {
+      "batchSize": "int"
+    }
+  },
+  {
+    "moveId": "remove_optional",
+    "precondition": "An optional component adds cost without a requirement",
+    "addresses": ["cost"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "quota_increase",
+    "precondition": "An adjustable account quota binds",
+    "addresses": ["quota"],
+    "searchedBy": ["checklist"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "admission_control",
+    "precondition": "Overload with shedding allowed",
+    "addresses": ["throughput"],
+    "searchedBy": ["agent"],
+    "inProof": false,
+    "params": {}
+  },
+  {
+    "moveId": "scale_vertical",
+    "precondition": "A tiered node is Warning or Critical",
+    "addresses": ["throughput", "latency"],
+    "searchedBy": ["sizer"],
+    "inProof": true,
+    "params": {
+      "tier": "tier"
+    }
+  },
+  {
+    "moveId": "scale_horizontal",
+    "precondition": "A replicated node is Warning or Critical",
+    "addresses": ["throughput", "latency"],
+    "searchedBy": ["sizer"],
+    "inProof": true,
+    "params": {
+      "replicas": "int"
+    }
+  }
+]

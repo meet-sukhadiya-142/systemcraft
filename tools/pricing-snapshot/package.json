@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/build.ts"
   },
   "scripts": {
+    "snapshot": "tsx src/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/pricing-snapshot --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
   }
 }

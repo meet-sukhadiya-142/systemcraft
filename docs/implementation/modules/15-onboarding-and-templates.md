@@ -392,6 +392,16 @@ database/src/schema/onboarding.ts   onboarding_progress
 - **Rules.** Same principles as the tour: non-modal, skippable, accessible.
 - **Done when.** Each tip shows once, each template has its tour, and the "What's new" note shows once per release.
 
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built early: the welcome tours.** Templates, the welcome step, the checklist and the judge quick start are **not built**. The tour engine is `frontend/src/shared/tour` (no library, no Radix popover); steps are in `features/projects/tour.ts` and `features/editor/tour.ts`, and state is stored per account through `PATCH /api/me/onboarding` (CONTRACTS §5.1).
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **Two tours instead of one five-step tour.** A home tour on `/` (6 steps: welcome, new project, sample, My projects, Shared with me, account menu) and an editor tour on the first project opened (9 steps for owners and editors, 5 for viewers). Each runs once per account; **Take the tour** in the account menu replays it. | Covers the start screen and the editor without a template |
+| D2 | **Coach marks.** A spotlight with a small card anchored to `data-tour` targets; a step whose target is hidden (a closed drawer on a narrow screen) is skipped. Esc skips the tour, → moves on, and reduced motion is respected. The page scrolls each target into view and back to where it was when the tour ends; the card stays inside the viewport from 390 px wide to 1920 px. | Fewer moving parts than a popover per step |
+
 ## 4. Testing
 
 - **Owns T-27 (soft):** time from sign-up to the first verified result, median under 3 minutes in three hallway tests and under 60 s on the scripted template path, reported from the onboarding timestamps ([ONB-10](#onb-10)).

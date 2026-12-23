@@ -1,0 +1,862 @@
+{
+  "note": "Official AWS us-east-1 On-Demand prices for the meters the organiser chart does not cover (A§5.15, A§8.12.1). Recorded by hand from the public pricing pages and offer indexes: the VPC and data-transfer rows on 2026-12-17, every other row on 2026-12-23 (retrievedAt is the latest date). The snapshot source digest covers this file.",
+  "retrievedAt": "2026-12-23",
+  "offers": [
+    {
+      "offerCode": "AWSDataTransfer",
+      "version": "20261216201215",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/20261216201215/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSELB",
+      "version": "20261210175411",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/20261210175411/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSEvents",
+      "version": "20261210175414",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSEvents/20261210175414/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSLambda",
+      "version": "20261210235912",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/20261210235912/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSQueueService",
+      "version": "20261210175425",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSQueueService/20261210175425/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonApiGateway",
+      "version": "20261210175445",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonApiGateway/20261210175445/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonCloudFront",
+      "version": "20261218175304",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudFront/20261218175304/aws-other/index.csv"
+    },
+    {
+      "offerCode": "AmazonDynamoDB",
+      "version": "20261210175451",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDynamoDB/20261210175451/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonES",
+      "version": "20261210175508",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonES/20261210175508/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonElastiCache",
+      "version": "20261210175511",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonElastiCache/20261210175511/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonKinesis",
+      "version": "20261210175517",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonKinesis/20261210175517/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonKinesisFirehose",
+      "version": "20261210175520",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonKinesisFirehose/20261210175520/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonMSK",
+      "version": "20261207033816",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonMSK/20261207033816/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonRDS",
+      "version": "20261218175724",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261218175724/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonS3",
+      "version": "20261214230727",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261214230727/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonVPC",
+      "version": "20261214171413",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261214171413/us-east-1/index.csv"
+    }
+  ],
+  "prices": [
+    {
+      "priceId": "aws.vpc.publicIPv4",
+      "unit": "IP address-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.005"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+      "sku": "4GQUNXTFWVSGPUZK",
+      "offerCode": "AmazonVPC",
+      "offerVersion": "20261214171413",
+      "gap": "The organiser chart has no public IPv4 rate; internet-facing load balancers bill one in-use address per AZ."
+    },
+    {
+      "priceId": "aws.dataTransfer.internetOut",
+      "unit": "GB out",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.09"
+        },
+        {
+          "from": 10240,
+          "unitPriceUsd": "0.085"
+        },
+        {
+          "from": 51200,
+          "unitPriceUsd": "0.07"
+        },
+        {
+          "from": 153600,
+          "unitPriceUsd": "0.05"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "HQEH3ZWJVT46JHRG",
+      "offerCode": "AWSDataTransfer",
+      "offerVersion": "20261216201215",
+      "gap": "The organiser chart has no internet data transfer rate; responses to clients are billed once as egress."
+    },
+    {
+      "priceId": "aws.cloudfront.httpsRequests",
+      "unit": "10,000 requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 10000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.01"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/cloudfront/pricing/",
+      "sku": "NPFD6SEH9MXS8M4J",
+      "offerCode": "AmazonCloudFront",
+      "offerVersion": "20261218175304",
+      "gap": "CloudFront HTTPS GET/HEAD requests served from United States edge locations (usage type US-Requests-Tier2-HTTPS); the organiser chart prices CloudFront data transfer but has no request row."
+    },
+    {
+      "priceId": "aws.apigw.rest.requests",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "3.50"
+        },
+        {
+          "from": 333,
+          "unitPriceUsd": "2.80"
+        },
+        {
+          "from": 1000,
+          "unitPriceUsd": "2.38"
+        },
+        {
+          "from": 20000,
+          "unitPriceUsd": "1.51"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "KKDZ3TFSXUSMCZ3A",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API calls received (USE1-ApiGatewayRequest), tiered at 333M, 1B and 20B requests a month; the organiser chart has no REST API request row."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.0_5",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "CXYUE7KWK5ZR38DE",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 0.5 GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.1_6",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.038"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "HR8QBS8NGUVDR2ZB",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 1.6 (AWS usage type 1.55GB) GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.6_1",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.20"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "G64PE2ARES5K9G3A",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 6.1 (AWS usage type 6.05GB) GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.13_5",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.25"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "XC8EYNF27C969ZNB",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 13.5 GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.28_4",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.50"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "HVHJ6AS99ERSASY7",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 28.4 GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.58_2",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "VJ6SGAA4TFVXGQK8",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 58.2 GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.118",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.90"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "KZ8T3FFM6P4CHEZJ",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 118 GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.rest.cache.237",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "3.80"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "P5PA7D9G3SVJPMPX",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway REST API dedicated cache, 237 GB memory, per hour; the organiser chart has no API Gateway cache rows."
+    },
+    {
+      "priceId": "aws.apigw.websocket.connectionMinutes",
+      "unit": "1M connection minutes",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.25"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sku": "UTA8VPBNDBWNCNMC",
+      "offerCode": "AmazonApiGateway",
+      "offerVersion": "20261210175445",
+      "gap": "API Gateway WebSocket connection minutes (USE1-ApiGatewayMinute); the organiser chart has no WebSocket connection row."
+    },
+    {
+      "priceId": "aws.elb.nlb.hours",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0225"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sku": "YKBGGP5EBGDU9T5W",
+      "offerCode": "AWSELB",
+      "offerVersion": "20261210175411",
+      "gap": "Network Load Balancer hours (LoadBalancerUsage, LoadBalancing:Network); the organiser chart only covers the Application Load Balancer."
+    },
+    {
+      "priceId": "aws.elb.nlb.nlcuHours",
+      "unit": "NLCU-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.006"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sku": "XZ2DR556MD28P9WJ",
+      "offerCode": "AWSELB",
+      "offerVersion": "20261210175411",
+      "gap": "Network Load Balancer capacity units used per hour (LCUUsage, LoadBalancing:Network); the organiser chart only covers the Application Load Balancer."
+    },
+    {
+      "priceId": "aws.lambda.requests",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.20"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "GU2ZS9HVP6QTQ7KE",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda invocation requests, x86 (Request); the ARM SKU K7BX6567RJ67A2KE has the same price; the organiser chart has no Lambda rows; the monthly free tier is not in the Price List file."
+    },
+    {
+      "priceId": "aws.lambda.duration.x86",
+      "unit": "GB-second",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000166667"
+        },
+        {
+          "from": 6000000000,
+          "unitPriceUsd": "0.000015"
+        },
+        {
+          "from": 15000000000,
+          "unitPriceUsd": "0.0000133334"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "TG3M4CAGBA3NYQBH",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda on-demand compute duration, x86, tiered at 6B and 15B GB-seconds a month; the organiser chart has no Lambda rows; the free tier is not in the Price List file."
+    },
+    {
+      "priceId": "aws.lambda.duration.arm",
+      "unit": "GB-second",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000133334"
+        },
+        {
+          "from": 7500000000,
+          "unitPriceUsd": "0.0000120001"
+        },
+        {
+          "from": 18750000000,
+          "unitPriceUsd": "0.0000106667"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "72SBSFWPMDTH8S3J",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda on-demand compute duration, Arm/Graviton, tiered at 7.5B and 18.75B GB-seconds a month; the organiser chart has no Lambda rows; the free tier is not in the Price List file."
+    },
+    {
+      "priceId": "aws.lambda.provisioned.x86",
+      "unit": "GB-second",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000041667"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "BMKCD2ZCEYKTYYCB",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda provisioned concurrency charge per GB-second configured, x86; the organiser chart has no Lambda rows."
+    },
+    {
+      "priceId": "aws.lambda.provisioned.arm",
+      "unit": "GB-second",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000033334"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "MV7PTBS82AVCMXJJ",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda provisioned concurrency charge per GB-second configured, Arm; the organiser chart has no Lambda rows."
+    },
+    {
+      "priceId": "aws.lambda.provisionedDuration.x86",
+      "unit": "GB-second",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000097222"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "ZZF88MXYPS4DGSEZ",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda duration while running on provisioned concurrency, x86 (Lambda-Provisioned-GB-Second); the organiser chart has no Lambda rows."
+    },
+    {
+      "priceId": "aws.lambda.provisionedDuration.arm",
+      "unit": "GB-second",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000077778"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sku": "3Z4YRQ6XJRDK27UP",
+      "offerCode": "AWSLambda",
+      "offerVersion": "20261210235912",
+      "gap": "Lambda duration while running on provisioned concurrency, Arm (Lambda-Provisioned-GB-Second-ARM); the organiser chart has no Lambda rows."
+    },
+    {
+      "priceId": "aws.s3.putRequests",
+      "unit": "1,000 requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.005"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/s3/pricing/",
+      "sku": "E9YHNFENF4XQBZR6",
+      "offerCode": "AmazonS3",
+      "offerVersion": "20261214230727",
+      "gap": "S3 Standard PUT, COPY, POST and LIST requests (Requests-Tier1); the organiser chart prices S3 storage but has no request rows."
+    },
+    {
+      "priceId": "aws.s3.getRequests",
+      "unit": "1,000 requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0004"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/s3/pricing/",
+      "sku": "ZWQ6Q48CRJXX4FXE",
+      "offerCode": "AmazonS3",
+      "offerVersion": "20261214230727",
+      "gap": "S3 Standard GET and all other requests (Requests-Tier2); the organiser chart prices S3 storage but has no request rows."
+    },
+    {
+      "priceId": "aws.dynamodb.wcuHour",
+      "unit": "WCU-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.00065"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/provisioned/",
+      "sku": "R6PXMNYCEDGZ2EYN",
+      "offerCode": "AmazonDynamoDB",
+      "offerVersion": "20261210175451",
+      "gap": "DynamoDB provisioned write capacity, Standard table class; AWS publishes a free first tier of 18,600 WCU-hours a month (25 units) at $0, recorded here as the paid price from 0; the organiser chart has no DynamoDB provisioned-capacity row."
+    },
+    {
+      "priceId": "aws.dynamodb.rcuHour",
+      "unit": "RCU-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.00013"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/provisioned/",
+      "sku": "4V475Q49DCKGXQZ2",
+      "offerCode": "AmazonDynamoDB",
+      "offerVersion": "20261210175451",
+      "gap": "DynamoDB provisioned read capacity, Standard table class; AWS publishes a free first tier of 18,600 RCU-hours a month (25 units) at $0, recorded here as the paid price from 0; the organiser chart has no DynamoDB provisioned-capacity row."
+    },
+    {
+      "priceId": "aws.elasticache.serverless.redis.dataGbHour",
+      "unit": "GB-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.125"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "4S4Y4YH7RV9Q9GU4",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "ElastiCache Serverless for Redis OSS data stored (USE1-CachedData:Redis; Valkey is a separate, cheaper SKU); the organiser chart only covers node-based ElastiCache."
+    },
+    {
+      "priceId": "aws.elasticache.serverless.redis.ecpu",
+      "unit": "1M ECPUs",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0034"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "BZRG2G6AD379BWT7",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "ElastiCache Serverless for Redis OSS processing units (USE1-ElastiCacheProcessingUnits:Redis); the organiser chart only covers node-based ElastiCache."
+    },
+    {
+      "priceId": "aws.opensearch.gp3Storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.122"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/opensearch-service/pricing/",
+      "sku": "AN2E76YS3ZUMQAES",
+      "offerCode": "AmazonES",
+      "offerVersion": "20261210175508",
+      "gap": "OpenSearch Service provisioned gp3 EBS storage (ES:GP3-Storage); the organiser chart prices OpenSearch instances but not their storage."
+    },
+    {
+      "priceId": "aws.rds.aurora.db.t4g.medium",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.095"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "SN9NYP2FSAPN9VDK",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Aurora PostgreSQL-Compatible db.t4g.medium (2 vCPU, 4 GiB memory) on the I/O-Optimized configuration, single instance hour; the organiser chart has no Aurora rows."
+    },
+    {
+      "priceId": "aws.rds.aurora.db.r6g.large",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.338"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "7CFEGM5J3GVAWQ6J",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Aurora PostgreSQL-Compatible db.r6g.large (2 vCPU, 16 GiB memory) on the I/O-Optimized configuration, single instance hour; the organiser chart has no Aurora rows."
+    },
+    {
+      "priceId": "aws.rds.aurora.db.r6g.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.675"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "SV97AX29RZ5Y7KY9",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Aurora PostgreSQL-Compatible db.r6g.xlarge (4 vCPU, 32 GiB memory) on the I/O-Optimized configuration, single instance hour; the organiser chart has no Aurora rows."
+    },
+    {
+      "priceId": "aws.rds.aurora.db.r6g.2xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.349"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "EQ9V8JXCN577H9QQ",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Aurora PostgreSQL-Compatible db.r6g.2xlarge (8 vCPU, 64 GiB memory) on the I/O-Optimized configuration, single instance hour; the organiser chart has no Aurora rows."
+    },
+    {
+      "priceId": "aws.rds.aurora.storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.225"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "5YXZF9S373QUR5VW",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Aurora PostgreSQL I/O-Optimized consumed storage (Aurora:IO-OptimizedStorageUsage; no per-I/O charge); the organiser chart has no Aurora rows."
+    },
+    {
+      "priceId": "aws.sqs.fifo.requests",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.50"
+        },
+        {
+          "from": 100000,
+          "unitPriceUsd": "0.40"
+        },
+        {
+          "from": 200000,
+          "unitPriceUsd": "0.35"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/sqs/pricing/",
+      "sku": "624ZQ7K46KHFAD9Y",
+      "offerCode": "AWSQueueService",
+      "offerVersion": "20261210175425",
+      "gap": "SQS FIFO requests (Requests-FIFO-RBP), tiered at 100B and 200B requests a month; the organiser chart has only the SQS standard queue."
+    },
+    {
+      "priceId": "aws.eventbridge.customEvents",
+      "unit": "1M events",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/eventbridge/pricing/",
+      "sku": "ZA92ERYNKX457AJD",
+      "offerCode": "AWSEvents",
+      "offerVersion": "20261210175414",
+      "gap": "EventBridge custom events published via PutEvents, each 64 KB chunk billed as one event; the organiser chart has no EventBridge row."
+    },
+    {
+      "priceId": "aws.kinesis.putPayloadUnits",
+      "unit": "1M payload units",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.014"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "MAFXKQJ2YAQM6UDY",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Kinesis Data Streams provisioned-mode PUT payload units (25 KB each); the organiser chart has the shard-hour but no payload-unit row."
+    },
+    {
+      "priceId": "aws.firehose.ingestGB",
+      "unit": "GB ingested",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.029"
+        },
+        {
+          "from": 512000,
+          "unitPriceUsd": "0.025"
+        },
+        {
+          "from": 2048000,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/firehose/pricing/",
+      "sku": "2ZXSJSRZJDEZG2UP",
+      "offerCode": "AmazonKinesisFirehose",
+      "offerVersion": "20261210175520",
+      "gap": "Amazon Data Firehose Direct PUT ingestion (USE1-BilledBytes, PutRecord), tiered at 500 TB and 2 PB a month, each record rounded up to 5 KB; PutRecordBatch (B674W3KVY282C9AV) and Kinesis Data Streams as source (9HMQK22ZQCCJWFF6) publish the same tiers; the organiser chart has no Firehose row."
+    },
+    {
+      "priceId": "aws.msk.storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "sku": "65XV7TSGW9ZJSRYZ",
+      "offerCode": "AmazonMSK",
+      "offerVersion": "20261207033816",
+      "gap": "Amazon MSK provisioned (Standard broker) EBS storage (USE1-Kafka.Storage.GP2); the organiser chart prices MSK brokers but not their storage."
+    }
+  ]
+}

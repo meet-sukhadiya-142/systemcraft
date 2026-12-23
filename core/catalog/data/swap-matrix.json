@@ -1,0 +1,140 @@
+[
+  {
+    "from": "rdbms.*",
+    "to": "nosql.dynamodb",
+    "moveId": "swap",
+    "mapping": "Item size = payload; reads → read units, writes → write units",
+    "blockedWhen": [
+      {
+        "predicateId": "requiresStrongConsistency",
+        "message": "Strong consistency required on eventual-only data"
+      },
+      {
+        "predicateId": "requiresMultiRowTransactions",
+        "message": "Multi-row transactions required"
+      }
+    ]
+  },
+  {
+    "from": "rdbms.postgres",
+    "to": "rdbms.aurora",
+    "moveId": "swap",
+    "mapping": "Instance class mapped by vCPU and memory",
+    "blockedWhen": []
+  },
+  {
+    "from": "rdbms.*",
+    "to": "rdbms.*",
+    "moveId": "enable_multi_az",
+    "mapping": "Single-AZ → Multi-AZ standby or read replicas",
+    "blockedWhen": []
+  },
+  {
+    "from": "compute.*",
+    "to": "serverless.lambda",
+    "moveId": "swap",
+    "mapping": "Memory 512 MB; duration from cpuMs",
+    "blockedWhen": [
+      {
+        "predicateId": "exceedsFunctionLimits",
+        "message": "Exceeds the function duration or payload limits"
+      }
+    ]
+  },
+  {
+    "from": "serverless.lambda",
+    "to": "compute.fargate",
+    "moveId": "swap",
+    "mapping": "Tasks sized from concurrency and CPU demand",
+    "blockedWhen": []
+  },
+  {
+    "from": "compute.*",
+    "to": "queue.sqs",
+    "moveId": "make_async_via_queue",
+    "mapping": "Insert queue and worker; the edge becomes async",
+    "blockedWhen": [
+      {
+        "predicateId": "requiresSyncConfirmation",
+        "message": "Synchronous confirmation required"
+      }
+    ]
+  },
+  {
+    "from": "loadBalancer.alb",
+    "to": "loadBalancer.nlb",
+    "moveId": "swap",
+    "mapping": "Same targets",
+    "blockedWhen": [
+      {
+        "predicateId": "requiresL7",
+        "message": "Path routing, WAF or OIDC required"
+      }
+    ]
+  },
+  {
+    "from": "apiGateway.rest",
+    "to": "apiGateway.http",
+    "moveId": "apigw_rest_to_http",
+    "mapping": "Same routes",
+    "blockedWhen": [
+      {
+        "predicateId": "requiresRestFeatures",
+        "message": "Usage plans, API keys, request validation or response caching required"
+      }
+    ]
+  },
+  {
+    "from": "apiGateway.*",
+    "to": "loadBalancer.alb",
+    "moveId": "apigw_to_alb",
+    "mapping": "Bypass the gateway if the route already reaches a compatible ALB; otherwise replace it with one ALB",
+    "blockedWhen": [
+      {
+        "predicateId": "requiresUsagePlans",
+        "message": "Usage plans or API keys required"
+      },
+      {
+        "predicateId": "requiresAuthoriser",
+        "message": "A gateway authoriser is configured"
+      },
+      {
+        "predicateId": "requiresRequestValidation",
+        "message": "Request validation is configured"
+      }
+    ]
+  },
+  {
+    "from": "cache.redis",
+    "to": "cache.redisServerless",
+    "moveId": "swap",
+    "mapping": "Data size and operations mapped",
+    "blockedWhen": []
+  },
+  {
+    "from": "queue.sqs",
+    "to": "stream.kinesis",
+    "moveId": "swap",
+    "mapping": "Partitions from throughput",
+    "blockedWhen": []
+  },
+  {
+    "from": "compute.*",
+    "to": "compute.*",
+    "moveId": "to_graviton",
+    "mapping": "Same vCPU and memory family on Graviton",
+    "blockedWhen": [
+      {
+        "predicateId": "unsupportedRuntime",
+        "message": "Runtime does not support arm64"
+      }
+    ]
+  },
+  {
+    "from": "nosql.dynamodb",
+    "to": "nosql.dynamodb",
+    "moveId": "dynamo_capacity_mode",
+    "mapping": "Units = steady load ÷ target utilisation",
+    "blockedWhen": []
+  }
+]

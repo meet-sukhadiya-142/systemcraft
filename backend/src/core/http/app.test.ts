@@ -4,14 +4,17 @@ import { join } from 'node:path';
 import { errorEnvelopeSchema, labelSchema, metaSchema } from '@systemcraft/domain';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { afterEach, describe, expect, it } from 'vitest';
+import { testDatabaseUrl } from '@systemcraft/db/testing';
+import { DrizzleQueryError } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { signIn, testApp, testEnv } from '../testing.js';
+import { dbTestApp, signUp, testApp, testEnv } from '../testing.js';
 import { BODY_LIMIT } from './app.js';
 import { CONTENT_SECURITY_POLICY } from '../security/headers.js';
 
 let app: FastifyInstance;
 afterEach(async () => app?.close());
+const withDb = describe.skipIf(!testDatabaseUrl());
 
 /** Adds a route that exercises the validation and error paths (registered before ready). */
 function withProbeRoute(instance: FastifyInstance) {
@@ -87,7 +90,12 @@ describe('request pipeline', () => {
     const response = await app.inject('/api/meta');
     expect(response.statusCode).toBe(200);
     const meta = metaSchema.parse(response.json());
-    expect(meta).toMatchObject({ appEnv: 'local', aiMode: 'live', routesVerified: false });
+    expect(meta).toMatchObject({
+      appEnv: 'local',
+      aiMode: 'live',
+      routesVerified: false,
+      signup: { accessCodeRequired: false },
+    });
     expect(response.body).not.toMatch(/secret-gateway|sk-secret|LLM_/);
   });
 
@@ -100,14 +108,19 @@ describe('request pipeline', () => {
   });
 });
 
-describe('error envelope', () => {
-  const setup = async () => {
-    ({ app } = await testApp());
-    withProbeRoute(app);
-    return signIn(app);
-  };
+withDb('error envelope', () => {
+  // One app and account for the suite; `shared` is not the per-test `app` that afterEach closes.
+  let shared: Awaited<ReturnType<typeof dbTestApp>>;
+  let signedIn: string;
+  beforeAll(async () => {
+    shared = await dbTestApp();
+    withProbeRoute(shared.app);
+    ({ cookie: signedIn } = await signUp(shared.app));
+  });
+  afterAll(async () => shared?.close());
+  const setup = async () => signedIn;
   const post = (cookie: string, url: string, payload: unknown, headers = {}) =>
-    app.inject({
+    shared.app.inject({
       method: 'POST',
       url,
       payload: payload as string,
@@ -116,7 +129,7 @@ describe('error envelope', () => {
 
   it('answers unknown /api routes with 404 E_NOT_FOUND', async () => {
     const cookie = await setup();
-    const response = await app.inject({ url: '/api/nope', headers: { cookie } });
+    const response = await shared.app.inject({ url: '/api/nope', headers: { cookie } });
     expect(response.statusCode).toBe(404);
     expect(errorEnvelopeSchema.parse(response.json())).toMatchObject({ code: 'E_NOT_FOUND' });
   });
@@ -179,64 +192,114 @@ describe('error envelope', () => {
   });
 });
 
-describe('session and access check', () => {
-  it('refuses /api routes without a session', async () => {
+describe('error logging', () => {
+  it("never logs a failed query's parameters or the driver's key detail (REPO §9)", async () => {
+    const lines: string[] = [];
+    ({ app } = await testApp({
+      env: testEnv({ LOG_LEVEL: 'error' }),
+      logStream: { write: (line) => void lines.push(line) },
+    }));
+    app.get('/leak', { config: { public: true } }, async () => {
+      const cause = Object.assign(new Error('duplicate key value violates unique constraint'), {
+        code: '23505',
+        detail: 'Key (email)=(victim@example.com) already exists.',
+      });
+      throw new DrizzleQueryError(
+        'insert into "users" ("email", "password_hash") values ($1, $2)',
+        ['victim@example.com', 'scrypt$secret-hash'],
+        cause,
+      );
+    });
+    const response = await app.inject('/leak');
+    expect(response.statusCode).toBe(500);
+    const logged = lines.join('');
+    expect(logged).toContain('request failed');
+    expect(logged).toContain('23505');
+    expect(logged).not.toContain('victim@example.com');
+    expect(logged).not.toContain('secret-hash');
+  });
+});
+
+describe('Origin check (IAM-NFR-04)', () => {
+  const send = (method: 'GET' | 'POST', url: string, headers: Record<string, string>) =>
+    app.inject({
+      method,
+      url,
+      headers: { host: 'systemcraft.test:3000', ...headers },
+      payload: method === 'POST' ? {} : undefined,
+    });
+  const result = (r: Awaited<ReturnType<typeof send>>) => [r.statusCode, r.json().code];
+
+  it('refuses a state-changing request from another site, before sign-in or rate limits', async () => {
+    ({ app } = await testApp());
+    expect(
+      result(await send('POST', '/api/auth/login', { origin: 'https://evil.example' })),
+    ).toEqual([400, 'E_BAD_REQUEST']);
+    expect(result(await send('POST', '/api/projects', { origin: 'null' }))).toEqual([
+      400,
+      'E_BAD_REQUEST',
+    ]);
+    expect(
+      result(await send('POST', '/%61pi/projects', { origin: 'http://systemcraft.test:3001' })),
+    ).toEqual([400, 'E_BAD_REQUEST']);
+    expect(result(await send('POST', '/api/projects', { 'sec-fetch-site': 'cross-site' }))).toEqual(
+      [400, 'E_BAD_REQUEST'],
+    );
+  });
+
+  it('lets same-origin, Origin-less and read requests through to the next check', async () => {
+    ({ app } = await testApp());
+    const same = await send('POST', '/api/projects', { origin: 'http://systemcraft.test:3000' });
+    expect(result(same)).toEqual([401, 'E_UNAUTHENTICATED']);
+    expect(result(await send('POST', '/api/projects', {}))).toEqual([401, 'E_UNAUTHENTICATED']);
+    const read = await send('GET', '/api/me', { origin: 'https://evil.example' });
+    expect(result(read)).toEqual([401, 'E_UNAUTHENTICATED']);
+  });
+});
+
+describe('sign-in check', () => {
+  it('refuses /api routes without a session, even without a database', async () => {
     ({ app } = await testApp());
     withProbeRoute(app);
     const response = await app.inject({ method: 'POST', url: probeUrl, payload: {} });
     expect([response.statusCode, response.json().code]).toEqual([401, 'E_UNAUTHENTICATED']);
   });
 
-  it('signs in, reports the session and signs out', async () => {
+  it('checks the decoded path, so percent-encoding cannot skip it', async () => {
     ({ app } = await testApp());
-    const login = await app.inject({
+    withProbeRoute(app);
+    for (const url of ['/%61pi/catalog', '/%61%70%69/catalog?x=1', '/api%2Fcatalog']) {
+      const response = await app.inject({ url });
+      expect([url, response.statusCode]).toEqual([url, 401]);
+    }
+    const post = await app.inject({
       method: 'POST',
-      url: '/api/session',
-      payload: { accessCode: 'test-access-code' },
+      url: '/%61pi/probe/prj_aaaaaaaaaaaaaaaa',
+      payload: { label: 'ok', count: 1 },
     });
-    expect(login.statusCode).toBe(204);
-    const cookie = login.cookies.find((c) => c.name === 'sc_session')!;
-    expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 43200 });
-    expect(cookie.secure).toBeFalsy();
-
-    const info = await app.inject({
-      url: '/api/session',
-      headers: { cookie: `sc_session=${cookie.value}` },
-    });
-    expect(info.statusCode).toBe(200);
-    expect(info.json().scope).toBe('team');
-
-    const logout = await app.inject({ method: 'DELETE', url: '/api/session' });
-    expect(logout.statusCode).toBe(204);
-    expect(logout.cookies.find((c) => c.name === 'sc_session')?.value).toBe('');
+    expect([post.statusCode, post.json().code]).toEqual([401, 'E_UNAUTHENTICATED']);
   });
 
-  it('rejects a tampered cookie', async () => {
+  it('rejects a forged cookie without reaching the database', async () => {
     ({ app } = await testApp());
-    const cookie = await signIn(app);
-    const tampered = `${cookie.slice(0, -2)}${cookie.endsWith('A') ? 'B' : 'A'}A`;
-    const response = await app.inject({ url: '/api/session', headers: { cookie: tampered } });
-    expect(response.json().code).toBe('E_UNAUTHENTICATED');
+    const response = await app.inject({ url: '/api/me', headers: { cookie: 'sc_session=forged' } });
+    expect([response.statusCode, response.json().code]).toEqual([401, 'E_UNAUTHENTICATED']);
   });
+});
 
-  it('answers a wrong code with 401 and the sixth failure with 429 and Retry-After', async () => {
-    ({ app } = await testApp());
-    const attempt = () =>
-      app.inject({ method: 'POST', url: '/api/session', payload: { accessCode: 'wrong-code' } });
-    for (let i = 0; i < 5; i++) expect((await attempt()).json().code).toBe('E_ACCESS_DENIED');
-    const blocked = await attempt();
-    expect([blocked.statusCode, blocked.json().code]).toEqual([429, 'E_RATE_LIMITED']);
-    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
-  });
-
-  it('applies the general API limit per session', async () => {
-    ({ app } = await testApp({ env: testEnv({ RATE_LIMIT_API_PER_MIN: '60' }) }));
-    const cookie = await signIn(app);
-    let last;
-    for (let i = 0; i < 61; i++)
-      last = await app.inject({ url: '/api/session', headers: { cookie } });
-    expect([last!.statusCode, last!.json().code]).toEqual([429, 'E_RATE_LIMITED']);
-    expect((await app.inject('/healthz')).statusCode).toBe(200);
+withDb('general API limit', () => {
+  it('applies per session', async () => {
+    const shared = await dbTestApp({ env: testEnv({ RATE_LIMIT_API_PER_MIN: '60' }) });
+    try {
+      const { cookie } = await signUp(shared.app);
+      let last;
+      for (let i = 0; i < 61; i++)
+        last = await shared.app.inject({ url: '/api/me', headers: { cookie } });
+      expect([last!.statusCode, last!.json().code]).toEqual([429, 'E_RATE_LIMITED']);
+      expect((await shared.app.inject('/healthz')).statusCode).toBe(200);
+    } finally {
+      await shared.close();
+    }
   });
 });
 
@@ -255,6 +318,12 @@ describe('web app', () => {
     expect(page.headers['content-security-policy']).toBeDefined();
     const asset = await app.inject('/assets/app-abc123.js');
     expect(asset.headers['cache-control']).toContain('immutable');
+  });
+
+  it('never serves the web app for an encoded /api path', async () => {
+    ({ app } = await testApp({ webDist: dist }));
+    const response = await app.inject({ url: '/%61pi/catalog', headers: { accept: 'text/html' } });
+    expect(response.statusCode).toBe(401);
   });
 
   it('still answers unknown /api paths with the envelope', async () => {

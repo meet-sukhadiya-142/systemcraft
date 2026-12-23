@@ -2,7 +2,7 @@
 
 Everything a new developer needs: the tech stack, how to set up a laptop (macOS or Windows) with **one command and no Docker**, how to run and test the app every day, how to switch the AI between simulated, your own OpenAI key and the Crest gateway, and how to run it on the Crest VM.
 
-> **Status: platform foundation.** The laptop setup, the embedded PostgreSQL, migrations, the server kernel (configuration rules, error envelope, health and meta, graceful shutdown), CI workflows, the Docker image and Compose files, `scripts/health-check.*` and `scripts/vm.sh` are built ([module 01 build status](./implementation/modules/01-platform-and-operations.md#build-status)). The Docker, VM and Windows paths are written and statically checked but **not yet run** on a Docker host, the VM or Windows. Product features and sample projects are still **specified only**. See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
+> **Status: platform foundation.** The laptop setup, the embedded PostgreSQL, migrations, the server kernel (configuration rules, error envelope, health and meta, graceful shutdown), CI workflows, the Docker image and Compose files, `scripts/health-check.*` and `scripts/vm.sh` are built ([module 01 build status](./implementation/modules/01-platform-and-operations.md#build-status)). The Docker, VM and Windows paths are written and statically checked but **not yet run** on a Docker host, the VM or Windows. The editing loop (catalog, engine, canvas, samples I1 and B.3–B.6, JSON import and export) is built; AI features and scenarios are still **specified only**. See [What works today](#7-what-works-today). Never report a command as working unless you ran it.
 
 **Contents.** [1 Tech stack](#1-tech-stack) · [2 Quick start](#2-quick-start) · [3 AI configuration](#3-ai-configuration) · [4 Everyday commands](#4-everyday-commands) · [5 Running tests](#5-running-tests) · [6 Run on the Crest VM](#6-run-on-the-crest-vm) · [7 What works today](#7-what-works-today) · [8 Rules for developers](#8-rules-for-developers) · [9 Troubleshooting](#9-troubleshooting)
 
@@ -90,7 +90,7 @@ $env:SYSTEMCRAFT_EXTRA_CA = 'C:\path\to\company-root.pem'; .\scripts\setup.ps1
 ```
 
 - Starts the embedded PostgreSQL, the API on **http://localhost:3000** and the web app on **http://localhost:5173**. `Ctrl+C` stops all three cleanly; press it twice to force.
-- Open http://localhost:5173: the status page shows **Server: OK** and **Database: OK**. If you see that, your setup works. The API answers `GET /healthz` (process alive), `GET /readyz` (database reachable, migrations applied, data bundles loaded) and `GET /api/meta` (versions and AI mode). `./scripts/health-check.sh` (Windows: `.\scripts\health-check.ps1`) checks all three from a second terminal.
+- Open http://localhost:5173 and **create an account** (first name, last name, email, password; no code is needed locally). A short tour shows the home page; **Load the checkout sample** (the I1 reference design) gives a ready-made architecture to edit. If that works, your setup works. The API answers `GET /healthz` (process alive), `GET /readyz` (database reachable, migrations applied, data bundles loaded) and `GET /api/meta` (versions and AI mode). `./scripts/health-check.sh` (Windows: `.\scripts\health-check.ps1`) checks all three from a second terminal.
 - To run any other command with the project's Node and pnpm, use `--run` (`-Run` on Windows):
 
   ```sh
@@ -197,7 +197,10 @@ Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run 
 | Check a running server | `./scripts/health-check.sh [base-url]` (Windows: `.\scripts\health-check.ps1 [base-url]`), default `http://localhost:3000` |
 | Check the configuration without starting | `pnpm build`, then `pnpm start --check-config` |
 | Regenerate `docs/openapi.json` | `pnpm openapi:gen` (CI fails when it is stale) |
-| Regenerate other committed files | `pnpm bundles:manifest && pnpm samples:build && pnpm docs:gen` *(planned)* |
+| Regenerate the bundle manifest after a catalog data change | `pnpm bundles:manifest` (the server refuses to start, and CI fails, when it is stale) |
+| Rebuild or check the pricing snapshot | `pnpm pricing:build` / `pnpm pricing:verify` |
+| Check the catalog data (prices, capacity, latency, delivered variants) | `pnpm data:check` |
+| Regenerate other committed files | `pnpm samples:build && pnpm docs:gen` *(planned)* |
 | New AI fixture skeleton | `pnpm fixtures:new <task> <scenarioId>` *(planned)* |
 | Preview the documentation site | `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`, then open http://127.0.0.1:8080/ |
 | Production build without Docker | `pnpm build && pnpm start`: the built server on http://localhost:3000 serves the web app too; the embedded database is started and stopped with it |
@@ -210,7 +213,7 @@ Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run 
 Before every pull request, run what CI runs:
 
 ```sh
-pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, generated files; then the build
+pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, data:check, generated files; then the build
 ```
 
 | Command | What it runs |
@@ -220,7 +223,8 @@ pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, generated
 | `pnpm test:property` *(planned)* | Property tests (T-03, T-07, T-26) |
 | `pnpm test:e2e` *(planned)* | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium` (browsers go to `.toolchain/ms-playwright`); run `pnpm build` first and stop `pnpm dev` |
 | `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) built so far: check 13, the migrations against the §9 DDL. The others arrive with their sections |
-| `pnpm ci:generated` | Fails when `docs/openapi.json` or the migrations are stale |
+| `pnpm data:check` | T-04 and T-05 over the catalog data, plus the selectable check for each delivered variant |
+| `pnpm ci:generated` | Fails when the pricing snapshot, `backend/bundles.manifest.json`, `docs/openapi.json` or the migrations are stale |
 | `pnpm ci:audit` | `pnpm audit --prod --audit-level high` |
 
 Database tests start the embedded database for the run (or use `TEST_DATABASE_URL`) and create a throwaway database per test file. The full CI stage list is in [REPO §8](./implementation/REPO-AND-STANDARDS.md#8-ci-pipeline-githubworkflowsciyml-gd-2).
@@ -234,37 +238,118 @@ On the company VM, always use **Docker Compose** through `scripts/vm.sh`, never 
 | `preview` (`systemcraft-preview`) | The team's protected preview; every candidate image runs here first | Simulated (fixture) | 8080 | `/srv/systemcraft/preview/` |
 | `t1` (`systemcraft`) | The Crest deployment the judges use | Live, through the Crest gateway | 80 | `/srv/systemcraft/t1/` |
 
-> **Not yet run on a VM.** The scripts and Compose files are validated statically; the first real run should follow the steps below and report the result in the pull request.
+> **First VM run pending.** Verified so far: the Compose files statically, and the image's build steps and runtime layout natively. That means a clean build without `docs/` or `scripts/`, migrations with the least-privilege role, `--check-config` for `preview` and `crest`, `/healthz`, `/readyz` and the web app, sign-up with the team code, sign-in over plain HTTP, saving the sample project as verified, and a graceful shutdown. Report the first VM run in the pull request.
 
-**Needs on the VM:** Linux, Docker Engine with the Compose v2 plugin, Git, `curl`, a user in the `docker` group, and access to GitHub, `registry.npmjs.org` and Docker Hub. Plain HTTP inside the VPN until the organisers approve a host name and certificate.
+Plain HTTP inside the VPN until the organisers approve a host name and certificate. Accounts work over plain HTTP, because the session cookie is marked `Secure` only on HTTPS.
 
-**First time (preview):**
+### 6.1 Check the VM (once)
+
+You need a Linux VM (`x86_64` or `arm64`), with at least 2 CPUs, 4 GB of memory and 10 GB of free disk for building the image. The image is built on the VM, so it must reach `registry.npmjs.org` (packages) and Docker Hub (the `node`, `postgres` and `caddy` base images). It needs GitHub only if you deploy with Git; with a zip ([§6.2](#62-start-the-preview-first-time)) it does not. Run these checks; each must print a version or `ok`:
+
+```sh
+docker version --format '{{.Server.Version}}'    # Docker Engine is running
+docker compose version                           # Compose v2 plugin
+docker buildx version                            # Buildx: the image build needs BuildKit
+curl --version | head -n 1
+(command -v unzip || command -v python3) >/dev/null && echo ok   # to unpack the zip
+id -nG | grep -qw docker && echo ok              # you can use Docker without sudo
+curl -fsSI https://registry.npmjs.org/pnpm >/dev/null && echo ok   # the npm registry is reachable
+docker pull -q hello-world >/dev/null && echo ok                    # Docker Hub is reachable
+```
+
+If one fails:
+
+- **Docker, Compose or Buildx missing.** Install Docker Engine from Docker's own package repository ([docs.docker.com/engine/install](https://docs.docker.com/engine/install/)), with the packages `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`. Distribution packages such as Ubuntu's `docker.io` often lack Buildx.
+- **Not in the `docker` group.** Run `sudo usermod -aG docker "$USER"`, then log out and back in.
+- **The npm registry or Docker Hub is blocked.** Ask IT to allow `registry.npmjs.org` and Docker Hub (`registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`), or to set a Docker Hub mirror in `/etc/docker/daemon.json` (`registry-mirrors`). Without them the image cannot be built on the VM, with Git or with a zip.
+- **Behind a proxy that re-signs HTTPS** (for example Zscaler). Docker itself must trust the proxy root (install it in the system store and restart Docker). For the image build, `export SYSTEMCRAFT_EXTRA_CA=/path/to/proxy-root.pem` before running `vm.sh`. It is passed to `docker build` as a BuildKit secret and never ends up in the image.
+
+### 6.2 Start the preview (first time)
+
+The VM needs the source code in `/srv/systemcraft/src`. If the VM cannot reach GitHub, bring it as a zip; otherwise clone it with Git.
+
+**With a zip (no Git on the VM).** On your laptop, in the repository, commit your changes and run:
+
+```sh
+./scripts/make-zip.sh            # or: ./scripts/make-zip.sh main  (any branch, tag or commit)
+```
+
+It writes `dist/systemcraft-<commit>.zip` with only the committed files, so no `.env`, secrets or `node_modules`, plus a `SOURCE_VERSION` file that names the commit. Without Git Bash on Windows, `git archive --format=zip -o systemcraft.zip HEAD` gives the same zip without `SOURCE_VERSION`. Copy the zip to the VM (for example with `scp`, or your company's file transfer), then on the VM:
+
+```sh
+sudo mkdir -p /srv/systemcraft && sudo chown "$USER" /srv/systemcraft
+cd /srv/systemcraft
+unzip -q ~/systemcraft-<commit>.zip -d src   # no unzip? python3 -m zipfile -e ~/systemcraft-<commit>.zip src
+cd src
+bash scripts/vm.sh preview init           # folders, compose.env and app.env with generated secrets (mode 600)
+bash scripts/vm.sh preview update .       # build this folder, smoke-test, back up, migrate, start, health check
+```
+
+**With Git (the VM reaches GitHub):**
 
 ```sh
 sudo mkdir -p /srv/systemcraft && sudo chown "$USER" /srv/systemcraft
 git clone https://github.com/meet-sukhadiya-142/systemcraft.git /srv/systemcraft/src
 cd /srv/systemcraft/src
-scripts/vm.sh preview init           # folders, compose.env and app.env with generated secrets (mode 600)
-scripts/vm.sh preview update main    # build main, smoke-test the image, migrate, start, health check
+scripts/vm.sh preview init
+scripts/vm.sh preview update main         # a branch on GitHub, a tag or a commit
 ```
 
-Open `http://<vm-address>:8080` and sign in with `APP_ACCESS_CODE` from `/srv/systemcraft/preview/app.env` (read it on the VM; never paste it into chat or tickets).
+- **Run `vm.sh` with `bash`** when the code came from a zip. Some unzip tools drop the executable bit; `vm.sh` restores it on the copy it builds.
+- **`init`** prints `preview is set up`. It never overwrites existing env files, so running it again is safe. The env files, secrets and backups live in `/srv/systemcraft/preview/`, outside `src`, so replacing `src` never touches them.
+- **`update`** takes several minutes the first time, while it downloads the base images and packages. It shows each step and ends with the health check (`/healthz`, `/readyz`, `/api/meta`). From a zip, the image is named `systemcraft:src-<content hash>`, and `/api/meta` shows the commit from `SOURCE_VERSION` as `build.sha`.
+- **If a step fails,** `update` stops and names the next command, usually `bash scripts/vm.sh preview logs app`. Fix the problem and run the same `update` again. Unchanged source reuses the image already built.
 
-**T1** (once the organisers' details are in the team password manager):
+### 6.3 Sign up and check
+
+1. **Read the team code on the VM:** `grep '^APP_ACCESS_CODE=' /srv/systemcraft/preview/app.env | cut -d= -f2-`. It has 32 characters. Share it only through the team password manager, never in chat or tickets.
+2. **Open `http://<vm-address>:8080` from a laptop on the VPN.** Choose **Create an account** and enter your first name, last name, email, a password (at least 10 characters) and the team code. Everyone signs up once; after that, sign in with email and password only.
+3. **Check the app works:** on the home page, choose **Load the checkout sample**, then **Create**. The project opens and the status bar shows **Verified**.
+4. **If the page does not open** but `scripts/vm.sh preview status` is green on the VM, open TCP port 8080 in the VM's firewall (for example `sudo ufw allow 8080/tcp`) and check that the VPN is connected.
+
+### 6.4 T1, the Crest deployment
+
+Do this once the organisers' details are in the team password manager:
 
 ```sh
-scripts/vm.sh t1 init                # then, with an editor: the LLM_* values in t1/app.env, GATEWAY_* in
-                                     # t1/compose.env, and the CA bundle at t1/secrets/gateway-ca.pem (chmod 644)
-scripts/vm.sh t1 promote             # the exact image the preview runs; never rebuilt
+scripts/vm.sh t1 init        # creates t1/ with generated secrets, including JUDGE_ACCESS_CODE
 ```
 
-The first promotion of a release to T1 follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the budget ledger must be opened between migrating and starting the app.
+Then, with an editor (never `echo`, so nothing reaches shell history):
 
-**Every day:**
+1. **`/srv/systemcraft/t1/app.env`:** replace the two `<from the invitation>` values, `LLM_BASE_URL` and `LLM_API_KEY`.
+2. **`/srv/systemcraft/t1/compose.env`:** uncomment `GATEWAY_HOSTNAME` and `GATEWAY_IP`, and fill both in.
+3. **The CA bundle:** copy the organiser's CA bundle to `/srv/systemcraft/t1/secrets/gateway-ca.pem`, then run `chmod 644` on it.
+
+```sh
+scripts/vm.sh t1 promote     # the exact image the preview runs; never rebuilt
+```
+
+`promote` checks the Compose files and the server rules (`--check-config`) before anything starts, and names the broken rule (never its value). After the first promotion, `scripts/vm.sh t1 config` runs the same checks on their own.
+
+- **The team code.** T1 has its own `APP_ACCESS_CODE` (in `t1/app.env`), so accounts are separate from the preview's.
+- **The gateway check.** `http://<vm-address>/api/meta` shows `aiMode: "live"`. `routesVerified: true` means the server reached the gateway's free model list. If it stays `false`, check the VPN, `GATEWAY_*` and the CA bundle (`scripts/vm.sh t1 logs app`). A failed check never stops the app.
+- **AI budget.** No feature in this build calls the AI gateway beyond that model list check, so `t1 promote` is the whole deploy. When the AI features and their budget ledger ship (modules 08–09), the first promotion of that release follows [PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step by step, because the ledger must be opened between migrating and starting the app.
+
+### 6.5 Every day
+
+Run these from `/srv/systemcraft/src`. With a zip, write `bash scripts/vm.sh` instead of `scripts/vm.sh`.
+
+**Deploy a new zip.** On the laptop, commit, run `./scripts/make-zip.sh` and copy the zip to the VM. Then on the VM, swap the source folder and update (the env files and data stay in `/srv/systemcraft/preview/`):
+
+```sh
+cd /srv/systemcraft
+rm -rf src.new && unzip -q ~/systemcraft-<commit>.zip -d src.new
+rm -rf src && mv src.new src
+cd src && bash scripts/vm.sh preview update .
+```
+
+When the preview looks right, `bash scripts/vm.sh t1 promote` deploys the same image to T1.
 
 | Task | Command |
 |---|---|
-| Deploy a branch, tag or commit to the preview | `scripts/vm.sh preview update <ref>` (backs up first, then builds, smoke-tests, migrates and swaps) |
+| Deploy a new zip to the preview | See the steps above the table |
+| Deploy a branch, tag or commit to the preview (Git) | `scripts/vm.sh preview update <ref>` (the same steps) |
 | Deploy the preview's image to T1 | `scripts/vm.sh t1 promote` |
 | Health, containers and image | `scripts/vm.sh <env> status` (runs `scripts/health-check.sh` against the project's port) |
 | Logs | `scripts/vm.sh <env> logs [app\|db\|migrate\|caddy]` |
@@ -272,12 +357,14 @@ The first promotion of a release to T1 follows [PLT-10](./implementation/modules
 | Go back to the previous image | `scripts/vm.sh <env> rollback` (migrations are not rolled back; see restore below) |
 | Validate the env files | `scripts/vm.sh <env> config` |
 | Stop / start again | `scripts/vm.sh <env> down` (data kept) / `scripts/vm.sh <env> start` |
-| Only build and smoke-test an image | `scripts/vm.sh build <ref>` |
+| Only build and smoke-test an image | `scripts/vm.sh build <folder\|ref>` |
+
+### 6.6 Backups and restore
 
 **Nightly backups.** Add to the deploy user's crontab (`crontab -e`):
 
 ```text
-30 2 * * * /srv/systemcraft/src/scripts/vm.sh t1 backup >> /srv/systemcraft/t1/backups/cron.log 2>&1
+30 2 * * * bash /srv/systemcraft/src/scripts/vm.sh t1 backup >> /srv/systemcraft/t1/backups/cron.log 2>&1
 ```
 
 **Restore a backup** (replaces the project's data with the dump):
@@ -300,21 +387,25 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 |---|---|
 | The documentation site (section 4) | — |
 | `scripts/setup.*`, `scripts/dev.*`, `scripts/teardown.*`, `pnpm run doctor`, the embedded PostgreSQL, `pnpm dev` and `pnpm start` | [PLT-13](./implementation/modules/01-platform-and-operations.md#plt-13) |
-| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 20 tables, `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
-| The server kernel: configuration rules and `--check-config`, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, sign-in with the access code, static web app, `pnpm openapi:gen`, graceful shutdown | [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-11](./implementation/modules/01-platform-and-operations.md#plt-11) |
+| Migrations (`db:migrate`, `db:status`, `db:reset`, `db:generate`), all 23 tables (20 from `0000_init`, plus `users`, `sessions` and `project_members` from `0001_accounts`), `withTestDb()` | [PLT-04](./implementation/modules/01-platform-and-operations.md#plt-04) |
+| The server kernel: configuration rules and `--check-config`, error envelope, security headers, rate limits, `/healthz`, `/readyz`, `/api/meta`, static web app, `pnpm openapi:gen`, graceful shutdown | [PLT-05](./implementation/modules/01-platform-and-operations.md#plt-05), [PLT-11](./implementation/modules/01-platform-and-operations.md#plt-11) |
 | `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `ci:checks`, `ci:generated`, `ci:audit` | [PLT-03](./implementation/modules/01-platform-and-operations.md#plt-03) |
 | `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
+| The catalog and pricing data, `pnpm pricing:build` / `pricing:verify`, `pnpm bundles:manifest`, `pnpm data:check` and the catalog routes | [02 Catalog](./implementation/modules/02-component-catalog-and-pricing.md#build-status) |
+| The calculation engine 0.3.0 (health, latency, cost, ceilings, verdict, queues and streams, batch, functions and stores) for all 43 delivered components, in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
+| The editor: projects, the canvas, palette and ⌘K command palette, inspector, workload bar, autosave with verification, history and restore, the samples (I1 and B.3–B.6), JSON export and import (`POST /api/import`) and Duplicate project | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
+| Accounts: sign-up, sign-in and sign-out; **My projects** and **Shared with me**; sharing a project as editor or viewer; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |
 | The AI provider layer: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta` | [LLM-02](./implementation/modules/09-ai-gateway-and-providers.md#llm-02) |
 
 | Written, not yet run | Status |
 |---|---|
 | GitHub Actions `ci.yml` and `setup.yml` (macOS, Ubuntu, Windows) | Runs on the first push |
-| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh` | Validated statically (Compose loader, `caddy adapt`, `bash -n`, the image's build steps run natively); needs a Docker host and the VM |
+| `infra/Dockerfile`, `infra/smoke.sh`, the Compose files, `pnpm db:up` / `db:down`, `infra/Caddyfile`, `infra/backup.sh`, `scripts/vm.sh`, `scripts/make-zip.sh` | Compose files validated statically (Compose loader, `caddy adapt`, `bash -n`). `vm.sh` was run against a stub Docker without Git, from a zip unpacked with `python3 -m zipfile` under umask 027 (`init`, `update .`, image tag, `build.sha`, file modes). The image's build steps and runtime layout were run natively: migrations, `--check-config` for `preview` and `crest`, the server, sign-up and sign-in, graceful shutdown ([6](#6-run-on-the-crest-vm)). Docker itself still needs a Docker host and the VM |
 | The Windows scripts | Parse-checked and analysed for PowerShell 5.1; the CI setup matrix runs them |
 
 | Arrives with | |
 |---|---|
-| Feature routes (catalog, projects, versions, engine runs) and `samples:load` | Their modules ([roadmap](./implementation/ROADMAP.md)) |
+| `samples:load`, PNG, SVG and PDF export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
 | AI features (fixtures, prompts, the ledger), the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md) |
 | The other tests and generators in sections 4 and 5 | The slices that add them |
 
@@ -346,6 +437,7 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | Port 3000, 5173 or 5432 is in use | The doctor names it. Stop the other process; for the embedded database you may set `EMBEDDED_PG_PORT` in `.env` |
 | A process keeps running after `Ctrl+C` | Press `Ctrl+C` again to force; `./scripts/teardown.sh` also stops a leftover embedded PostgreSQL |
 | `/readyz` says `migrations pending` | `pnpm db:migrate` (on the VM, `scripts/vm.sh <env> update` or `start` migrates) |
+| Projects made before accounts existed are missing | They have no owner, so no account sees them. On a dev database run `pnpm db:reset`, then sign up again |
 | `/readyz` says `migrations drifted` | A committed migration changed after it was applied. Restore the file from `main`; on a local database only, `pnpm db:reset` |
 | You want a clean database | `pnpm db:reset` (deletes local data), or stop `dev`, delete `.toolchain/pgdata` and re-run setup |
 | AI calls fail with a certificate error | Set `LLM_CA_BUNDLE` to your company root (laptop) or the Crest CA bundle (VM) |
@@ -353,6 +445,16 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | Crest gateway: `key not allowed to access model` | Use `LLM_PRESET=crest` and only `Hack-C-` names in any `LLM_MODEL_ROUTES` override; `pnpm llm:check` lists what the key may use |
 | Crest gateway: cannot connect | Connect the VPN and check the gateway host mapping on the VM ([SOP](./hackathon2_api_sop.md)) |
 | `health-check` fails | It names the failing check and the next command. On the VM: `scripts/vm.sh <env> logs app` |
+| VM: `git is required on the VM` | The folder given to `update` has no `infra/Dockerfile`. Run it from the unpacked zip's root (`bash scripts/vm.sh preview update .`); a zip from GitHub's **Download ZIP** adds one more folder level |
+| VM: `Permission denied` running `scripts/vm.sh` | The unzip tool dropped the executable bit: run `bash scripts/vm.sh …` |
+| VM: `unzip: command not found` | `python3 -m zipfile -e <zip> <folder>`, or `sudo apt-get install unzip` |
+| VM: `Docker Buildx is required`, or the build says `--mount` needs BuildKit | Install `docker-buildx-plugin` from Docker's own repository ([6.1](#61-check-the-vm-once)) |
+| VM: `permission denied` on `/var/run/docker.sock` | `sudo usermod -aG docker "$USER"`, then log out and back in |
+| VM: the image build fails at `npm install` or `pnpm fetch` with a certificate error | A proxy re-signs HTTPS: `export SYSTEMCRAFT_EXTRA_CA=/path/to/proxy-root.pem` and run the same `vm.sh` command again ([6.1](#61-check-the-vm-once)) |
+| VM: Docker Hub answers `toomanyrequests` | Sign in once with any Docker Hub account (`docker login`), then run the same command again |
+| VM: `port is already allocated` | Another service uses 8080 (preview) or 80/443 (T1). Stop it, or set `HTTP_PORT` (and on T1 `HTTPS_PORT`) in that project's `compose.env` and run `scripts/vm.sh <env> start` |
+| VM: the page does not open from your laptop | Is the VPN connected? Is `scripts/vm.sh <env> status` green? Then open the port in the VM firewall ([6.3](#63-sign-up-and-check)) |
+| VM: sign-up says the access code is not valid | Copy the whole `APP_ACCESS_CODE` from that project's `app.env`; preview and T1 have different codes. After five failures in 10 minutes, sign-up and sign-in from that address wait until the window passes |
 | `vm.sh` says placeholders are left | Fill every `<…>` value in `/srv/systemcraft/<env>/compose.env` and `app.env` with an editor |
 | `docker compose` names a missing variable | The `${VAR:?}` guard names it; add it to `compose.env` |
 | The server refuses to start | It names the broken rule (never the value); fix `.env` per [configuration and startup rules](./implementation/modules/01-platform-and-operations.md#configuration-and-startup-rules) |

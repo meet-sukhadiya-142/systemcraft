@@ -304,6 +304,17 @@ frontend/src/features/results/   CostPanel.tsx, LatencyPanel.tsx (path witnesses
 - **Build.** `/reference` renders `GET /api/reference`: the formulas with their justification, the capacity and latency registries with sources, the pricing snapshot summary and the assumptions register, using one generic sortable table component.
 - **Done when.** Every formula in the [engine formula reference](./03-calculation-engine.md#engine-formula-reference) and every registry entry appears with its source.
 
+<a id="build-status"></a>
+### 3.5 Build status
+
+**Not started as a module.** To make the editor usable, modules 02–04 built minimal stand-ins in `frontend/src/features/results` that this module extends rather than replaces ([module 04 build status](./04-canvas-editor-and-projects.md#build-status)):
+
+- **RES-01 (part).** `workers/engine.worker.ts` runs the same `evaluate()` as the server through Comlink. `preview.ts` keeps one evaluation in flight and at most one pending, replaces the pending one with a newer edit and drops replies for an older sequence number. Not built: the typing debounce, the duplicate-hash skip, the digest check against `/api/meta`, the policy channel, G4/G5 and the commit-to-paint measurement.
+- **RES-02 (part).** Nodes show utilisation, the binding dimension and health as colour, icon and text; the critical path can be highlighted on the canvas. Not built: bottleneck pulses and the other path overlays.
+- **RES-03 (part).** `ResultsDock.tsx` has Cost (every line with its official price link), Latency (every path, the critical one marked) and Issues tabs. `VerdictBar.tsx` shows the three checks and "Breaks at"; a check with a limiting node selects it on click.
+- **Money.** There is no `MoneyLink.tsx` yet: every amount goes through `frontend/src/shared/format.ts`, which `MoneyLink` should use when it is built ([module 04 D12](./04-canvas-editor-and-projects.md#build-status)).
+- **Not built:** [RES-04](#res-04) (the run inspector; `GET /api/engine/runs/:id` and its derivations exist on the server), [RES-05](#res-05) and [RES-06](#res-06) (`GET /api/reference` exists; the page does not).
+
 ## 4. Testing
 
 - **Performance:** committed-edit-to-paint p95 under 50 ms at 100 nodes, measured with `performance.mark`; no engine work on the main thread.

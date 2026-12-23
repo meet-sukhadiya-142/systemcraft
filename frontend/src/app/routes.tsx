@@ -1,9 +1,11 @@
-import type { AppRoute } from '@/shared/route';
+import { routes as auth } from '@/features/auth';
+import { routes as editor } from '@/features/editor';
+import { routes as projects } from '@/features/projects';
 import { routes as status } from '@/features/status';
+import type { AppRoute } from '@/shared/route';
 
 // Composition root (PLT-08): each feature exports its routes from features/<name>/index.ts(x), and this
-// file adds them with one line per feature. Module 04 replaces the matcher in App.tsx with the router it
-// picks; the list stays the contract.
+// file adds them with one line per feature.
 export type { AppRoute };
 
-export const routes: AppRoute[] = [...status];
+export const routes: AppRoute[] = [...auth, ...projects, ...editor, ...status];

@@ -1,0 +1,279 @@
+[
+  {
+    "from": "entry",
+    "to": "edge",
+    "modes": ["sync"],
+    "fromVariants": ["client.*"]
+  },
+  {
+    "from": "entry",
+    "to": "ingress",
+    "modes": ["sync"],
+    "fromVariants": ["client.*"]
+  },
+  {
+    "from": "entry",
+    "to": "compute",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*"]
+  },
+  {
+    "from": "entry",
+    "to": "compute",
+    "modes": ["sync", "async"],
+    "fromVariants": ["client.*", "source.batch"]
+  },
+  {
+    "from": "entry",
+    "to": "orchestrator",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*", "source.batch"]
+  },
+  {
+    "from": "entry",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "entry",
+    "to": "fanout",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*"]
+  },
+  {
+    "from": "entry",
+    "to": "batch",
+    "modes": ["async"],
+    "fromVariants": ["scheduler.*"]
+  },
+  {
+    "from": "entry",
+    "to": "store",
+    "modes": ["sync"],
+    "fromVariants": ["client.*", "source.batch"],
+    "toVariants": ["objectStorage.*"],
+    "note": "File drops and uploads only; a client → database edge is never allowed"
+  },
+  {
+    "from": "entry",
+    "to": "sink",
+    "modes": ["sync"],
+    "fromVariants": ["client.*"],
+    "toVariants": ["identity.*"]
+  },
+  {
+    "from": "edge",
+    "to": "edge",
+    "modes": ["sync"]
+  },
+  {
+    "from": "edge",
+    "to": "ingress",
+    "modes": ["sync"]
+  },
+  {
+    "from": "edge",
+    "to": "compute",
+    "modes": ["sync"]
+  },
+  {
+    "from": "edge",
+    "to": "store",
+    "modes": ["sync"],
+    "toVariants": ["objectStorage.*"]
+  },
+  {
+    "from": "ingress",
+    "to": "ingress",
+    "modes": ["sync"]
+  },
+  {
+    "from": "ingress",
+    "to": "compute",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "ingress",
+    "to": "orchestrator",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "ingress",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "ingress",
+    "to": "fanout",
+    "modes": ["async"]
+  },
+  {
+    "from": "ingress",
+    "to": "store",
+    "modes": ["sync"],
+    "toVariants": ["nosql.*"]
+  },
+  {
+    "from": "ingress",
+    "to": "sink",
+    "modes": ["sync"],
+    "toVariants": ["identity.*"]
+  },
+  {
+    "from": "compute",
+    "to": "cache",
+    "modes": ["sync"]
+  },
+  {
+    "from": "compute",
+    "to": "store",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "compute",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "compute",
+    "to": "fanout",
+    "modes": ["async"]
+  },
+  {
+    "from": "compute",
+    "to": "sink",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "compute",
+    "to": "compute",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "compute",
+    "to": "orchestrator",
+    "modes": ["async", "sync"]
+  },
+  {
+    "from": "compute",
+    "to": "ingress",
+    "modes": ["sync"]
+  },
+  {
+    "from": "compute",
+    "to": "batch",
+    "modes": ["async"]
+  },
+  {
+    "from": "orchestrator",
+    "to": "compute",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "orchestrator",
+    "to": "batch",
+    "modes": ["async"]
+  },
+  {
+    "from": "orchestrator",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "orchestrator",
+    "to": "fanout",
+    "modes": ["async"]
+  },
+  {
+    "from": "orchestrator",
+    "to": "store",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "orchestrator",
+    "to": "sink",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "cache",
+    "to": "store",
+    "modes": ["sync", "async"],
+    "note": "Async only for write-behind (V7)"
+  },
+  {
+    "from": "cache",
+    "to": "cache",
+    "modes": ["sync"]
+  },
+  {
+    "from": "buffer",
+    "to": "compute",
+    "modes": ["async"]
+  },
+  {
+    "from": "buffer",
+    "to": "batch",
+    "modes": ["async"]
+  },
+  {
+    "from": "buffer",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "buffer",
+    "to": "store",
+    "modes": ["async"],
+    "fromVariants": ["delivery.*"]
+  },
+  {
+    "from": "fanout",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "fanout",
+    "to": "compute",
+    "modes": ["async"]
+  },
+  {
+    "from": "fanout",
+    "to": "sink",
+    "modes": ["async"]
+  },
+  {
+    "from": "fanout",
+    "to": "fanout",
+    "modes": ["async"]
+  },
+  {
+    "from": "batch",
+    "to": "store",
+    "modes": ["sync", "async"]
+  },
+  {
+    "from": "batch",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "batch",
+    "to": "fanout",
+    "modes": ["async"]
+  },
+  {
+    "from": "store",
+    "to": "buffer",
+    "modes": ["async"]
+  },
+  {
+    "from": "store",
+    "to": "fanout",
+    "modes": ["async"]
+  },
+  {
+    "from": "store",
+    "to": "compute",
+    "modes": ["async"]
+  }
+]

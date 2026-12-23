@@ -3,6 +3,7 @@ import { join, sep } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
 import { notFoundEnvelope } from './errors.js';
+import { isApiRequest } from './paths.js';
 
 // The server serves the built web app (one origin, no CORS). Hashed /assets files are cached for a
 // year; index.html is revalidated every time so a deploy is picked up on the next load.
@@ -25,7 +26,7 @@ export async function registerWebApp(app: FastifyInstance, webDist: string): Pro
     const wantsPage =
       hasWebApp &&
       (request.method === 'GET' || request.method === 'HEAD') &&
-      !request.url.startsWith('/api/') &&
+      !isApiRequest(request) &&
       (request.headers.accept ?? '').includes('text/html');
     if (wantsPage) {
       return reply.header('cache-control', 'no-cache').sendFile('index.html');

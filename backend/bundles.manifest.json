@@ -1,9 +1,13 @@
 {
-  "engine": "0.0.0-stub",
-  "catalog": "stub",
-  "pricingSnapshot": "stub",
-  "assumptions": "stub",
+  "engine": "0.3.0",
+  "catalog": "cat-2026-12-23",
+  "pricingSnapshot": "org-chart-2026-12-18",
+  "assumptions": "asm-2026-12-23",
   "knowledge": "stub",
   "prompts": "stub",
-  "digests": {}
+  "digests": {
+    "assumptions": "fff9c8529857086e8c6e0c85354f9b76f3f3daea47bce46062aaa14dea381fab",
+    "catalog": "f36726a357602d8cb528e689d04649af29b52befa66b5643a131bb502e70ad88",
+    "pricingSnapshot": "f28e68f1f8cf6c2ef38e445d09a533c539d051e42e961685e5b922ed6351ab1e"
+  }
 }

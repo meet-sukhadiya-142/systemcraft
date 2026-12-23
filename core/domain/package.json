@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./fixtures/*": "./fixtures/*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/domain --passWithNoTests"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "zod": "4.6.7"
   }
 }

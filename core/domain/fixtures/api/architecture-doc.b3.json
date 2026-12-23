@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0",
+  "id": "doc",
+  "name": "B.3 Flash-sale checkout",
+  "nodes": [
+    {
+      "id": "shopper",
+      "type": "client",
+      "variant": "client.web",
+      "label": "Shoppers",
+      "config": {}
+    },
+    {
+      "id": "cdn",
+      "type": "cdn",
+      "variant": "cdn.cloudfront",
+      "label": "CDN",
+      "config": {
+        "cacheableFraction": 0.7
+      }
+    },
+    {
+      "id": "waf",
+      "type": "waf",
+      "variant": "waf.webAcl",
+      "label": "WAF",
+      "config": {}
+    },
+    {
+      "id": "gw",
+      "type": "apiGateway",
+      "variant": "apiGateway.http",
+      "label": "API Gateway",
+      "config": {}
+    },
+    {
+      "id": "room",
+      "type": "limiter",
+      "variant": "limiter.waitingRoom",
+      "label": "Waiting room",
+      "config": {
+        "mode": "wait",
+        "limitRps": 20000
+      }
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "variant": "loadBalancer.alb",
+      "label": "Load balancer",
+      "config": {},
+      "tier": "lb.large"
+    },
+    {
+      "id": "checkout",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Checkout service",
+      "config": {},
+      "tier": "compute.medium",
+      "policies": {
+        "autoscaling": {
+          "min": 2,
+          "max": 100,
+          "target": 0.7
+        }
+      }
+    },
+    {
+      "id": "pcache",
+      "type": "cache",
+      "variant": "cache.redis",
+      "label": "Product cache",
+      "config": {
+        "hitRatio": 0.95,
+        "writePolicy": "invalidate"
+      },
+      "tier": "cache.medium"
+    },
+    {
+      "id": "shopdb",
+      "type": "rdbms",
+      "variant": "rdbms.aurora",
+      "label": "Orders DB",
+      "config": {},
+      "tier": "aurora.r6g.2xlarge"
+    },
+    {
+      "id": "stock",
+      "type": "nosql",
+      "variant": "nosql.dynamodb",
+      "label": "Stock table",
+      "config": {
+        "readConsistency": "strong",
+        "hotKeyShare": 0.3
+      }
+    },
+    {
+      "id": "orderq",
+      "type": "queue",
+      "variant": "queue.sqs",
+      "label": "Order queue",
+      "config": {
+        "dlq": true
+      }
+    },
+    {
+      "id": "orderw",
+      "type": "worker",
+      "variant": "worker.fargate",
+      "label": "Order worker",
+      "config": {
+        "replicas": 12
+      },
+      "tier": "worker"
+    },
+    {
+      "id": "pay",
+      "type": "external",
+      "variant": "external.payment",
+      "label": "Payment provider",
+      "config": {
+        "timeoutMs": 1000,
+        "rateLimitRps": 5000
+      }
+    },
+    {
+      "id": "notifyq",
+      "type": "queue",
+      "variant": "queue.sqs",
+      "label": "Notification queue",
+      "config": {
+        "dlq": true
+      }
+    },
+    {
+      "id": "mailer",
+      "type": "worker",
+      "variant": "worker.lambda",
+      "label": "Mailer",
+      "config": {}
+    },
+    {
+      "id": "ses",
+      "type": "email",
+      "variant": "email.ses",
+      "label": "Email (SES)",
+      "config": {
+        "sendRateLimit": 6000
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "shopper__cdn",
+      "source": "shopper",
+      "target": "cdn",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "cdn__waf",
+      "source": "cdn",
+      "target": "waf",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "waf__gw",
+      "source": "waf",
+      "target": "gw",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "gw__room",
+      "source": "gw",
+      "target": "room",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "room__lb",
+      "source": "room",
+      "target": "lb",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "lb__checkout",
+      "source": "lb",
+      "target": "checkout",
+      "mode": "sync",
+      "carries": "both"
+    },
+    {
+      "id": "checkout__pcache",
+      "source": "checkout",
+      "target": "pcache",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "pcache__shopdb",
+      "source": "pcache",
+      "target": "shopdb",
+      "mode": "sync",
+      "carries": "reads"
+    },
+    {
+      "id": "checkout__stock",
+      "source": "checkout",
+      "target": "stock",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "checkout__orderq",
+      "source": "checkout",
+      "target": "orderq",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "orderq__orderw",
+      "source": "orderq",
+      "target": "orderw",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "orderw__shopdb",
+      "source": "orderw",
+      "target": "shopdb",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "orderw__pay",
+      "source": "orderw",
+      "target": "pay",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "orderw__notifyq",
+      "source": "orderw",
+      "target": "notifyq",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "notifyq__mailer",
+      "source": "notifyq",
+      "target": "mailer",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "mailer__ses",
+      "source": "mailer",
+      "target": "ses",
+      "mode": "sync",
+      "carries": "writes"
+    }
+  ],
+  "workload": {
+    "rps": 2000,
+    "readShare": 0.7,
+    "payloadKB": 2,
+    "peak": {
+      "multiplier": 10,
+      "durationSec": 900,
+      "perMonth": 8
+    },
+    "asyncTargetSec": 300,
+    "allowShedding": false
+  },
+  "constraints": {
+    "feasibilityMode": "no_critical",
+    "monthlyBudgetUsd": 3000,
+    "maxLatencyMs": 300
+  },
+  "settings": {
+    "provider": "aws",
+    "region": "us-east-1",
+    "pricingSnapshotId": "org-chart-2026-12-18",
+    "availabilityZones": 2,
+    "freeTier": false,
+    "purchaseOption": "onDemand"
+  },
+  "layout": {
+    "shopper": {
+      "x": 40,
+      "y": 40
+    },
+    "cdn": {
+      "x": 290,
+      "y": 40
+    },
+    "waf": {
+      "x": 540,
+      "y": 40
+    },
+    "gw": {
+      "x": 790,
+      "y": 40
+    },
+    "room": {
+      "x": 1040,
+      "y": 40
+    },
+    "lb": {
+      "x": 1290,
+      "y": 40
+    },
+    "checkout": {
+      "x": 40,
+      "y": 260
+    },
+    "pcache": {
+      "x": 290,
+      "y": 260
+    },
+    "shopdb": {
+      "x": 790,
+      "y": 260
+    },
+    "stock": {
+      "x": 290,
+      "y": 390
+    },
+    "orderq": {
+      "x": 290,
+      "y": 520
+    },
+    "orderw": {
+      "x": 540,
+      "y": 260
+    },
+    "pay": {
+      "x": 790,
+      "y": 390
+    },
+    "notifyq": {
+      "x": 790,
+      "y": 520
+    },
+    "mailer": {
+      "x": 1040,
+      "y": 260
+    },
+    "ses": {
+      "x": 1290,
+      "y": 260
+    }
+  }
+}
