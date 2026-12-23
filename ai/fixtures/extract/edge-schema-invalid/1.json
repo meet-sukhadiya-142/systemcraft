@@ -1,0 +1,30 @@
+{
+  "description": "A valid extraction for the schema-invalid topology case.",
+  "match": {
+    "task": "extract",
+    "scenarioId": "edge-schema-invalid",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "generic",
+    "summary": "Ticketing API at 1,500 RPS with a $2,000 budget",
+    "capabilities": [],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "q1"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "q2"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 720,
+    "outputTokens": 150
+  }
+}

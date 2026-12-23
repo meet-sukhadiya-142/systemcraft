@@ -1,0 +1,40 @@
+{
+  "description": "Synthetic extraction of the data pipeline (Appendix B.5).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "b5-pipeline",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "data_pipeline",
+    "summary": "Data pipeline: streamed device events and a nightly 200-million-record file batch into a lake and a warehouse, with no data loss",
+    "capabilities": [
+      {
+        "id": "durability.no_data_loss",
+        "level": "must"
+      },
+      {
+        "id": "ingest.batch",
+        "level": "must"
+      },
+      {
+        "id": "ingest.stream",
+        "level": "must"
+      },
+      {
+        "id": "storage.warehouse",
+        "level": "must"
+      }
+    ],
+    "stated": [],
+    "unmapped": [],
+    "assumptions": [
+      "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent."
+    ]
+  },
+  "usage": {
+    "inputTokens": 820,
+    "outputTokens": 190
+  }
+}

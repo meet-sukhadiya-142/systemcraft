@@ -1,0 +1,40 @@
+{
+  "description": "Synthetic extraction of the I1 web app brief (Appendix B.1).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "i1",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "generic",
+    "summary": "Web application serving 1,000 RPS, 80 % reads through a cache with a 75 % hit ratio, within $1,500 a month",
+    "capabilities": [],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "q1"
+      },
+      {
+        "name": "readShare",
+        "inputId": "q2"
+      },
+      {
+        "name": "cacheHitRatio",
+        "inputId": "q3"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "q4"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": [
+      "Payload and per-hop latency use the catalog defaults and are shown as assumed."
+    ]
+  },
+  "usage": {
+    "inputTokens": 820,
+    "outputTokens": 190
+  }
+}

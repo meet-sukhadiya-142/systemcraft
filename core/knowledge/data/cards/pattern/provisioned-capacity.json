@@ -1,0 +1,74 @@
+{
+  "cardId": "provisioned-capacity",
+  "kind": "pattern",
+  "title": "Provisioned capacity for steady load",
+  "aliases": [
+    "provisioned throughput",
+    "provisioned mode",
+    "capacity units",
+    "rcu and wcu",
+    "steady traffic",
+    "predictable load",
+    "target tracking",
+    "dynamodb auto scaling"
+  ],
+  "problem": "Steady, predictable traffic on an on-demand table is billed request by request, which can cost more than capacity provisioned close to that steady level.",
+  "triggers": { "traits": ["steady_traffic", "cost_sensitive"], "metrics": ["peakMultiplier<1.5"] },
+  "fragmentDsl": "N caller compute.fargate\nN table nosql.dynamodb capacityMode=provisioned\nE caller->table sync rw",
+  "engineEffect": "With capacityMode=provisioned the engine prices the table in RCU- and WCU-hours, sized from the modelled request units at an assumed auto-scaling target utilisation, instead of charging per request; its table-quota and hot-partition utilisation checks apply in either mode. COST-06 suggests the switch only when the server's priced run of the dynamo_capacity_mode move costs less than the current on-demand table.",
+  "companions": [],
+  "tradeOffs": [
+    "Provisioned capacity is paid for by the hour whether or not it is used, and AWS finds on-demand cheaper while average provisioned utilisation stays below 35%, so the saving depends on keeping utilisation high.",
+    "Auto scaling follows gradual change towards its target utilisation, but it reacts only after a short breach and takes minutes to apply, so a sudden burst above the provisioned level is throttled in the meantime.",
+    "A lower target utilisation buys headroom against throttling at the cost of more idle capacity, and the minimum, maximum and target need revisiting as the traffic pattern changes."
+  ],
+  "antiPatterns": [
+    "Moving a spiky table, or one that sits idle for long stretches, to provisioned capacity because the unit price looks lower, which leaves paid capacity unused between peaks.",
+    "Provisioning for the daily average with no headroom or scheduled increase for a known peak such as a flash sale, which turns the peak into throttled requests."
+  ],
+  "facts": [
+    {
+      "factId": "provisioned-steady-load",
+      "cardId": "provisioned-capacity",
+      "subject": "Workloads suited to provisioned capacity",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "In AWS cost guidance, the best fit for DynamoDB provisioned capacity is a steady, predictable workload whose traffic follows a regular hourly or daily cycle with only limited short bursts.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/CostOptimization_TableCapacityMode.html#CostOptimization_TableCapacityMode_Provisioned",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: When to select provisioned capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prov-utilisation-breakeven",
+      "cardId": "provisioned-capacity",
+      "subject": "Break-even utilisation",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Below an average provisioned capacity utilisation of 35%, AWS finds on-demand mode the cheaper option for a DynamoDB workload.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/CostOptimization_TableCapacityMode.html#CostOptimization_TableCapacityMode_AdditionalFactors",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Additional factors when choosing a table capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prov-autoscaling-target",
+      "cardId": "provisioned-capacity",
+      "subject": "Auto scaling to a target",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "DynamoDB auto scaling uses target tracking to raise or lower a table's provisioned capacity as the workload changes, keeping utilisation at or near the chosen target.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Managing throughput capacity automatically with DynamoDB auto scaling",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["ddb-provisioned-hourly", "ddb-provisioned-throttle"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

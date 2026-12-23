@@ -1,0 +1,43 @@
+{
+  "task": "topology",
+  "knowledgeDigest": "f0be8a0b45df3939baa19eedbc19344a0eadb6f0bd43aeec64f2ee448c7533f7",
+  "factIds": [
+    "adm-buffer-instead",
+    "adm-global-and-per-client",
+    "adm-limits-from-load-tests",
+    "admission-protects-backend",
+    "apigw-throttling",
+    "ca-expiry-tradeoff",
+    "ca-invalidate-on-write",
+    "ca-low-hit-ratio",
+    "ca-miss-penalty",
+    "cache-aside-reduces-reads",
+    "cache-aside-stale-data",
+    "cache-lazy-loading"
+  ],
+  "exampleIds": ["B3", "I1", "B4"],
+  "scores": {
+    "B3": 0.42,
+    "I1": 0.19999999999999998,
+    "B4": 0.09230769230769231
+  },
+  "filtered": [
+    {
+      "id": "adm-waiting-room-page",
+      "reason": "variant out of scope"
+    },
+    {
+      "id": "admission-waf-rate-rule",
+      "reason": "variant out of scope"
+    },
+    {
+      "id": "ccr-browser-copies",
+      "reason": "variant out of scope"
+    },
+    {
+      "id": "ccr-cookie-forwarding",
+      "reason": "variant out of scope"
+    }
+  ],
+  "gaps": []
+}

@@ -31,8 +31,10 @@ if (process.argv.includes('--check-config')) {
   process.stdout.write(
     `config ok: APP_ENV=${env.appEnv} ROLE=${env.role} LLM_TRANSPORT=${env.llm.transport} ` +
       `LLM_PRESET=${env.llm.preset} ` +
-      `bundles=verified catalog=${bundles.manifest.catalog} pricing=${bundles.manifest.pricingSnapshot}` +
-      `${bundles.stub ? ' (knowledge, prompts: stub)' : ''}\n`,
+      `bundles=verified catalog=${bundles.manifest.catalog} pricing=${bundles.manifest.pricingSnapshot} ` +
+      `knowledge=${bundles.manifest.knowledge} (${bundles.knowledge.knowledge.cards.length} cards approved, ` +
+      `${bundles.knowledge.excluded.length} awaiting review)` +
+      `${bundles.stub ? ' (prompts: stub)' : ''}\n`,
   );
   process.exit(0);
 }

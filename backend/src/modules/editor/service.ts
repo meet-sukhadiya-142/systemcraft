@@ -3,10 +3,13 @@ import {
   type AiVersionOrigin,
   AppError,
   type ArchitectureDoc,
+  type CoverageReport,
   hashCanonical,
   type InputOrigins,
   type Issue,
+  type RequirementSpec,
   type SavedVersion,
+  type TraitId,
   type ValidResult,
   type VersionState,
 } from '@systemcraft/domain';
@@ -16,7 +19,7 @@ import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
 
-const { engineRuns, graphVersions, projects } = schema;
+const { engineRuns, graphVersions, projects, requirementRevisions } = schema;
 
 // Module 04 version saves (CONTRACTS §5.5, flow F2): validation, canonicalisation and evaluation (or the
 // canonical-run lookup) run first and outside any lock; then one transaction locks the project row, checks
@@ -40,6 +43,17 @@ export type Evaluated =
       out?: { result: ValidResult; durationMs: number };
     };
 
+/**
+ * Module 10's policy checks as the editor uses them (KNW-09). The composition root injects them, so the editor never
+ * imports the knowledge module; without them (tests, tools) saves store no findings and coverage is null.
+ */
+export interface VersionChecks {
+  /** After a verified version's transaction commits: store its G5 findings. Never throws. */
+  afterVerified(tenant: TenantDb, projectId: string, versionId: string): Promise<void>;
+  /** G4 coverage of a version against the project's current requirement; null without one or when not verified. */
+  coverage(tx: Executor, projectId: string, versionId: string): Promise<CoverageReport | null>;
+}
+
 export interface VersionRowState {
   state: VersionState;
   runId: string | null;
@@ -61,7 +75,7 @@ export const runJoin = and(
   eq(engineRuns.inputHash, graphVersions.inputHash),
 );
 
-export function createVersionService(runs: RunService) {
+export function createVersionService(runs: RunService, checks?: VersionChecks) {
   async function evaluateDoc(
     tenant: TenantDb,
     projectId: string | null,
@@ -169,11 +183,26 @@ export function createVersionService(runs: RunService) {
     };
   }
 
+  /** Module 10's checks for a version that is now committed; only a verified version has any. */
+  async function checked(tenant: TenantDb, projectId: string, saved: SavedVersion) {
+    if (checks && saved.state === 'verified') {
+      await checks.afterVerified(tenant, projectId, saved.versionId);
+    }
+    return saved;
+  }
+
   return {
     evaluateDoc,
     insertVersion,
+    checked,
+    /** G4 coverage of a version (module 10), or null when the checks are not wired in. */
+    coverage: (tx: Executor, projectId: string, versionId: string) =>
+      checks ? checks.coverage(tx, projectId, versionId) : Promise.resolve(null),
 
-    /** A new project in the caller's active workspace, created by them, with its first version. */
+    /**
+     * A new project in the caller's active workspace, created by them, with its first version. A sample copy also
+     * carries the sample's confirmed requirement as revision 1 (module 10 §2.9, `source: 'sample'`).
+     */
     async createProject(
       tenant: TenantDb,
       ctx: RequestContext,
@@ -182,24 +211,38 @@ export function createVersionService(runs: RunService) {
       inputOrigins: InputOrigins,
       origin: 'user' | 'import',
       evaluatedDoc?: Evaluated,
+      requirement?: { spec: RequirementSpec; traits: TraitId[] },
     ) {
       const evaluated = evaluatedDoc ?? (await evaluateDoc(tenant, null, doc));
       const now = new Date();
       const projectId = newId('prj');
       const workspaceId = ctx.workspace.id;
-      return tenant(async (tx) => {
+      const created = await tenant(async (tx) => {
         await tx.insert(projects).values({
           id: projectId,
           workspaceId,
           createdBy: ctx.actor.userId,
           name,
+          requirementRev: requirement ? 1 : null,
+          requirementRevSeq: requirement ? 1 : 0,
           createdAt: now,
           updatedAt: now,
         });
+        if (requirement) {
+          await tx.insert(requirementRevisions).values({
+            projectId,
+            rev: 1,
+            spec: requirement.spec,
+            traits: requirement.traits,
+            source: 'sample',
+            confirmed: true,
+            createdAt: now,
+          });
+        }
         const version = await insertVersion(tx, projectId, null, doc, inputOrigins, evaluated, {
           origin,
           now,
-          requirementRev: null,
+          requirementRev: requirement ? 1 : null,
         });
         return {
           project: {
@@ -212,6 +255,8 @@ export function createVersionService(runs: RunService) {
           version,
         };
       });
+      await checked(tenant, projectId, created.version);
+      return created;
     },
 
     async saveVersion(
@@ -226,7 +271,7 @@ export function createVersionService(runs: RunService) {
       },
     ): Promise<SavedVersion> {
       const evaluated = await evaluateDoc(tenant, projectId, body.doc);
-      return tenant(async (tx) => {
+      const saved = await tenant(async (tx) => {
         const [project] = await tx
           .select({ head: projects.headVersionId, requirementRev: projects.requirementRev })
           .from(projects)
@@ -250,6 +295,7 @@ export function createVersionService(runs: RunService) {
           requirementRev: project.requirementRev,
         });
       });
+      return checked(tenant, projectId, saved);
     },
 
     /** Adds an evaluated import as the new head of an existing project (CONTRACTS §5.11). */
@@ -260,7 +306,7 @@ export function createVersionService(runs: RunService) {
       inputOrigins: InputOrigins,
       evaluated: Evaluated,
     ): Promise<SavedVersion> {
-      return tenant(async (tx) => {
+      const saved = await tenant(async (tx) => {
         const [project] = await tx
           .select({ head: projects.headVersionId, requirementRev: projects.requirementRev })
           .from(projects)
@@ -274,6 +320,7 @@ export function createVersionService(runs: RunService) {
           requirementRev: project.requirementRev,
         });
       });
+      return checked(tenant, projectId, saved);
     },
   };
 }

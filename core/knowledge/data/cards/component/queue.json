@@ -1,0 +1,481 @@
+{
+  "cardId": "queue",
+  "kind": "component",
+  "family": "queue",
+  "variants": ["queue.sqs", "queue.sqsFifo"],
+  "title": "Message queues (SQS)",
+  "aliases": [
+    "sqs",
+    "amazon sqs",
+    "simple queue service",
+    "message queue",
+    "fifo queue",
+    "sqs fifo",
+    "standard queue",
+    "job queue"
+  ],
+  "profile": "SQS is a managed queue billed per request: producers send messages, the service stores them redundantly, and consumers receive, process and delete them at their own pace, so a backlog absorbs bursts at the price of later completion. Standard queues scale with almost no throughput ceiling but deliver at least once and only roughly in order, so consumers must be idempotent; FIFO queues keep strict order within a message group and drop duplicate sends, but have per-action transaction limits. A message that keeps failing moves to a dead-letter queue after the number of receives set in its redrive policy, and anything left beyond the retention period (4 days by default, 14 at most) is deleted. Each API call is a billed request, and large payloads count as several requests.",
+  "facts": [
+    {
+      "factId": "sqs-decouple",
+      "cardId": "queue",
+      "subject": "Decoupling and buffering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "An SQS queue holds each message a producer sends, within the retention period, until a consumer is ready to receive and delete it, which decouples producers from consumers.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html#sqs-message-lifecycle",
+      "sourceTitle": "Amazon SQS Developer Guide: What is Amazon Simple Queue Service? (message lifecycle)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-queue-growth",
+      "cardId": "queue",
+      "subject": "Backlog growth",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "When producers add messages faster on average than consumers remove them, the queue keeps growing and each message waits longer before it is processed.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern (problems and considerations)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-backlog-per-worker",
+      "cardId": "queue",
+      "subject": "Backlog per worker",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "To scale queue workers in proportion to the waiting work, AWS recommends tracking backlog per worker: the number of visible messages divided by the number of running workers.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html#scale-sqs-queue-custom-metric",
+      "sourceTitle": "Amazon EC2 Auto Scaling User Guide: Scaling policy based on Amazon SQS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-acceptable-backlog",
+      "cardId": "queue",
+      "subject": "Acceptable backlog",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "The backlog one worker can carry while still meeting a latency goal equals that acceptable latency divided by the average time the worker needs to process one message.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html#scale-sqs-queue-custom-metric",
+      "sourceTitle": "Amazon EC2 Auto Scaling User Guide: Scaling policy based on Amazon SQS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-async-ack",
+      "cardId": "queue",
+      "subject": "Immediate acknowledgement",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "An API that hands long-running work to a queue can answer straight away with HTTP 202 (Accepted) instead of holding the caller until the work is done.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#solution",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern (solution)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-not-for-sync-reply",
+      "cardId": "queue",
+      "subject": "Synchronous callers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "Where a caller must wait for a fast, synchronous answer, buffering its request in a queue may be unsuitable.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#when-to-use-this-pattern",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern (when to use this pattern)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-status-endpoint",
+      "cardId": "queue",
+      "subject": "Completion status",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "With asynchronous processing, the client learns the outcome later by polling a status endpoint whose location came back with the acknowledgement.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#solution",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern (solution)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-one-way",
+      "cardId": "queue",
+      "subject": "Replies",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "A message queue carries messages in one direction only, so a sender that needs an answer requires a separate path for the response.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern (problems and considerations)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-at-least-once",
+      "cardId": "queue",
+      "subject": "Delivery guarantee",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "A standard queue delivers every message at least once, and occasionally a consumer receives more than one copy of the same message.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS standard queues",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-idempotent-consumers",
+      "cardId": "queue",
+      "subject": "Idempotent consumers",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "AWS advises building standard-queue consumers so that handling the same message twice causes no harm, because a stored copy can be delivered again.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS at-least-once delivery",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-deduplication",
+      "cardId": "queue",
+      "subject": "Duplicate sends",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Resending a message to a FIFO queue inside the 5-minute deduplication interval does not put a second copy into the queue.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Exactly-once processing in Amazon SQS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-dlq",
+      "cardId": "queue",
+      "subject": "Dead-letter queue",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "Once consumers have received a message as many times as the redrive policy's maxReceiveCount allows, SQS moves it from the source queue to the dead-letter queue.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html#policies-for-dead-letter-queues",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues (policies for dead-letter queues)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-dlq-retention",
+      "cardId": "queue",
+      "subject": "Dead-letter retention",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "AWS recommends giving a standard queue's dead-letter queue a longer retention period than the source queue, since a moved message still expires based on when it was first enqueued.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html#understanding-message-retention-periods",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues (message retention periods)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-dlq-redrive",
+      "cardId": "queue",
+      "subject": "Redrive",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "A dead-letter queue redrive moves unconsumed messages back to their source queue, or to another queue of the same type, so they can be processed again.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Configure a dead-letter queue redrive",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-dlq-order",
+      "cardId": "queue",
+      "subject": "Dead-letter queues and order",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "AWS advises against attaching a dead-letter queue to a FIFO queue when the exact order of messages or operations must never be broken.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues in Amazon SQS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-best-effort-order",
+      "cardId": "queue",
+      "subject": "Message order",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "A standard queue tries to keep messages in the order they were sent but sometimes delivers them out of order.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS standard queues",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-strict-order",
+      "cardId": "queue",
+      "subject": "Message order",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Within one message group, a FIFO queue delivers messages in exactly the order in which they were sent.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-understanding-logic.html#FIFO-sending-messages",
+      "sourceTitle": "Amazon SQS Developer Guide: FIFO queue delivery logic (sending messages)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-group-order",
+      "cardId": "queue",
+      "subject": "Order across message groups",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Order is guaranteed only inside a message group, so messages from different groups can arrive or be processed out of order relative to each other.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-understanding-logic.html#FIFO-sending-messages",
+      "sourceTitle": "Amazon SQS Developer Guide: FIFO queue delivery logic (sending messages)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-no-group-select",
+      "cardId": "queue",
+      "subject": "Receiving by group",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "FIFO consumers have no way to choose which message group their next messages come from.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-understanding-logic.html#FIFO-receiving-messages",
+      "sourceTitle": "Amazon SQS Developer Guide: FIFO queue delivery logic (receiving messages)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-message-size",
+      "cardId": "queue",
+      "subject": "Message size",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A single SQS message can be at most 1,048,576 bytes (1 MiB).",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-retention-default",
+      "cardId": "queue",
+      "subject": "Message retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Unless the retention period is changed, SQS keeps a message that has not been deleted for at most 4 days.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-retention-max",
+      "cardId": "queue",
+      "subject": "Message retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A queue's retention period can be set anywhere from 60 seconds up to 14 days (1,209,600 seconds).",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-standard-throughput",
+      "cardId": "queue",
+      "subject": "Throughput",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "scalingCeiling",
+      "statement": "A standard queue handles a nearly unlimited rate of calls per second for each of SendMessage, ReceiveMessage and DeleteMessage.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-throughput",
+      "cardId": "queue",
+      "subject": "Throughput",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Outside high-throughput mode, each FIFO queue partition allows up to 300 transactions per second for each of SendMessage, ReceiveMessage and DeleteMessage.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-high-throughput",
+      "cardId": "queue",
+      "subject": "High-throughput mode",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "scalingCeiling",
+      "statement": "High-throughput mode lifts FIFO limits to Region-specific values, up to 70,000 non-batched transactions per second per API action in US East (N. Virginia), US West (Oregon) and Europe (Ireland).",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-managed-scaling",
+      "cardId": "queue",
+      "subject": "Scaling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "SQS absorbs rising load and sudden spikes on its own, without any capacity being provisioned.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html#sqs-benefits",
+      "sourceTitle": "Amazon SQS Developer Guide: What is Amazon Simple Queue Service? (benefits)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-multi-az-storage",
+      "cardId": "queue",
+      "subject": "Redundant storage",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Before it acknowledges a SendMessage call, a standard queue stores the message redundantly across several Availability Zones.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS standard queues",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-message-content",
+      "cardId": "queue",
+      "subject": "Message body",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "schemaRigidity",
+      "statement": "A message body can carry XML, JSON or plain unformatted text, as long as it uses only the allowed Unicode characters.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-receive-limit",
+      "cardId": "queue",
+      "subject": "Receiving messages",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "One ReceiveMessage call returns at most 10 messages from the queue.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_ReceiveMessage.html",
+      "sourceTitle": "Amazon SQS API Reference: ReceiveMessage",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-pay-per-request",
+      "cardId": "queue",
+      "subject": "Pricing model",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "SQS charges for each API request, with no minimum fee.",
+      "sourceUrl": "https://aws.amazon.com/sqs/pricing/",
+      "sourceTitle": "Amazon SQS pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-payload-chunks",
+      "cardId": "queue",
+      "subject": "Payload billing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "SQS bills payloads in 64 KB units that each count as one request, so a call carrying 1 MiB is charged as 16 requests.",
+      "sourceUrl": "https://aws.amazon.com/sqs/pricing/",
+      "sourceTitle": "Amazon SQS pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fifo-request-rates",
+      "cardId": "queue",
+      "subject": "FIFO pricing",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Send, receive, delete and visibility-change calls on a FIFO queue are billed at FIFO request rates rather than standard ones.",
+      "sourceUrl": "https://aws.amazon.com/sqs/pricing/",
+      "sourceTitle": "Amazon SQS pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-web-service-api",
+      "cardId": "queue",
+      "subject": "Client API",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "Producers and consumers call SQS through its web services API, from any programming language that has an AWS SDK.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html",
+      "sourceTitle": "Amazon SQS Developer Guide: What is Amazon Simple Queue Service?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sqs-mq-for-standard-protocols",
+      "cardId": "queue",
+      "subject": "Standard messaging protocols",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "AWS recommends Amazon MQ, not SQS, for migrating applications whose existing broker integration relies on JMS or on protocols such as AMQP or MQTT.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html#sqs-difference-from-amazon-mq-sns",
+      "sourceTitle": "Amazon SQS Developer Guide: Differences between Amazon SQS, Amazon MQ and Amazon SNS",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "queue.sqs": {
+      "effort": {
+        "score": 2,
+        "justification": "AWS runs and scales the queue with nothing to provision, but the team still has to make consumers idempotent and set up dead-letter handling.",
+        "factIds": ["sqs-managed-scaling", "sqs-idempotent-consumers", "sqs-dlq"]
+      },
+      "consistency": {
+        "score": 2,
+        "justification": "Standard queues deliver at least once and only try to keep send order, so consumers must tolerate duplicates and reordering.",
+        "factIds": ["sqs-at-least-once", "sqs-best-effort-order"]
+      },
+      "coldStart": {
+        "score": 1,
+        "justification": "There is no capacity to provision or warm up, because the service absorbs load increases and spikes by itself.",
+        "factIds": ["sqs-managed-scaling"]
+      },
+      "schemaRigidity": {
+        "score": 1,
+        "justification": "The body can be any XML, JSON or plain text within the size limit, so message structure is left to producers and consumers.",
+        "factIds": ["sqs-message-content", "sqs-message-size"]
+      },
+      "accessPatternRigidity": {
+        "score": 5,
+        "justification": "Consumers can only take the next available messages, at most 10 per call, and delete them, so any lookup by key or content needs a separate store.",
+        "factIds": ["sqs-receive-limit", "sqs-decouple"]
+      },
+      "elasticity": {
+        "score": 5,
+        "justification": "Throughput follows demand without provisioning and billing is per request, so nothing has to be resized ahead of a spike.",
+        "factIds": ["sqs-managed-scaling", "sqs-pay-per-request"]
+      },
+      "scalingCeiling": {
+        "score": 5,
+        "justification": "A standard queue accepts a nearly unlimited rate of send, receive and delete calls per second.",
+        "factIds": ["sqs-standard-throughput"]
+      },
+      "lockIn": {
+        "score": 4,
+        "justification": "Clients are written against the SQS web services API through AWS SDKs, while AWS directs standard-protocol messaging such as JMS or AMQP to Amazon MQ instead.",
+        "factIds": ["sqs-web-service-api", "sqs-mq-for-standard-protocols"]
+      },
+      "migrationEffort": {
+        "score": 2,
+        "justification": "Messages live at most 14 days, so leaving SQS means rewriting the client calls and draining the queue rather than moving stored data.",
+        "factIds": ["sqs-retention-max", "sqs-web-service-api"]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

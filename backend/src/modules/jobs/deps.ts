@@ -10,8 +10,9 @@ import {
   type Finding,
   hashCanonical,
   jobEventData,
-  type KnowledgePort,
+  type Knowledge,
   type OptimizerPort,
+  type PolicyContext,
   type PipelineDeps,
   type PipelineStore,
   type ScenarioPort,
@@ -23,6 +24,7 @@ import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
 import { createCheckpointStore } from './checkpoint.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
+import { knowledgePort, storedPolicyDigest } from './policy.js';
 import type { Own } from './types.js';
 import { SYNC_SPAN_KINDS, type SpanWriter } from './tracing/span.js';
 
@@ -38,9 +40,9 @@ const {
 } = schema;
 
 // Module 08 §2.3 "PipelineDeps adapter" (CONTRACTS §8, findings N3 and 13): the ports are built per job and
-// every write they make is fenced to the attempt that owns it. The optimiser, scenario and knowledge ports
-// belong to modules 12 and 10; until those exist they refuse with E_UNAVAILABLE, and no job kind that needs
-// them is accepted (submit.ts).
+// every write they make is fenced to the attempt that owns it. The knowledge port (module 10) reads the approved
+// bundle with predicates bound to the job's policy. The optimiser and scenario ports belong to module 12; until it
+// exists they refuse with E_UNAVAILABLE, and no job kind that needs them is accepted (submit.ts).
 
 export interface JobFacts {
   jobId: string;
@@ -58,11 +60,17 @@ export interface JobFacts {
   baselineRunId: string | null;
   destinationHeadId: string | null;
   proposalId: string | null;
+  /** The job's effective policy (module 10): built from its requirement revision, or its proposal's stored one. */
+  policy: PolicyContext;
+  /** No LLM transport retry starts after this (module 09). */
+  attemptDeadline?: Date | null;
 }
 
 export interface DepsServices extends Omit<JobLlmDeps, 'own' | 'job' | 'signal'> {
   runs: RunService;
   bundles: Bundles;
+  /** The approved knowledge bundle (module 10). */
+  knowledge: Knowledge;
   spans: SpanWriter;
 }
 
@@ -80,13 +88,6 @@ const optimizerUnavailable: OptimizerPort = {
 const scenariosUnavailable: ScenarioPort = {
   run: async () => unavailable('Scenarios (module 12)'),
   get: async () => unavailable('Scenarios (module 12)'),
-};
-
-const knowledgeUnavailable: KnowledgePort = {
-  k: null,
-  retrieve: () => unavailable('Knowledge retrieval (module 10)'),
-  conceptCatalog: () => [],
-  evaluatePredicate: () => unavailable('Policy predicates (module 10)'),
 };
 
 export function buildDeps(
@@ -356,8 +357,7 @@ export function buildDeps(
           checks: record.checks,
           runId: record.checkRunId,
           policy: record.policy,
-          // Module 10's policyDigest() replaces this canonical hash when it exists.
-          policyDigest: hashCanonical(record.policy),
+          policyDigest: storedPolicyDigest(record.policy),
           inputOrigins: record.inputOrigins,
           versionOrigin: record.versionOrigin,
           state: 'checked',
@@ -373,7 +373,7 @@ export function buildDeps(
     engine,
     optimizer: optimizerUnavailable,
     scenarios: scenariosUnavailable,
-    knowledge: knowledgeUnavailable,
+    knowledge: knowledgePort(services.knowledge, job.policy, services.bundles),
     bundles: services.bundles,
     store,
     span,

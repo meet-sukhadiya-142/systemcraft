@@ -67,7 +67,15 @@
       "config": {
         "replicas": 6
       },
-      "tier": "compute.medium"
+      "tier": "compute.medium",
+      "policies": {
+        "retries": {
+          "max": 2,
+          "backoff": true
+        },
+        "circuitBreaker": true,
+        "idempotent": true
+      }
     },
     {
       "id": "cache",
@@ -130,7 +138,15 @@
       "variant": "worker.fargate",
       "label": "Hotel worker",
       "config": {},
-      "tier": "worker"
+      "tier": "worker",
+      "policies": {
+        "retries": {
+          "max": 2,
+          "backoff": true
+        },
+        "circuitBreaker": true,
+        "idempotent": true
+      }
     },
     {
       "id": "hotel",
@@ -163,7 +179,10 @@
       "type": "worker",
       "variant": "worker.lambda",
       "label": "Mailer",
-      "config": {}
+      "config": {},
+      "policies": {
+        "idempotent": true
+      }
     },
     {
       "id": "ses",
@@ -186,7 +205,10 @@
       "type": "worker",
       "variant": "worker.lambda",
       "label": "Scheduled jobs",
-      "config": {}
+      "config": {},
+      "policies": {
+        "idempotent": true
+      }
     }
   ],
   "edges": [

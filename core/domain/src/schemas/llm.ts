@@ -1,0 +1,304 @@
+import { z } from 'zod';
+import { requirementSpecSchema } from './ai.js';
+import { componentTypeIdSchema, moveIdSchema, variantIdSchema } from './graph.js';
+
+// CONTRACTS §3.7 LLM output schemas (authored for modules 11 and 13, checked by contract check 9) and the module 09
+// artefacts every AI module shares: task IDs, the rates and bound card (§3.8 RatesCard) and the fixture file (GD-8).
+// Output schemas carry no numeric metric, verdict, ranking or URL field; IDs are strings that code validates against the
+// call's issued set.
+
+export const TASK_IDS = [
+  'extract',
+  'topology',
+  'advisor_plan',
+  'advisor_answer',
+  'report',
+  'architect_moves',
+  'architect_explain',
+  'review',
+  'draft_explain',
+] as const;
+export const taskIdSchema = z.enum(TASK_IDS);
+export type TaskId = z.infer<typeof taskIdSchema>;
+
+/** B.5 'w→r', 'w→rw'; B.6 'r→w,w→w' (errata 2026-12-18). */
+export const classMapPresetSchema = z.enum(['w_to_r', 'w_to_rw', 'rw_to_w']);
+export type ClassMapPreset = z.infer<typeof classMapPresetSchema>;
+
+const id = z.string().min(1).max(64);
+const prose = (max: number) => z.string().min(1).max(max);
+export const factIdsSchema = z.tuple([id], id);
+
+// ── topology (design profile) ──────────────────────────────────────────────────────────────────
+
+export const topologyProposalSchema = z
+  .strictObject({
+    nodes: z
+      .array(
+        z.strictObject({
+          id,
+          type: componentTypeIdSchema,
+          variant: variantIdSchema,
+          label: prose(60),
+          /** Enums only: writePolicy, consistency, deployment, capacity mode… never a number. */
+          qualitative: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
+          rationale: z.strictObject({
+            text: prose(600),
+            patternIds: z.array(id),
+            factIds: factIdsSchema,
+          }),
+        }),
+      )
+      .max(40),
+    edges: z
+      .array(
+        z.strictObject({
+          source: id,
+          target: id,
+          mode: z.enum(['sync', 'async']),
+          carries: z.enum(['auto', 'reads', 'writes', 'both']),
+          purpose: prose(200),
+          batchUnit: z.enum(['record', 'file']).optional(),
+          classMap: classMapPresetSchema.optional(),
+          patternId: id.optional(),
+        }),
+      )
+      .max(80),
+  })
+  .meta({ id: 'TopologyProposal' });
+export type TopologyProposal = z.infer<typeof topologyProposalSchema>;
+
+// ── advisor_plan (fast profile) ────────────────────────────────────────────────────────────────
+
+const inputRefSchema = z.strictObject({ kind: z.enum(['input', 'preset']), id });
+const argRefSchema = z.union([
+  inputRefSchema,
+  z.strictObject({ kind: z.enum(['entity', 'fact']), id }),
+]);
+
+const getCardsStep = z.strictObject({
+  tool: z.literal('getCards'),
+  cardIds: z.array(id).min(1).max(3),
+});
+/** CONTRACTS §3.4 SwapTarget: a node swap to a variant, or an edge made async through a queue worker. */
+const swapStep = z.union([
+  z.strictObject({ tool: z.literal('swapComponent'), nodeId: id, target: variantIdSchema }),
+  z.strictObject({
+    tool: z.literal('swapComponent'),
+    edgeId: id,
+    target: z.literal('queueWorker'),
+  }),
+]);
+export const advisorStepSchema = z.union([
+  z.strictObject({ tool: z.enum(['getArchitecture', 'findCheaper', 'suggestScenarios']) }),
+  z.strictObject({
+    tool: z.literal('runSurge'),
+    multiplier: inputRefSchema,
+    mode: z.enum(['sustained', 'burst']),
+  }),
+  z.strictObject({ tool: z.literal('simulate'), presetId: id }),
+  z.strictObject({ tool: z.enum(['compareScaling', 'sizeNode']), nodeId: id }),
+  swapStep,
+  z.strictObject({ tool: z.literal('explainMetric'), claimId: id }),
+  getCardsStep,
+]);
+export type AdvisorStep = z.infer<typeof advisorStepSchema>;
+
+export const advisorPlanSchema = z
+  .union([
+    z.strictObject({ intent: z.literal('out_of_scope'), steps: z.tuple([]) }),
+    z.strictObject({ intent: z.literal('concept'), steps: z.array(getCardsStep).min(1).max(4) }),
+    z.strictObject({
+      intent: z.enum(['explain_metric', 'what_if', 'compare_options', 'recommend_fix']),
+      steps: z.array(advisorStepSchema).min(1).max(4),
+    }),
+  ])
+  .meta({ id: 'AdvisorPlan' });
+export type AdvisorPlan = z.infer<typeof advisorPlanSchema>;
+
+// ── explanations (explain profile) ─────────────────────────────────────────────────────────────
+
+export const claimSetSchema = z
+  .strictObject({
+    claimIds: z.array(id).max(40),
+    prosCons: z
+      .array(
+        z.strictObject({
+          optionId: id,
+          dimension: prose(40),
+          polarity: z.enum(['pro', 'con']),
+          factIds: factIdsSchema,
+          text: prose(400),
+        }),
+      )
+      .max(60),
+    notes: z
+      .array(
+        z.strictObject({
+          kind: z.enum(['explain', 'consider']),
+          text: prose(600),
+          factIds: factIdsSchema,
+        }),
+      )
+      .max(20),
+  })
+  .meta({ id: 'ClaimSet' });
+export type ClaimSet = z.infer<typeof claimSetSchema>;
+
+// ── architect_moves (design profile) ───────────────────────────────────────────────────────────
+
+export const movePlanSchema = z
+  .strictObject({
+    moves: z
+      .array(
+        z.strictObject({
+          moveId: moveIdSchema,
+          targetIds: z.array(id).max(10),
+          params: z.record(z.string(), argRefSchema),
+          addresses: prose(200),
+          rationale: prose(600),
+          factIds: factIdsSchema,
+        }),
+      )
+      .max(5),
+  })
+  .meta({ id: 'MovePlan' });
+export type MovePlan = z.infer<typeof movePlanSchema>;
+
+// ── review (critic profile) ────────────────────────────────────────────────────────────────────
+
+export const reviewFindingsSchema = z
+  .strictObject({
+    findings: z
+      .array(
+        z.strictObject({
+          item: prose(40),
+          severity: z.enum(['error', 'warn', 'info']),
+          nodeIds: z.array(id),
+          rationale: prose(600),
+          factIds: factIdsSchema,
+          claimIds: z.array(id),
+          suggestedMoveId: moveIdSchema.optional(),
+          confidence: z.enum(['low', 'medium', 'high']),
+        }),
+      )
+      .max(20),
+  })
+  .meta({ id: 'ReviewFindings' });
+export type ReviewFindings = z.infer<typeof reviewFindingsSchema>;
+
+/** The output schema of every task (module 11 §2.4); contract check 9 runs over these. */
+export const TASK_OUTPUT_SCHEMA = {
+  extract: requirementSpecSchema,
+  topology: topologyProposalSchema,
+  advisor_plan: advisorPlanSchema,
+  advisor_answer: claimSetSchema,
+  report: claimSetSchema,
+  draft_explain: claimSetSchema,
+  architect_explain: claimSetSchema,
+  architect_moves: movePlanSchema,
+  review: reviewFindingsSchema,
+} as const satisfies Record<TaskId, z.ZodType>;
+export type TaskOutput<T extends TaskId> = z.infer<(typeof TASK_OUTPUT_SCHEMA)[T]>;
+
+// ── The rates and bound card (§3.8 RatesCard, module 09 client specification) ─────────────────
+
+/** USD per million tokens, finite, nonnegative, at most six decimals (so micro-USD arithmetic stays exact). */
+const usdPerMTok = z
+  .number()
+  .nonnegative()
+  .refine((v) => Number.isFinite(v) && Math.abs(v * 1e6 - Math.round(v * 1e6)) < 1e-6, {
+    message: 'At most six decimals',
+  });
+const confirmation = { source: prose(300), confirmedAt: z.iso.date() };
+
+export const ratesCardSchema = z
+  .strictObject({
+    version: z.string().min(1).max(64),
+    /** 2,048: the allowance for estimates only, never a bound. */
+    estimateOverheadTokens: z.number().int().min(0),
+    models: z.record(
+      z.string().min(1).max(200),
+      z.strictObject({
+        rate: z
+          .strictObject({
+            inputUsdPerMTok: usdPerMTok,
+            outputUsdPerMTok: usdPerMTok,
+            ...confirmation,
+          })
+          .nullable(),
+        /** Source 1: the organisers' confirmed billing bound for this route. */
+        billingBound: z
+          .strictObject({
+            overheadTokens: z.number().int().min(0),
+            maxAttempts: z.number().int().min(1),
+            servedBy: z.tuple([z.string().min(1)], z.string().min(1)),
+            ...confirmation,
+          })
+          .nullable(),
+      }),
+    ),
+    /** Source 2: organiser-enforced hard caps; a card without `failClosed: true` fails to load. */
+    hardCaps: z
+      .discriminatedUnion('mode', [
+        z.strictObject({
+          mode: z.literal('per_class'),
+          probeUsd: z.number().positive(),
+          nonDemoUsd: z.number().positive(),
+          demoUsd: z.number().positive(),
+          failClosed: z.literal(true),
+          ...confirmation,
+        }),
+        z.strictObject({
+          mode: z.literal('single_key'),
+          capUsd: z.number().positive(),
+          failClosed: z.literal(true),
+          ...confirmation,
+        }),
+      ])
+      .nullable(),
+    proxyHeaders: z
+      .strictObject({ omittedAttemptCountsMeanZero: z.literal(true), ...confirmation })
+      .nullable(),
+    /**
+     * Proposal P-1 of module 09: the app-side hard cap accepted as a bound source (`app_cap`) for this deployment.
+     * Null until the team records that decision; `local` (a developer's own key) accepts the app cap regardless.
+     */
+    appCap: z.strictObject(confirmation).nullable(),
+  })
+  .meta({ id: 'RatesCard' });
+export type RatesCard = z.infer<typeof ratesCardSchema>;
+
+// ── Fixture library (GD-8): ai/fixtures/<task>/<scenarioId>/<attempt>.json ───────────────────
+
+export const FIXTURE_SCENARIO_PATTERN = /^[A-Za-z0-9_.-]{1,80}$/;
+export const fixtureScenarioIdSchema = z.string().regex(FIXTURE_SCENARIO_PATTERN);
+
+export const llmFixtureSchema = z
+  .strictObject({
+    /** What the synthetic case stands for; fixtures are written by the team, never copied from live output. */
+    description: prose(300),
+    match: z.strictObject({
+      task: taskIdSchema,
+      scenarioId: fixtureScenarioIdSchema,
+      promptVersion: z.string().regex(/^[a-z_]+@v\d+$/),
+    }),
+    status: z.enum(['ok', 'refused', 'incomplete', 'invalid', 'error']),
+    /** The task output (`ok`), deliberately invalid output (`invalid`), partial text (`incomplete`) or null. */
+    response: z.unknown(),
+    usage: z
+      .strictObject({
+        inputTokens: z.number().int().min(0),
+        outputTokens: z.number().int().min(0),
+      })
+      .nullable(),
+  })
+  .meta({ id: 'LlmFixture' });
+export type LlmFixture = z.infer<typeof llmFixtureSchema>;
+
+/** `ai/fixtures/index.json`: lookup key (`text:<sha256>`, `<kind>:<inputHash>`, `<kind>:default`) → scenario. */
+export const fixtureIndexSchema = z.record(
+  z.string().regex(/^(text:[0-9a-f]{64}|[a-z]+:[0-9a-zA-Z_.-]+)$/),
+  fixtureScenarioIdSchema,
+);
+export type FixtureIndex = z.infer<typeof fixtureIndexSchema>;

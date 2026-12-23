@@ -1,0 +1,109 @@
+{
+  "cardId": "serverless-spiky",
+  "kind": "pattern",
+  "title": "Serverless for spiky, low-baseline load",
+  "aliases": [
+    "serverless functions",
+    "pay per request",
+    "scale to zero",
+    "function as a service",
+    "faas",
+    "lambda for bursty traffic",
+    "event functions"
+  ],
+  "problem": "A service that is idle most of the day and then spikes pays all month for servers sized for its peak, while servers sized for its baseline fall over during the spikes.",
+  "triggers": { "traits": ["bursty_traffic", "cost_sensitive"] },
+  "fragmentDsl": "N gw apiGateway.http\nN fn serverless.lambda\nE gw->fn sync rw",
+  "engineEffect": "The engine prices the function per request and per unit of duration instead of per provisioned replica, checks the concurrency it needs (arrival rate times duration) against reserved and account limits, and adds the configured cold-start share to latency. COST-04 compares it with the current compute through an engine break-even.",
+  "companions": [],
+  "tradeOffs": [
+    "Pay-per-use is cheapest for low or uneven load, but at steady high load per-request pricing can cost more than provisioned compute, which the break-even check shows.",
+    "Cold starts add latency to some requests, and they are more frequent for functions that are invoked rarely.",
+    "A scaling rate and concurrency quotas cap how fast and how far a function can grow, and requests beyond them are throttled."
+  ],
+  "antiPatterns": [
+    "Moving a steady, high-throughput service to functions only because serverless sounds cheaper.",
+    "Opening a new database connection on every invocation, which can exhaust a relational database's connections during a spike."
+  ],
+  "facts": [
+    {
+      "factId": "serverless-pay-per-use",
+      "cardId": "serverless-spiky",
+      "subject": "Pricing model",
+      "variants": ["serverless.lambda", "worker.lambda"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Lambda bills only for use: an event function is charged per request and for how long its code runs.",
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sourceTitle": "AWS Lambda pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "serverless-burst-scaling",
+      "cardId": "serverless-spiky",
+      "subject": "Scaling rate",
+      "variants": ["serverless.lambda", "worker.lambda"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Each Lambda function can grow by up to 1,000 execution environments every 10 seconds, until the account reaches its concurrency limit.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html#scaling-rate",
+      "sourceTitle": "AWS Lambda Developer Guide: Event Function scaling behavior",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "serverless-account-concurrency",
+      "cardId": "serverless-spiky",
+      "subject": "Account concurrency quota",
+      "variants": ["serverless.lambda", "worker.lambda"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "Lambda's default quota is 1,000 concurrent executions per Region, and it can be increased on request.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html#compute-and-storage",
+      "sourceTitle": "AWS Lambda Developer Guide: Lambda quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "serverless-throttle",
+      "cardId": "serverless-spiky",
+      "subject": "Throttling",
+      "variants": ["serverless.lambda", "worker.lambda"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "Lambda answers with a 429 throttling error when requests outpace how fast a function can scale or go beyond its maximum concurrency.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html#scaling-rate",
+      "sourceTitle": "AWS Lambda Developer Guide: Event Function scaling behavior",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "serverless-cold-start",
+      "cardId": "serverless-spiky",
+      "subject": "Cold starts",
+      "variants": ["serverless.lambda", "worker.lambda"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "When a request needs a new execution environment, the time Lambda spends downloading the code and preparing the environment, called a cold start, adds to that request's latency.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html#cold-start-latency",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding the Lambda execution environment lifecycle",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "serverless-cold-start-infrequent",
+      "cardId": "serverless-spiky",
+      "subject": "Cold starts and invocation frequency",
+      "variants": ["serverless.lambda", "worker.lambda"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "Functions that are invoked less often tend to see a larger share of cold starts.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html#cold-start-latency",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding the Lambda execution environment lifecycle",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["lambda-scales-per-request"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

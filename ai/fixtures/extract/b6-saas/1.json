@@ -1,0 +1,53 @@
+{
+  "description": "Synthetic extraction of the SaaS multitenancy sample (Appendix B.6).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "b6-saas",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "saas",
+    "summary": "SaaS application for 500 tenants: bridge isolation, per-tenant plans, usage metering, monthly billing and webhooks",
+    "capabilities": [
+      {
+        "id": "availability.high",
+        "level": "must"
+      },
+      {
+        "id": "billing.subscriptions",
+        "level": "must"
+      },
+      {
+        "id": "billing.usage_metering",
+        "level": "must"
+      },
+      {
+        "id": "integration.webhooks",
+        "level": "must"
+      },
+      {
+        "id": "jobs.scheduled",
+        "level": "must"
+      },
+      {
+        "id": "tenancy.isolation",
+        "level": "must"
+      },
+      {
+        "id": "tenancy.rate_limiting",
+        "level": "must"
+      }
+    ],
+    "stated": [],
+    "unmapped": [],
+    "assumptions": [
+      "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent.",
+      "Isolation model: bridge (pooled with row-level security; enterprise tenants siloed)."
+    ]
+  },
+  "usage": {
+    "inputTokens": 820,
+    "outputTokens": 190
+  }
+}

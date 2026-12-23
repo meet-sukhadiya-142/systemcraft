@@ -1,0 +1,377 @@
+{
+  "description": "Synthetic topology for the SaaS multitenancy sample (Appendix B.6), written from the committed seed design.",
+  "match": {
+    "task": "topology",
+    "scenarioId": "b6-saas",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "users",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Tenant users",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "cdn",
+        "type": "cdn",
+        "variant": "cdn.cloudfront",
+        "label": "CDN",
+        "rationale": {
+          "text": "Serves cacheable reads close to users.",
+          "patternIds": [],
+          "factIds": ["cloudfront-edge-cache", "cloudfront-lowest-latency-edge"]
+        }
+      },
+      {
+        "id": "waf",
+        "type": "waf",
+        "variant": "waf.webAcl",
+        "label": "WAF",
+        "rationale": {
+          "text": "Filters abusive requests before they reach the gateway.",
+          "patternIds": [],
+          "factIds": ["admission-waf-rate-rule"]
+        }
+      },
+      {
+        "id": "idp",
+        "type": "identity",
+        "variant": "identity.cognito",
+        "label": "Sign-in (Cognito)",
+        "rationale": {
+          "text": "Signs users in and issues tokens.",
+          "patternIds": [],
+          "factIds": ["maz-standby-failover"]
+        }
+      },
+      {
+        "id": "gw",
+        "type": "apiGateway",
+        "variant": "apiGateway.rest",
+        "label": "API Gateway (REST)",
+        "qualitative": {
+          "usagePlans": true
+        },
+        "rationale": {
+          "text": "Authenticates, throttles and routes API calls.",
+          "patternIds": [],
+          "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        }
+      },
+      {
+        "id": "lb",
+        "type": "loadBalancer",
+        "variant": "loadBalancer.alb",
+        "label": "Load balancer",
+        "rationale": {
+          "text": "Spreads requests across the service tasks.",
+          "patternIds": [],
+          "factIds": ["alb-layer7-routing", "alb-rule-conditions"]
+        }
+      },
+      {
+        "id": "app",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "App service",
+        "qualitative": {
+          "isolation": "pool"
+        },
+        "rationale": {
+          "text": "Runs the stateless service.",
+          "patternIds": [],
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+        }
+      },
+      {
+        "id": "cache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Tenant cache",
+        "qualitative": {
+          "tenantKey": "tenantId"
+        },
+        "rationale": {
+          "text": "Absorbs repeated reads in front of the store.",
+          "patternIds": [],
+          "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        }
+      },
+      {
+        "id": "tenantdb",
+        "type": "rdbms",
+        "variant": "rdbms.aurora",
+        "label": "Tenant DB",
+        "qualitative": {
+          "isolation": "bridge",
+          "tenantKey": "tenantId"
+        },
+        "rationale": {
+          "text": "Holds the system-of-record data with transactions.",
+          "patternIds": [],
+          "factIds": ["rds-query-tuning-owner", "aurora-hot-row-lock-waits"]
+        }
+      },
+      {
+        "id": "config",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Tenant config",
+        "rationale": {
+          "text": "Stores key-value records at high request rates.",
+          "patternIds": [],
+          "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        }
+      },
+      {
+        "id": "usage",
+        "type": "stream",
+        "variant": "stream.kinesis",
+        "label": "Usage stream",
+        "rationale": {
+          "text": "Ingests ordered events for replayable consumers.",
+          "patternIds": [],
+          "factIds": ["kinesis-retention", "kinesis-retention-max"]
+        }
+      },
+      {
+        "id": "meter",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Usage meter",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "usagedb",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Usage table",
+        "rationale": {
+          "text": "Stores key-value records at high request rates.",
+          "patternIds": [],
+          "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        }
+      },
+      {
+        "id": "billcron",
+        "type": "scheduler",
+        "variant": "scheduler.eventbridge",
+        "label": "Billing schedule",
+        "rationale": {
+          "text": "Starts scheduled work.",
+          "patternIds": [],
+          "factIds": ["sched-cron-target"]
+        }
+      },
+      {
+        "id": "billjob",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Billing job",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "biller",
+        "type": "external",
+        "variant": "external.payment",
+        "label": "Billing provider",
+        "rationale": {
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "patternIds": [],
+          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+        }
+      },
+      {
+        "id": "hookq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Webhook queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "hookw",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "Webhook worker",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "targets",
+        "type": "external",
+        "variant": "external.api",
+        "label": "Webhook targets",
+        "rationale": {
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "patternIds": [],
+          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "users",
+        "target": "idp",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Tenant users to Sign-in (Cognito), synchronous"
+      },
+      {
+        "source": "users",
+        "target": "cdn",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Tenant users to CDN, synchronous"
+      },
+      {
+        "source": "cdn",
+        "target": "waf",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "CDN to WAF, synchronous"
+      },
+      {
+        "source": "waf",
+        "target": "gw",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "WAF to API Gateway (REST), synchronous"
+      },
+      {
+        "source": "gw",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "API Gateway (REST) to Load balancer, synchronous"
+      },
+      {
+        "source": "lb",
+        "target": "app",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Load balancer to App service, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "config",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "App service to Tenant config, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "cache",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "App service to Tenant cache, synchronous"
+      },
+      {
+        "source": "cache",
+        "target": "tenantdb",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Tenant cache to Tenant DB, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "tenantdb",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "App service to Tenant DB, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "usage",
+        "mode": "async",
+        "carries": "both",
+        "purpose": "App service to Usage stream, asynchronous"
+      },
+      {
+        "source": "usage",
+        "target": "meter",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Usage stream to Usage meter, asynchronous"
+      },
+      {
+        "source": "meter",
+        "target": "usagedb",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Usage meter to Usage table, synchronous"
+      },
+      {
+        "source": "billcron",
+        "target": "billjob",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Billing schedule to Billing job, asynchronous"
+      },
+      {
+        "source": "billjob",
+        "target": "usagedb",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Billing job to Usage table, synchronous"
+      },
+      {
+        "source": "billjob",
+        "target": "biller",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Billing job to Billing provider, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "hookq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "App service to Webhook queue, asynchronous"
+      },
+      {
+        "source": "hookq",
+        "target": "hookw",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Webhook queue to Webhook worker, asynchronous"
+      },
+      {
+        "source": "hookw",
+        "target": "targets",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Webhook worker to Webhook targets, synchronous"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 6400,
+    "outputTokens": 1700
+  }
+}

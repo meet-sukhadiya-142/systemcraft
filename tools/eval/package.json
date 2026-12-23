@@ -14,9 +14,11 @@
   "dependencies": {
     "@systemcraft/catalog": "workspace:*",
     "@systemcraft/domain": "workspace:*",
-    "@systemcraft/engine": "workspace:*"
+    "@systemcraft/engine": "workspace:*",
+    "@systemcraft/knowledge": "workspace:*"
   },
   "devDependencies": {
-    "tsx": "4.23.16"
+    "tsx": "4.23.16",
+    "zod": "4.6.7"
   }
 }

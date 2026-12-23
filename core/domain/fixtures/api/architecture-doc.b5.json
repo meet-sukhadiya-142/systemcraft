@@ -40,6 +40,9 @@
       "label": "Enricher",
       "config": {
         "batchSize": 100
+      },
+      "policies": {
+        "idempotent": true
       }
     },
     {
@@ -112,6 +115,9 @@
       "label": "ETL job",
       "config": {
         "dpus": 20
+      },
+      "policies": {
+        "idempotent": true
       }
     },
     {

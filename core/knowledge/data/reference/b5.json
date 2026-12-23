@@ -1,0 +1,24 @@
+{
+  "id": "B5",
+  "title": "Data pipeline: streaming and nightly batch",
+  "domain": "data_pipeline",
+  "traits": [
+    "batch_ingestion",
+    "streaming_ingestion",
+    "write_heavy",
+    "nightly_peak",
+    "completion_window",
+    "no_data_loss",
+    "large_payloads"
+  ],
+  "scaleBand": "L",
+  "rationale": "Device events enter through an HTTP API into a Kinesis stream, are enriched by a Lambda consumer that looks up reference data through a cache, and are buffered by Firehose into the data lake; poison records go to a dead-letter queue. Nightly files land in S3, a file-ready queue and a schedule start one Glue job that loads the lake and the warehouse. Retention, checkpoints, dead-letter queues and idempotent consumers protect against loss and duplicates.",
+  "expectedInsights": [
+    "At night the event rate reaches 25,000 per second, which exceeds the default gateway quota and the stream's shard capacity if sized for daytime only.",
+    "The stream must be checked for both bytes and records per shard, and for consumer parallelism.",
+    "A 200-million-record nightly batch needs at least about 13,900 records per second to finish within four hours, before any headroom.",
+    "Twenty thousand files a night cost requests and messages per file, not per record.",
+    "A capacity calculation alone cannot prove no data loss: retention, dead-letter queues and idempotent sinks do."
+  ],
+  "dsl": "N devices  client.partner\nN files    source.batch\nN ingest   apiGateway.http\nN stream   stream.kinesis\nN enrich   worker.lambda\nN refcache cache.redis hitRatio=0.9\nN ref      nosql.dynamodb readConsistency=eventual\nN deliver  delivery.firehose\nN lake     objectStorage.s3\nN landing  objectStorage.s3\nN fileq    queue.sqs dlq=on\nN cron     scheduler.eventbridge\nN orch     workflow.stepFunctions\nN etl      batch.glue\nN dw       warehouse.redshiftServerless\nN poison   queue.sqs role=deadLetter\nE devices->ingest sync w | E ingest->stream async w | E stream->enrich async w\nE enrich->refcache sync w→r | E refcache->ref sync r(miss)\nE enrich->deliver async w | E deliver->lake async w | E enrich->poison async w share=0.001\nE files->landing sync w batchUnit=file | E files->fileq async w batchUnit=file payloadKB=1\nE cron->orch async w | E orch->etl async w | E fileq->etl async w\nE etl->landing sync w→r batchUnit=file | E etl->lake sync w→rw batchUnit=file\nE etl->dw sync w batchUnit=record\nW rps=5000 read=0 payloadKB=1 peak=5x/7200s/30 batch=200M/14400s/30 recordsPerFile=10000 | C budget=5000 latencyMs=300"
+}

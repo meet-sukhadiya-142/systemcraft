@@ -1,0 +1,532 @@
+{
+  "cardId": "apiGateway",
+  "kind": "component",
+  "family": "apiGateway",
+  "variants": ["apiGateway.http", "apiGateway.rest", "apiGateway.websocket"],
+  "title": "API Gateway (HTTP, REST, WebSocket)",
+  "aliases": [
+    "api gateway",
+    "amazon api gateway",
+    "http api",
+    "rest api",
+    "websocket api",
+    "api front door",
+    "managed api gateway",
+    "apigw"
+  ],
+  "profile": "API Gateway is a managed API front door in three variants: lean, lower-priced HTTP APIs; REST APIs that add usage plans with API keys, request validation, response caching and AWS WAF; and WebSocket APIs that hold long-lived connections. It scales with no servers to run, but every API in an account draws on one shared Regional request quota, and calls above the rate, burst or per-client limits are throttled with 429 responses instead of reaching the backend. Integrations must answer within about 30 seconds (29 by default on REST), and a REST cache can serve responses up to its TTL old. Billing is per request plus data transfer with no minimum fee; REST caches add an hourly charge and WebSocket APIs bill per message and per connection minute.",
+  "facts": [
+    {
+      "factId": "apigw-managed-front-door",
+      "cardId": "apiGateway",
+      "subject": "Managed request handling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "The service performs the work of taking in and processing API calls, such as traffic management, authorisation and monitoring, on the API owner's behalf.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/welcome.html#api-gateway-overview-aws-backbone",
+      "sourceTitle": "Amazon API Gateway Developer Guide: What is Amazon API Gateway? (architecture)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-concurrent-calls",
+      "cardId": "apiGateway",
+      "subject": "Concurrent request capacity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "API Gateway is built to handle as many as several hundred thousand API calls in flight at once.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/welcome.html#api-gateway-overview-aws-backbone",
+      "sourceTitle": "Amazon API Gateway Developer Guide: What is Amazon API Gateway? (architecture)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-account-quota",
+      "cardId": "apiGateway",
+      "subject": "Account-level throttle quota",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "quotaRemoval",
+      "statement": "By default, every HTTP, REST and WebSocket API in an account draws on one shared Regional throttle quota of 10,000 requests per second plus a 5,000-request burst bucket (2,500 per second in some Regions).",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html#apigateway-account-level-limits-table",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Amazon API Gateway quotas (account-level quotas per Region)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-quota-increase",
+      "cardId": "apiGateway",
+      "subject": "Raising the account quota",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "quotaRemoval",
+      "statement": "The account's Regional request-rate quota is not fixed: it can be raised by asking AWS Support.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html#apigateway-how-throttling-limits-are-applied",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Throttle requests to your REST APIs (how throttling limits are applied)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-throttling",
+      "cardId": "apiGateway",
+      "subject": "Throttling with 429 responses",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "quotaRemoval",
+      "statement": "Requests above the configured rate and burst limits are throttled by API Gateway, and the throttled callers see HTTP 429 Too Many Requests.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html#api-gateway-request-throttling",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Throttle requests to your REST APIs for better throughput",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-throttle-best-effort",
+      "cardId": "apiGateway",
+      "subject": "Best-effort throttling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "API Gateway enforces throttles and quotas on a best-effort basis, so they work as targets and traffic can occasionally exceed them.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html#api-gateway-request-throttling",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Throttle requests to your REST APIs for better throughput",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-usage-plans",
+      "cardId": "apiGateway",
+      "subject": "Usage plans and API keys",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "A REST API usage plan recognises each client by its API key and applies that client's throttling target and request quota across the stages the plan covers.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html#api-gateway-api-usage-plans-overview",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Usage plans and API keys for REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-api-keys-not-auth",
+      "cardId": "apiGateway",
+      "subject": "API keys are not access control",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "AWS advises against treating API keys as authentication or authorisation; access should be controlled with IAM, a Lambda authorizer or an Amazon Cognito user pool.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html#apigateway-usage-plans-best-practices",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Best practices for API keys and usage plans",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-no-per-client",
+      "cardId": "apiGateway",
+      "subject": "Per-client throttling on HTTP APIs",
+      "variants": ["apiGateway.http"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "HTTP APIs have no API keys and no per-client rate limiting or usage throttling; those management features exist only on REST APIs.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html#http-api-vs-rest.differences.management",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose between REST APIs and HTTP APIs (API management)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-route-throttling",
+      "cardId": "apiGateway",
+      "subject": "Stage and route throttling",
+      "variants": ["apiGateway.http"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "An HTTP API can override the account-level throttle with its own targets for a stage or for single routes, but these targets cannot be set above the account limit.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html#http-api-protect-throttling-route",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Throttle requests to your HTTP APIs (route-level throttling)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-authorizer-options",
+      "cardId": "apiGateway",
+      "subject": "Authorisation options",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "Both HTTP and REST APIs can authorise callers with IAM permissions, Lambda authorizers or JWT authorizers.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html#http-api-vs-rest.differences.authorization",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose between REST APIs and HTTP APIs (authorization)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-jwt-validation",
+      "cardId": "apiGateway",
+      "subject": "JWT authorizer checks",
+      "variants": ["apiGateway.http"],
+      "conditions": ["authoriser=jwt"],
+      "dimension": "authThrottling",
+      "statement": "For a route with a JWT authorizer, API Gateway verifies the token signature and claims such as issuer, audience and expiry, and rejects the request if any check fails.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html#http-api-jwt-authorizer.evaluation",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Control access to HTTP APIs with JWT authorizers (authorizing requests)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-jwks-key-fetch",
+      "cardId": "apiGateway",
+      "subject": "Signing-key fetch latency",
+      "variants": ["apiGateway.http"],
+      "conditions": ["authoriser=jwt"],
+      "dimension": "coldStart",
+      "statement": "API Gateway keeps an issuer's public signing key cached for up to two hours, and a cache miss adds a network fetch to that request, which low-traffic APIs run into more often.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html#http-api-jwt-authorizer.evaluation",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Control access to HTTP APIs with JWT authorizers (authorizing requests)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-lower-price",
+      "cardId": "apiGateway",
+      "subject": "HTTP API pricing position",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "HTTP APIs deliberately carry fewer features than REST APIs so that AWS can charge less for them.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html#http-api-vs-rest",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose between REST APIs and HTTP APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-only-features",
+      "cardId": "apiGateway",
+      "subject": "Reasons to choose a REST API",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "gatewayCapabilities",
+      "statement": "AWS points to API keys, per-client throttling, request validation, AWS WAF integration and private endpoints as the needs that call for a REST API rather than an HTTP API.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html#http-api-vs-rest",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose between REST APIs and HTTP APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-cache-rest-only",
+      "cardId": "apiGateway",
+      "subject": "Response caching availability",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "gatewayCapabilities",
+      "statement": "Response caching is a REST API feature; HTTP APIs offer no API cache.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html#http-api-vs-rest.differences.development",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose between REST APIs and HTTP APIs (development)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-no-body-transform",
+      "cardId": "apiGateway",
+      "subject": "Request body transformation",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "HTTP APIs can remap request parameters but cannot rewrite request bodies, whereas REST APIs can transform both.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html#http-api-vs-rest.differences.development",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose between REST APIs and HTTP APIs (development)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-request-validation",
+      "cardId": "apiGateway",
+      "subject": "Request validation",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "gatewayCapabilities",
+      "statement": "A REST API can check that required parameters are present and that a request body matches a JSON schema model, failing invalid requests with a 400 before the backend is called.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-method-request-validation.html#api-gateway-method-request-validation",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Request validation for REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-caching",
+      "cardId": "apiGateway",
+      "subject": "Stage response cache",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "gatewayCapabilities",
+      "statement": "With caching turned on for a stage, a REST API answers repeated requests from stored endpoint responses instead of calling the backend each time.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html#api-gateway-caching",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Cache settings for REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-cache-ttl",
+      "cardId": "apiGateway",
+      "subject": "Cache time to live",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A cached REST API response is reused for its time to live, which defaults to 300 seconds and can be configured up to 3,600 seconds.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html#api-gateway-caching",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Cache settings for REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-cache-hourly",
+      "cardId": "apiGateway",
+      "subject": "Cache charges",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "A REST API cache is billed for every hour it is provisioned, at a rate that depends on the cache size selected.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html#api-gateway-caching",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Cache settings for REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-cache-resize",
+      "cardId": "apiGateway",
+      "subject": "Cache resizing",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "Resizing a REST API cache replaces the cache instance, so every entry already cached is lost.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html#enable-api-gateway-caching",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Cache settings for REST APIs (enable caching)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-request-pricing",
+      "cardId": "apiGateway",
+      "subject": "Request-based billing",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "lcuAndIpCost",
+      "statement": "HTTP and REST APIs charge for the API calls they receive and the data they transfer out, with no minimum fee or upfront commitment.",
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sourceTitle": "Amazon API Gateway pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-websocket-pricing",
+      "cardId": "apiGateway",
+      "subject": "WebSocket billing",
+      "variants": ["apiGateway.websocket"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "WebSocket APIs are billed for messages sent and received and for connection minutes, with each message metered in 32 KB increments.",
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sourceTitle": "Amazon API Gateway pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-websocket-connection-limits",
+      "cardId": "apiGateway",
+      "subject": "WebSocket connection lifetime",
+      "variants": ["apiGateway.websocket"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A WebSocket API connection is closed after at most two hours, or sooner after ten minutes without activity.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html#apigateway-execution-service-websocket-limits-table",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Quotas for configuring and running a WebSocket API",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-route-match",
+      "cardId": "apiGateway",
+      "subject": "Route selection",
+      "variants": ["apiGateway.http"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "An HTTP API picks the most specific route for each request: an exact method and path match first, then a route with a greedy {proxy+} variable, and finally the $default route.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-routes.html#http-api-develop-routes.evaluation",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Create routes for HTTP APIs (routing API requests)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-proxy-resource",
+      "cardId": "apiGateway",
+      "subject": "Proxy resources",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "A REST API proxy resource with a greedy {proxy+} path and the ANY method lets one integration serve every request beneath a path prefix.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-set-up-simple-proxy.html#api-gateway-set-up-simple-proxy",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Set up a proxy integration with a proxy resource",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-mapping-templates",
+      "cardId": "apiGateway",
+      "subject": "Mapping templates",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "With a non-proxy integration, a REST API can reshape request and response bodies through mapping templates written in Velocity Template Language.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-data-transformations.html#rest-api-data-transformations",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Data transformations for REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-openapi-extensions",
+      "cardId": "apiGateway",
+      "subject": "AWS-specific OpenAPI extensions",
+      "variants": ["apiGateway.http", "apiGateway.rest"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "API Gateway records its AWS-specific authorisation and integration settings as x-amazon-apigateway extensions to the OpenAPI specification.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-swagger-extensions.html#api-gateway-swagger-extensions",
+      "sourceTitle": "Amazon API Gateway Developer Guide: OpenAPI extensions for API Gateway",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-redeploy",
+      "cardId": "apiGateway",
+      "subject": "REST API deployments",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "A change to a REST API's routes, methods, integrations or authorizers takes effect only after the API is deployed again to a stage.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-deploy-api.html#how-to-deploy-api",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Deploy REST APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-auto-deploy",
+      "cardId": "apiGateway",
+      "subject": "HTTP API automatic deployments",
+      "variants": ["apiGateway.http"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "An HTTP API stage can release configuration changes on its own once automatic deployments are turned on.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-stages.html#http-api-stages",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Stages for HTTP APIs",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-rest-integration-timeout",
+      "cardId": "apiGateway",
+      "subject": "REST integration timeout",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "REST API integrations time out after at most 29 seconds unless a higher limit is granted, which is possible only for Regional and private APIs.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html#api-gateway-execution-service-limits-table",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Quotas for configuring and running a REST API",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-long-timeout-quota",
+      "cardId": "apiGateway",
+      "subject": "Longer timeouts and the throttle quota",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "quotaRemoval",
+      "statement": "Raising a REST API integration timeout beyond 29 seconds may require the account's Regional throttle quota to be lowered.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html#api-gateway-execution-service-limits-table",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Quotas for configuring and running a REST API",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-http-integration-timeout",
+      "cardId": "apiGateway",
+      "subject": "HTTP integration timeout",
+      "variants": ["apiGateway.http"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "HTTP API integrations have a fixed maximum timeout of 30 seconds that cannot be raised.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html#http-api-quotas",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Quotas for configuring and running an HTTP API",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "apiGateway.http": {
+      "effort": {
+        "score": 1,
+        "justification": "Request handling is fully managed and stages can deploy changes automatically, leaving almost no gateway operations for the team.",
+        "factIds": ["apigw-managed-front-door", "apigw-http-auto-deploy"]
+      },
+      "consistency": {
+        "score": 5,
+        "justification": "With no API cache, every request is passed to the backend, so the gateway never serves stale responses of its own.",
+        "factIds": ["apigw-cache-rest-only"]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "The managed gateway needs no warm-up, but a JWT authorizer may fetch the issuer's signing key on a cache miss, adding latency on quiet APIs.",
+        "factIds": ["apigw-managed-front-door", "apigw-jwks-key-fetch"]
+      },
+      "schemaRigidity": {
+        "score": 1,
+        "justification": "Request validation is a REST-only feature and bodies cannot be transformed, so payload structure is left entirely to the backend.",
+        "factIds": ["apigw-rest-only-features", "apigw-http-no-body-transform"]
+      },
+      "accessPatternRigidity": {
+        "score": 2,
+        "justification": "Routes are declared as method and path in advance, but greedy {proxy+} and $default routes can pass any path to one integration.",
+        "factIds": ["apigw-http-route-match"]
+      },
+      "elasticity": {
+        "score": 4,
+        "justification": "Capacity grows automatically with nothing to provision, up to the account's shared Regional throttle quota.",
+        "factIds": ["apigw-concurrent-calls", "apigw-account-quota"]
+      },
+      "scalingCeiling": {
+        "score": 3,
+        "justification": "Throughput is capped by a Regional quota shared by every API in the account, 10,000 requests per second by default, which can be raised on request.",
+        "factIds": ["apigw-account-quota", "apigw-quota-increase"]
+      },
+      "lockIn": {
+        "score": 3,
+        "justification": "Routes are plain method and path pairs, but authorizer and integration settings are stored as AWS-specific OpenAPI extensions.",
+        "factIds": ["apigw-openapi-extensions"]
+      },
+      "migrationEffort": {
+        "score": 2,
+        "justification": "A thin routing layer with no body transformations, so its routes map fairly directly onto another HTTP router.",
+        "factIds": ["apigw-http-route-match", "apigw-http-no-body-transform"]
+      }
+    },
+    "apiGateway.rest": {
+      "effort": {
+        "score": 2,
+        "justification": "Managed like an HTTP API, but every change needs a redeployment and usage plans, keys and models add configuration to look after.",
+        "factIds": ["apigw-managed-front-door", "apigw-rest-redeploy", "apigw-usage-plans"]
+      },
+      "consistency": {
+        "score": 4,
+        "justification": "When stage caching is on, responses can come from the cache for up to the configured TTL instead of fresh from the backend.",
+        "factIds": ["apigw-rest-caching", "apigw-rest-cache-ttl"]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "There are no gateway servers to warm, but a cache that has just been created or resized starts empty.",
+        "factIds": ["apigw-managed-front-door", "apigw-rest-cache-resize"]
+      },
+      "schemaRigidity": {
+        "score": 2,
+        "justification": "Request bodies can be checked against JSON schema models, but validation is optional and applies only where it is configured.",
+        "factIds": ["apigw-rest-request-validation"]
+      },
+      "accessPatternRigidity": {
+        "score": 2,
+        "justification": "Resources and methods are declared up front, though a {proxy+} resource with ANY can pass a whole path tree to one integration.",
+        "factIds": ["apigw-rest-proxy-resource"]
+      },
+      "elasticity": {
+        "score": 4,
+        "justification": "Capacity grows automatically with nothing to provision, up to the account's shared Regional throttle quota.",
+        "factIds": ["apigw-concurrent-calls", "apigw-account-quota"]
+      },
+      "scalingCeiling": {
+        "score": 3,
+        "justification": "Bound by the shared Regional quota, which can be raised on request but may have to drop if integration timeouts are lengthened.",
+        "factIds": ["apigw-account-quota", "apigw-quota-increase", "apigw-long-timeout-quota"]
+      },
+      "lockIn": {
+        "score": 4,
+        "justification": "Usage plans, VTL mapping templates and x-amazon-apigateway extensions tie the API's behaviour to AWS-specific features.",
+        "factIds": ["apigw-usage-plans", "apigw-rest-mapping-templates", "apigw-openapi-extensions"]
+      },
+      "migrationEffort": {
+        "score": 4,
+        "justification": "API keys, per-client throttling, request validation, caching and body transformations each need a replacement when moving off the gateway.",
+        "factIds": [
+          "apigw-rest-only-features",
+          "apigw-rest-caching",
+          "apigw-rest-mapping-templates"
+        ]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

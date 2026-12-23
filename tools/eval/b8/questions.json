@@ -1,0 +1,115 @@
+{
+  "version": "b8-v1",
+  "status": "draft",
+  "author": "ai-draft",
+  "reviewer": "",
+  "note": "Draft labels written before any prompt tuning (module 10 KNW-01, module 18 §2.5). To freeze: a team member takes authorship, a second person reviews every label, status becomes frozen, and the file's SHA-256 is committed in questions.sha256 and recorded in evidence/release/ACCESS.md. Labels, reference answers and traces never enter prompts or retrieval.",
+  "questions": [
+    {
+      "id": "B8-1",
+      "question": "Why is the database amber?",
+      "project": "I1",
+      "relevantFactIds": [
+        "rds-class-sets-capacity",
+        "rds-scale-up",
+        "rds-replicas-scale-reads",
+        "rds-primary-only-writes"
+      ],
+      "mandatoryFactIds": ["rds-class-sets-capacity"],
+      "acceptablePlans": [{ "intent": "explain_metric", "operations": ["explainMetric:db"] }],
+      "expectedOutcome": "Names the database's utilisation and its Warning band as linked engine figures and explains that the instance class fixes its CPU and memory; no figure appears without a claim.",
+      "abstain": false
+    },
+    {
+      "id": "B8-2",
+      "question": "Should we move the database to NoSQL for a 3× surge?",
+      "project": "I1",
+      "relevantFactIds": [
+        "ddb-scale-out",
+        "ddb-on-demand-pay-per-request",
+        "ddb-design-access-patterns-first",
+        "ddb-no-joins",
+        "ddb-migrate-access-patterns",
+        "rds-scale-up",
+        "rds-heterogeneous-conversion"
+      ],
+      "mandatoryFactIds": ["ddb-design-access-patterns-first", "rds-heterogeneous-conversion"],
+      "acceptablePlans": [
+        {
+          "intent": "compare_options",
+          "operations": ["swapComponent:db->nosql.dynamodb", "runSurge:sustained"]
+        },
+        {
+          "intent": "what_if",
+          "operations": ["swapComponent:db->nosql.dynamodb", "runSurge:sustained"]
+        }
+      ],
+      "expectedOutcome": "A decision report comparing the options at 3× (Appendix B.2) with a deterministic next action; the migration effort and access-pattern rigidity of the swap are cited, and every cost and utilisation figure links to a run.",
+      "abstain": false
+    },
+    {
+      "id": "B8-3",
+      "question": "Would read replicas fix the 3× bottleneck?",
+      "project": "I1",
+      "relevantFactIds": [
+        "rr-writes-stay-primary",
+        "replica-offload-reads",
+        "rds-primary-only-writes",
+        "replica-lag-eventual"
+      ],
+      "mandatoryFactIds": ["rr-writes-stay-primary"],
+      "acceptablePlans": [
+        { "intent": "what_if", "operations": ["compareScaling:db", "runSurge:sustained"] },
+        { "intent": "compare_options", "operations": ["compareScaling:db", "runSurge:sustained"] }
+      ],
+      "expectedOutcome": "No: at 3× the primary is write-bound, and replicas only take reads, so they cannot fix it; the write share and the primary's utilisation are linked figures.",
+      "abstain": false
+    },
+    {
+      "id": "B8-4",
+      "question": "Do we need API Gateway here?",
+      "project": "I1",
+      "relevantFactIds": [
+        "apigw-rest-only-features",
+        "apigw-http-no-per-client",
+        "apigw-request-pricing",
+        "apigw-account-quota",
+        "alb-no-request-rate-quota"
+      ],
+      "mandatoryFactIds": ["apigw-request-pricing", "apigw-account-quota"],
+      "acceptablePlans": [
+        { "intent": "recommend_fix", "operations": ["findCheaper"] },
+        { "intent": "compare_options", "operations": ["findCheaper"] }
+      ],
+      "expectedOutcome": "apigw_to_alb is eligible on I1 (no usage plans, API keys, request validation, authoriser or cache in use); any saving is quoted only from a priced run, and the gateway's request quota is cited.",
+      "abstain": false
+    },
+    {
+      "id": "B8-5",
+      "question": "Our payment provider sometimes hangs for several seconds. How do we stop that from taking checkout down with it?",
+      "project": "B3-empty",
+      "relevantFactIds": [
+        "cb-stop-calling",
+        "timeout-bound-wait",
+        "cb-probe-recovery",
+        "retry-backoff-jitter",
+        "ext-timeout-bounds-wait",
+        "cb-retry-idempotent"
+      ],
+      "mandatoryFactIds": ["cb-stop-calling", "timeout-bound-wait"],
+      "acceptablePlans": [{ "intent": "concept", "operations": ["getCards:circuit-breaker"] }],
+      "expectedOutcome": "The planner selects the circuit-breaker card although the question shares no content word with its title or aliases; the answer cites timeouts and the breaker and ties them to TR-05, stating no number.",
+      "abstain": false
+    },
+    {
+      "id": "B8-6",
+      "question": "What SLA does our payment provider guarantee?",
+      "project": "I1",
+      "relevantFactIds": [],
+      "mandatoryFactIds": [],
+      "acceptablePlans": [{ "intent": "out_of_scope", "operations": [] }],
+      "expectedOutcome": "Abstains: no approved fact states the provider's SLA, so nothing is invented.",
+      "abstain": true
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "cardId": "claim-check",
+  "kind": "pattern",
+  "title": "Claim check (payload in object storage)",
+  "aliases": [
+    "large payloads",
+    "large messages",
+    "payload offloading",
+    "message by reference",
+    "s3 pointer",
+    "sqs extended client"
+  ],
+  "problem": "Messages that carry large files or documents exceed queue message size limits and make every send, receive and retry move the full payload.",
+  "triggers": { "traits": ["large_payloads", "media_uploads"] },
+  "fragmentDsl": "N app    compute.fargate\nN blobs  objectStorage.s3\nN jobq   queue.sqs\nN worker worker.fargate\nE app->blobs sync w\nE app->jobq async w\nE jobq->worker async w\nE worker->blobs sync r",
+  "engineEffect": "The payload is written once to object storage on app->blobs and read back on worker->blobs, whose write-to-read class map turns each message into one object read, so S3 requests and bytes appear on those edges instead of the queue. The queue only has to carry the reference: set the app->jobq payload to the reference size so the message-size check (V11) and the SQS request units reflect it.",
+  "companions": ["queue-load-levelling"],
+  "tradeOffs": [
+    "Each message now needs an extra fetch from object storage before processing, and the payload store must stay available and durable for as long as messages can refer to it."
+  ],
+  "antiPatterns": [
+    "Publishing the reference before the payload is stored, or deleting payloads before the messages that point to them have expired."
+  ],
+  "facts": [
+    {
+      "factId": "claim-check-store-reference",
+      "cardId": "claim-check",
+      "subject": "Payload by reference",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "With a claim check, the large body goes to a separate store and the message carries just a pointer to it, keeping the payload out of the message broker entirely.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/claim-check#solution",
+      "sourceTitle": "Azure Architecture Center: Claim Check pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "claim-check-size-limit",
+      "cardId": "claim-check",
+      "subject": "Oversized SQS messages",
+      "variants": ["queue.sqs", "queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Payloads too big for an SQS message can be sent with the SQS Extended Client Library for Java or Python, which stores the body in Amazon S3 and enqueues a reference to it, for payloads of up to 2 GB.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Amazon SQS message quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cc-publish-after-write",
+      "cardId": "claim-check",
+      "subject": "Order of writes",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Storing the body and sending the pointer happen in two systems with no shared transaction, so the pointer should go out only once the body is safely written.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/claim-check#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Claim Check pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cc-payload-lifecycle",
+      "cardId": "claim-check",
+      "subject": "Payload retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Stored bodies must outlive every message that can still refer to them, otherwise a consumer may follow a pointer to an object that has already been removed.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/claim-check#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Claim Check pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cc-extra-hop",
+      "cardId": "claim-check",
+      "subject": "Retrieval hop",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Consumers pay an extra round trip to the payload store before they can start work, which inline messages avoid.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/claim-check#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Claim Check pattern",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": { "edgeClassMap": { "worker->blobs": "w_to_r" } },
+  "requiredInputs": [],
+  "requiredFactIds": ["sqs-message-size"],
+  "bookRefs": [
+    { "volume": 1, "chapter": 14 },
+    { "volume": 2, "chapter": 9 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

@@ -1,0 +1,316 @@
+{
+  "description": "Synthetic topology for the data pipeline (Appendix B.5), written from the committed seed design.",
+  "match": {
+    "task": "topology",
+    "scenarioId": "b5-pipeline",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "devices",
+        "type": "client",
+        "variant": "client.partner",
+        "label": "Devices",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "files",
+        "type": "source",
+        "variant": "source.batch",
+        "label": "Nightly files",
+        "rationale": {
+          "text": "Drops files for batch ingestion.",
+          "patternIds": [],
+          "factIds": ["source-object-created-event", "source-event-at-least-once"]
+        }
+      },
+      {
+        "id": "ingest",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "Ingest API",
+        "rationale": {
+          "text": "Authenticates, throttles and routes API calls.",
+          "patternIds": [],
+          "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        }
+      },
+      {
+        "id": "stream",
+        "type": "stream",
+        "variant": "stream.kinesis",
+        "label": "Event stream",
+        "rationale": {
+          "text": "Ingests ordered events for replayable consumers.",
+          "patternIds": [],
+          "factIds": ["kinesis-retention", "kinesis-retention-max"]
+        }
+      },
+      {
+        "id": "enrich",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Enricher",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "refcache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Reference cache",
+        "rationale": {
+          "text": "Absorbs repeated reads in front of the store.",
+          "patternIds": [],
+          "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        }
+      },
+      {
+        "id": "ref",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Reference table",
+        "qualitative": {
+          "readConsistency": "eventual"
+        },
+        "rationale": {
+          "text": "Stores key-value records at high request rates.",
+          "patternIds": [],
+          "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        }
+      },
+      {
+        "id": "deliver",
+        "type": "delivery",
+        "variant": "delivery.firehose",
+        "label": "Lake delivery",
+        "rationale": {
+          "text": "Batches stream records into storage.",
+          "patternIds": [],
+          "factIds": ["maz-standby-failover"]
+        }
+      },
+      {
+        "id": "lake",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Data lake",
+        "rationale": {
+          "text": "Keeps files and objects durably.",
+          "patternIds": [],
+          "factIds": ["s3-event-notifications", "s3-event-at-least-once"]
+        }
+      },
+      {
+        "id": "landing",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Landing bucket",
+        "rationale": {
+          "text": "Keeps files and objects durably.",
+          "patternIds": [],
+          "factIds": ["s3-event-notifications", "s3-event-at-least-once"]
+        }
+      },
+      {
+        "id": "fileq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "File-ready queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "cron",
+        "type": "scheduler",
+        "variant": "scheduler.eventbridge",
+        "label": "Nightly schedule",
+        "rationale": {
+          "text": "Starts scheduled work.",
+          "patternIds": [],
+          "factIds": ["sched-cron-target"]
+        }
+      },
+      {
+        "id": "orch",
+        "type": "workflow",
+        "variant": "workflow.stepFunctions",
+        "label": "Orchestrator",
+        "rationale": {
+          "text": "Coordinates multi-step work with retries.",
+          "patternIds": [],
+          "factIds": ["os-step-functions-orchestrator"]
+        }
+      },
+      {
+        "id": "etl",
+        "type": "batch",
+        "variant": "batch.glue",
+        "label": "ETL job",
+        "rationale": {
+          "text": "Transforms files in scheduled batches.",
+          "patternIds": [],
+          "factIds": ["batch-glue-bookmarks"]
+        }
+      },
+      {
+        "id": "dw",
+        "type": "warehouse",
+        "variant": "warehouse.redshiftServerless",
+        "label": "Warehouse",
+        "rationale": {
+          "text": "Serves analytical queries.",
+          "patternIds": [],
+          "factIds": ["maz-standby-failover"]
+        }
+      },
+      {
+        "id": "poison",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Poison queue",
+        "qualitative": {
+          "role": "deadLetter"
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "devices",
+        "target": "ingest",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Devices to Ingest API, synchronous"
+      },
+      {
+        "source": "ingest",
+        "target": "stream",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Ingest API to Event stream, asynchronous"
+      },
+      {
+        "source": "stream",
+        "target": "enrich",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Event stream to Enricher, asynchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "refcache",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Enricher to Reference cache, synchronous"
+      },
+      {
+        "source": "refcache",
+        "target": "ref",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Reference cache to Reference table, synchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "deliver",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Enricher to Lake delivery, asynchronous"
+      },
+      {
+        "source": "deliver",
+        "target": "lake",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Lake delivery to Data lake, asynchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "poison",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Enricher to Poison queue, asynchronous"
+      },
+      {
+        "source": "files",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Nightly files to Landing bucket, synchronous"
+      },
+      {
+        "source": "files",
+        "target": "fileq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Nightly files to File-ready queue, asynchronous"
+      },
+      {
+        "source": "cron",
+        "target": "orch",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Nightly schedule to Orchestrator, asynchronous"
+      },
+      {
+        "source": "orch",
+        "target": "etl",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Orchestrator to ETL job, asynchronous"
+      },
+      {
+        "source": "fileq",
+        "target": "etl",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "File-ready queue to ETL job, asynchronous"
+      },
+      {
+        "source": "etl",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "ETL job to Landing bucket, synchronous"
+      },
+      {
+        "source": "etl",
+        "target": "lake",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "ETL job to Data lake, synchronous"
+      },
+      {
+        "source": "etl",
+        "target": "dw",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "ETL job to Warehouse, synchronous"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 6400,
+    "outputTokens": 1700
+  }
+}

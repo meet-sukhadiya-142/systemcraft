@@ -1,0 +1,33 @@
+{
+  "version": "rates-example",
+  "estimateOverheadTokens": 2048,
+  "models": {
+    "model-with-billing-bound": {
+      "rate": {
+        "inputUsdPerMTok": 2,
+        "outputUsdPerMTok": 10,
+        "source": "Example only: an organiser-confirmed rate",
+        "confirmedAt": "2026-12-23"
+      },
+      "billingBound": {
+        "overheadTokens": 512,
+        "maxAttempts": 1,
+        "servedBy": ["model-with-billing-bound"],
+        "source": "Example only: an organiser-confirmed billing bound (source 1)",
+        "confirmedAt": "2026-12-23"
+      }
+    },
+    "model-without-rate": { "rate": null, "billingBound": null }
+  },
+  "hardCaps": {
+    "mode": "per_class",
+    "probeUsd": 1,
+    "nonDemoUsd": 7.5,
+    "demoUsd": 1.5,
+    "failClosed": true,
+    "source": "Example only: organiser-enforced fail-closed hard caps (source 2)",
+    "confirmedAt": "2026-12-23"
+  },
+  "proxyHeaders": null,
+  "appCap": null
+}

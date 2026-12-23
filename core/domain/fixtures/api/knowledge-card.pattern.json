@@ -1,0 +1,117 @@
+{
+  "cardId": "cache-aside",
+  "kind": "pattern",
+  "title": "Cache-aside (lazy loading)",
+  "aliases": [
+    "lazy loading",
+    "look-aside cache",
+    "cache on miss",
+    "read-through caching",
+    "caching database reads"
+  ],
+  "problem": "Read-heavy paths send the same lookups to the database over and over, so the primary runs out of capacity on reads it has already answered.",
+  "triggers": {
+    "traits": ["read_heavy", "hot_keys", "low_latency"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN cache cache.redis writePolicy=invalidate\nN db    rdbms.postgres\nE app->cache sync r\nE cache->db sync r(miss)\nE app->db sync w",
+  "engineEffect": "Reads on app->cache are served at the cache's hit ratio and only misses continue on cache->db, so the database carries the missed reads and every write, and each write also costs one cache invalidation (§8.5). The checked read latency still includes the miss trip while misses are possible, with the hit-weighted mean shown separately (§8.8), and the cache adds its own node cost.",
+  "companions": ["cdn-cacheable-reads", "read-replicas"],
+  "tradeOffs": [
+    "Cached items can be stale until they expire or are invalidated, so data that must be read straight after a write should bypass the cache or use write-through.",
+    "Each miss adds a cache round trip on top of the database query, so the pattern pays off only when most reads hit."
+  ],
+  "antiPatterns": [
+    "Caching data that is rarely read again, or sensitive data in a cache shared by many users, which adds latency and risk without taking load off the database."
+  ],
+  "facts": [
+    {
+      "factId": "cache-aside-reduces-reads",
+      "cardId": "cache-aside",
+      "subject": "Read offload",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "With cache-aside the application goes to the data store only when an item is missing from the cache, then stores the item in the cache so later reads are answered from it.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside#solution",
+      "sourceTitle": "Azure Architecture Center: Cache-Aside pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cache-aside-stale-data",
+      "cardId": "cache-aside",
+      "subject": "Staleness",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Nothing in cache-aside ties the cached copy to the stored one, so an update that another process makes directly in the database stays invisible to cache readers until that entry is reloaded.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Cache-Aside pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ca-invalidate-on-write",
+      "cardId": "cache-aside",
+      "subject": "Write handling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Writes go to the database first and then delete the matching cache entry, so the following read misses and reloads the current value.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside#solution",
+      "sourceTitle": "Azure Architecture Center: Cache-Aside pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ca-expiry-tradeoff",
+      "cardId": "cache-aside",
+      "subject": "Expiry period",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Choosing the expiry time is a balance: entries that expire early send the application back to the database again and again, and entries kept too long serve outdated values.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Cache-Aside pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ca-miss-penalty",
+      "cardId": "cache-aside",
+      "subject": "Miss penalty",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A miss is slower than a plain database read because it takes three round trips: checking the cache, querying the database and then populating the cache.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html#Strategies.LazyLoading.Evaluation",
+      "sourceTitle": "Amazon ElastiCache Developer Guide: Caching strategies",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ca-low-hit-ratio",
+      "cardId": "cache-aside",
+      "subject": "Low hit ratio",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A cache that rarely holds the requested item can cost more than it saves, since every request still pays for the lookup and the fill.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside#when-to-use-this-pattern",
+      "sourceTitle": "Azure Architecture Center: Cache-Aside pattern",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["cache-lazy-loading"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 1
+    },
+    {
+      "volume": 1,
+      "chapter": 8
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

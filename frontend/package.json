@@ -19,6 +19,8 @@
     "@systemcraft/catalog": "workspace:*",
     "@systemcraft/domain": "workspace:*",
     "@systemcraft/engine": "workspace:*",
+    "@systemcraft/knowledge": "workspace:*",
+    "@systemcraft/quality": "workspace:*",
     "@tanstack/react-query": "5.108.9",
     "@xyflow/react": "13.1.0",
     "clsx": "2.1.1",

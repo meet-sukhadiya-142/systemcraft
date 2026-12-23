@@ -3,6 +3,7 @@ import {
   AppError,
   type ConfirmedRequirement,
   type PutRequirementRequest,
+  type PutRequirementResponse,
   type RequirementSpec,
 } from '@systemcraft/domain';
 import { eq, sql } from 'drizzle-orm';
@@ -14,8 +15,9 @@ import type { JobsCore } from './core.js';
 const { projects, requirementRevisions } = schema;
 
 // Module 08 JOB-01 (CONTRACTS §5.4, GD-22): the confirmed-requirement revisions. Each edit is a new revision
-// numbered from the project's counter; the project's pointer names the current one. G4 coverage and G5
-// findings arrive with module 10, so until then `coverage` is null and no findings are stored.
+// numbered from the project's counter; the project's pointer names the current one. After the commit, module 10
+// re-checks the head against the new revision (KNW-09): G4 coverage and the stored G5 findings change, while the
+// version, its input hash and its engine run stay as they are.
 
 /** Inside the caller's transaction, with the project row locked: a new revision becomes the pointer. */
 export async function newRequirementRevision(
@@ -53,19 +55,46 @@ export async function newRequirementRevision(
   return requirementOf(row);
 }
 
+/** Capabilities and traits must be in the pinned knowledge bundle; free text belongs in `spec.unmapped`. */
+function checkVocabulary(core: JobsCore, body: PutRequirementRequest): void {
+  const { capabilities, traits } = core.checks.subset;
+  const knownCapabilities = new Set(capabilities.map((cap) => cap.id));
+  const knownTraits = new Set(traits.map((trait) => trait.id));
+  const details = [
+    ...body.spec.capabilities.flatMap((cap, i) =>
+      knownCapabilities.has(cap.id)
+        ? []
+        : [{ field: `/spec/capabilities/${i}/id`, value: cap.id, rule: 'unknown capability' }],
+    ),
+    ...body.traits.flatMap((trait, i) =>
+      knownTraits.has(trait)
+        ? []
+        : [{ field: `/traits/${i}`, value: trait, rule: 'unknown trait' }],
+    ),
+  ];
+  if (details.length > 0) {
+    throw new AppError(
+      'E_VALIDATION',
+      'The requirement names capabilities or traits this release does not know.',
+      {
+        details,
+      },
+    );
+  }
+}
+
 export async function putRequirement(
   core: JobsCore,
   c: RequestContext,
   projectId: string,
   body: PutRequirementRequest,
-) {
-  return tenantDb(
-    core.ctx,
-    c,
-  )(async (tx) => {
+): Promise<PutRequirementResponse> {
+  const tenant = tenantDb(core.ctx, c);
+  const written = await tenant(async (tx) => {
     await requireProject(tx, c, projectId, 'write');
+    checkVocabulary(core, body);
     const [project] = await tx
-      .select({ rev: projects.requirementRev })
+      .select({ rev: projects.requirementRev, head: projects.headVersionId })
       .from(projects)
       .where(eq(projects.id, projectId))
       .for('update');
@@ -89,6 +118,12 @@ export async function putRequirement(
       targetId: projectId,
       details: { rev: requirement.rev, confirmed: requirement.confirmed },
     });
-    return { requirement, coverage: null, findings: [] };
+    return { requirement, head: project.head };
   });
+  const checked = written.head ? await core.checks.refresh(tenant, projectId, written.head) : null;
+  return {
+    requirement: written.requirement,
+    coverage: checked?.coverage ?? null,
+    findings: checked?.findings ?? [],
+  };
 }

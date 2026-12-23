@@ -1,4 +1,4 @@
-import type { Regime } from '@systemcraft/domain';
+import type { CoverageReport, Finding, Regime } from '@systemcraft/domain';
 import {
   CircleAlert,
   CircleCheck,
@@ -16,6 +16,8 @@ import { usePreview } from './preview';
 import { explainPreviewNumber } from './run-inspector/store';
 
 // RES-03 message list with its local filter. The filter never hides the verdict: it sits above the list.
+
+const NONE: readonly Finding[] = [];
 
 const KINDS: { kind: MessageKind; label: string }[] = [
   { kind: 'info', label: 'Info' },
@@ -37,6 +39,7 @@ export function Messages({
   labelOf,
   onSelectNode,
   onSelectEdge,
+  saved = NONE,
 }: {
   regime: Regime;
   /** The verdict line, always shown whatever the filter. */
@@ -44,14 +47,16 @@ export function Messages({
   labelOf: (nodeId: string) => string;
   onSelectNode: (nodeId: string) => void;
   onSelectEdge: (edgeId: string) => void;
+  /** Findings stored for the saved head version (GET /api/findings). */
+  saved?: readonly Finding[];
 }) {
   const result = usePreview((s) => s.result);
   const findings = usePreview((s) => s.findings);
   const coverage = usePreview((s) => s.coverage);
   const [shown, setShown] = useState<MessageKind[]>(KINDS.map((k) => k.kind));
   const messages = useMemo(
-    () => buildMessages(result, findings, regime, labelOf),
-    [result, findings, regime, labelOf],
+    () => buildMessages(result, findings, regime, labelOf, saved),
+    [result, findings, regime, labelOf, saved],
   );
   const counts = Object.fromEntries(
     KINDS.map(({ kind }) => [kind, messages.filter((m) => m.kind === kind).length]),
@@ -101,17 +106,49 @@ export function Messages({
         </ul>
       )}
       <div className="flex flex-col gap-0.5 border-t border-line px-3 py-2 text-subtle">
-        {findings.length === 0 && coverage === null && (
-          <p>
-            Policy checks (G4 coverage, G5 checklist) arrive with the knowledge module; nothing is
-            checked on this edit yet.
-          </p>
-        )}
+        <CoverageSummary coverage={coverage} />
         <p>
           Computed on save, on the server: cost break-evens (COST-04, COST-06), the cheaper-design
           search (G10) and reviewer findings.
         </p>
       </div>
+    </div>
+  );
+}
+
+/**
+ * G4 for this edit (module 10): a report, never a score. Without confirmed requirements it says so rather than
+ * showing 100 %; a gap or a violated MUST rule blocks a recommendation (KNW-FR-14).
+ */
+function CoverageSummary({ coverage }: { coverage: CoverageReport | null }) {
+  if (!coverage || coverage.status === 'not_assessed') {
+    return <p>No confirmed requirements: requirement coverage (G4) is not assessed.</p>;
+  }
+  const gaps = coverage.capabilities.filter((c) => c.status === 'gap');
+  const violated = (coverage.rules ?? []).filter((r) => r.status === 'violated');
+  if (gaps.length === 0 && violated.length === 0) {
+    return (
+      <p>
+        Requirement coverage (G4): every must-capability is covered and every MUST rule is kept.
+      </p>
+    );
+  }
+  return (
+    <div className="text-warning">
+      <p>Requirement coverage (G4) blocks a recommendation:</p>
+      <ul aria-label="Requirement coverage gaps" className="list-disc pl-4">
+        {gaps.map((gap) => (
+          <li key={gap.id}>
+            <span className="font-mono">{gap.id}</span> ({gap.level}): {gap.reason ?? 'not covered'}
+          </li>
+        ))}
+        {violated.map((rule) => (
+          <li key={rule.ruleId}>
+            <span className="font-mono">{rule.ruleId}</span> ({rule.level}) violated
+            {rule.reason ? `: ${rule.reason}` : ''}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -160,6 +197,11 @@ function MessageRow({
         {message.thisEdit && (
           <span className="rounded-full border border-line px-1.5 text-[10px] text-muted">
             this edit
+          </span>
+        )}
+        {message.saved && (
+          <span className="rounded-full border border-line px-1.5 text-[10px] text-muted">
+            saved version
           </span>
         )}
         {message.pointer && (

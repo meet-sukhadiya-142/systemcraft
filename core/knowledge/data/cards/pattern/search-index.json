@@ -1,0 +1,97 @@
+{
+  "cardId": "search-index",
+  "kind": "pattern",
+  "title": "Search index beside the system of record",
+  "aliases": [
+    "full-text search",
+    "search engine",
+    "opensearch index",
+    "secondary search index",
+    "faceted search",
+    "elasticsearch",
+    "text search"
+  ],
+  "problem": "Users need full-text and faceted search that the primary database cannot serve efficiently, but a search index is an eventually consistent copy that must be kept in step with the primary store and rebuilt from it when the two drift apart.",
+  "triggers": { "traits": ["search"] },
+  "fragmentDsl": "N app     compute.fargate\nN db      nosql.dynamodb\nN indexer worker.lambda\nN search  search.opensearch\nE app->db sync rw\nE app->search sync r\nE db->indexer async w\nE indexer->search sync w",
+  "engineEffect": "Search queries go to the index instead of the primary store, so the engine sizes the search cluster for query reads and the indexer for the primary store's write rate. Indexing runs asynchronously, so it adds no latency to user writes, and the index's freshness lag is not modelled.",
+  "companions": [],
+  "tradeOffs": [
+    "Searches can miss the newest writes until the index refreshes, so a flow that must read its own write should read the primary store.",
+    "A longer refresh interval improves indexing throughput but makes new data searchable later.",
+    "The index and its sync pipeline add a second cluster to size, pay for and operate."
+  ],
+  "antiPatterns": [
+    "Keeping data that matters only in the search index, with no system of record to rebuild it from.",
+    "Writing to the database and to the index separately inside the request, so a failure between the two leaves them out of step."
+  ],
+  "facts": [
+    {
+      "factId": "search-index-sync",
+      "cardId": "search-index",
+      "subject": "Index freshness",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "OpenSearch reads are eventually consistent: an indexed update becomes searchable only after the index is next refreshed.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html#bp-perf-refresh",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices for Amazon OpenSearch Service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "search-not-sor",
+      "cardId": "search-index",
+      "subject": "Rebuilding the index",
+      "variants": ["nosql.dynamodb", "search.opensearch"],
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "If the DynamoDB-to-OpenSearch pipeline is down for more than 24 hours, the index can lose updates, and repairing it generally means building the index again from the table.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/OpenSearchIngestionForDynamoDB.html#opensearch-for-dynamodb-how-it-works",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB zero-ETL integration with Amazon OpenSearch Service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "search-stream-replication",
+      "cardId": "search-index",
+      "subject": "Keeping the index in step",
+      "variants": ["nosql.dynamodb", "search.opensearch"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "The DynamoDB zero-ETL integration first loads a snapshot of the table into OpenSearch and then copies later changes from DynamoDB Streams in near real time.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/OpenSearchIngestionForDynamoDB.html#opensearch-for-dynamodb-how-it-works",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB zero-ETL integration with Amazon OpenSearch Service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "search-refresh-tradeoff",
+      "cardId": "search-index",
+      "subject": "Refresh interval",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Lengthening the OpenSearch refresh interval improves indexing performance but makes new data take longer to become searchable.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html#bp-perf-refresh",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices for Amazon OpenSearch Service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "search-separate-store",
+      "cardId": "search-index",
+      "subject": "Index beside the content",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A search data store exists to hold purpose-built indexes for free-text queries, and the documents behind those indexes may be stored somewhere else, such as blob storage.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/search-options",
+      "sourceTitle": "Azure Architecture Center: Choose a search data store",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

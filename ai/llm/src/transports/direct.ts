@@ -10,12 +10,28 @@ export interface ChatMessage {
   content: string;
 }
 
+/** `response_format`: JSON-only mode, or strict JSON Schema output where the route supports it (LLM-FR-16). */
+export type ResponseFormat =
+  | { type: 'json_object' }
+  | { type: 'json_schema'; json_schema: { name: string; schema: object; strict: true } };
+
 export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
   maxOutputTokens: number;
   reasoningEffort?: 'low' | 'medium' | 'high';
   temperature?: number;
+  responseFormat?: ResponseFormat;
+}
+
+/** The LiteLLM attempt, deployment and call headers (module 09 strict spend accounting, probe header check). */
+export interface ProxyHeaders {
+  /** Null when the header is absent: an omitted attempt count is never read as 0. */
+  attemptedRetries: number | null;
+  attemptedFallbacks: number | null;
+  modelId: string | null;
+  callId: string | null;
+  keySpendUsd: number | null;
 }
 
 export interface ChatResponse {
@@ -27,7 +43,17 @@ export interface ChatResponse {
   servedModel: string | null;
   /** `x-litellm-response-cost` in USD, when the proxy sends it. */
   proxyCostUsd: number | null;
+  proxy: ProxyHeaders;
 }
+
+const count = (value: string | null): number | null => {
+  if (value === null || !/^\d+$/.test(value.trim())) return null;
+  return Number(value.trim());
+};
+const amount = (value: string | null): number | null => {
+  const parsed = Number.parseFloat(value ?? '');
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+};
 
 export interface DirectTransport {
   /** The exact JSON body sent for a request; its UTF-8 length bounds the billed input. */
@@ -53,6 +79,7 @@ export function createDirectTransport(provider: ProviderConfig): DirectTransport
     [provider.tokenParam]: request.maxOutputTokens,
     ...(request.reasoningEffort ? { reasoning_effort: request.reasoningEffort } : {}),
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+    ...(request.responseFormat ? { response_format: request.responseFormat } : {}),
   });
 
   return {
@@ -76,6 +103,13 @@ export function createDirectTransport(provider: ProviderConfig): DirectTransport
           : null,
         servedModel: response.headers.get('x-litellm-model-group') ?? data.model ?? null,
         proxyCostUsd: Number.isFinite(cost) && cost >= 0 ? cost : null,
+        proxy: {
+          attemptedRetries: count(response.headers.get('x-litellm-attempted-retries')),
+          attemptedFallbacks: count(response.headers.get('x-litellm-attempted-fallbacks')),
+          modelId: response.headers.get('x-litellm-model-id'),
+          callId: response.headers.get('x-litellm-call-id'),
+          keySpendUsd: amount(response.headers.get('x-litellm-key-spend')),
+        },
       };
     },
 

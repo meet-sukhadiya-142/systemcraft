@@ -239,6 +239,10 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
 
   ai/pipelines: {}
 
@@ -268,9 +272,15 @@ importers:
       '@systemcraft/engine':
         specifier: workspace:*
         version: link:../core/engine
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../core/knowledge
       '@systemcraft/llm':
         specifier: workspace:*
         version: link:../ai/llm
+      '@systemcraft/quality':
+        specifier: workspace:*
+        version: link:../core/quality
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -333,11 +343,36 @@ importers:
         specifier: workspace:*
         version: link:../domain
 
-  core/knowledge: {}
+  core/knowledge:
+    dependencies:
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../domain
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../catalog
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
 
   core/optimizer: {}
 
-  core/quality: {}
+  core/quality:
+    dependencies:
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
+    devDependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../catalog
 
   core/scenarios: {}
 
@@ -377,6 +412,12 @@ importers:
       '@systemcraft/engine':
         specifier: workspace:*
         version: link:../core/engine
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../core/knowledge
+      '@systemcraft/quality':
+        specifier: workspace:*
+        version: link:../core/quality
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
@@ -474,16 +515,38 @@ importers:
       '@systemcraft/engine':
         specifier: workspace:*
         version: link:../../core/engine
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../../core/knowledge
     devDependencies:
       tsx:
         specifier: 4.23.16
         version: 4.23.16
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   tools/pricing-snapshot:
     dependencies:
       '@systemcraft/domain':
         specifier: workspace:*
         version: link:../../core/domain
+    devDependencies:
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+
+  tools/probe:
+    dependencies:
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../../core/domain
+      '@systemcraft/llm':
+        specifier: workspace:*
+        version: link:../../ai/llm
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       tsx:
         specifier: 4.23.16

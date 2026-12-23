@@ -1,0 +1,25 @@
+{
+  "description": "The topology carries a number the model may not produce (rps on a node) and no rationale: schema-invalid.",
+  "match": {
+    "task": "topology",
+    "scenarioId": "edge-schema-invalid",
+    "promptVersion": "topology@v1"
+  },
+  "status": "invalid",
+  "response": {
+    "nodes": [
+      {
+        "id": "api",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "API",
+        "rps": 1500
+      }
+    ],
+    "edges": []
+  },
+  "usage": {
+    "inputTokens": 6000,
+    "outputTokens": 300
+  }
+}

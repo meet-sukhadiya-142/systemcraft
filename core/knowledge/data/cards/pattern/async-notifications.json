@@ -1,0 +1,126 @@
+{
+  "cardId": "async-notifications",
+  "kind": "pattern",
+  "title": "Asynchronous notifications",
+  "aliases": [
+    "email notifications",
+    "notification service",
+    "fan-out notifications",
+    "async email",
+    "notification queue",
+    "outbound messaging",
+    "transactional email"
+  ],
+  "problem": "Emails and other notifications go through a provider with its own sending limits and failures, so sending them inside the user's request adds latency and loses messages whenever the provider throttles or is unavailable.",
+  "triggers": { "traits": ["notifications"] },
+  "fragmentDsl": "N app      compute.fargate\nN notifyq  queue.sqs dlq=on\nN mailer   worker.lambda\nN provider email.ses\nE app->notifyq async w\nE notifyq->mailer async w\nE mailer->provider sync w",
+  "engineEffect": "Notifications leave the request path, so they add no user-facing latency; the queue absorbs bursts and the mailer drains it no faster than the provider's send rate, which the user must supply. The engine then checks the backlog and its drain time against the async target, and prices the queue, worker and provider calls.",
+  "companions": ["dlq-redrive"],
+  "tradeOffs": [
+    "Users receive the notification later rather than immediately, and the delay grows when the provider's send rate caps how fast the queue drains.",
+    "At-least-once delivery makes a duplicate email possible unless the worker records what it has already sent.",
+    "A topic in front of per-channel queues lets each channel fail and retry on its own, at the cost of one more hop to run and monitor."
+  ],
+  "antiPatterns": [
+    "Calling the email provider synchronously inside the user's request.",
+    "Retrying a throttled send at once and in a tight loop instead of waiting before the next attempt.",
+    "A notification queue with no dead-letter queue, so a poison message either retries forever or disappears."
+  ],
+  "facts": [
+    {
+      "factId": "notify-async-fanout",
+      "cardId": "async-notifications",
+      "subject": "Fault isolation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Publish-subscribe messaging contains a subscriber's failure: the publisher and the other subscribers carry on, and the broker keeps that subscriber's messages until it is back.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber#solution",
+      "sourceTitle": "Azure Architecture Center: Publisher-Subscriber pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "notify-sender-returns",
+      "cardId": "async-notifications",
+      "subject": "Sender responsiveness",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "A publisher only has to post one message to its input channel before resuming its main work, which keeps the publisher responsive.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber#solution",
+      "sourceTitle": "Azure Architecture Center: Publisher-Subscriber pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "notify-retry-provider",
+      "cardId": "async-notifications",
+      "subject": "Retrying throttled sends",
+      "variants": ["email.ses"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "SES leaves retries to the sender: after a throttling error, the application should pause, for as long as 10 minutes, before sending the message again.",
+      "sourceUrl": "https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html#manage-sending-quotas-errors-api",
+      "sourceTitle": "Amazon SES Developer Guide: Errors related to the sending quotas for your Amazon SES account",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "notify-throttled-dropped",
+      "cardId": "async-notifications",
+      "subject": "Rejected sends",
+      "variants": ["email.ses"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A send that SES rejects for exceeding the daily quota or the maximum sending rate is discarded rather than kept for a later delivery attempt.",
+      "sourceUrl": "https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html",
+      "sourceTitle": "Amazon SES Developer Guide: Errors related to the sending quotas for your Amazon SES account",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "notify-ses-send-rate",
+      "cardId": "async-notifications",
+      "subject": "Sending rate",
+      "variants": ["email.ses"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Each SES account has a per-second sending rate; brief bursts above it are tolerated, but sustained sending above it is not.",
+      "sourceUrl": "https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html#manage-sending-quotas",
+      "sourceTitle": "Amazon SES Developer Guide: Production access and sending limits in Amazon SES",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "notify-idempotent-worker",
+      "cardId": "async-notifications",
+      "subject": "Duplicate deliveries",
+      "variants": ["worker.lambda"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Lambda handles messages from an SQS queue at least once, so a worker can receive the same message twice and its code should be idempotent.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html#sqs-polling-behavior",
+      "sourceTitle": "AWS Lambda Developer Guide: Using Lambda with Amazon SQS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "notify-redelivery",
+      "cardId": "async-notifications",
+      "subject": "Retries through the queue",
+      "variants": ["worker.lambda"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "By default, when a Lambda worker errors on an SQS batch, the whole batch reappears in the queue after the visibility timeout and is processed again.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html#sqs-polling-behavior",
+      "sourceTitle": "AWS Lambda Developer Guide: Using Lambda with Amazon SQS",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {
+    "policies": { "mailer": { "idempotent": true } },
+    "sinks": { "provider": { "sendRatePerSec": { "input": "sendRatePerSec" } } }
+  },
+  "requiredInputs": ["sendRatePerSec"],
+  "requiredFactIds": ["sqs-dlq"],
+  "bookRefs": [{ "volume": 1, "chapter": 10 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

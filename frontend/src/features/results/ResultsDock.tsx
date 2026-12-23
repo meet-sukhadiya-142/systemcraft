@@ -1,4 +1,4 @@
-import type { Regime } from '@systemcraft/domain';
+import type { Finding, Regime } from '@systemcraft/domain';
 import {
   BookOpen,
   ChartLine,
@@ -33,6 +33,8 @@ export interface ResultsDockProps {
   onSelectEdge: (edgeId: string) => void;
   highlightedPath: string | null;
   onHighlightPath: (pathId: string | null) => void;
+  /** Findings stored for the saved head version (module 10). */
+  savedFindings?: readonly Finding[];
 }
 
 /** The results dock (RES-03): cost, latency, the peak timeline and messages, with the key metrics. */
@@ -169,6 +171,7 @@ export function ResultsDock(props: ResultsDockProps) {
                 labelOf={labelOf}
                 onSelectNode={props.onSelectNode}
                 onSelectEdge={props.onSelectEdge}
+                saved={props.savedFindings}
               />
             </Tabs.Content>
           </div>

@@ -1,0 +1,110 @@
+{
+  "cardId": "dlq-redrive",
+  "kind": "pattern",
+  "title": "Dead-letter queue and redrive",
+  "aliases": [
+    "dead-letter queue",
+    "dlq",
+    "poison messages",
+    "redrive",
+    "failed messages",
+    "message replay"
+  ],
+  "problem": "A message that can never be processed keeps being received and failing, which wastes consumer capacity and hides the fault, or it sits until retention expires and is lost.",
+  "triggers": { "traits": ["no_data_loss", "notifications"] },
+  "fragmentDsl": "N jobq   queue.sqs dlq=on\nN worker worker.lambda\nE jobq->worker async w",
+  "engineEffect": "dlq=on gives the queue a dead-letter queue governed by maxReceives, which satisfies REL-02 and the DLQ part of TR-07 and TR-09; the engine has no failure rate for poison messages, so the flag adds no modelled load or cost. A dead-letter queue drawn as its own node (role=deadLetter) is priced on the DLQ line and never counts as the queue consumer (V6).",
+  "companions": ["queue-load-levelling"],
+  "tradeOffs": [
+    "Messages in the dead-letter queue still need someone to inspect and redrive them, so its depth should raise an alarm.",
+    "A low receive limit sends messages to the dead-letter queue after transient errors, while a high one lets a poison message use up more retries."
+  ],
+  "antiPatterns": [
+    "Giving the dead-letter queue a shorter retention than its source queue, which silently deletes failed messages before anyone looks at them."
+  ],
+  "facts": [
+    {
+      "factId": "dlq-isolates-poison",
+      "cardId": "dlq-redrive",
+      "subject": "Isolating failures",
+      "variants": ["queue.sqs", "queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "Routing messages that keep failing into a separate dead-letter queue keeps them apart from healthy traffic so the cause of the failure can be investigated.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dlq-redrive-source",
+      "cardId": "dlq-redrive",
+      "subject": "Redrive",
+      "variants": ["queue.sqs", "queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "Redriving a dead-letter queue sends its messages back for another processing attempt, and unless another destination is chosen they return to the queue they came from.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Configuring a dead-letter queue redrive",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dlq-max-receives",
+      "cardId": "dlq-redrive",
+      "subject": "Receive limit",
+      "variants": ["queue.sqs", "queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "The maxReceiveCount setting decides how many delivery attempts a message gets before it is parked in the dead-letter queue; set it to 1 and a single transient error is enough to divert the message.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html#policies-for-dead-letter-queues",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dlq-retention-longer",
+      "cardId": "dlq-redrive",
+      "subject": "Dead-letter retention",
+      "variants": ["queue.sqs"],
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "In a standard queue a message's expiry clock starts when it was first sent and is not reset by the move to the dead-letter queue, so the dead-letter queue should retain messages for longer than its source.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html#understanding-message-retention-periods",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dlq-redrive-velocity",
+      "cardId": "dlq-redrive",
+      "subject": "Redrive rate",
+      "variants": ["queue.sqs", "queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "A redrive can be throttled to a chosen number of messages per second, which helps avoid flooding the destination queue.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html#sqs-configure-dead-letter-queue-redrive-console",
+      "sourceTitle": "Amazon SQS Developer Guide: Configuring a dead-letter queue redrive",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dlq-fifo-order",
+      "cardId": "dlq-redrive",
+      "subject": "Ordering",
+      "variants": ["queue.sqsFifo"],
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Moving failed messages out of a FIFO queue into a dead-letter queue can disturb the strict sequence that the FIFO queue otherwise keeps.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+      "sourceTitle": "Amazon SQS Developer Guide: Using dead-letter queues",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["sqs-dlq"],
+  "bookRefs": [
+    { "volume": 2, "chapter": 11 },
+    { "volume": 1, "chapter": 10 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

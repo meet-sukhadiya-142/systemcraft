@@ -1,0 +1,25 @@
+{
+  "description": "The first answer misses the required domain (schema-invalid), so the pipeline repairs it.",
+  "match": {
+    "task": "extract",
+    "scenarioId": "edge-repair",
+    "promptVersion": "extract@v1"
+  },
+  "status": "invalid",
+  "response": {
+    "summary": "Booking site with payments at 300 RPS",
+    "capabilities": [
+      {
+        "id": "payments.checkout",
+        "level": "must"
+      }
+    ],
+    "stated": [],
+    "unmapped": [],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 700,
+    "outputTokens": 120
+  }
+}

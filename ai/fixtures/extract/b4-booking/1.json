@@ -1,0 +1,65 @@
+{
+  "description": "Synthetic extraction of the booking marketplace (Appendix B.4).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "b4-booking",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "marketplace",
+    "summary": "Experience booking marketplace: partners list packages, admins approve them, customers search, book and pay during checkout",
+    "capabilities": [
+      {
+        "id": "availability.high",
+        "level": "must"
+      },
+      {
+        "id": "billing.subscriptions",
+        "level": "must"
+      },
+      {
+        "id": "integration.third_party",
+        "level": "must"
+      },
+      {
+        "id": "inventory.reservation",
+        "level": "must"
+      },
+      {
+        "id": "jobs.scheduled",
+        "level": "must"
+      },
+      {
+        "id": "media.storage",
+        "level": "must"
+      },
+      {
+        "id": "notifications.email",
+        "level": "must"
+      },
+      {
+        "id": "payments.checkout",
+        "level": "must"
+      },
+      {
+        "id": "search.full_text",
+        "level": "must"
+      },
+      {
+        "id": "workflow.approvals",
+        "level": "must"
+      }
+    ],
+    "stated": [],
+    "unmapped": [],
+    "assumptions": [
+      "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent.",
+      "Customers pay during checkout and wait for the confirmation."
+    ]
+  },
+  "usage": {
+    "inputTokens": 820,
+    "outputTokens": 190
+  }
+}

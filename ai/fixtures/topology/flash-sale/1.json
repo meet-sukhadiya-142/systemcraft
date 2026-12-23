@@ -1,0 +1,322 @@
+{
+  "description": "Synthetic topology for the flash-sale requirement (I2, Appendix B.3), written from the committed seed design.",
+  "match": {
+    "task": "topology",
+    "scenarioId": "flash-sale",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "shopper",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Shoppers",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "cdn",
+        "type": "cdn",
+        "variant": "cdn.cloudfront",
+        "label": "CDN",
+        "rationale": {
+          "text": "Serves cacheable reads close to users.",
+          "patternIds": [],
+          "factIds": ["cloudfront-edge-cache", "cloudfront-lowest-latency-edge"]
+        }
+      },
+      {
+        "id": "waf",
+        "type": "waf",
+        "variant": "waf.webAcl",
+        "label": "WAF",
+        "rationale": {
+          "text": "Filters abusive requests before they reach the gateway.",
+          "patternIds": [],
+          "factIds": ["admission-waf-rate-rule"]
+        }
+      },
+      {
+        "id": "gw",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "API Gateway",
+        "rationale": {
+          "text": "Authenticates, throttles and routes API calls.",
+          "patternIds": [],
+          "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        }
+      },
+      {
+        "id": "room",
+        "type": "limiter",
+        "variant": "limiter.waitingRoom",
+        "label": "Waiting room",
+        "qualitative": {
+          "mode": "wait"
+        },
+        "rationale": {
+          "text": "Has a role in this design.",
+          "patternIds": [],
+          "factIds": ["adm-waiting-room-page"]
+        }
+      },
+      {
+        "id": "lb",
+        "type": "loadBalancer",
+        "variant": "loadBalancer.alb",
+        "label": "Load balancer",
+        "rationale": {
+          "text": "Spreads requests across the service tasks.",
+          "patternIds": [],
+          "factIds": ["alb-layer7-routing", "alb-rule-conditions"]
+        }
+      },
+      {
+        "id": "checkout",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Checkout service",
+        "rationale": {
+          "text": "Runs the stateless service.",
+          "patternIds": [],
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+        }
+      },
+      {
+        "id": "pcache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Product cache",
+        "qualitative": {
+          "writePolicy": "invalidate"
+        },
+        "rationale": {
+          "text": "Absorbs repeated reads in front of the store.",
+          "patternIds": [],
+          "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        }
+      },
+      {
+        "id": "shopdb",
+        "type": "rdbms",
+        "variant": "rdbms.aurora",
+        "label": "Orders DB",
+        "rationale": {
+          "text": "Holds the system-of-record data with transactions.",
+          "patternIds": [],
+          "factIds": ["rds-query-tuning-owner", "aurora-hot-row-lock-waits"]
+        }
+      },
+      {
+        "id": "stock",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Stock table",
+        "qualitative": {
+          "readConsistency": "strong"
+        },
+        "rationale": {
+          "text": "Stores key-value records at high request rates.",
+          "patternIds": [],
+          "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        }
+      },
+      {
+        "id": "orderq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Order queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "orderw",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "Order worker",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "pay",
+        "type": "external",
+        "variant": "external.payment",
+        "label": "Payment provider",
+        "rationale": {
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "patternIds": [],
+          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+        }
+      },
+      {
+        "id": "notifyq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Notification queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "mailer",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Mailer",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "ses",
+        "type": "email",
+        "variant": "email.ses",
+        "label": "Email (SES)",
+        "rationale": {
+          "text": "Sends notification emails.",
+          "patternIds": [],
+          "factIds": ["notify-retry-provider"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "shopper",
+        "target": "cdn",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Shoppers to CDN, synchronous"
+      },
+      {
+        "source": "cdn",
+        "target": "waf",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "CDN to WAF, synchronous"
+      },
+      {
+        "source": "waf",
+        "target": "gw",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "WAF to API Gateway, synchronous"
+      },
+      {
+        "source": "gw",
+        "target": "room",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "API Gateway to Waiting room, synchronous"
+      },
+      {
+        "source": "room",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Waiting room to Load balancer, synchronous"
+      },
+      {
+        "source": "lb",
+        "target": "checkout",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Load balancer to Checkout service, synchronous"
+      },
+      {
+        "source": "checkout",
+        "target": "pcache",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Checkout service to Product cache, synchronous"
+      },
+      {
+        "source": "pcache",
+        "target": "shopdb",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Product cache to Orders DB, synchronous"
+      },
+      {
+        "source": "checkout",
+        "target": "stock",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Checkout service to Stock table, synchronous"
+      },
+      {
+        "source": "checkout",
+        "target": "orderq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Checkout service to Order queue, asynchronous"
+      },
+      {
+        "source": "orderq",
+        "target": "orderw",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Order queue to Order worker, asynchronous"
+      },
+      {
+        "source": "orderw",
+        "target": "shopdb",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Order worker to Orders DB, synchronous"
+      },
+      {
+        "source": "orderw",
+        "target": "pay",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Order worker to Payment provider, synchronous"
+      },
+      {
+        "source": "orderw",
+        "target": "notifyq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Order worker to Notification queue, asynchronous"
+      },
+      {
+        "source": "notifyq",
+        "target": "mailer",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Notification queue to Mailer, asynchronous"
+      },
+      {
+        "source": "mailer",
+        "target": "ses",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Mailer to Email (SES), synchronous"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 6400,
+    "outputTokens": 1700
+  }
+}

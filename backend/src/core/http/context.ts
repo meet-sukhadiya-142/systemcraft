@@ -65,11 +65,11 @@ export interface JobTimings {
   promptRetentionDays: number;
 }
 
-/** Where recorded model outputs come from with LLM_TRANSPORT=fixture (module 08 fixture tags, GD-8). */
+/** Where synthetic model answers come from with LLM_TRANSPORT=fixture (module 09 fixture library, GD-8). */
 export interface FixtureSource {
   /** Lookup key (`text:<sha256>`, `<kind>:<inputHash>`, `<kind>:default`) → scenario ID. */
   index(): Promise<Readonly<Record<string, string>>>;
-  /** The recorded output of the `attempt`-th call of `task` in a scenario; undefined when absent. */
+  /** The fixture record (`LlmFixture`) of the `attempt`-th call of `task` in a scenario; undefined when absent. */
   read(task: string, scenarioId: string, attempt: number): Promise<unknown>;
 }
 

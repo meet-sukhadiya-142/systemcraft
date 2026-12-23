@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import type { ProviderConfig } from './provider.js';
 import { type RouteVerification, verifyRoutes } from './routes.js';
-import { CaBundleError } from './tls.js';
+import { CaBundleError, createTrustedFetch } from './tls.js';
 import { createDirectTransport, type DirectTransport } from './transports/direct.js';
 
 // Connection check and discovery (module 09 §2.3): `GET /v1/models` costs no tokens.
@@ -41,6 +41,46 @@ function causeCode(error: unknown): string | null {
   return null;
 }
 
+/** Statuses and failures a client retry may help with (module 09 client specification). */
+export const isRetryable = (failure: Failure): boolean =>
+  failure.reason === 'rate_limited' ||
+  failure.reason === 'timeout' ||
+  failure.reason === 'connect' ||
+  (failure.reason === 'http' && failure.status !== null && failure.status >= 500);
+
+/**
+ * A provider's budget refusal (LiteLLM `budget_exceeded`, OpenAI `insufficient_quota`): never retried, and the attempt
+ * ends `blocked` with E_BUDGET_BLOCKED (module 09 client specification).
+ */
+export function isBudgetRefusal(
+  error: unknown,
+  failure: Failure = classifyFailure(error),
+): boolean {
+  const type = (error as { type?: unknown } | null)?.type;
+  return (
+    type === 'budget_exceeded' ||
+    failure.code === 'budget_exceeded' ||
+    failure.code === 'insufficient_quota'
+  );
+}
+
+/** `Retry-After` of a provider error in milliseconds (seconds or an HTTP date); null when absent. */
+export function retryAfterMs(error: unknown, now: number = Date.now()): number | null {
+  const headers = (error as { headers?: unknown } | null)?.headers;
+  // The SDK's headers come from whichever fetch it used (undici's with an extra CA), so duck-type them.
+  const value =
+    headers && typeof (headers as { get?: unknown }).get === 'function'
+      ? (headers as { get(name: string): string | null }).get('retry-after')
+      : headers && typeof headers === 'object'
+        ? ((headers as Record<string, unknown>)['retry-after'] ?? null)
+        : null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000);
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, at - now) : null;
+}
+
 /** Classifies an SDK or network error without keeping its message. */
 export function classifyFailure(error: unknown): Failure {
   if (error instanceof CaBundleError) return { reason: 'config', status: null, code: null };
@@ -78,5 +118,32 @@ export async function checkConnection(
     return { ok: true, models, latencyMs: latency(), ...verifyRoutes(provider.routes, models) };
   } catch (error) {
     return { ok: false, latencyMs: latency(), ...classifyFailure(error) };
+  }
+}
+
+/**
+ * `GET /v1/model/info` (LiteLLM; free): deployment ID → model name, which tells which model answered a call
+ * (`x-litellm-model-id`). Null when the key may not read it or the endpoint has no such route.
+ */
+export async function readModelInfo(provider: ProviderConfig): Promise<Map<string, string> | null> {
+  try {
+    const trusted = createTrustedFetch(provider.caFiles) ?? fetch;
+    const response = await trusted(`${provider.baseUrl}/v1/model/info`, {
+      headers: { authorization: `Bearer ${provider.apiKey}` },
+      signal: AbortSignal.timeout(provider.checkTimeoutMs),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as {
+      data?: { model_name?: unknown; model_info?: { id?: unknown } }[];
+    };
+    const map = new Map<string, string>();
+    for (const entry of body.data ?? []) {
+      if (typeof entry.model_name === 'string' && typeof entry.model_info?.id === 'string') {
+        map.set(entry.model_info.id, entry.model_name);
+      }
+    }
+    return map.size > 0 ? map : null;
+  } catch {
+    return null;
   }
 }

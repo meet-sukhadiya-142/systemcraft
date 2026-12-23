@@ -1,0 +1,130 @@
+{
+  "cardId": "multi-az",
+  "kind": "pattern",
+  "title": "Multi-AZ stateful tiers",
+  "aliases": [
+    "high availability",
+    "availability zones",
+    "standby failover",
+    "zone redundancy",
+    "failover",
+    "redundant deployment"
+  ],
+  "problem": "A database, cache or service running in a single Availability Zone becomes unavailable, and may lose recent data, when that zone or its instance fails.",
+  "triggers": { "traits": ["high_availability", "no_data_loss"] },
+  "fragmentDsl": "N lb  loadBalancer.alb\nN app compute.fargate\nN db  rdbms.postgres deployment=multiAzInstance\nE lb->app sync rw\nE app->db sync rw",
+  "engineEffect": "deployment=multiAzInstance applies the Multi-AZ billing factor to the database instance and storage lines and adds the synchronous-standby write latency, without adding read capacity (§5.6). The primary_failure scenario can then promote the standby instead of losing the tier; the engine does not model zone placement of app replicas beyond their count.",
+  "companions": [],
+  "tradeOffs": [
+    "A Multi-AZ deployment pays for a standby that serves no reads and adds some write latency, in exchange for automatic failover.",
+    "Failover still interrupts service briefly and forces clients to reconnect, so callers need retries."
+  ],
+  "antiPatterns": [
+    "Running the production database or cache in a single Availability Zone when the requirements call for high availability."
+  ],
+  "facts": [
+    {
+      "factId": "maz-standby-failover",
+      "cardId": "multi-az",
+      "subject": "Automatic failover",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "availability",
+      "statement": "If an infrastructure fault takes down the primary of a Multi-AZ DB instance, RDS fails over to the standby in another Availability Zone without manual action, usually within 60 to 120 seconds.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html",
+      "sourceTitle": "Amazon RDS User Guide: Failing over a Multi-AZ DB instance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-spread-replicas",
+      "cardId": "multi-az",
+      "subject": "Spreading compute",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Running compute in several Availability Zones behind a load balancer lets traffic be rerouted to healthy zones when one zone is impaired.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html#implementation-steps",
+      "sourceTitle": "AWS Well-Architected Framework: REL10-BP01 Deploy the workload to multiple locations",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-reconnect-after-failover",
+      "cardId": "multi-az",
+      "subject": "Reconnecting",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "availability",
+      "statement": "Failover works by repointing the database endpoint's DNS name to the standby, so applications need to reconnect afterwards.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html#Concepts.MultiAZ.Failover.Java-DNS",
+      "sourceTitle": "Amazon RDS User Guide: Failing over a Multi-AZ DB instance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-standby-no-reads",
+      "cardId": "multi-az",
+      "subject": "Standby reads",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "scalingModel",
+      "statement": "A Multi-AZ instance's standby takes no read traffic, so it adds availability but no read capacity; reads need replicas or a Multi-AZ DB cluster.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+      "sourceTitle": "Amazon RDS User Guide: Multi-AZ DB instance deployments",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-write-latency",
+      "cardId": "multi-az",
+      "subject": "Write latency",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "performance",
+      "statement": "Every commit in a Multi-AZ instance must also reach the standby, which can make writes slower than on a Single-AZ instance.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+      "sourceTitle": "Amazon RDS User Guide: Multi-AZ DB instance deployments",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-check-service-defaults",
+      "cardId": "multi-az",
+      "subject": "Managed service defaults",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Managed data stores differ: some are zone-redundant out of the box, while others survive a zone failure only once their multi-AZ option is switched on, so each one needs checking.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL10-BP01 Deploy the workload to multiple locations",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-cache-failover",
+      "cardId": "multi-az",
+      "subject": "Cache failover",
+      "variants": ["cache.redis"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "An ElastiCache cluster with Multi-AZ keeps its replicas in other zones and, when the primary node is lost, automatically makes the most up-to-date replica the new primary.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/AutoFailover.html#AutoFailover.Understanding",
+      "sourceTitle": "Amazon ElastiCache Developer Guide: Minimizing downtime with Multi-AZ",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "maz-cache-needs-replica",
+      "cardId": "multi-az",
+      "subject": "Cache replicas",
+      "variants": ["cache.redis"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "To use ElastiCache Multi-AZ, a shard needs at least one replica sitting in another Availability Zone than its primary.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/AutoFailover.html#AutoFailover.Understanding",
+      "sourceTitle": "Amazon ElastiCache Developer Guide: Minimizing downtime with Multi-AZ",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["rds-multi-az-standby"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

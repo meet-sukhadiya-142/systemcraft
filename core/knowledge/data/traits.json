@@ -1,0 +1,167 @@
+[
+  {
+    "id": "read_heavy",
+    "definition": "Most requests read data rather than change it.",
+    "hints": ["read share of 70 % or more", "browse, search, catalog, feed", "cacheable responses"]
+  },
+  {
+    "id": "write_heavy",
+    "definition": "Most requests create or change data.",
+    "hints": ["read share of 30 % or less", "ingest, record, log, upload, events per second"]
+  },
+  {
+    "id": "bursty_traffic",
+    "definition": "Traffic rises to several times its baseline for short periods.",
+    "hints": ["peak of 3\u00d7 or more", "spikes, bursts, launches, drops"]
+  },
+  {
+    "id": "flash_sale",
+    "definition": "A time-boxed sale where many buyers compete for limited stock at the same moment.",
+    "hints": ["flash sale, drop, limited stock, countdown", "flash_sale domain"]
+  },
+  {
+    "id": "steady_traffic",
+    "definition": "Traffic stays close to its baseline through the day.",
+    "hints": ["no peak, or a peak below 1.5\u00d7", "constant, predictable load"]
+  },
+  {
+    "id": "payments",
+    "definition": "The system takes money from customers or partners.",
+    "hints": ["checkout, pay, charge, refund, invoice", "payment provider"]
+  },
+  {
+    "id": "strong_consistency",
+    "definition": "Readers must always see the latest committed value of some data.",
+    "hints": ["must never show stale stock or balance", "read-after-write, no stale reads"]
+  },
+  {
+    "id": "inventory_contention",
+    "definition": "Many requests try to reserve the same limited items at once.",
+    "hints": ["limited stock, seats, rooms, slots", "overselling, double booking"]
+  },
+  {
+    "id": "third_party_dependency",
+    "definition": "The design calls an external provider it does not run.",
+    "hints": ["payment provider, partner API, supplier, webhook target", "rate-limited provider"]
+  },
+  {
+    "id": "notifications",
+    "definition": "Users receive messages such as emails or pushes after events.",
+    "hints": ["email, SMS, push, notify, reminder"]
+  },
+  {
+    "id": "scheduled_jobs",
+    "definition": "Work runs on a timetable rather than per request.",
+    "hints": ["nightly, hourly, cron, reminders, expiry, renewals"]
+  },
+  {
+    "id": "admin_approvals",
+    "definition": "A person approves some changes before they take effect.",
+    "hints": ["approve, review, moderate, publish after checks"]
+  },
+  {
+    "id": "search",
+    "definition": "Users find items with free-text or faceted queries.",
+    "hints": ["search, filter, full-text, facets"]
+  },
+  {
+    "id": "media_uploads",
+    "definition": "Users upload or download images, video or documents.",
+    "hints": ["upload, images, video, attachments, files"]
+  },
+  {
+    "id": "batch_ingestion",
+    "definition": "Data arrives in files or large batches to process together.",
+    "hints": ["files, nightly batch, records per file, ETL"]
+  },
+  {
+    "id": "streaming_ingestion",
+    "definition": "Data arrives as a continuous stream of events.",
+    "hints": ["events per second, telemetry, devices, clickstream"]
+  },
+  {
+    "id": "nightly_peak",
+    "definition": "The heaviest load arrives at a known time each night.",
+    "hints": ["nightly, overnight, end of day"]
+  },
+  {
+    "id": "completion_window",
+    "definition": "A batch must finish within a fixed time window.",
+    "hints": ["must finish by, within N hours, window"]
+  },
+  {
+    "id": "no_data_loss",
+    "definition": "Accepted data must never be lost, even during failures.",
+    "hints": ["no data loss, every event counted, audit, exactly once"]
+  },
+  {
+    "id": "ordering_required",
+    "definition": "Events for the same key must be processed in order.",
+    "hints": ["in order, sequence, per-account ordering"]
+  },
+  {
+    "id": "multi_tenant",
+    "definition": "Several customer organisations share the system.",
+    "hints": ["tenants, organisations, workspaces, SaaS", "tenant count in the workload"]
+  },
+  {
+    "id": "tenant_isolation_strict",
+    "definition": "Some tenants need their data kept apart from others by design.",
+    "hints": ["enterprise isolation, dedicated database, data residency"]
+  },
+  {
+    "id": "noisy_neighbor",
+    "definition": "One tenant's load could degrade service for others.",
+    "hints": ["top tenant share of 10 % or more", "heavy tenants, fair use"]
+  },
+  {
+    "id": "usage_billing",
+    "definition": "Customers are billed by how much they use.",
+    "hints": ["metered, per call, per GB, usage-based pricing"]
+  },
+  {
+    "id": "subscriptions",
+    "definition": "Customers pay recurring plans that renew.",
+    "hints": ["plans, renewals, monthly subscription, tiers"]
+  },
+  {
+    "id": "high_availability",
+    "definition": "The service must stay up through the loss of a server or an availability zone.",
+    "hints": ["99.9 %, no downtime, failover, multi-AZ"]
+  },
+  {
+    "id": "low_latency",
+    "definition": "Responses must be fast for users.",
+    "hints": ["fast, under N ms, real time, interactive"]
+  },
+  {
+    "id": "idempotency_required",
+    "definition": "Repeating a request must not repeat its effect.",
+    "hints": ["retries must be safe, no double charge, duplicate requests"]
+  },
+  {
+    "id": "requires_sync_confirmation",
+    "definition": "The caller must wait for a confirmed result before continuing.",
+    "hints": ["confirm before showing success, pay during checkout", "synchronous confirmation"]
+  },
+  {
+    "id": "cost_sensitive",
+    "definition": "Cost matters as much as performance.",
+    "hints": ["tight budget, cheapest, cost per request"]
+  },
+  {
+    "id": "hot_keys",
+    "definition": "A few keys receive a large share of the traffic.",
+    "hints": ["hot item, popular SKU, celebrity, hot-key share"]
+  },
+  {
+    "id": "large_payloads",
+    "definition": "Messages or requests carry payloads too large for a queue message.",
+    "hints": ["payload above 256 KB, files, images in messages"]
+  },
+  {
+    "id": "low_baseline_spiky",
+    "definition": "Derived in code: a low baseline load with large, rare peaks (TR-17).",
+    "hints": ["below 50 RPS with a peak of 5\u00d7 or more"]
+  }
+]

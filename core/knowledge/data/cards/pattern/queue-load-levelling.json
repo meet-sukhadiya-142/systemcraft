@@ -1,0 +1,124 @@
+{
+  "cardId": "queue-load-levelling",
+  "kind": "pattern",
+  "title": "Queue-based load levelling",
+  "aliases": [
+    "load leveling",
+    "queue-based load leveling",
+    "queue-backed writes",
+    "write buffering",
+    "async processing",
+    "smoothing traffic spikes"
+  ],
+  "problem": "Bursts of writes arrive faster than the service or database behind them can process, so requests time out or fail during the peak.",
+  "triggers": {
+    "traits": ["bursty_traffic", "write_heavy", "flash_sale", "third_party_dependency"]
+  },
+  "fragmentDsl": "N api    compute.fargate\nN jobq   queue.sqs\nN worker worker.fargate\nN db     rdbms.postgres\nE api->jobq async w\nE jobq->worker async w\nE worker->db sync w",
+  "engineEffect": "Writes leave the request path at api->jobq, so user latency ends at the enqueue and the worker drains the queue at its own rate (§8.6, §8.8). The engine then checks backlog growth, drain time and message age against the async target and the queue retention, and bills the queue requests and the worker capacity, which can be sized for the drain rate instead of the peak.",
+  "companions": ["dlq-redrive", "idempotency-keys"],
+  "tradeOffs": [
+    "Callers get an acknowledgement instead of a result, so the outcome has to be reported later through status polling or a notification.",
+    "The queue brings backlog, drain time and duplicate delivery to design for, in exchange for sizing the workers below the peak."
+  ],
+  "antiPatterns": [
+    "Putting a queue on a path where the user must wait for confirmation, or scaling workers without a cap so the overload moves to the database behind them."
+  ],
+  "facts": [
+    {
+      "factId": "qll-buffer-smooths-load",
+      "cardId": "queue-load-levelling",
+      "subject": "Load smoothing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "Placing a queue in front of a service lets requests wait there while the service pulls and handles them at the rate it can sustain, however unevenly they arrive.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#solution",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "qll-async-completion",
+      "cardId": "queue-load-levelling",
+      "subject": "Asynchronous completion",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "Handing work over through a queue decouples the two sides in time: the sender is done once its message is enqueued, and the processing happens whenever a consumer picks it up.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#solution",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "qll-average-not-peak",
+      "cardId": "queue-load-levelling",
+      "subject": "Capacity sizing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "With a queue soaking up bursts, consumers can be provisioned for typical demand instead of the highest spike, which keeps spending down.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#solution",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "qll-not-for-sync",
+      "cardId": "queue-load-levelling",
+      "subject": "Synchronous callers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "Callers that need a fast, synchronous reply are not well served by putting a queue in their path.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#when-to-use-this-pattern",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "qll-backlog-grows",
+      "cardId": "queue-load-levelling",
+      "subject": "Backlog growth",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "When consumers handle fewer messages than producers send over time, the backlog never drains and every new message waits longer.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "qll-bound-downstream",
+      "cardId": "queue-load-levelling",
+      "subject": "Downstream protection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Adding consumers without a limit on their total request rate simply passes the surge on to whatever database or service they call.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "qll-idempotent-consumers",
+      "cardId": "queue-load-levelling",
+      "subject": "Duplicate delivery",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Typical queues may hand the same message to a consumer twice, so processing has to be safe to repeat, or a redelivered message can create a second record or a second charge.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Queue-Based Load Leveling pattern",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["sqs-decouple"],
+  "bookRefs": [
+    { "volume": 1, "chapter": 1 },
+    { "volume": 2, "chapter": 4 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

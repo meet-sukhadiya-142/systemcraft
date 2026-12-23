@@ -1,0 +1,87 @@
+{
+  "findings": [
+    {
+      "source": "checklist",
+      "item": "COST-01",
+      "severity": "warn",
+      "nodeIds": [],
+      "message": "the monthly cost is over the budget (threshold: at least 10 % headroom). Fix: Run the Architect.",
+      "findingId": "fnd_abcdefghijklmnop",
+      "status": "open",
+      "target": {
+        "kind": "version",
+        "versionId": "ver_abcdefghijklmnop"
+      }
+    },
+    {
+      "source": "checklist",
+      "item": "REL-01",
+      "severity": "warn",
+      "nodeIds": ["db"],
+      "message": "db is a stateful tier with one instance or in a single availability zone. Fix: Enable Multi-AZ or add a replica.",
+      "fixMoveId": "enable_multi_az",
+      "findingId": "fnd_bcdefghijklmnopq",
+      "status": "open",
+      "target": {
+        "kind": "version",
+        "versionId": "ver_abcdefghijklmnop"
+      }
+    },
+    {
+      "source": "checklist",
+      "item": "COST-02",
+      "severity": "info",
+      "nodeIds": ["cache"],
+      "message": "cache stays below 20 % utilisation in every regime (peak 4 %). Fix: Scale down.",
+      "fixMoveId": "scale_vertical",
+      "findingId": "fnd_cdefghijklmnopqr",
+      "status": "open",
+      "target": {
+        "kind": "version",
+        "versionId": "ver_abcdefghijklmnop"
+      }
+    },
+    {
+      "source": "checklist",
+      "item": "COST-03",
+      "severity": "info",
+      "nodeIds": ["app"],
+      "message": "app runs on x86; a Graviton (arm64) equivalent exists. Fix: Move to Graviton (arm64).",
+      "fixMoveId": "to_graviton",
+      "findingId": "fnd_defghijklmnopqrs",
+      "status": "open",
+      "target": {
+        "kind": "version",
+        "versionId": "ver_abcdefghijklmnop"
+      }
+    },
+    {
+      "source": "checklist",
+      "item": "COST-08",
+      "severity": "info",
+      "nodeIds": ["gw"],
+      "message": "gw charges per request and caps throughput at its quota, and an ALB-only entry is eligible; compare apigw_to_alb and claim savings only from a priced run. Fix: Compare an ALB-only entry; claim savings only from a priced run.",
+      "fixMoveId": "apigw_to_alb",
+      "findingId": "fnd_efghijklmnopqrst",
+      "status": "open",
+      "target": {
+        "kind": "version",
+        "versionId": "ver_abcdefghijklmnop"
+      }
+    },
+    {
+      "source": "checklist",
+      "item": "PERF-02",
+      "severity": "info",
+      "nodeIds": ["db"],
+      "message": "db is warning at 1× (80 % utilisation; Healthy is below 70 %). Fix: Scale the node.",
+      "fixMoveId": "scale_horizontal",
+      "findingId": "fnd_fghijklmnopqrstu",
+      "status": "open",
+      "target": {
+        "kind": "version",
+        "versionId": "ver_abcdefghijklmnop"
+      }
+    }
+  ]
+}

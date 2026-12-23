@@ -173,9 +173,7 @@ describe('RES-03 dock metrics and messages', () => {
     expect(screen.queryByRole('list', { name: 'Messages' })).not.toBeInTheDocument();
     expect(screen.getByText('Verdict: Infeasible')).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Policy checks \(G4 coverage, G5 checklist\) arrive with the knowledge module/,
-      ),
+      screen.getByText(/No confirmed requirements: requirement coverage \(G4\) is not assessed/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Computed on save, on the server/)).toBeInTheDocument();
   });

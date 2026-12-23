@@ -1,0 +1,504 @@
+{
+  "cardId": "nosql",
+  "kind": "component",
+  "family": "nosql",
+  "variants": ["nosql.dynamodb"],
+  "title": "NoSQL database (DynamoDB)",
+  "aliases": [
+    "dynamodb",
+    "amazon dynamodb",
+    "key-value store",
+    "key-value database",
+    "document database",
+    "non-relational database"
+  ],
+  "profile": "Amazon DynamoDB is a serverless key-value and document database that hashes each item's partition key to a partition and adds partitions by itself as data and traffic grow. Reads are eventually consistent unless a strongly consistent read is requested, global secondary indexes are always eventually consistent, and condition expressions and transactions provide item-level and multi-item atomicity. Each partition has its own throughput ceiling, so a hot partition key can throttle while the table as a whole has spare capacity, and queries must follow the key design chosen up front. On-demand mode bills per request and scales to zero, while provisioned mode bills hourly for the capacity set and relies on auto scaling.",
+  "facts": [
+    {
+      "factId": "nosql-conditional-update",
+      "cardId": "nosql",
+      "subject": "Conditional updates",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "An update with a condition expression is applied only if the condition is true for the item; otherwise the request fails.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html#Expressions.ConditionExpressions.SimpleComparisons",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: condition expression examples",
+      "retrievedAt": "2026-12-19"
+    },
+    {
+      "factId": "ddb-eventual-default",
+      "cardId": "nosql",
+      "subject": "Read consistency",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Unless a request asks for a strongly consistent read, DynamoDB reads are eventually consistent and may not yet show a write that just completed.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html#HowItWorks.ReadConsistency.Eventual",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Eventually consistent reads",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-gsi-eventual",
+      "cardId": "nosql",
+      "subject": "Index consistency",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Strongly consistent reads work only on tables and local secondary indexes; global secondary indexes and streams can only be read with eventual consistency.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html#HowItWorks.ReadConsistency.Strongly",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Strongly consistent reads",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-transact-write",
+      "cardId": "nosql",
+      "subject": "Transactions",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "TransactWriteItems applies up to 100 write actions, across tables in the same account and Region, as one all-or-nothing operation.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-apis-txwriteitems",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: TransactWriteItems API",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-strong-read-cost",
+      "cardId": "nosql",
+      "subject": "Read cost by consistency",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["readConsistency=strong"],
+      "dimension": "costModel",
+      "statement": "A strongly consistent read costs twice as much as an eventually consistent one.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html#HowItWorks.ReadConsistency.Eventual",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Eventually consistent reads",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-schemaless",
+      "cardId": "nosql",
+      "subject": "Schema",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "schemaRigidity",
+      "statement": "Only the primary key is declared for a DynamoDB table; other attributes and their types are set item by item and can differ between items.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html#HowItWorks.CoreComponents.TablesItemsAttributes",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Tables, items, and attributes",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-item-size-limit",
+      "cardId": "nosql",
+      "subject": "Item size",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A single DynamoDB item can be at most 400 KB, counting the lengths of both attribute names and attribute values.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html#limits-items-size",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Constraints, item size",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-design-access-patterns-first",
+      "cardId": "nosql",
+      "subject": "Data modelling",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "AWS guidance is to know which questions a DynamoDB table must answer before designing its schema.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html#bp-general-nosql-design-concepts",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Two key concepts for NoSQL design",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-limited-query-paths",
+      "cardId": "nosql",
+      "subject": "Query flexibility",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "DynamoDB is efficient only for the few query shapes its keys and indexes were designed for; other queries can turn slow and costly.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html#bp-general-nosql-design-vs-relational",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Differences between relational data design and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-no-joins",
+      "cardId": "nosql",
+      "subject": "Joins",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "Because DynamoDB has no JOIN operator, AWS recommends a denormalised data model so that queries need fewer round trips.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html#ddb-characteristics-nosql",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Characteristics of DynamoDB (NoSQL)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-scale-out",
+      "cardId": "nosql",
+      "subject": "Scaling approach",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "DynamoDB grows by spreading work across distributed hardware, which lets throughput rise without a matching rise in latency.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-no-table-size-limit",
+      "cardId": "nosql",
+      "subject": "Table size",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A DynamoDB table has no cap on its item count or its total size.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-auto-partitioning",
+      "cardId": "nosql",
+      "subject": "Partitions",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "When a table's throughput settings or stored data outgrow its partitions, DynamoDB adds partitions in the background while the table stays available.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Partitions and data distribution",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-partitions-managed",
+      "cardId": "nosql",
+      "subject": "Partition management",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "DynamoDB does all partition management itself, in the background, so users never handle partitions.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Partitions and data distribution",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-multi-az-replication",
+      "cardId": "nosql",
+      "subject": "Storage replication",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Each DynamoDB partition sits on SSD storage that is replicated automatically across several Availability Zones in the Region.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Partitions and data distribution",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-partition-throughput",
+      "cardId": "nosql",
+      "subject": "Per-partition throughput",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "A single DynamoDB partition is designed to deliver at most 3,000 read units and 1,000 write units per second.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Best practices for designing and using partition keys",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-uniform-keys",
+      "cardId": "nosql",
+      "subject": "Key distribution",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "AWS recommends partition keys with many distinct values compared with the item count, because DynamoDB works best when items spread evenly over partitions.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html#HowItWorks.Partitions.SimpleKey",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Data distribution by partition key",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-key-range-throttle",
+      "cardId": "nosql",
+      "subject": "Hot partition throttling",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "In both capacity modes, DynamoDB throttles requests when traffic aimed at specific partitions exceeds their internal throughput limits.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TroubleshootingThrottling.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Troubleshooting throttling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-provisioned-throttle",
+      "cardId": "nosql",
+      "subject": "Provisioned throughput exceeded",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=provisioned"],
+      "dimension": "throttlingRisk",
+      "statement": "A provisioned-mode table or global secondary index throttles requests once consumption exceeds its configured read or write capacity units.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TroubleshootingThrottling.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Troubleshooting throttling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-table-quota",
+      "cardId": "nosql",
+      "subject": "Table throughput quota",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "By default a table can use at most 40,000 read and 40,000 write units of throughput, and requests above that quota are throttled unless an increase is requested.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: On-demand capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-on-demand-pay-per-request",
+      "cardId": "nosql",
+      "subject": "On-demand billing",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=onDemand"],
+      "dimension": "costModel",
+      "statement": "In on-demand mode every read and write request is billed individually, so spend tracks real usage rather than reserved capacity.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: On-demand capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-on-demand-idle",
+      "cardId": "nosql",
+      "subject": "Idle on-demand tables",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=onDemand"],
+      "dimension": "costModel",
+      "statement": "An on-demand table that receives no traffic is not charged for throughput.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: On-demand capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-provisioned-hourly",
+      "cardId": "nosql",
+      "subject": "Provisioned billing",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=provisioned"],
+      "dimension": "costModel",
+      "statement": "Provisioned mode charges by the hour for the read and write capacity configured on the table, whether or not it is consumed.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Provisioned capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-on-demand-double-peak",
+      "cardId": "nosql",
+      "subject": "On-demand scaling",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=onDemand"],
+      "dimension": "elasticity",
+      "statement": "An on-demand table instantly handles traffic up to double its previous peak.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html#on-demand-capacity-mode-initial",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Initial throughput and scaling properties",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-on-demand-30min-throttle",
+      "cardId": "nosql",
+      "subject": "On-demand surge throttling",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=onDemand"],
+      "dimension": "throttlingRisk",
+      "statement": "On-demand tables can be throttled if traffic grows beyond double the previous peak within 30 minutes.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html#on-demand-capacity-mode-initial",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Initial throughput and scaling properties",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-new-table-initial",
+      "cardId": "nosql",
+      "subject": "New table throughput",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=onDemand"],
+      "dimension": "limits",
+      "statement": "A newly created on-demand table can sustain up to 4,000 writes and 12,000 reads per second.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html#on-demand-capacity-mode-initial",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Initial throughput and scaling properties",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-autoscaling-delay",
+      "cardId": "nosql",
+      "subject": "Provisioned auto scaling",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=provisioned"],
+      "dimension": "elasticity",
+      "statement": "DynamoDB auto scaling adjusts provisioned capacity only after consumed capacity has breached the target utilisation for two consecutive minutes.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Provisioned capacity mode",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-no-cold-starts",
+      "cardId": "nosql",
+      "subject": "Cold starts",
+      "variants": ["nosql.dynamodb"],
+      "conditions": ["capacityMode=onDemand"],
+      "dimension": "coldStart",
+      "statement": "On-demand tables scale down to zero throughput when idle and have no cold starts.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html#ddb-characteristics-serverless",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Characteristics of DynamoDB (serverless)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-warm-throughput",
+      "cardId": "nosql",
+      "subject": "Warm throughput",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "A table's warm throughput is the read and write rate it can serve instantly, and it reflects how far the table has scaled from past usage.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/warm-throughput.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Understanding DynamoDB warm throughput",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-prewarm",
+      "cardId": "nosql",
+      "subject": "Pre-warming",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "Before a planned peak, a table can be pre-warmed by raising its warm throughput so the higher rate is available as soon as traffic arrives.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/warm-throughput.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Understanding DynamoDB warm throughput",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-serverless-ops",
+      "cardId": "nosql",
+      "subject": "Operations",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "DynamoDB leaves no servers for the customer to provision and no database software to install, patch or run.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html#ddb-characteristics-serverless",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Characteristics of DynamoDB (serverless)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-sdk-access",
+      "cardId": "nosql",
+      "subject": "Data access",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "Application code reaches DynamoDB through AWS SDK interfaces, whether object-based, document-centric or low-level.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-partiql",
+      "cardId": "nosql",
+      "subject": "Query language",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "PartiQL, a SQL-compatible query language, can be used to read, insert, update and delete DynamoDB data.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-export-s3",
+      "cardId": "nosql",
+      "subject": "Data export",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "DynamoDB can export table data to Amazon S3 in DynamoDB JSON or Amazon Ion format.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/S3DataExport.HowItWorks.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB data export to Amazon S3",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ddb-migrate-access-patterns",
+      "cardId": "nosql",
+      "subject": "Migrating to DynamoDB",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "Moving an existing application to DynamoDB begins with analysing its query logs to find the key access patterns the new table design must serve.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-modeling-nosql.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: First steps for modeling relational data in DynamoDB",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "nosql.dynamodb": {
+      "effort": {
+        "score": 1,
+        "justification": "There are no servers, database software or partitions to manage, so day-to-day operation is mostly choosing and watching a capacity mode.",
+        "factIds": ["ddb-serverless-ops", "ddb-partitions-managed"]
+      },
+      "consistency": {
+        "score": 3,
+        "justification": "Reads default to eventual consistency and global indexes and streams can never be read strongly, although strong table reads, conditional writes and transactions are available on request.",
+        "factIds": [
+          "ddb-eventual-default",
+          "ddb-gsi-eventual",
+          "nosql-conditional-update",
+          "ddb-transact-write"
+        ]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "Nothing boots per request and on-demand tables have no cold starts, but a new or rarely busy table only serves its warm throughput instantly, so a sudden spike may need pre-warming.",
+        "factIds": ["ddb-no-cold-starts", "ddb-warm-throughput", "ddb-new-table-initial"]
+      },
+      "schemaRigidity": {
+        "score": 2,
+        "justification": "Only the primary key is fixed; other attributes vary from item to item within the 400 KB item limit.",
+        "factIds": ["ddb-schemaless", "ddb-item-size-limit"]
+      },
+      "accessPatternRigidity": {
+        "score": 5,
+        "justification": "Tables are shaped around access patterns known before design, there are no joins, and queries off those paths are slow and expensive.",
+        "factIds": ["ddb-design-access-patterns-first", "ddb-limited-query-paths", "ddb-no-joins"]
+      },
+      "elasticity": {
+        "score": 4,
+        "justification": "On-demand tables absorb up to double the previous peak at once and keep scaling, but faster growth can throttle and provisioned auto scaling waits for two minutes of breach.",
+        "factIds": [
+          "ddb-on-demand-double-peak",
+          "ddb-on-demand-30min-throttle",
+          "ddb-autoscaling-delay"
+        ]
+      },
+      "scalingCeiling": {
+        "score": 5,
+        "justification": "It scales out across distributed partitions with no limit on table size or item count, and the default per-table throughput quota can be raised on request.",
+        "factIds": ["ddb-scale-out", "ddb-no-table-size-limit", "ddb-table-quota"]
+      },
+      "lockIn": {
+        "score": 5,
+        "justification": "Applications are written against DynamoDB's own SDK interfaces and join-free key-value model; PartiQL eases the syntax but not the data model.",
+        "factIds": ["ddb-sdk-access", "ddb-partiql", "ddb-no-joins"]
+      },
+      "migrationEffort": {
+        "score": 4,
+        "justification": "Data can be exported to S3, but tables shaped around specific access patterns must be remodelled for another database, just as moving in first requires mapping every access pattern.",
+        "factIds": [
+          "ddb-export-s3",
+          "ddb-migrate-access-patterns",
+          "ddb-design-access-patterns-first"
+        ]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

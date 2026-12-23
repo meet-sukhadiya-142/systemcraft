@@ -1,0 +1,114 @@
+{
+  "cardId": "batch-ingestion",
+  "kind": "pattern",
+  "title": "Batch file ingestion",
+  "aliases": [
+    "file ingestion",
+    "batch etl",
+    "nightly batch",
+    "file drop",
+    "bulk import",
+    "landing zone",
+    "etl pipeline"
+  ],
+  "problem": "Partners or upstream jobs deliver large files on a schedule, and every record has to be loaded exactly once and within a completion window, even when file notifications repeat or a run fails partway through.",
+  "triggers": { "traits": ["batch_ingestion", "completion_window", "nightly_peak"] },
+  "fragmentDsl": "N source  source.batch\nN landing objectStorage.s3\nN fileq   queue.sqs dlq=on\nN etl     batch.glue\nN dw      warehouse.redshiftServerless\nE source->landing sync w\nE source->fileq async w\nE fileq->etl async w\nE etl->dw sync w",
+  "engineEffect": "Each run's records are grouped into files (files = ceil(records / recordsPerFile)), so the upload and file-notification edges carry one operation per file over the batch window, while the ETL stage and the warehouse still process every record. The engine checks that the run finishes inside the completion window (TR-10).",
+  "companions": ["claim-check", "scheduler-worker"],
+  "tradeOffs": [
+    "Triggering on file events starts work as soon as files land, but an event can repeat, so every load step must be safe to run twice.",
+    "Larger files mean fewer storage and queue operations, but a failed file is a bigger unit to retry.",
+    "Adding ETL workers shortens a run only while the job has enough parallel work to keep them busy."
+  ],
+  "antiPatterns": [
+    "Writing processed output back into the bucket or prefix whose events trigger processing, which can start an endless loop.",
+    "Assuming one notification per file, so a repeated event loads the same file twice.",
+    "Sizing the nightly job for an average night, so the run overflows its window on peak nights."
+  ],
+  "facts": [
+    {
+      "factId": "batch-file-events",
+      "cardId": "batch-ingestion",
+      "subject": "File-ready events",
+      "variants": ["objectStorage.s3"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "S3 event notifications are delivered at least once, so the event for a newly landed file can arrive more than once.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+      "sourceTitle": "Amazon S3 User Guide: Amazon S3 Event Notifications",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "batch-window-etl",
+      "cardId": "batch-ingestion",
+      "subject": "Completion windows",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "When batch jobs must finish within an SLA or stay inside a budget, those limits should drive how the batch processing architecture is designed.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/analytics-lens/batch-data-processing.html",
+      "sourceTitle": "AWS Well-Architected Data Analytics Lens: Batch data processing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "batch-scale-to-volume",
+      "cardId": "batch-ingestion",
+      "subject": "Scaling to each run",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "A batch processing system has to scale to whatever data volume each run brings, including peak volumes.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/analytics-lens/batch-data-processing.html",
+      "sourceTitle": "AWS Well-Architected Data Analytics Lens: Batch data processing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "batch-glue-bookmarks",
+      "cardId": "batch-ingestion",
+      "subject": "Avoiding reprocessing",
+      "variants": ["batch.glue"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "AWS Glue job bookmarks remember which input a job has already processed, so a scheduled rerun picks up only new data.",
+      "sourceUrl": "https://docs.aws.amazon.com/glue/latest/dg/monitor-continuations.html",
+      "sourceTitle": "AWS Glue User Guide: Tracking processed data using job bookmarks",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "batch-glue-autoscaling",
+      "cardId": "batch-ingestion",
+      "subject": "Worker scaling",
+      "variants": ["batch.glue"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Glue auto scaling changes a job's worker count during the run to match the work, rather than fixing it when the job starts.",
+      "sourceUrl": "https://docs.aws.amazon.com/glue/latest/dg/auto-scaling.html",
+      "sourceTitle": "AWS Glue User Guide: Using auto scaling for AWS Glue",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "batch-trigger-loop",
+      "cardId": "batch-ingestion",
+      "subject": "Trigger loops",
+      "variants": ["objectStorage.s3"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Processing that is triggered by S3 events and writes its output into the same bucket can trigger itself again in a loop.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html#notification-how-to-overview",
+      "sourceTitle": "Amazon S3 User Guide: Amazon S3 Event Notifications",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {
+    "batchUnit": { "source": "file" },
+    "policies": { "etl": { "idempotent": true } }
+  },
+  "requiredInputs": ["recordsPerFile"],
+  "requiredFactIds": ["s3-event-notifications"],
+  "bookRefs": [{ "volume": 2, "chapter": 6 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

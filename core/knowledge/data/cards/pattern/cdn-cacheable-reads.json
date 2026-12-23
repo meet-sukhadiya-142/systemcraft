@@ -1,0 +1,93 @@
+{
+  "cardId": "cdn-cacheable-reads",
+  "kind": "pattern",
+  "title": "CDN for cacheable reads",
+  "aliases": [
+    "content delivery network",
+    "edge caching",
+    "cloudfront caching",
+    "static asset caching",
+    "origin offload"
+  ],
+  "problem": "Every read of static or cacheable content travels to the origin, adding latency for distant users and load on the origin servers.",
+  "triggers": {
+    "traits": ["read_heavy", "media_uploads", "flash_sale", "low_latency"]
+  },
+  "fragmentDsl": "N viewer client.web\nN cdn    cdn.cloudfront\nN origin objectStorage.s3\nE viewer->cdn sync r\nE cdn->origin sync r(miss)",
+  "engineEffect": "Only reads that are not cacheable or that miss the edge cache continue on cdn->origin, set by the CDN node's cacheableFraction and edgeHitRatio, while writes pass through unchanged (§8.4). Origin requests and bytes fall, the CDN adds its own data-transfer and request charges, and the checked read latency includes the origin trip while misses are possible (§8.8).",
+  "companions": ["cache-aside"],
+  "tradeOffs": [
+    "Longer cache durations take more load off the origin but serve older content for longer, so content that changes needs invalidation or versioned file names.",
+    "Only responses that are the same for many users can be cached at the edge; personalised responses still go to the origin."
+  ],
+  "antiPatterns": [
+    "Forwarding every cookie, header or query string to the origin, which splits the cache into many copies and lowers the hit ratio."
+  ],
+  "facts": [
+    {
+      "factId": "cdn-offload-origin",
+      "cardId": "cdn-cacheable-reads",
+      "subject": "Origin offload",
+      "variants": ["cdn.cloudfront"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Keeping objects in CloudFront for longer means more requests are answered at the edge and fewer have to be fetched from the origin.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html",
+      "sourceTitle": "Amazon CloudFront Developer Guide: Manage how long content stays in the cache (expiration)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cdn-ttl-invalidation",
+      "cardId": "cdn-cacheable-reads",
+      "subject": "Invalidation",
+      "variants": ["cdn.cloudfront"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "An invalidation evicts a file from CloudFront's edge caches ahead of its expiry, so the following request for it goes back to the origin for the current version.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Invalidation.html",
+      "sourceTitle": "Amazon CloudFront Developer Guide: Invalidate files to remove content",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ccr-browser-copies",
+      "cardId": "cdn-cacheable-reads",
+      "subject": "Downstream caches",
+      "variants": ["cdn.cloudfront"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A CloudFront invalidation does not reach copies already held in browsers or corporate proxy caches, so users behind them can keep getting the old version until it expires there.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Invalidation.html#Invalidation_Expiration",
+      "sourceTitle": "Amazon CloudFront Developer Guide: Invalidate files to remove content",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ccr-cookie-forwarding",
+      "cardId": "cdn-cacheable-reads",
+      "subject": "Cache key design",
+      "variants": ["cdn.cloudfront"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Each distinct combination of forwarded cookie values becomes its own cached copy at CloudFront, so forwarding cookies that do not change the response multiplies origin requests for no benefit.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-hit-ratio.html#cache-hit-ratio-cookies",
+      "sourceTitle": "Amazon CloudFront Developer Guide: Increase the cache hit ratio",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["cloudfront-edge-cache"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 1
+    },
+    {
+      "volume": 1,
+      "chapter": 14
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}
