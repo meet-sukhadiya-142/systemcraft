@@ -1,0 +1,140 @@
+import type {
+  Check,
+  ComputedFinding,
+  EngineResult,
+  Regime,
+  ValidResult,
+} from '@systemcraft/domain';
+import { ms, rps } from '@/shared/format';
+import { formatMoney } from '@/shared/ui';
+import { ceiling, dimension, healthText } from './health';
+import { regimeOf } from './overlays/paths';
+
+// RES-03 messages: the engine's issues, bottlenecks, checks and this edit's findings, sorted into the four
+// kinds the dock filters by. All of it is read from the result; the verdict is never one of them.
+
+export type MessageKind = 'info' | 'bottleneck' | 'error' | 'success';
+
+export interface Message {
+  id: string;
+  kind: MessageKind;
+  /** Error, warning or info styling within the kind. */
+  severity: 'error' | 'warning' | 'info' | 'success';
+  text: string;
+  detail?: string;
+  code?: string;
+  nodeId?: string;
+  edgeId?: string;
+  /** The number behind the message, for "Explain this number". */
+  pointer?: string;
+  /** Worker findings belong to the current, unsaved edit (RES-FR-06). */
+  thisEdit?: boolean;
+}
+
+const CHECK_LABEL = { throughput: 'Throughput', latency: 'Latency', budget: 'Budget' } as const;
+
+/** A check's actual or target value in its unit (money through MoneyLink's formatter). */
+export function checkValue(value: number | string, unit: string): string {
+  if (typeof value !== 'number') return value === 'unbounded' ? '∞' : value;
+  if (unit === 'microUSD') return `${formatMoney(value, 'short')}/mo`;
+  if (unit === 'ms') return ms(value);
+  if (unit === 'ratio') return `${Math.round(value * 100)}%`;
+  if (unit === 'rps' || unit === 'RPS') return `${rps(value)} RPS`;
+  return `${rps(value)} ${unit}`;
+}
+
+function checkMessage(check: Check, labelOf: (id: string) => string): Message {
+  const label = CHECK_LABEL[check.check];
+  const id = `check-${check.check}-${'regime' in check ? (check.regime ?? '') : ''}`;
+  if (check.status === 'UNAVAILABLE') {
+    return {
+      id,
+      kind: 'error',
+      severity: 'error',
+      text: `${label} unavailable: ${check.reason.message}`,
+    };
+  }
+  const limiting = check.limiting ? ` · limited by ${labelOf(check.limiting.nodeId)}` : '';
+  const pass = check.status === 'PASS';
+  return {
+    id,
+    kind: pass ? 'success' : 'error',
+    severity: pass ? 'success' : 'error',
+    text: `${label} ${pass ? 'passes' : 'fails'}: ${checkValue(check.actual, check.unit)} against ${checkValue(check.target, check.unit)}${limiting}`,
+    nodeId: check.limiting?.nodeId,
+    pointer: check.evidencePointer,
+  };
+}
+
+const findingText = (finding: ComputedFinding) =>
+  typeof finding.message === 'string'
+    ? finding.message
+    : finding.message.segments
+        .map((s) => ('text' in s ? s.text : 'display' in s ? s.display : ''))
+        .join('');
+
+export function buildMessages(
+  result: EngineResult | null,
+  findings: ComputedFinding[],
+  regime: Regime,
+  labelOf: (id: string) => string,
+): Message[] {
+  if (!result) return [];
+  const out: Message[] = result.issues.map((issue, i) => ({
+    id: `issue-${i}`,
+    kind: issue.severity === 'error' ? 'error' : 'info',
+    severity: issue.severity,
+    text: issue.message,
+    detail: issue.hint,
+    code: issue.code,
+    nodeId: issue.nodeId,
+    edgeId: issue.edgeId,
+  }));
+  if (!result.valid) return out;
+  const valid: ValidResult = result;
+  const r = valid.regimes[regime] ? regime : 'baseline';
+  const nodes = Object.entries(regimeOf(valid, regime).nodes)
+    .filter(([, m]) => m.health === 'critical' || m.health === 'warning')
+    .sort(([, a], [, b]) => (b.health === 'critical' ? 1 : 0) - (a.health === 'critical' ? 1 : 0));
+  for (const [nodeId, m] of nodes) {
+    out.push({
+      id: `node-${nodeId}`,
+      kind: 'bottleneck',
+      severity: m.health === 'critical' ? 'error' : 'warning',
+      text: `${labelOf(nodeId)} · ${healthText(m)}`,
+      nodeId,
+      pointer: `/regimes/${r}/nodes/${nodeId}/rho`,
+    });
+  }
+  const { breaksAtRps, breaksAtNodeId, breaksAtDimension } = valid.ceilings;
+  if (breaksAtNodeId) {
+    out.push({
+      id: 'breaks-at',
+      kind: 'bottleneck',
+      severity: 'warning',
+      text: `First to break: ${labelOf(breaksAtNodeId)} at ${ceiling(breaksAtRps)}${breaksAtDimension ? ` (${dimension(breaksAtDimension)})` : ''}`,
+      nodeId: breaksAtNodeId,
+      pointer: '/ceilings/breaksAtRps',
+    });
+  }
+  for (const check of valid.verdict.checks) out.push(checkMessage(check, labelOf));
+  findings.forEach((finding, i) =>
+    out.push({
+      id: `finding-${i}`,
+      kind: finding.severity === 'error' ? 'error' : 'info',
+      severity: finding.severity === 'warn' ? 'warning' : finding.severity,
+      text: `${finding.item}: ${findingText(finding)}`,
+      nodeId: finding.nodeIds[0],
+      thisEdit: true,
+    }),
+  );
+  if (valid.assumptionsApplied.length > 0) {
+    out.push({
+      id: 'assumptions',
+      kind: 'info',
+      severity: 'info',
+      text: `The engine assumed ${valid.assumptionsApplied.length} value${valid.assumptionsApplied.length === 1 ? '' : 's'} the design leaves open: ${valid.assumptionsApplied.map((a) => a.key).join(', ')}`,
+    });
+  }
+  return out;
+}

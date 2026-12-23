@@ -1,0 +1,19 @@
+{
+  "recordings": [
+    {
+      "recordingId": "rec_recordingreview2",
+      "kind": "review",
+      "label": "Checkout review",
+      "release": {
+        "imageId": "dev",
+        "bundleDigests": {
+          "catalog": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "promptVersion": "stub"
+      },
+      "visibility": "judge",
+      "publishedAt": "2026-12-23T10:00:00.000Z",
+      "createdAt": "2026-12-23T10:00:00.000Z"
+    }
+  ]
+}

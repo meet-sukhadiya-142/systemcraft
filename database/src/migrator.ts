@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
+import { roleOption } from './client.js';
 
 // PLT-04: Drizzle's migrator, wrapped with an advisory lock (two migrators never race) and a drift check
 // (an applied migration whose committed file changed or disappeared is never re-applied: refuse instead).
@@ -84,9 +85,20 @@ export class MigrationDriftError extends Error {
   }
 }
 
-/** Applies pending migrations under a session advisory lock. Returns the tags it applied. */
-export async function runMigrations(url: string, folder: string): Promise<string[]> {
-  const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000 });
+/**
+ * Applies pending migrations under a session advisory lock. Returns the tags it applied. `role` runs them as
+ * that role, so it owns what they create (tests mirror the VM, where the app role owns its tables).
+ */
+export async function runMigrations(
+  url: string,
+  folder: string,
+  options: { role?: string } = {},
+): Promise<string[]> {
+  const client = new pg.Client({
+    connectionString: url,
+    connectionTimeoutMillis: 10_000,
+    options: roleOption(options.role),
+  });
   await client.connect();
   try {
     await client.query('SELECT pg_advisory_lock(hashtext($1))', [LOCK_KEY]);

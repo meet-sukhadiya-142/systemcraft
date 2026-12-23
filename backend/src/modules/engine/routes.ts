@@ -1,5 +1,6 @@
 import {
   AppError,
+  type ArchitectureDoc,
   derivationResponseSchema,
   engineRunRequestSchema,
   engineRunResponseSchema,
@@ -10,8 +11,8 @@ import { schema } from '@systemcraft/db';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { authOf, type ModuleContext, requireDb } from '#core/http/context.js';
-import { requireProject } from '#modules/identity/index.js';
+import { ctxOf, type ModuleContext, type RequestContext } from '#core/http/context.js';
+import { requireProject, tenantDb } from '#modules/identity/index.js';
 import type { RunService } from './service.js';
 
 const { graphVersions } = schema;
@@ -28,13 +29,14 @@ export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: Run
     '/api/engine/runs',
     { schema: { tags, body: engineRunRequestSchema, response: { 200: engineRunResponseSchema } } },
     async (request) => {
-      const db = requireDb(ctx);
+      const c = ctxOf(request);
+      const tenant = tenantDb(ctx, c);
       const body = request.body;
       // Running stores a canonical run in the project, so it needs edit access.
-      await requireProject(db, body.projectId, authOf(request).userId, 'write');
-      let doc = body.doc;
-      if (body.versionId) {
-        const [version] = await db
+      const doc = await tenant(async (tx) => {
+        await requireProject(tx, c, body.projectId, 'write');
+        if (!body.versionId) return body.doc!;
+        const [version] = await tx
           .select({ doc: graphVersions.doc })
           .from(graphVersions)
           .where(
@@ -44,10 +46,10 @@ export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: Run
           throw new AppError('E_NOT_FOUND', 'No such version.', {
             details: [{ field: '/versionId' }],
           });
-        doc = version.doc as typeof doc;
-      }
-      const input = { doc: doc!, ...(body.scenario ? { scenario: body.scenario } : {}) };
-      const outcome = await runs.run(db, body.projectId, input);
+        return version.doc as ArchitectureDoc;
+      });
+      const input = { doc, ...(body.scenario ? { scenario: body.scenario } : {}) };
+      const outcome = await runs.run(tenant, body.projectId, input);
       if (outcome.kind === 'invalid') {
         throw new AppError('E_GRAPH_INVALID', 'The graph has validation errors.', {
           details: outcome.issues,
@@ -66,14 +68,28 @@ export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: Run
 
   const runParams = z.strictObject({ runId: idSchema('run') });
 
+  /** A run of a project in the active workspace that the caller can read; anything else is 404. */
+  const readableRun = (c: RequestContext, runId: string) =>
+    tenantDb(
+      ctx,
+      c,
+    )(async (tx) => {
+      const run = await runs.get(tx, runId);
+      await requireProject(tx, c, run.projectId, 'read').catch((error: unknown) => {
+        throw error instanceof AppError && error.code === 'E_NOT_FOUND'
+          ? new AppError('E_NOT_FOUND', 'No such run.')
+          : error;
+      });
+      return run;
+    });
+
   app.get(
     '/api/engine/runs/:runId',
     { schema: { tags, params: runParams, response: { 200: storedRunSchema } } },
     async (request) => {
-      const { runId, input, result, durationMs } = await runs.get(
-        requireDb(ctx),
+      const { runId, input, result, durationMs } = await readableRun(
+        ctxOf(request),
         request.params.runId,
-        authOf(request).userId,
       );
       return { runId, input, result, durationMs };
     },
@@ -90,11 +106,7 @@ export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: Run
       },
     },
     async (request) => {
-      const { result } = await runs.get(
-        requireDb(ctx),
-        request.params.runId,
-        authOf(request).userId,
-      );
+      const { result } = await readableRun(ctxOf(request), request.params.runId);
       const pointer = request.query.pointer;
       const derivation = Object.hasOwn(result.derivations, pointer)
         ? result.derivations[pointer]

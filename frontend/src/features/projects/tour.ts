@@ -16,14 +16,14 @@ export const HOME_TOUR: TourStep[] = [
     body: 'The checkout API sample is a complete reference design. Your copy is yours to change.',
   },
   {
-    target: 'mine-projects',
-    title: 'Your projects',
-    body: 'Everything you own, most recently edited first. Open one to carry on where you left off.',
+    target: 'workspace-projects',
+    title: 'Your workspace',
+    body: 'Every project here belongs to this workspace, so everyone in it can open it. Most recently edited first.',
   },
   {
-    target: 'shared-projects',
-    title: 'Shared with you',
-    body: 'Projects teammates share with you appear here, marked "Can edit" or "View only".',
+    target: 'workspace-switcher',
+    title: 'Workspaces',
+    body: 'Switch between your workspaces, create a new one, or invite teammates from its settings.',
   },
   {
     target: 'user-menu',

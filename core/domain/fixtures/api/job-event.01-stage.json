@@ -1,0 +1,10 @@
+{
+  "type": "stage",
+  "seq": 1,
+  "data": {
+    "stage": "load",
+    "label": "Loading the design",
+    "index": 1,
+    "total": 3
+  }
+}

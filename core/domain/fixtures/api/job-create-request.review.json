@@ -1,0 +1,9 @@
+{
+  "kind": "review",
+  "projectId": "prj_checkoutapi23456",
+  "versionId": "ver_versionone234567",
+  "idempotencyKey": "c0d2c6d4-review-1",
+  "input": {
+    "kind": "review"
+  }
+}

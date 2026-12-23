@@ -2,6 +2,7 @@ import pg from 'pg';
 
 export * from './client.js';
 export * from './migrator.js';
+export * from './tenant.js';
 export * as schema from './schema/index.js';
 
 export const VERSION = '0.0.0';

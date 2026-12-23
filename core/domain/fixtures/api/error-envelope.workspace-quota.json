@@ -1,0 +1,11 @@
+{
+  "code": "E_WORKSPACE_QUOTA",
+  "message": "This workspace has used its AI budget.",
+  "details": [
+    {
+      "quotaMicroUsd": 2000000
+    }
+  ],
+  "nodeId": null,
+  "edgeId": null
+}

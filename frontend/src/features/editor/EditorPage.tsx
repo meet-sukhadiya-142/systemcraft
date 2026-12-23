@@ -6,19 +6,27 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
+  PreviewAlerts,
   ResultsDock,
+  RunInspector,
   VerdictBar,
+  checkPreviewDigests,
   initPreview,
+  preloadResultsPanels,
   requestPreview,
   resetPreview,
+  setPreviewPolicy,
+  useInspectorDeepLink,
   usePreview,
 } from '@/features/results';
-import type { ProjectRole } from '@systemcraft/domain';
+import { SwitchWorkspaceOffer, workspaceOfMissing } from '@/features/identity';
+import type { Role } from '@systemcraft/domain';
 import {
   fetchVersion,
   keys,
   useCatalog,
   useMe,
+  useMeta,
   useProject,
   usePreviewBundle,
 } from '@/shared/api/queries';
@@ -73,9 +81,22 @@ export function EditorPage() {
   });
   const index = useMemo(() => (catalog.data ? indexCatalog(catalog.data) : null), [catalog.data]);
 
+  useEffect(() => preloadResultsPanels(), []);
+
+  // RES-01: the worker gets the unchanged preview bundle once per digest, checked against /api/meta.
+  const meta = useMeta();
   useEffect(() => {
-    if (bundle.data) initPreview(bundle.data.digest, bundle.data.bundles);
+    if (bundle.data) void initPreview(bundle.data);
   }, [bundle.data]);
+  useEffect(() => {
+    if (meta.data) checkPreviewDigests(meta.data.digests);
+  }, [meta.data]);
+
+  // RES-FR-04: a requirement or trait change refreshes G4 and G5 only; the engine result stays.
+  const requirement = project.data?.requirement ?? null;
+  useEffect(() => {
+    void setPreviewPolicy({ requirement, traits: requirement?.traits ?? [] });
+  }, [requirement]);
 
   useEffect(() => {
     if (loadedFor === projectId) return;
@@ -147,6 +168,31 @@ export function EditorPage() {
   const failed = blockingError(project, catalog, version, bundle);
   if (failed) {
     const missing = 'status' in failed && failed.status === 404;
+    // IAM-FR-17: a link to a project of another of the user's workspaces offers to switch.
+    const elsewhere = workspaceOfMissing(failed);
+    if (elsewhere) {
+      return (
+        <EmptyState
+          icon={<FileWarning className="h-6 w-6" />}
+          title="This project is in another workspace"
+          className="h-full"
+          action={
+            <div className="flex gap-2">
+              <SwitchWorkspaceOffer
+                workspaceId={elsewhere.workspaceId}
+                workspaceName={elsewhere.workspaceName}
+                onSwitched={() => void project.refetch()}
+              />
+              <Button asChild variant="secondary">
+                <Link to="/">All projects</Link>
+              </Button>
+            </div>
+          }
+        >
+          It belongs to {elsewhere.workspaceName}, where you are also a member.
+        </EmptyState>
+      );
+    }
     return (
       <EmptyState
         icon={missing ? <FileWarning className="h-6 w-6" /> : <ServerCrash className="h-6 w-6" />}
@@ -208,15 +254,7 @@ export function EditorPage() {
   );
 }
 
-function Workspace({
-  projectId,
-  name,
-  role,
-}: {
-  projectId: string;
-  name: string;
-  role: ProjectRole;
-}) {
+function Workspace({ projectId, name, role }: { projectId: string; name: string; role: Role }) {
   const readOnly = role === 'viewer';
   const leaving = useAutosave();
   const narrow = useNarrow();
@@ -225,6 +263,7 @@ function Workspace({
   const result = usePreview((s) => s.result);
   const status = usePreview((s) => s.status);
   const nodes = useEditor((s) => s.doc.nodes);
+  useInspectorDeepLink();
   const select = useEditor((s) => s.select);
   const hasSelection = useEditor((s) => s.selection.nodes.length + s.selection.edges.length > 0);
 
@@ -296,6 +335,7 @@ function Workspace({
           </div>
         }
       />
+      <PreviewAlerts />
       <div className="relative flex min-h-0 flex-1">
         {view.paletteOpen && !readOnly && (
           <div
@@ -326,7 +366,6 @@ function Workspace({
         )}
       </div>
       <ResultsDock
-        result={result}
         regime={view.regime}
         open={view.dockOpen}
         onOpenChange={(dockOpen) => view.set({ dockOpen })}
@@ -344,6 +383,7 @@ function Workspace({
       <CommandPalette name={name} />
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
+      <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />
       {leaving && (
         <div

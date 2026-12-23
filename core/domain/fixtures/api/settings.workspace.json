@@ -1,0 +1,84 @@
+{
+  "values": {
+    "auth.signup": "invite_or_code",
+    "auth.sessionHours": 12,
+    "auth.passwordMinLength": 10,
+    "limits.apiPerUserPerMin": 300,
+    "limits.aiJobsPerUserPer10Min": 10,
+    "limits.aiJobsPerWorkspacePer10Min": 30,
+    "jobs.draft.maxDurationSec": 60,
+    "jobs.architect.maxDurationSec": 60,
+    "jobs.review.maxDurationSec": 45,
+    "jobs.advise.maxDurationSec": 30,
+    "jobs.report.maxDurationSec": 30,
+    "jobs.alternatives.maxDurationSec": 10,
+    "workspace.defaultInviteRole": "viewer"
+  },
+  "source": {
+    "auth.signup": "code",
+    "auth.sessionHours": "code",
+    "auth.passwordMinLength": "code",
+    "limits.apiPerUserPerMin": "env",
+    "limits.aiJobsPerUserPer10Min": "code",
+    "limits.aiJobsPerWorkspacePer10Min": "code",
+    "jobs.draft.maxDurationSec": "code",
+    "jobs.architect.maxDurationSec": "code",
+    "jobs.review.maxDurationSec": "code",
+    "jobs.advise.maxDurationSec": "code",
+    "jobs.report.maxDurationSec": "code",
+    "jobs.alternatives.maxDurationSec": "code",
+    "workspace.defaultInviteRole": "workspace"
+  },
+  "bounds": {
+    "auth.signup": {
+      "allowed": ["invite_or_code", "invite_only"]
+    },
+    "auth.sessionHours": {
+      "min": 1,
+      "max": 24
+    },
+    "auth.passwordMinLength": {
+      "min": 10,
+      "max": 64
+    },
+    "limits.apiPerUserPerMin": {
+      "min": 60,
+      "max": 1200
+    },
+    "limits.aiJobsPerUserPer10Min": {
+      "min": 1,
+      "max": 30
+    },
+    "limits.aiJobsPerWorkspacePer10Min": {
+      "min": 1,
+      "max": 300
+    },
+    "jobs.draft.maxDurationSec": {
+      "min": 10,
+      "max": 300
+    },
+    "jobs.architect.maxDurationSec": {
+      "min": 10,
+      "max": 300
+    },
+    "jobs.review.maxDurationSec": {
+      "min": 10,
+      "max": 300
+    },
+    "jobs.advise.maxDurationSec": {
+      "min": 10,
+      "max": 300
+    },
+    "jobs.report.maxDurationSec": {
+      "min": 10,
+      "max": 300
+    },
+    "jobs.alternatives.maxDurationSec": {
+      "min": 10,
+      "max": 300
+    },
+    "workspace.defaultInviteRole": {
+      "allowed": ["editor", "viewer"]
+    }
+  }
+}

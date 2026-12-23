@@ -1,9 +1,10 @@
 import { ChevronLeft, Command, History, Keyboard, Redo2, Undo2 } from 'lucide-react';
-import { type ProjectRole, codePointLength, sanitiseLabel } from '@systemcraft/domain';
+import { type Role, codePointLength, sanitiseLabel } from '@systemcraft/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { useStore } from 'zustand';
+import { JobsButton } from '@/features/jobs';
 import { useRenameProject } from '@/shared/api/queries';
 import { Button, EnvBadge, Kbd, Logo, Tooltip, UserMenu, cn } from '@/shared/ui';
 import { redo, undo, useEditor } from '../model/store';
@@ -31,9 +32,11 @@ export function EditorHeader({
 }: {
   projectId: string;
   name: string;
-  role: ProjectRole;
+  role: Role;
 }) {
   const readOnly = role === 'viewer';
+  // Replays run against the saved head, which autosave keeps current.
+  const headVersionId = useEditor((s) => s.headVersionId);
   const canUndo = useStore(useEditor.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditor.temporal, (s) => s.futureStates.length > 0);
   const setView = useView((s) => s.set);
@@ -161,6 +164,7 @@ export function EditorHeader({
           <EnvBadge />
         </span>
         <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+        <JobsButton projectId={projectId} versionId={headVersionId} readOnly={readOnly} />
         <ShareButton projectId={projectId} name={name} role={role} />
         <UserMenu tour="editor" beforeSignOut={saveBeforeSignOut} />
       </div>

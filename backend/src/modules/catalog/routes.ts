@@ -12,7 +12,7 @@ import { catalogResponse } from '@systemcraft/catalog';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import type { VerifiedBundles } from '#core/config/bundles.js';
+import { previewBundleBody, type VerifiedBundles } from '#core/config/bundles.js';
 import type { ModuleContext } from '#core/http/context.js';
 import { REFERENCE_FORMULAS } from './formulas.js';
 
@@ -73,12 +73,7 @@ export const catalogRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = asyn
   { ctx },
 ) => {
   const { pricing } = ctx.bundles.catalog.bundles;
-  const previewBody = {
-    version: `pb-${ctx.bundles.previewDigest.slice(0, 12)}`,
-    digest: ctx.bundles.previewDigest,
-    bundles: ctx.bundles.catalog.bundles,
-    knowledge: {},
-  };
+  const previewBody = previewBundleBody(ctx.bundles);
   const { catalogBody, capacityBody, latencyBody, referenceBody, digests } = catalogBodies(
     ctx.bundles,
   );

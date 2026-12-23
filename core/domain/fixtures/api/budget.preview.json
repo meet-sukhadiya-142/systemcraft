@@ -1,0 +1,36 @@
+{
+  "limitMicroUsd": 10000000,
+  "spentMicroUsd": 0,
+  "reservedMicroUsd": 0,
+  "unknownUsageCalls": 0,
+  "demoReserveMicroUsd": 1500000,
+  "thresholds": {
+    "warn": 0.6,
+    "nonDemoBlock": 0.85
+  },
+  "state": "ok",
+  "openingMicroUsd": null,
+  "ratesConfirmed": false,
+  "boundExceeded": false,
+  "gatewayKeySpendMicroUsd": null,
+  "byModel": [
+    {
+      "model": "fixture",
+      "calls": 1,
+      "costMicroUsd": 0
+    }
+  ],
+  "byKind": [
+    {
+      "kind": "review",
+      "calls": 1,
+      "costMicroUsd": 0
+    }
+  ],
+  "workspace": {
+    "workspaceId": "wsp_adaworkspace234a",
+    "spentMicroUsd": 0,
+    "reservedMicroUsd": 0,
+    "quotaMicroUsd": null
+  }
+}

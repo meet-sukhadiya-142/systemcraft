@@ -15,7 +15,7 @@ import {
 import { LayoutGrid, Maximize, MousePointerClick, Route, ZoomIn, ZoomOut } from 'lucide-react';
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { HEALTH, usePreview } from '@/features/results';
+import { CanvasLegend, HEALTH, markPreviewPaint, usePreview } from '@/features/results';
 import { Button, Kbd, Tooltip, cn } from '@/shared/ui';
 import { addVariant } from '../model/actions';
 import { checkEdge } from '../model/catalog';
@@ -24,7 +24,7 @@ import { useEditor } from '../model/store';
 import { useView } from '../model/view';
 import { deriveCanvas } from './derive';
 import { settledPositions } from './moves';
-import { FlowEdge } from './FlowEdge';
+import { FlowEdge, edgeColour } from './FlowEdge';
 import { tidyLayout } from './layout';
 import { ServiceNode } from './ServiceNode';
 import { type FlowEdgeType, NODE_WIDTH, type ServiceNodeType } from './types';
@@ -47,6 +47,10 @@ export function Canvas() {
   const selection = useEditor((s) => s.selection);
   const readOnly = useEditor((s) => s.readOnly);
   const result = usePreview((s) => s.result);
+  const shown = usePreview((s) => s.lastValid);
+  const previous = usePreview((s) => s.previousValid);
+  const stale = usePreview((s) => s.stale);
+  const seq = usePreview((s) => s.seq);
   const regime = useView((s) => s.regime);
   const highlightedPath = useView((s) => s.highlightedPath);
   const setView = useView((s) => s.set);
@@ -79,9 +83,12 @@ export function Canvas() {
   }, [flow]);
 
   const derived = useMemo(
-    () => deriveCanvas(doc, index, result, regime, highlightedPath),
-    [doc, index, result, regime, highlightedPath],
+    () => deriveCanvas(doc, index, { result, shown, previous, stale }, regime, highlightedPath),
+    [doc, index, result, shown, previous, stale, regime, highlightedPath],
   );
+
+  // RES-NFR-01: the React commit that drew this reply, measured from its submit mark.
+  useEffect(() => markPreviewPaint(seq), [seq]);
 
   const nodes = useMemo<ServiceNodeType[]>(
     () =>
@@ -102,13 +109,7 @@ export function Canvas() {
     return doc.edges.map((spec) => {
       const data = derived.edges.get(spec.id)!;
       const selected = selection.edges.includes(spec.id);
-      const color = data.problem
-        ? 'var(--critical)'
-        : selected
-          ? 'var(--accent)'
-          : data.onPath
-            ? 'var(--warning)'
-            : 'var(--line-strong)';
+      const color = edgeColour(data, selected);
       return {
         id: spec.id,
         source: spec.source,
@@ -117,7 +118,13 @@ export function Canvas() {
         data,
         selected,
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
-        ariaLabel: `${spec.mode === 'sync' ? 'Sync' : 'Async'} connection from ${names.get(spec.source) ?? spec.source} to ${names.get(spec.target) ?? spec.target}`,
+        ariaLabel: [
+          `${spec.mode === 'sync' ? 'Sync' : 'Async'} connection from ${names.get(spec.source) ?? spec.source} to ${names.get(spec.target) ?? spec.target}`,
+          data.label?.short,
+          data.critical ? 'on the critical path' : data.miss ? 'on the cache-miss path' : null,
+        ]
+          .filter(Boolean)
+          .join(', '),
       };
     });
   }, [doc.nodes, doc.edges, derived, selection.edges]);
@@ -210,9 +217,7 @@ export function Canvas() {
     [flow, index],
   );
 
-  const criticalPathId = result?.valid
-    ? (result.regimes[regime] ?? result.regimes.baseline).latency.criticalPathId
-    : null;
+  const criticalPathId = derived.overlays.critical?.witness.pathId ?? null;
 
   return (
     <div
@@ -274,7 +279,16 @@ export function Canvas() {
             ariaLabel="Mini map"
           />
         )}
-        <Panel position="bottom-left" className="!m-3">
+        {/* The legend sits above the toolbar, in the space the fitted view keeps clear of nodes. */}
+        <Panel position="bottom-left" className="!m-3 flex flex-col items-start gap-2">
+          {shown && (
+            <CanvasLegend
+              critical={Boolean(derived.overlays.critical)}
+              miss={Boolean(derived.overlays.miss)}
+              stale={stale}
+              defaultOpen={roomy}
+            />
+          )}
           <div className="flex items-center gap-0.5 rounded-xl border border-line bg-surface/95 p-1 shadow-panel backdrop-blur">
             <ToolButton label="Zoom in" onClick={() => void flow.zoomIn({ duration: 150 })}>
               <ZoomIn className="h-4 w-4" />

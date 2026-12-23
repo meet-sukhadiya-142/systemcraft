@@ -3,6 +3,8 @@ import type { AppRoute } from '@/shared/route';
 import { SignInPage } from './SignInPage';
 import { SignUpPage } from './SignUpPage';
 
+export { SignUpPage };
+
 /** Old bookmarks of the access-code screen land on sign-in. */
 function LegacyLogin() {
   const location = useLocation();

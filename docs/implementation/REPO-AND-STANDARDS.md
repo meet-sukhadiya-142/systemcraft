@@ -242,9 +242,14 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | `TEST_DATABASE_URL` | optional (a server where the test role may `CREATE DATABASE`) | — | — | Tests create and drop one database per test file; CI points it at its `postgres:16` service |
 | `SHUTDOWN_GRACE_MS` | `10000` | `10000` | `10000` | 1,000–30,000. In-flight drain time on `SIGTERM`; Compose `stop_grace_period` stays ≥ this + 5 s |
 | `COMPUTE_THREADS` | optional | optional | optional | 2–64. Piscina worker threads; default from the CPU count |
-| `RATE_LIMIT_LOGIN_FAILURES`, `RATE_LIMIT_AI_JOBS`, `RATE_LIMIT_API_PER_MIN` | `5`, `10`, `300` | same | same | 1–50, 1–30, 60–1,200 (UR-3) |
+| `RATE_LIMIT_LOGIN_FAILURES`, `RATE_LIMIT_AI_JOBS`, `RATE_LIMIT_API_PER_MIN` | `5`, `10`, `300` | same | same | 1–50, 1–30, 60–1,200 (UR-3). `RATE_LIMIT_AI_JOBS` and `RATE_LIMIT_API_PER_MIN` are the environment defaults of the settings `limits.aiJobsPerUserPer10Min` and `limits.apiPerUserPerMin` ([07 Settings](./modules/07-settings-and-administration.md#build-status)) |
+| `JOBS_LLM_CONCURRENCY`, `JOBS_ALT_CONCURRENCY` | `2`, `4` | same | same | 1–8, 1–16. Worker concurrency of the queues `jobs.llm` and `jobs.alt` per process ([08 Jobs §1.5](./modules/08-jobs-events-and-tracing.md#15-configuration)) |
+| `JOBS_DISPATCH_INTERVAL_MS`, `JOBS_SWEEP_INTERVAL_MS`, `JOBS_REDISPATCH_AFTER_SEC` | `2000`, `10000`, `60` | same | same | 500–10,000, 2,000–60,000, 10–300. Outbox dispatcher period, sweeper period, and the age after which a dispatched but unclaimed job is re-sent |
+| `JOBS_LEASE_RENEW_SEC`, `JOBS_DEADLINE_MARGIN_SEC` | `20`, `5` | same | same | 5–30, 1–15. Lease renewal period (the lease is 60 s) and how early pipelines stop before an attempt deadline |
+| `TRACE_FLUSH_MS`, `TRACE_FLUSH_MAX_SPANS` | `1000`, `100` | same | same | 100–5,000, 10–1,000. Batch flush of buffered engine, gate, candidate and render spans |
+| `PROMPT_RETENTION_DAYS` | `7` | `7` | `7` | 1–30. Redacted prompt records expire after this; the sweeper purges them daily |
 | `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | The team code that sign-up asks for on `preview` and `crest` (sign-up is open on `local`); rotated before the demo (A§12.1) |
-| `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | Judge scope, T1 only; validated but unused until judges get their own path (IAM-02) |
+| `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | T1 only: `POST /api/session` with it opens the shared Judges guest session in the `demo` workspace (06 IAM-FR-13) |
 | `SESSION_SECRET` | `<openssl rand -base64 32>` | same command, new value | same command, new value | 32 bytes, base64 |
 | `LLM_TRANSPORT` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key | `fixture` | `direct` | Startup rules below (A§4.7) |
 | `LLM_PRESET` | `openai` with your own key | — | `crest` (the default) | `crest` or `openai`: the provider's non-secret defaults (token parameter, model routes, and the origin for `openai`); explicit `LLM_*` values override them ([AI gateway §2.3](./modules/09-ai-gateway-and-providers.md#provider-configuration)) |

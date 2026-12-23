@@ -1,0 +1,42 @@
+{
+  "user": {
+    "userId": "usr_adalovelace2345a",
+    "email": "ada@example.com",
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "createdAt": "2026-12-23T10:00:00.000Z"
+  },
+  "session": {
+    "kind": "user",
+    "expiresAt": "2026-12-23T22:00:00.000Z"
+  },
+  "onboarding": {
+    "tours": {
+      "home": "completed",
+      "editor": "not_started"
+    }
+  },
+  "activeWorkspace": {
+    "workspaceId": "wsp_adaworkspace234a",
+    "name": "Ada's workspace",
+    "kind": "standard",
+    "createdAt": "2026-12-23T10:00:00.000Z",
+    "role": "owner"
+  },
+  "workspaces": [
+    {
+      "workspaceId": "wsp_adaworkspace234a",
+      "name": "Ada's workspace",
+      "kind": "standard",
+      "createdAt": "2026-12-23T10:00:00.000Z",
+      "role": "owner"
+    },
+    {
+      "workspaceId": "wsp_platformteam2345",
+      "name": "Platform team",
+      "kind": "standard",
+      "createdAt": "2026-12-23T10:00:00.000Z",
+      "role": "editor"
+    }
+  ]
+}

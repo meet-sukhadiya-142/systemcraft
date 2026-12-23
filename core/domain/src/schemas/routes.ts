@@ -23,7 +23,8 @@ import {
   versionStateSchema,
 } from './engine.js';
 import { architectureDocSchema, inputOriginsSchema, scenarioSpecSchema } from './graph.js';
-import { personSchema, projectRoleSchema } from './identity.js';
+import { confirmedRequirementSchema, coverageReportSchema } from './ai.js';
+import { personSchema, roleSchema } from './identity.js';
 
 // CONTRACTS §5.3–§5.6 route shapes owned by modules 02 (catalog), 03 (engine runs) and 04 (projects).
 
@@ -123,18 +124,16 @@ export type SampleId = z.infer<typeof sampleIdSchema>;
 /** A project name: trimmed and sanitised; empty is E_VALIDATION, over 60 code points E_TEXT_LIMIT. */
 export const projectNameSchema = labelSchema.pipe(z.string().min(1, 'Name is required'));
 
-export const accessScopeSchema = z.enum(['team', 'judge']);
-
-/** `role` is the caller's role in the project; `owner` is who created it. */
+/** `role` is the caller's role in the project's workspace; `createdBy` is who created the project. */
 export const projectSummarySchema = z
   .strictObject({
     projectId: idSchema('prj'),
     name: z.string(),
-    accessScope: accessScopeSchema,
+    workspaceId: idSchema('wsp'),
     headVersionId: idSchema('ver').nullable(),
     updatedAt: z.iso.datetime(),
-    role: projectRoleSchema,
-    owner: personSchema,
+    role: roleSchema,
+    createdBy: personSchema.nullable(),
   })
   .meta({ id: 'ProjectSummary' });
 export type ProjectSummary = z.infer<typeof projectSummarySchema>;
@@ -149,7 +148,7 @@ export const createProjectResponseSchema = z
     project: z.strictObject({
       projectId: idSchema('prj'),
       name: z.string(),
-      accessScope: accessScopeSchema,
+      workspaceId: idSchema('wsp'),
       headVersionId: idSchema('ver'),
       createdAt: z.iso.datetime(),
     }),
@@ -158,9 +157,8 @@ export const createProjectResponseSchema = z
   .meta({ id: 'CreateProjectResponse' });
 export type CreateProjectResponse = z.infer<typeof createProjectResponseSchema>;
 
+/** The projects of the session's active workspace, most recently edited first. */
 export const listProjectsQuerySchema = z.strictObject({
-  /** `mine`: projects the caller owns; `shared`: projects others shared with the caller. */
-  scope: z.enum(['mine', 'shared']).default('mine'),
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
@@ -193,8 +191,10 @@ export const projectDetailSchema = z
         createdAt: z.iso.datetime(),
       })
       .nullable(),
-    requirement: z.unknown().nullable(),
-    coverage: z.unknown().nullable(),
+    /** The confirmed requirement at the project's revision pointer (GD-22). */
+    requirement: confirmedRequirementSchema.nullable(),
+    /** G4 for the head's run; null until module 10 provides the coverage check. */
+    coverage: coverageReportSchema.nullable(),
   })
   .meta({ id: 'ProjectDetail' });
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;

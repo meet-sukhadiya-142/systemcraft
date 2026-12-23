@@ -1,0 +1,382 @@
+import { schema, withTenant } from '@systemcraft/db';
+import {
+  advisorMessageSchema,
+  AppError,
+  type ArchitectureDoc,
+  type Bundles,
+  type ComputedFinding,
+  type EngineInput,
+  type EnginePort,
+  type Finding,
+  hashCanonical,
+  jobEventData,
+  type KnowledgePort,
+  type OptimizerPort,
+  type PipelineDeps,
+  type PipelineStore,
+  type ScenarioPort,
+  type SpanFactory,
+} from '@systemcraft/domain';
+import { and, eq } from 'drizzle-orm';
+import { newId } from '#core/ids.js';
+import type { RunService } from '#modules/engine/index.js';
+import type { TenantDb } from '#modules/identity/index.js';
+import { createCheckpointStore } from './checkpoint.js';
+import { createJobLlm, type JobLlmDeps } from './llm-port.js';
+import type { Own } from './types.js';
+import { SYNC_SPAN_KINDS, type SpanWriter } from './tracing/span.js';
+
+const {
+  advisorMessages,
+  advisorThreads,
+  candidateEvals,
+  engineRuns,
+  findings,
+  jobs,
+  proposals,
+  reports,
+} = schema;
+
+// Module 08 §2.3 "PipelineDeps adapter" (CONTRACTS §8, findings N3 and 13): the ports are built per job and
+// every write they make is fenced to the attempt that owns it. The optimiser, scenario and knowledge ports
+// belong to modules 12 and 10; until those exist they refuse with E_UNAVAILABLE, and no job kind that needs
+// them is accepted (submit.ts).
+
+export interface JobFacts {
+  jobId: string;
+  projectId: string;
+  workspaceId: string;
+  kind: string;
+  attempt: number;
+  traceId: string;
+  tags: readonly string[];
+  versionId: string | null;
+  requirementRev: number | null;
+  basisId: string | null;
+  clientRev: number | null;
+  baseVersionId: string | null;
+  baselineRunId: string | null;
+  destinationHeadId: string | null;
+  proposalId: string | null;
+}
+
+export interface DepsServices extends Omit<JobLlmDeps, 'own' | 'job' | 'signal'> {
+  runs: RunService;
+  bundles: Bundles;
+  spans: SpanWriter;
+}
+
+const unavailable = (what: string): never => {
+  throw new AppError('E_UNAVAILABLE', `${what} is not available in this release yet.`);
+};
+
+const optimizerUnavailable: OptimizerPort = {
+  sizeAll: async () => unavailable('Sizing (module 12)'),
+  applyMove: () => ({ code: 'E_UNAVAILABLE', message: 'Moves (module 12) are not available yet.' }),
+  declareScope: async () => unavailable('Search scopes (module 12)'),
+  search: () => unavailable('The search (module 12)'),
+};
+
+const scenariosUnavailable: ScenarioPort = {
+  run: async () => unavailable('Scenarios (module 12)'),
+  get: async () => unavailable('Scenarios (module 12)'),
+};
+
+const knowledgeUnavailable: KnowledgePort = {
+  k: null,
+  retrieve: () => unavailable('Knowledge retrieval (module 10)'),
+  conceptCatalog: () => [],
+  evaluatePredicate: () => unavailable('Policy predicates (module 10)'),
+};
+
+export function buildDeps(
+  services: DepsServices,
+  job: JobFacts,
+  own: Own,
+  signal: AbortSignal,
+  isStale: () => boolean,
+): PipelineDeps {
+  const { db, runs, spans } = services;
+  const ownedTx: TenantDb = (fn) => own((o) => fn(o.tx));
+  const read: TenantDb = (fn) => withTenant(db, job.workspaceId, fn);
+
+  const span: SpanFactory = {
+    async start(kind, name, attrs = {}, parentId) {
+      const spanId = newId('spn');
+      const startedAt = new Date();
+      const row = {
+        id: spanId,
+        projectId: job.projectId,
+        traceId: job.traceId,
+        parentId: parentId ?? null,
+        jobId: job.jobId,
+        attempt: job.attempt,
+        kind,
+        name: name.slice(0, 120),
+        startedAt,
+        attrs,
+      };
+      if (SYNC_SPAN_KINDS.has(kind)) {
+        await own((o) => spans.insertOpen(o.tx, { ...row, status: 'open' }));
+        return {
+          spanId,
+          end: (status, endAttrs) =>
+            own((o) => spans.end(o.tx, spanId, status, { ...attrs, ...endAttrs })),
+        };
+      }
+      return {
+        spanId,
+        end: async (status, endAttrs) => {
+          // A stale attempt records nothing more, not even buffered evidence.
+          if (isStale()) return;
+          spans.buffer(job.workspaceId, {
+            ...row,
+            status,
+            endedAt: new Date(),
+            attrs: { ...attrs, ...endAttrs },
+          });
+        },
+      };
+    },
+  };
+
+  const engineSpan = (
+    name: string,
+    startedAt: Date,
+    status: 'ok' | 'error',
+    attrs: Record<string, string | number | boolean | null>,
+  ) => {
+    if (isStale()) return;
+    spans.buffer(job.workspaceId, {
+      id: newId('spn'),
+      projectId: job.projectId,
+      traceId: job.traceId,
+      parentId: null,
+      jobId: job.jobId,
+      attempt: job.attempt,
+      kind: 'engine',
+      name,
+      startedAt,
+      endedAt: new Date(),
+      status,
+      attrs,
+    });
+  };
+
+  const engine: EnginePort = {
+    async run(input: EngineInput) {
+      const startedAt = new Date();
+      const outcome = await runs.run(ownedTx, job.projectId, input);
+      if (outcome.kind === 'invalid') {
+        engineSpan('evaluate', startedAt, 'error', { issues: outcome.issues.length });
+        return { ok: false, issues: outcome.issues };
+      }
+      const { run, result } = outcome;
+      await own((o) =>
+        o.append('engine_run', {
+          runId: run.runId,
+          inputHash: result.inputHash,
+          resultHash: run.resultHash,
+          verdict: result.verdict.overall,
+          totalMicroUsd: result.cost.status === 'AVAILABLE' ? result.cost.totalMicroUsd : null,
+        }),
+      );
+      engineSpan('evaluate', startedAt, 'ok', { runId: run.runId, cached: outcome.cached });
+      return {
+        ok: true,
+        run: { runId: run.runId, inputHash: result.inputHash, resultHash: run.resultHash, result },
+      };
+    },
+    validate: async (doc: ArchitectureDoc) => runs.validate({ doc }),
+    async explain(runId, pointer) {
+      const stored = await this.getRun(runId);
+      const derivations = stored.result.derivations;
+      return Object.hasOwn(derivations, pointer) ? (derivations[pointer] ?? null) : null;
+    },
+    async getRun(runId) {
+      const run = await read((tx) => runs.get(tx, runId));
+      if (run.projectId !== job.projectId) throw new AppError('E_NOT_FOUND', 'No such run.');
+      return { runId: run.runId, input: run.input, result: run.result, durationMs: run.durationMs };
+    },
+  };
+
+  const candidateRow = jobEventData.candidate;
+
+  const store: PipelineStore = {
+    async saveCandidate(event) {
+      const parsed = candidateRow.safeParse(event);
+      if (!parsed.success) throw new AppError('E_INTERNAL', 'A candidate event failed validation.');
+      const c = parsed.data;
+      const text = (key: string) => {
+        const value = Object.hasOwn(c, key) ? c[key] : undefined;
+        return typeof value === 'string' ? value : null;
+      };
+      await own(async (o) => {
+        await o.tx
+          .insert(candidateEvals)
+          .values({
+            id: c.candidateId,
+            jobId: job.jobId,
+            source: c.source,
+            baseVersionId: job.baseVersionId,
+            baselineRunId: text('baselineRunId') ?? job.baselineRunId ?? '',
+            moves: Object.hasOwn(c, 'moves') ? (c.moves ?? []) : [],
+            sizingPatch: Object.hasOwn(c, 'sizingPatch') ? (c.sizingPatch ?? {}) : {},
+            inputHash: c.inputHash,
+            resultHash: text('resultHash'),
+            runId: text('runId'),
+            verdict: text('verdict'),
+            decision: c.decision,
+            reasonCode: c.reasonCode,
+            reason: Object.hasOwn(c, 'reason') ? (c.reason ?? null) : null,
+          })
+          .onConflictDoNothing();
+        await o.append('candidate', c);
+      });
+    },
+
+    async saveReport(report) {
+      const reportId = newId('rpt');
+      await own((o) =>
+        o.tx.insert(reports).values({
+          id: reportId,
+          projectId: job.projectId,
+          jobId: job.jobId,
+          kind: job.kind === 'advise' ? 'advisor' : 'decision',
+          question: typeof report.question === 'string' ? report.question : null,
+          report: { ...report, reportId },
+        }),
+      );
+      return reportId;
+    },
+
+    async saveAdvisorMessage(value) {
+      const message = advisorMessageSchema.omit({ messageId: true }).parse(value);
+      const messageId = newId('msg');
+      await own(async (o) => {
+        const [thread] = await o.tx
+          .select({ id: advisorThreads.id })
+          .from(advisorThreads)
+          .where(
+            and(
+              eq(advisorThreads.id, message.threadId),
+              eq(advisorThreads.projectId, job.projectId),
+            ),
+          );
+        if (!thread) throw new AppError('E_NOT_FOUND', 'No such advisor thread in this project.');
+        await o.tx.insert(advisorMessages).values({
+          id: messageId,
+          threadId: message.threadId,
+          versionId: message.versionId,
+          role: message.role,
+          content: { ...message, messageId },
+          jobId: job.jobId,
+        });
+      });
+      return messageId;
+    },
+
+    async saveFindings(computed: ComputedFinding[]) {
+      if (job.kind !== 'review') {
+        throw new AppError('E_INTERNAL', 'Only review jobs save reviewer findings.');
+      }
+      return own(async (o) => {
+        let appliedVersionId: string | null = null;
+        if (job.proposalId) {
+          const [p] = await o.tx
+            .select({ applied: proposals.appliedVersionId })
+            .from(proposals)
+            .where(eq(proposals.id, job.proposalId));
+          appliedVersionId = p?.applied ?? null;
+        }
+        const out: Finding[] = [];
+        for (const f of computed) {
+          const findingId = newId('fnd');
+          await o.tx.insert(findings).values({
+            id: findingId,
+            projectId: job.projectId,
+            versionId: job.proposalId ? null : job.versionId,
+            proposalId: job.proposalId,
+            jobId: job.jobId,
+            source: f.source,
+            item: f.item,
+            severity: f.severity,
+            nodeIds: f.nodeIds,
+            payload: f,
+            status: 'open',
+          });
+          out.push({
+            ...f,
+            findingId,
+            status: 'open',
+            target: job.proposalId
+              ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
+              : { kind: 'version', versionId: job.versionId ?? '' },
+          });
+        }
+        return out;
+      });
+    },
+
+    async saveProposal(record) {
+      const inputHash = runs.inputHash({ doc: record.proposedVersionDoc });
+      const proposalId = newId('prp');
+      await own(async (o) => {
+        const [check] = await o.tx
+          .select({ id: engineRuns.id })
+          .from(engineRuns)
+          .where(
+            and(
+              eq(engineRuns.id, record.checkRunId),
+              eq(engineRuns.projectId, job.projectId),
+              eq(engineRuns.inputHash, inputHash),
+            ),
+          );
+        if (!check) {
+          throw new AppError(
+            'E_INTERNAL',
+            "A proposal's check run must be a stored run of this project with the proposal's input hash.",
+          );
+        }
+        await o.tx.insert(proposals).values({
+          id: proposalId,
+          jobId: job.jobId,
+          projectId: job.projectId,
+          baseVersionId: record.baseVersionId,
+          baselineRunId: record.baselineRunId,
+          destinationHeadId: record.destinationHeadVersionId,
+          requirementRev: job.requirementRev,
+          basisId: record.basisId,
+          clientRev: job.clientRev,
+          doc: record.proposedVersionDoc,
+          docHash: hashCanonical(record.proposedVersionDoc),
+          inputHash,
+          diffSummary: record.diffSummary,
+          proposedRequirement: record.proposedRequirement ?? null,
+          checks: record.checks,
+          runId: record.checkRunId,
+          policy: record.policy,
+          // Module 10's policyDigest() replaces this canonical hash when it exists.
+          policyDigest: hashCanonical(record.policy),
+          inputOrigins: record.inputOrigins,
+          versionOrigin: record.versionOrigin,
+          state: 'checked',
+        });
+        await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));
+      });
+      return proposalId;
+    },
+  };
+
+  return {
+    llm: createJobLlm({ ...services, own, job, signal }),
+    engine,
+    optimizer: optimizerUnavailable,
+    scenarios: scenariosUnavailable,
+    knowledge: knowledgeUnavailable,
+    bundles: services.bundles,
+    store,
+    span,
+    checkpoint: createCheckpointStore(own, job.jobId),
+  };
+}

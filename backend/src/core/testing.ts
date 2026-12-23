@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { createDb, type DbHandle, runMigrations } from '@systemcraft/db';
+import { createDb, type DbHandle, runMigrations, type Tx, withSystem } from '@systemcraft/db';
 import { withTestDb } from '@systemcraft/db/testing';
 import type { Me } from '@systemcraft/domain';
 import type { ComputePool } from './compute/pool.js';
@@ -34,6 +34,7 @@ export async function testApp(
     ai?: AiStatus;
     compute?: ComputePool | null;
     logStream?: { write: (line: string) => void };
+    jobs?: Parameters<typeof buildApp>[0]['jobs'];
   } = {},
 ): Promise<{ app: FastifyInstance; lifecycle: Lifecycle }> {
   const lifecycle = createLifecycle({ graceMs: 1000, log: () => app.log });
@@ -47,6 +48,7 @@ export async function testApp(
     migrationsFolder: options.migrationsFolder,
     ai: options.ai,
     logStream: options.logStream,
+    jobs: options.jobs,
   });
   return { app, lifecycle };
 }
@@ -54,16 +56,24 @@ export async function testApp(
 /**
  * An app on a fresh, migrated test database (needs `testDatabaseUrl()`; wrap suites in
  * `describe.skipIf(!testDatabaseUrl())`). `close()` stops the app and drops the database.
+ *
+ * The database is owned by a non-superuser test role, and the migrations and the app run as that role, as
+ * the app role does on the VM: row-level security applies (module 06 IAM-06), so a route that forgets its
+ * tenant transaction fails here. Tests read rows through `asSystem`.
  */
 export async function dbTestApp(options: Parameters<typeof testApp>[0] = {}) {
-  const testDb = await withTestDb();
-  await runMigrations(testDb.url, paths.migrations);
-  const db = createDb(testDb.url, { max: 4 });
+  const testDb = await withTestDb(undefined, { appRole: true });
+  await runMigrations(testDb.url, paths.migrations, { role: testDb.role });
+  const db = createDb(testDb.url, { max: 6, role: testDb.role });
   const { app, lifecycle } = await testApp({ ...options, db });
   return {
     app,
     lifecycle,
     db,
+    url: testDb.url,
+    role: testDb.role,
+    /** Reads or writes test fixtures past row-level security (system mode). */
+    asSystem: <T>(fn: (tx: Tx) => Promise<T>) => withSystem(db.db, fn),
     close: async () => {
       await app.close();
       await db.close();
@@ -77,7 +87,14 @@ export const TEST_PASSWORD = 'correct-horse-battery';
 /** Creates an account and returns its cookie header and `Me`. The email is unique unless given. */
 export async function signUp(
   app: FastifyInstance,
-  account: Partial<{ firstName: string; lastName: string; email: string; password: string }> = {},
+  account: Partial<{
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+    invitationToken: string;
+    accessCode: string;
+  }> = {},
 ): Promise<{ cookie: string; me: Me; email: string }> {
   const email = account.email ?? `user-${randomBytes(4).toString('hex')}@example.com`;
   const response = await app.inject({

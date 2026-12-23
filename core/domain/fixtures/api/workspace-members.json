@@ -1,0 +1,20 @@
+{
+  "members": [
+    {
+      "userId": "usr_adalovelace2345a",
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "email": "ada@example.com",
+      "role": "owner",
+      "joinedAt": "2026-12-23T10:00:00.000Z"
+    },
+    {
+      "userId": "usr_gracehopper23456",
+      "firstName": "Grace",
+      "lastName": "Hopper",
+      "email": "grace@example.com",
+      "role": "editor",
+      "joinedAt": "2026-12-23T10:00:00.000Z"
+    }
+  ]
+}

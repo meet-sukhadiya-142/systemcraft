@@ -116,6 +116,14 @@ export default defineConfig([
     },
   },
   {
+    // CONTRACTS §10 check 11: the pipeline adapters type everything through the schemas, never by a cast.
+    files: ['backend/src/modules/jobs/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+    },
+  },
+  {
     files: ['**/*.test.{ts,tsx}', '**/test/**/*.{ts,tsx}'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },

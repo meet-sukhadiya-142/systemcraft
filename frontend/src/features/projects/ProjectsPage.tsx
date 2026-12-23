@@ -7,23 +7,18 @@ import {
 import {
   ArrowRight,
   Boxes,
+  Eye,
   FilePlus2,
   FileUp,
   FolderOpen,
   Search,
   Sparkles,
-  Users,
 } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import {
-  type ProjectScope,
-  useCreateProject,
-  useImportProject,
-  useMe,
-  useProjects,
-} from '@/shared/api/queries';
+import { ROLE_LABEL, WorkspaceSwitcher } from '@/features/identity';
+import { useCreateProject, useImportProject, useMe, useProjects } from '@/shared/api/queries';
 import { copyName, parseImport } from '@/shared/exportFile';
 import { relativeTime } from '@/shared/format';
 import { Tour } from '@/shared/tour';
@@ -71,7 +66,7 @@ const SAMPLE_NAMES: Partial<Record<SampleId, string>> = {
   ...Object.fromEntries(MORE_SAMPLES.map((s) => [s.id, s.title])),
 };
 
-/** Home (EDT-08): start a project, then the caller's own projects and those shared with them. */
+/** Home (EDT-08, IAM-02): start a project, then the active workspace's projects. */
 export function ProjectsPage() {
   const { data: me } = useMe();
   const create = useCreateProject();
@@ -82,9 +77,10 @@ export function ProjectsPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [filter, setFilter] = useState('');
-  const mine = useProjects('mine');
-  const shared = useProjects('shared');
-  const hasProjects = [mine.data, shared.data].some((data) => data?.pages[0]?.projects.length);
+  const projects = useProjects();
+  const hasProjects = Boolean(projects.data?.pages[0]?.projects.length);
+  // Viewers read the workspace's projects; creating one needs an editor role or higher (IAM-FR-06).
+  const viewer = me?.activeWorkspace.role === 'viewer';
 
   const open = (kind: 'blank' | SampleId) => {
     setName(kind === 'blank' ? '' : `${SAMPLE_NAMES[kind] ?? kind} (sample)`);
@@ -144,6 +140,7 @@ export function ProjectsPage() {
       <header className="sticky top-0 z-20 border-b border-line bg-page/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Logo />
+          <WorkspaceSwitcher />
           <div className="flex-1" />
           <EnvBadge />
           <UserMenu tour="home" />
@@ -164,64 +161,77 @@ export function ProjectsPage() {
           </p>
         </section>
 
-        <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StartCard
-            tour="new-project"
-            icon={<FilePlus2 className="h-5 w-5" />}
-            title="New blank project"
-            body="Start from an empty canvas with a typical web-app workload as editable defaults."
-            onClick={() => open('blank')}
-          />
-          <StartCard
-            tour="sample"
-            icon={<Sparkles className="h-5 w-5" />}
-            title="Load the checkout sample"
-            body="A checkout API: gateway, load balancer, 4 Fargate tasks, Redis and PostgreSQL."
-            badge="Reference"
-            onClick={() => open('I1')}
-          />
-          <StartCard
-            icon={<FileUp className="h-5 w-5" />}
-            title="Import a JSON file"
-            body="Open a SystemCraft export as a new project with its origins and verified hashes."
-            onClick={() => fileInput.current?.click()}
-          />
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            aria-hidden
-            tabIndex={-1}
-            onChange={(event) => void pickFile(event)}
-          />
-        </section>
+        {viewer && (
+          <p
+            role="note"
+            className="mt-6 flex items-center gap-2 rounded-xl border border-line bg-tile px-4 py-3 text-sm text-muted"
+          >
+            <Eye className="h-4 w-4 shrink-0" aria-hidden />
+            You are a viewer in {me?.activeWorkspace.name}: open any project to explore it. Ask an
+            owner or admin for editor access to create projects.
+          </p>
+        )}
+        {!viewer && (
+          <>
+            <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <StartCard
+                tour="new-project"
+                icon={<FilePlus2 className="h-5 w-5" />}
+                title="New blank project"
+                body="Start from an empty canvas with a typical web-app workload as editable defaults."
+                onClick={() => open('blank')}
+              />
+              <StartCard
+                tour="sample"
+                icon={<Sparkles className="h-5 w-5" />}
+                title="Load the checkout sample"
+                body="A checkout API: gateway, load balancer, 4 Fargate tasks, Redis and PostgreSQL."
+                badge="Reference"
+                onClick={() => open('I1')}
+              />
+              <StartCard
+                icon={<FileUp className="h-5 w-5" />}
+                title="Import a JSON file"
+                body="Open a SystemCraft export as a new project with its origins and verified hashes."
+                onClick={() => fileInput.current?.click()}
+              />
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                aria-hidden
+                tabIndex={-1}
+                onChange={(event) => void pickFile(event)}
+              />
+            </section>
 
-        <section aria-labelledby="more-samples" className="mt-6">
-          <h2 id="more-samples" className="mb-3 text-sm font-medium text-muted">
-            More samples
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {MORE_SAMPLES.map((sample) => (
-              <button
-                key={sample.id}
-                type="button"
-                onClick={() => open(sample.id)}
-                className="group flex flex-col justify-start rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-panel"
-              >
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  {sample.title}
-                  <ArrowRight className="ml-auto h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
-                </div>
-                <p className="mt-1 text-xs text-muted">{sample.body}</p>
-              </button>
-            ))}
-          </div>
-        </section>
+            <section aria-labelledby="more-samples" className="mt-6">
+              <h2 id="more-samples" className="mb-3 text-sm font-medium text-muted">
+                More samples
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {MORE_SAMPLES.map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => open(sample.id)}
+                    className="group flex flex-col justify-start rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-panel"
+                  >
+                    <div className="flex items-center gap-2 text-sm font-semibold">
+                      {sample.title}
+                      <ArrowRight className="ml-auto h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+                    </div>
+                    <p className="mt-1 text-xs text-muted">{sample.body}</p>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
 
         <ProjectSection
-          scope="mine"
-          title="My projects"
+          title={me ? `Projects in ${me.activeWorkspace.name}` : 'Projects'}
           filter={filter}
           aside={
             hasProjects && (
@@ -241,17 +251,9 @@ export function ProjectsPage() {
           empty={{
             icon: <FolderOpen className="h-6 w-6" />,
             title: 'No projects yet',
-            body: 'Create a blank project or load the checkout sample to begin.',
-          }}
-        />
-        <ProjectSection
-          scope="shared"
-          title="Shared with me"
-          filter={filter}
-          empty={{
-            icon: <Users className="h-6 w-6" />,
-            title: 'Nothing shared with you yet',
-            body: 'When a teammate shares a project with you, it appears here.',
+            body: viewer
+              ? 'Projects your teammates create in this workspace appear here.'
+              : 'Create a blank project or load the checkout sample to begin. Everyone in this workspace will see it.',
           }}
         />
       </main>
@@ -297,30 +299,28 @@ export function ProjectsPage() {
 }
 
 function ProjectSection({
-  scope,
   title,
   filter,
   empty,
   aside,
 }: {
-  scope: ProjectScope;
   title: string;
   filter: string;
   empty: { icon: ReactNode; title: string; body: string };
   aside?: ReactNode;
 }) {
-  const projects = useProjects(scope);
+  const projects = useProjects();
   const list = useMemo(() => {
     const all = projects.data?.pages.flatMap((page) => page.projects) ?? [];
     const needle = filter.trim().toLowerCase();
     return needle ? all.filter((p) => p.name.toLowerCase().includes(needle)) : all;
   }, [projects.data, filter]);
   const loaded = projects.data?.pages.reduce((n, page) => n + page.projects.length, 0) ?? 0;
-  const id = `projects-${scope}`;
+  const id = 'workspace-projects';
   const filtering = Boolean(filter.trim()) && loaded > 0;
 
   return (
-    <section aria-labelledby={id} className="mt-12" data-tour={`${scope}-projects`}>
+    <section aria-labelledby={id} className="mt-12" data-tour="workspace-projects">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h2 id={id} className="text-base font-semibold">
           {title}
@@ -424,20 +424,18 @@ function StartCard({
 }
 
 function ProjectCard({ project }: { project: ProjectSummary }) {
-  const shared = project.role !== 'owner';
-  const owner = `${project.owner.firstName} ${project.owner.lastName}`;
+  const { data: me } = useMe();
+  const creator = project.createdBy;
+  const byOther = creator !== null && creator.userId !== me?.user.userId;
+  const creatorName = creator ? `${creator.firstName} ${creator.lastName}` : '';
   return (
     <li>
       <Link
         to={`/p/${project.projectId}`}
         className="group flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:border-line-strong hover:bg-tile"
       >
-        {shared ? (
-          <Avatar
-            first={project.owner.firstName}
-            last={project.owner.lastName}
-            seed={project.owner.userId}
-          />
+        {byOther ? (
+          <Avatar first={creator.firstName} last={creator.lastName} seed={creator.userId} />
         ) : (
           <div className="rounded-lg bg-tile p-2 text-muted group-hover:text-accent">
             <Boxes className="h-4 w-4" />
@@ -448,13 +446,11 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
             {project.name}
           </div>
           <div className="mt-0.5 truncate text-xs text-subtle">
-            {shared ? `${owner} · ` : ''}Edited {relativeTime(project.updatedAt)}
+            {byOther ? `${creatorName} · ` : ''}Edited {relativeTime(project.updatedAt)}
           </div>
         </div>
-        {shared ? (
-          <Badge tone={project.role === 'editor' ? 'accent' : 'neutral'}>
-            {project.role === 'editor' ? 'Can edit' : 'View only'}
-          </Badge>
+        {project.role === 'viewer' ? (
+          <Badge>{ROLE_LABEL.viewer}</Badge>
         ) : (
           <ArrowRight className="h-4 w-4 text-subtle opacity-0 transition-opacity group-hover:opacity-100" />
         )}

@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { defaultRawBundles, loadBundles, type LoadResult } from '@systemcraft/catalog';
-import { type BundleManifest, bundleManifestSchema, hashCanonical } from '@systemcraft/domain';
+import {
+  type BundleManifest,
+  bundleManifestSchema,
+  hashCanonical,
+  type PreviewBundle,
+} from '@systemcraft/domain';
 import { VERSION as ENGINE_VERSION } from '@systemcraft/engine';
 
 // ARCHITECTURE §7.7: load the catalog, pricing and assumptions bundles through module 02's loadBundles(),
@@ -79,3 +84,15 @@ export function verifyBundles(
     previewDigest: hashCanonical(expected.digests),
   };
 }
+
+/**
+ * The browser worker's preview bundle (CONTRACTS §7): `GET /api/preview-bundle` serves exactly this body,
+ * and `pnpm bundles:manifest` writes it as the check-12 fixture. The knowledge subset stays empty until
+ * module 10's bundle exists.
+ */
+export const previewBundleBody = (verified: VerifiedBundles): PreviewBundle => ({
+  version: `pb-${verified.previewDigest.slice(0, 12)}`,
+  digest: verified.previewDigest,
+  bundles: verified.catalog.bundles,
+  knowledge: {},
+});

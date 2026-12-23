@@ -44,7 +44,16 @@ const provider = providerConfig(env.llm);
 const discovery = provider
   ? createDiscovery(provider, { retryMs: env.llm.discoveryRetryMs, log: () => app.log })
   : undefined;
-const app = await buildApp({ env, db, bundles, lifecycle, compute, ai: discovery });
+// ROLE all (the only role of the core release) runs the job runner in this process (module 08).
+const app = await buildApp({
+  env,
+  db,
+  bundles,
+  lifecycle,
+  compute,
+  ai: discovery,
+  jobs: { runner: env.role !== 'api', pipelines: {} },
+});
 
 // In-flight requests finish inside app.close(); SSE streams (module 08) close first via the `sse` phase.
 lifecycle.onShutdown('http', 'fastify', () => app.close());

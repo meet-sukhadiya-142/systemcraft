@@ -1,7 +1,8 @@
-import { schema } from '@systemcraft/db';
+import { type Executor, schema } from '@systemcraft/db';
 import {
   AppError,
   type ArchitectureDoc,
+  type ConfirmedRequirement,
   createProjectRequestSchema,
   createProjectResponseSchema,
   idSchema,
@@ -17,34 +18,34 @@ import {
   projectDetailSchema,
   renameProjectRequestSchema,
   renameProjectResponseSchema,
+  requirementSpecSchema,
   savedVersionSchema,
   saveVersionRequestSchema,
   versionDetailSchema,
   type VersionListItem,
 } from '@systemcraft/domain';
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { authOf, type ModuleContext, requireDb } from '#core/http/context.js';
+import { ctxOf, type ModuleContext } from '#core/http/context.js';
 import {
-  ownerColumns,
-  ownerMember,
-  ownerMemberOn,
-  ownerUser,
-  ownerUserOn,
+  audit,
+  creatorColumns,
   type ProjectAccess,
+  projectElsewhere,
   requireProject,
+  tenantDb,
 } from '#modules/identity/index.js';
 import { checkBundles, checkVariants } from './import.js';
 import { startDocument } from './samples.js';
-import { resolveState, runJoin, type createVersionService } from './service.js';
+import { resolveState, runJoin, type VersionService } from './service.js';
 
-const { engineRuns, graphVersions, projectMembers, projects } = schema;
+const { engineRuns, graphVersions, projects, requirementRevisions, users } = schema;
 
-// CONTRACTS §5.4–5.5: projects, versions and the head pointer. Every route checks the caller's project role
-// (identity module): any member reads, owners and editors change the design.
+// CONTRACTS §5.4–5.5: projects, versions and the head pointer. Every route resolves its project in the
+// session's active workspace (module 06 requireProject) inside a tenant transaction: any member reads;
+// owners, admins and editors change the design.
 
-type VersionService = ReturnType<typeof createVersionService>;
 type Origin = VersionListItem['origin'];
 
 const encodeCursor = (updatedAt: Date, id: string) =>
@@ -63,15 +64,40 @@ function decodeCursor(cursor: string): { updatedAt: Date; id: string } {
   }
 }
 
-const summary = ({ project: row, role, owner }: ProjectAccess) => ({
+const summary = ({ project: row, role, createdBy }: ProjectAccess) => ({
   projectId: row.id,
   name: row.name,
-  accessScope: row.accessScope as 'team' | 'judge',
+  workspaceId: row.workspaceId!,
   headVersionId: row.headVersionId,
   updatedAt: row.updatedAt.toISOString(),
   role,
-  owner,
+  createdBy,
 });
+
+/** A stored requirement revision (GD-22); the route that wrote it validated the spec. */
+export function requirementOf(row: typeof requirementRevisions.$inferSelect): ConfirmedRequirement {
+  return {
+    rev: row.rev,
+    spec: requirementSpecSchema.parse(row.spec),
+    traits: row.traits,
+    source: row.source === 'draft' || row.source === 'sample' ? row.source : 'user',
+    confirmed: row.confirmed,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function requirementAt(
+  tx: Executor,
+  projectId: string,
+  rev: number | null,
+): Promise<ConfirmedRequirement | null> {
+  if (rev === null) return null;
+  const [row] = await tx
+    .select()
+    .from(requirementRevisions)
+    .where(and(eq(requirementRevisions.projectId, projectId), eq(requirementRevisions.rev, rev)));
+  return row ? requirementOf(row) : null;
+}
 
 const projectParams = z.strictObject({ id: idSchema('prj') });
 
@@ -92,11 +118,16 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
+      const c = ctxOf(request);
+      if (c.workspace.role === 'viewer') {
+        throw new AppError('E_FORBIDDEN_ROLE', 'Viewers cannot create projects in this workspace.');
+      }
       const { name, sample } = request.body;
+      // A sample (template) is always copied into the caller's own workspace (IAM-02).
       const { doc, inputOrigins } = startDocument(name, sample, snapshotId);
       const created = await versions.createProject(
-        requireDb(ctx),
-        authOf(request),
+        tenantDb(ctx, c),
+        c,
         name,
         doc,
         inputOrigins,
@@ -117,17 +148,19 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const { projectId, name, file } = request.body;
-      const db = requireDb(ctx);
-      const auth = authOf(request);
-      const userId = auth.userId;
-      if (projectId) await requireProject(db, projectId, userId, 'write');
+      const c = ctxOf(request);
+      const tenant = tenantDb(ctx, c);
+      if (projectId) await tenant((tx) => requireProject(tx, c, projectId, 'write'));
+      else if (c.workspace.role === 'viewer') {
+        throw new AppError('E_FORBIDDEN_ROLE', 'Viewers cannot create projects in this workspace.');
+      }
       checkBundles(file, ctx.bundles.manifest);
       checkVariants(
         file,
         ctx.bundles.catalog.bundles.catalog.variants.map((v) => v.id),
       );
       // Imports, like explicit runs, are rejected rather than stored when invalid or unevaluated (A§12.2).
-      const evaluated = await versions.evaluateDoc(db, projectId, file.doc);
+      const evaluated = await versions.evaluateDoc(tenant, projectId, file.doc);
       if (evaluated.state === 'invalid') {
         throw new AppError('E_GRAPH_INVALID', 'The imported graph has validation errors.', {
           details: evaluated.issues,
@@ -138,7 +171,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       }
       if (projectId) {
         const version = await versions.appendImport(
-          db,
+          tenant,
           projectId,
           file.doc,
           file.inputOrigins,
@@ -147,8 +180,8 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         return reply.code(201).send({ projectId, version });
       }
       const created = await versions.createProject(
-        db,
-        auth,
+        tenant,
+        c,
         name,
         file.doc,
         file.inputOrigins,
@@ -171,35 +204,34 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request) => {
-      const db = requireDb(ctx);
-      const { scope, cursor, limit } = request.query;
+      const c = ctxOf(request);
+      const { cursor, limit } = request.query;
       const after = cursor ? decodeCursor(cursor) : undefined;
-      const rows = await db
-        .select({ project: projects, role: projectMembers.role, owner: ownerColumns })
-        .from(projects)
-        .innerJoin(
-          projectMembers,
-          and(
-            eq(projectMembers.projectId, projects.id),
-            eq(projectMembers.userId, authOf(request).userId),
-          ),
-        )
-        .innerJoin(ownerMember, ownerMemberOn)
-        .innerJoin(ownerUser, ownerUserOn)
-        .where(
-          and(
-            scope === 'mine' ? eq(projectMembers.role, 'owner') : ne(projectMembers.role, 'owner'),
-            after
-              ? sql`(${projects.updatedAt}, ${projects.id}) < (${after.updatedAt.toISOString()}::timestamptz, ${after.id})`
-              : undefined,
-          ),
-        )
-        .orderBy(desc(projects.updatedAt), desc(projects.id))
-        .limit(limit + 1);
-      const page = rows.slice(0, limit) as ProjectAccess[];
+      const rows = await tenantDb(
+        ctx,
+        c,
+      )((tx) =>
+        tx
+          .select({ project: projects, creator: creatorColumns })
+          .from(projects)
+          .leftJoin(users, eq(users.id, projects.createdBy))
+          .where(
+            and(
+              eq(projects.workspaceId, c.workspace.id),
+              after
+                ? sql`(${projects.updatedAt}, ${projects.id}) < (${after.updatedAt.toISOString()}::timestamptz, ${after.id})`
+                : undefined,
+            ),
+          )
+          .orderBy(desc(projects.updatedAt), desc(projects.id))
+          .limit(limit + 1),
+      );
+      const page = rows.slice(0, limit);
       const last = page.at(-1)?.project;
       return {
-        projects: page.map(summary),
+        projects: page.map(({ project, creator }) =>
+          summary({ project, role: c.workspace.role, createdBy: creator }),
+        ),
         next: rows.length > limit && last ? encodeCursor(last.updatedAt, last.id) : null,
       };
     },
@@ -209,29 +241,49 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     '/api/projects/:id',
     { schema: { tags, params: projectParams, response: { 200: projectDetailSchema } } },
     async (request) => {
-      const db = requireDb(ctx);
-      const access = await requireProject(db, request.params.id, authOf(request).userId, 'read');
-      const { project } = access;
-      let head = null;
-      if (project.headVersionId) {
-        const [row] = await db
-          .select({
-            version: graphVersions,
-            run: { id: engineRuns.id, resultHash: engineRuns.resultHash },
-          })
-          .from(graphVersions)
-          .leftJoin(engineRuns, runJoin)
-          .where(eq(graphVersions.id, project.headVersionId));
-        if (row) {
-          head = {
-            versionId: row.version.id,
-            ...resolveState(row.version.inputHash, row.run),
-            origin: row.version.origin as Origin,
-            createdAt: row.version.createdAt.toISOString(),
-          };
+      const c = ctxOf(request);
+      try {
+        return await tenantDb(
+          ctx,
+          c,
+        )(async (tx) => {
+          const access = await requireProject(tx, c, request.params.id, 'read');
+          const { project } = access;
+          let head = null;
+          if (project.headVersionId) {
+            const [row] = await tx
+              .select({
+                version: graphVersions,
+                run: { id: engineRuns.id, resultHash: engineRuns.resultHash },
+              })
+              .from(graphVersions)
+              .leftJoin(engineRuns, runJoin)
+              .where(eq(graphVersions.id, project.headVersionId));
+            if (row) {
+              head = {
+                versionId: row.version.id,
+                ...resolveState(row.version.inputHash, row.run),
+                origin: row.version.origin as Origin,
+                createdAt: row.version.createdAt.toISOString(),
+              };
+            }
+          }
+          const requirement = await requirementAt(tx, project.id, project.requirementRev);
+          // G4 coverage arrives with module 10 (knowledge); until then it is null (JOB-01).
+          return { project: summary(access), head, requirement, coverage: null };
+        });
+      } catch (error) {
+        // IAM-FR-17: a project in another of the caller's workspaces answers 404 naming that workspace.
+        if (error instanceof AppError && error.code === 'E_NOT_FOUND') {
+          const elsewhere = await projectElsewhere(ctx, c, request.params.id);
+          if (elsewhere) {
+            throw new AppError('E_NOT_FOUND', 'This project is in another of your workspaces.', {
+              details: [{ field: 'projectId', ...elsewhere }],
+            });
+          }
         }
+        throw error;
       }
-      return { project: summary(access), head, requirement: null, coverage: null };
     },
   );
 
@@ -246,14 +298,19 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request) => {
-      const db = requireDb(ctx);
-      const access = await requireProject(db, request.params.id, authOf(request).userId, 'write');
-      const [row] = await db
-        .update(projects)
-        .set({ name: request.body.name, updatedAt: new Date() })
-        .where(eq(projects.id, request.params.id))
-        .returning();
-      return { project: summary({ ...access, project: row! }) };
+      const c = ctxOf(request);
+      return tenantDb(
+        ctx,
+        c,
+      )(async (tx) => {
+        const access = await requireProject(tx, c, request.params.id, 'write');
+        const [row] = await tx
+          .update(projects)
+          .set({ name: request.body.name, updatedAt: new Date() })
+          .where(eq(projects.id, request.params.id))
+          .returning();
+        return { project: summary({ ...access, project: row! }) };
+      });
     },
   );
 
@@ -269,9 +326,10 @@ export const editorRoutes: FastifyPluginAsyncZod<{
     },
     async (request, reply) => {
       const { parentId, clientRev, doc, inputOrigins, changeSummary } = request.body;
-      const db = requireDb(ctx);
-      await requireProject(db, request.params.id, authOf(request).userId, 'write');
-      const saved = await versions.saveVersion(db, request.params.id, {
+      const c = ctxOf(request);
+      const tenant = tenantDb(ctx, c);
+      await tenant((tx) => requireProject(tx, c, request.params.id, 'write'));
+      const saved = await versions.saveVersion(tenant, request.params.id, {
         parentId,
         clientRev,
         doc,
@@ -296,37 +354,44 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request) => {
-      const db = requireDb(ctx);
+      const c = ctxOf(request);
       const projectId = request.params.id;
-      await requireProject(db, projectId, authOf(request).userId, 'read');
       const { before, limit } = request.query;
-      let anchor: { createdAt: Date; id: string } | undefined;
-      if (before) {
-        const [row] = await db
-          .select({ createdAt: graphVersions.createdAt, id: graphVersions.id })
+      const rows = await tenantDb(
+        ctx,
+        c,
+      )(async (tx) => {
+        await requireProject(tx, c, projectId, 'read');
+        let anchor: { createdAt: Date; id: string } | undefined;
+        if (before) {
+          const [row] = await tx
+            .select({ createdAt: graphVersions.createdAt, id: graphVersions.id })
+            .from(graphVersions)
+            .where(and(eq(graphVersions.id, before), eq(graphVersions.projectId, projectId)));
+          if (!row)
+            throw new AppError('E_NOT_FOUND', 'No such version.', {
+              details: [{ field: 'before' }],
+            });
+          anchor = row;
+        }
+        return tx
+          .select({
+            version: graphVersions,
+            run: { id: engineRuns.id, resultHash: engineRuns.resultHash },
+          })
           .from(graphVersions)
-          .where(and(eq(graphVersions.id, before), eq(graphVersions.projectId, projectId)));
-        if (!row)
-          throw new AppError('E_NOT_FOUND', 'No such version.', { details: [{ field: 'before' }] });
-        anchor = row;
-      }
-      const rows = await db
-        .select({
-          version: graphVersions,
-          run: { id: engineRuns.id, resultHash: engineRuns.resultHash },
-        })
-        .from(graphVersions)
-        .leftJoin(engineRuns, runJoin)
-        .where(
-          and(
-            eq(graphVersions.projectId, projectId),
-            anchor
-              ? sql`(${graphVersions.createdAt}, ${graphVersions.id}) < (${anchor.createdAt.toISOString()}::timestamptz, ${anchor.id})`
-              : undefined,
-          ),
-        )
-        .orderBy(desc(graphVersions.createdAt), desc(graphVersions.id))
-        .limit(limit + 1);
+          .leftJoin(engineRuns, runJoin)
+          .where(
+            and(
+              eq(graphVersions.projectId, projectId),
+              anchor
+                ? sql`(${graphVersions.createdAt}, ${graphVersions.id}) < (${anchor.createdAt.toISOString()}::timestamptz, ${anchor.id})`
+                : undefined,
+            ),
+          )
+          .orderBy(desc(graphVersions.createdAt), desc(graphVersions.id))
+          .limit(limit + 1);
+      });
       const page = rows.slice(0, limit);
       return {
         versions: page.map(({ version, run }) => {
@@ -357,22 +422,25 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request) => {
-      const db = requireDb(ctx);
-      const [row] = await db
-        .select({
-          version: graphVersions,
-          run: { id: engineRuns.id, resultHash: engineRuns.resultHash },
-        })
-        .from(graphVersions)
-        .innerJoin(
-          projectMembers,
-          and(
-            eq(projectMembers.projectId, graphVersions.projectId),
-            eq(projectMembers.userId, authOf(request).userId),
-          ),
-        )
-        .leftJoin(engineRuns, runJoin)
-        .where(eq(graphVersions.id, request.params.vid));
+      const c = ctxOf(request);
+      const row = await tenantDb(
+        ctx,
+        c,
+      )(async (tx) => {
+        const [found] = await tx
+          .select({
+            version: graphVersions,
+            run: { id: engineRuns.id, resultHash: engineRuns.resultHash },
+          })
+          .from(graphVersions)
+          .leftJoin(engineRuns, runJoin)
+          .where(eq(graphVersions.id, request.params.vid));
+        if (!found) return undefined;
+        await requireProject(tx, c, found.version.projectId, 'read').catch(() => {
+          throw new AppError('E_NOT_FOUND', 'No such version.');
+        });
+        return found;
+      });
       if (!row) throw new AppError('E_NOT_FOUND', 'No such version.');
       const { version, run } = row;
       return {
@@ -404,11 +472,14 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request) => {
-      const db = requireDb(ctx);
+      const c = ctxOf(request);
       const projectId = request.params.id;
       const { versionId, expectedHeadVersionId } = request.body;
-      await requireProject(db, projectId, authOf(request).userId, 'write');
-      return db.transaction(async (tx) => {
+      return tenantDb(
+        ctx,
+        c,
+      )(async (tx) => {
+        await requireProject(tx, c, projectId, 'write');
         const [project] = await tx
           .select()
           .from(projects)
@@ -431,18 +502,47 @@ export const editorRoutes: FastifyPluginAsyncZod<{
           );
         }
         const [version] = await tx
-          .select({ id: graphVersions.id })
+          .select({
+            id: graphVersions.id,
+            requirementRev: graphVersions.requirementRev,
+            createdAt: graphVersions.createdAt,
+          })
           .from(graphVersions)
           .where(and(eq(graphVersions.id, versionId), eq(graphVersions.projectId, projectId)));
         if (!version)
           throw new AppError('E_NOT_FOUND', 'No such version in this project.', {
             details: [{ field: '/versionId' }],
           });
+        // §5.5: moving the head moves the requirement pointer back to the version's revision, unless the
+        // user edited the requirement after that version; then their edit is kept.
+        let requirementRev = project.requirementRev;
+        if (version.requirementRev !== project.requirementRev) {
+          const [laterEdit] = await tx
+            .select({ rev: requirementRevisions.rev })
+            .from(requirementRevisions)
+            .where(
+              and(
+                eq(requirementRevisions.projectId, projectId),
+                eq(requirementRevisions.source, 'user'),
+                gt(requirementRevisions.createdAt, version.createdAt),
+              ),
+            )
+            .limit(1);
+          if (!laterEdit) requirementRev = version.requirementRev;
+        }
         await tx
           .update(projects)
-          .set({ headVersionId: versionId, updatedAt: new Date() })
+          .set({ headVersionId: versionId, requirementRev, updatedAt: new Date() })
           .where(eq(projects.id, projectId));
-        return { headVersionId: versionId, requirementRev: project.requirementRev };
+        await audit(tx, {
+          workspaceId: c.workspace.id,
+          actorUserId: c.actor.userId,
+          action: 'project.restored',
+          targetType: 'project',
+          targetId: projectId,
+          details: { from: project.headVersionId, to: versionId },
+        });
+        return { headVersionId: versionId, requirementRev };
       });
     },
   );

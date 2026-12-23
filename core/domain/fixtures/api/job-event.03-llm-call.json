@@ -1,0 +1,17 @@
+{
+  "type": "llm_call",
+  "seq": 3,
+  "data": {
+    "spanId": "spn_spanllmcall23456",
+    "task": "review",
+    "model": "fixture",
+    "origin": "fixture",
+    "attempt": 1,
+    "status": "ok",
+    "tokensIn": null,
+    "tokensOut": null,
+    "costMicroUsd": 0,
+    "cached": false,
+    "latencyMs": 4
+  }
+}

@@ -16,7 +16,7 @@
 
 | Topic | Convention |
 |---|---|
-| IDs [GD-11] | Prefix + 16 lowercase base32 characters: `prj_` project, `ver_` version, `run_` engine run, `scn_` scenario set, `bas_` scenario basis (**the one exception:** content-addressed, so `bas_` + all 52 unpadded base32 characters of a SHA-256, §3.4), `job_` job, `prp_` proposal, `rec_` replay recording, `rpt_` report, `thr_` advisor thread, `msg_` advisor message, `fnd_` finding, `cnd_` candidate, `scp_` search scope, `cov_` coverage, `crt_` certificate, `spn_` span, `trc_` trace. **Node IDs** inside a document are user-visible slugs `[a-z][a-z0-9_-]{0,39}`. **Edge IDs** use the same slug pattern and are produced only by `edgeId()` (§3.1) in the canvas, the DSL parser and every graph rewrite; `source → target` arrows are display text, never IDs |
+| IDs [GD-11] | Prefix + 16 lowercase base32 characters: `prj_` project, `ver_` version, `run_` engine run, `scn_` scenario set, `bas_` scenario basis (**the one exception:** content-addressed, so `bas_` + all 52 unpadded base32 characters of a SHA-256, §3.4), `job_` job, `prp_` proposal, `rec_` replay recording, `rpt_` report, `thr_` advisor thread, `msg_` advisor message, `fnd_` finding, `cnd_` candidate, `scp_` search scope, `cov_` coverage, `crt_` certificate, `spn_` span, `trc_` trace, `usr_` user, `ses_` session, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `aud_` audit event, `led_` budget-ledger row, `prm_` prompt record (modules 06 and 08). **Node IDs** inside a document are user-visible slugs `[a-z][a-z0-9_-]{0,39}`. **Edge IDs** use the same slug pattern and are produced only by `edgeId()` (§3.1) in the canvas, the DSL parser and every graph rewrite; `source → target` arrows are display text, never IDs |
 | Hashes | Lowercase hex SHA-256 (`@noble/hashes`). `inputHash`, `resultHash`, `docHash`, bundle digests. Never used as IDs |
 | Time | ISO 8601 UTC strings in APIs (`2026-12-17T10:23:00.000Z`); the engine never reads a clock |
 | Money | Integer micro-USD in results and APIs (`…MicroUsd`); decimal strings for unit prices (`unitPriceUsd: "0.0000010000"`); user budgets are `monthlyBudgetUsd` numbers (inputs, not prices) |
@@ -1016,7 +1016,9 @@ type BudgetSummary = { limitMicroUsd: 10000000; spentMicroUsd: number; reservedM
                        boundExceeded: boolean;   // [GD] an uncleared settled cost above its reservation; paid calls held (E_BOUND_EXCEEDED)
                        gatewayKeySpendMicroUsd: number | null;   // last x-litellm-key-spend seen, for reconciliation only
                        byModel: { model: string; calls: number; costMicroUsd: number }[];
-                       byKind: { kind: JobKind | 'probe'; calls: number; costMicroUsd: number }[] };
+                       byKind: { kind: JobKind | 'probe'; calls: number; costMicroUsd: number }[];
+                       // [IAM-08] the active workspace's share of the global ledger and its soft quota (null = none)
+                       workspace: { workspaceId: string; spentMicroUsd: number; reservedMicroUsd: number; quotaMicroUsd: number | null } };
 // [GD] A verified live run recorded for replay (demo and T-15), finding 26. It is created in a team project and is usable
 // from judge projects only after an explicit publish (POST /api/recordings/:id/publish); a content match never grants access.
 // It carries the evidence it cites, so a fresh judge project re-verifies and re-stores everything locally (§5.13).
@@ -1069,12 +1071,12 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 |---|---|---|
 | 400 | Malformed JSON, wrong content type, bad query parameter | `E_BAD_REQUEST` |
 | 401 | No or expired session; wrong email or password; wrong team access code at sign-up | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
-| 403 | The caller's project role is not enough (a viewer saving, anyone but the owner sharing); a team-only action such as publishing a demo recording | `E_FORBIDDEN_ROLE`, `E_ACCESS_DENIED` |
-| 404 | Unknown ID **or** an ID outside the session's scope (never reveal existence) | `E_NOT_FOUND` |
-| 409 | Email already registered at sign-up; stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs | `E_EMAIL_TAKEN`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE` |
+| 403 | The caller's workspace role is not enough (a viewer saving, an editor managing members); judge access changing a workspace or publishing a recording | `E_FORBIDDEN_ROLE`, `E_ACCESS_DENIED` |
+| 404 | Unknown ID **or** an ID outside the session's active workspace (never reveal existence); an unknown, expired, used or revoked invitation | `E_NOT_FOUND`, `E_INVITE_INVALID` |
+| 409 | Email already registered at sign-up; stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs; removing or demoting a workspace's last owner | `E_EMAIL_TAKEN`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE`, `E_LAST_OWNER` |
 | 413 | Body > 1 MB; graph > 100 nodes or > 300 edges | `E_PAYLOAD_TOO_LARGE`, `E_GRAPH_TOO_LARGE` |
-| 422 | Schema violation (malformed doc); invalid graph on explicit evaluation or import; text over limit; unknown variant/bundle on import; a password under 10 characters or equal to the email | `E_VALIDATION`, `E_WEAK_PASSWORD`, `E_GRAPH_INVALID` (details = `Issue[]`), `E_TEXT_LIMIT`, `E_UNKNOWN_VARIANT`, `E_BUNDLE_MISSING` |
-| 429 | Rate limit (AI jobs 10 per 10 minutes per session and IP [A]; general API 300/min per session [GD-16]) | `E_RATE_LIMITED` (+ `Retry-After`) |
+| 422 | Schema violation (malformed doc); invalid graph on explicit evaluation or import; text over limit; unknown variant/bundle on import; a password under the minimum length (setting `auth.passwordMinLength`, at least 10) or equal to the email; a setting value outside its bounds | `E_VALIDATION`, `E_WEAK_PASSWORD`, `E_GRAPH_INVALID` (details = `Issue[]`), `E_TEXT_LIMIT`, `E_UNKNOWN_VARIANT`, `E_BUNDLE_MISSING`, `E_SETTING_INVALID` |
+| 429 | Rate limit (AI jobs 10 per 10 minutes per user and 30 per workspace, settings `limits.*` [A, IAM-08]; general API 300/min per user [GD-16]); a workspace over its soft LLM quota at reservation (a job error) | `E_RATE_LIMITED` (+ `Retry-After`), `E_WORKSPACE_QUOTA` |
 | 503 | Engine pool timeout (2 s); database unavailable; readiness failing; gateway unavailable for a synchronous check | `E_ENGINE_TIMEOUT`, `E_UNAVAILABLE` |
 | 500 | Unexpected exception (logged with stack; body never contains internals) | `E_INTERNAL` |
 
@@ -1102,19 +1104,20 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `E_MOVE_PRECONDITION`, `E_MOVE_BLOCKED`, `E_MOVE_UNKNOWN` [GD] | Candidate reason | `optimizer` | Move not applicable, blocked by a requirement, or unknown |
 | `E_LEASE_EXPIRED`, `E_DEADLINE` [GD] | Job error | server job runner | The lease expired, or an attempt overran its deadline, on the last allowed attempt. The job is finalised explicitly; checked proposals and a search's `INCOMPLETE` frontier are kept ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
 | `E_STALE_ATTEMPT` [GD] | Internal (logged) | server job runner | A write, renewal or new unit of work refused because its attempt no longer owns the job (status, owner, lease or deadline, [Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
+| `E_ALLOWANCE_EXHAUSTED` | LLM result `blocked` | server job runner | A model call refused because the job's work allowance (`remaining.llmCalls` or `remaining.repairs`, charged at dispatch and kept across attempts) is used up; nothing is reserved or sent ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)) |
 | `E_UNSAVED_EDITS`, `E_PROOF_STALE` [GD] | HTTP 409 | server apply | Apply needs a saved, current editor state; an Architect proof cannot be reused after its base, requirement or scope changed |
 | `E_RATES_UNCONFIRMED`, `E_LEDGER_UNRECONCILED`, `E_BOUND_EXCEEDED`, `E_ROUTE_UNAVAILABLE` [GD] | Job error (`blocked`) | `llm` budget, ledger, routes | No confirmed bound for a paid call: neither confirmed rates with a confirmed billing bound nor a hard cap that fits (A§10.2); T1 opening balance not reconciled yet; an earlier call cost more than its reservation, so paid calls are held until reviewed; the task's profile has no qualified, listed model, or discovery hasn't succeeded (A§2.2, errata 2026-12-19) |
 | `E_REPLAY_MISMATCH` [GD] | Job error (`failed`); HTTP 409 on publish | server replay | Recorded evidence no longer matches (release, bundles, prompts, the question's digest, or a re-evaluated evidence hash), or a recording of another release is published; never falls back to a live call |
 
 ## 5. REST API (`/api`)
 
-**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `/api/meta` and the health checks requires a valid session cookie. A `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` names another host, or that the browser marks `Sec-Fetch-Site: cross-site`, is refused with `400 E_BAD_REQUEST` (06 IAM-NFR-04). Every project-scoped route checks the caller's row in `project_members`: no row answers `404 E_NOT_FOUND` (never reveal existence) and a role that is too low answers `403 E_FORBIDDEN_ROLE` [GD-5]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
+**Conventions.** JSON bodies (`content-type: application/json`), ≤ 1 MB. Every `/api` route except `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `/api/meta` and the health checks requires a valid session cookie. A `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` names another host, or that the browser marks `Sec-Fetch-Site: cross-site`, is refused with `400 E_BAD_REQUEST` (06 IAM-NFR-04). Every project-scoped route resolves its project inside the session's **active workspace** (`requireProject`, module 06) and runs its queries inside that workspace's tenant transaction, so row-level security applies: a project of any other workspace answers `404 E_NOT_FOUND` (never reveal existence) and a workspace role that is too low answers `403 E_FORBIDDEN_ROLE` [GD-5, D-31]. Route schemas are Zod objects from `core/domain`, registered with Fastify so the same schema validates, types and documents (OpenAPI, [GD-3]). Module 01 Platform and operations owns these conventions and the server kernel; the service column names the package that does the work and, in brackets, the module responsible for it. TanStack Query keys used by `frontend` are given per endpoint.
 
 **Examples are illustrative, not fixtures** (errata 2026-12-19). In the JSON blocks below, `//` lines annotate, one block may hold several examples, and an unquoted `…` marks abridged fields or values, so some examples don't parse as written. The planned executable samples belong in `core/domain/fixtures/api/*.json`, parsed with their Zod schemas by the contracts job (§10 check 1).
 
 | # | Method and path | Service (module) | Query key (web) |
 |---|---|---|---|
-| 5.1 | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `PATCH /api/me/onboarding`; `GET`/`POST /api/projects/:id/members`, `PATCH`/`DELETE /api/projects/:id/members/:userId` | server identity (06, delivered early) | `['me']`, `['projects', id, 'members']` |
+| 5.1 | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `GET /api/me`, `PATCH /api/me/onboarding`, `PUT /api/me/active-workspace`, `GET /api/me/sessions`, `DELETE /api/me/sessions/:sessionId`; `GET`/`POST /api/workspaces`, `PATCH /api/workspaces/:id`, members, invitations and audit under `/api/workspaces/:id`; `GET /api/invitations/:token`, `POST /api/invitations/:token/accept`; `GET`/`PATCH /api/workspaces/:id/settings` | server identity (06), settings (07) | `['me']`, `['me', 'sessions']`, `['workspaces', id, 'members' \| 'invitations' \| 'audit' \| 'settings']`, `['invitation', token]` |
 | 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta` | server (01) | `['meta']` |
 | 5.3 | `GET /api/catalog`, `/api/catalog/capacity`, `/api/catalog/latency`, `/api/pricing/:snapshotId`, `/api/reference`, `/api/knowledge/cards/:id`, `/api/preview-bundle` | catalog, knowledge (02, 10) | `['catalog']`, `['reference']`, `['card', id]`, `['previewBundle']` |
 | 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
@@ -1128,52 +1131,66 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | 5.12 | `GET /api/search/scopes/:scopeId`, `GET /api/search/coverage/:coverageId`, `GET /api/search/certificates/:certificateId` | optimizer records (12) via server (01) | `['scope', id]`, `['coverage', id]`, `['certificate', id]` |
 | 5.13 | `GET /api/recordings`, `POST /api/recordings`, `POST /api/recordings/:id/publish` | server replay (08) | `['recordings']` |
 
-### 5.1 Accounts, sessions and project members
+### 5.1 Accounts, sessions and workspaces
 
-**Delivered early with modules 02–04** (the access-code session of module 01 is retired). Accounts are an email and a password; a session is a database row whose ID travels in an encrypted HttpOnly cookie, so sign-out and revocation take effect at once. Sharing is per project for now; workspaces (D-31) are still planned ([06 Accounts](./modules/06-accounts-workspaces-and-access.md)).
+**Delivered by module 06 (workspaces, D-31) and module 07 (workspace settings).** Accounts are an email and a password; a session is a database row whose ID travels in an encrypted HttpOnly cookie, so sign-out and revocation take effect at once. Every session has one **active workspace**, and every project belongs to one workspace. Shapes are the Zod schemas in `core/domain/src/schemas/identity.ts` and `settings.ts`; fixtures are in `core/domain/fixtures/api/` (`me.user.json`, `me.guest.json`, `workspaces.list.json`, `workspace-members.json`, `invitation-*.json`, `invitations.list.json`, `audit.list.json`, `sessions.list.json`, `settings.workspace.json`).
 
 **`POST /api/auth/signup`** — create an account and sign in.
 
 ```json
 // request
 { "firstName": "Ada", "lastName": "Lovelace", "email": "ada@example.com",
-  "password": "correct-horse-battery", "accessCode": "<preview and crest only>" }
+  "password": "correct-horse-battery", "accessCode": "<when the server asks for it>", "invitationToken": "<optional>" }
 ```
 
 ```text
 201 Created   body: Me (below)
-Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200
+Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=<auth.sessionHours × 3600>
 ```
 
-- Validation: names 1–60 code points after trimming; email lower-cased, at most 254 characters; password 10–128 code points and not equal to the email (`422 E_WEAK_PASSWORD`). Passwords are hashed with scrypt (N=2^15, r=8, p=3, 32 MiB).
-- `accessCode` is required when `APP_ENV` is not `local` and is compared in constant time with `APP_ACCESS_CODE`; a wrong code is `401 E_ACCESS_DENIED`. `GET /api/meta` reports this as `signup.accessCodeRequired`.
+- Validation: names 1–60 code points after trimming; email lower-cased, at most 254 characters; password at least `auth.passwordMinLength` (10 by default, never below 10) and at most 128 code points, not equal to the email (`422 E_WEAK_PASSWORD`). Passwords are hashed with scrypt (N=2^15, r=8, p=3, 32 MiB).
+- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (only where `APP_ENV=local`, the default there), `invite_or_code` (the default on `preview` and `crest`: an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
+- **Without an invitation** the account gets its own workspace, "<first name>'s workspace", as owner. **With `invitationToken`** it joins that workspace with the invitation's role instead (a bad token is `404 E_INVITE_INVALID`); either way the new session's active workspace is that one.
 - `Secure` is set only when the browser used HTTPS (directly, or through the proxy's `X-Forwarded-Proto`), because browsers drop a `Secure` cookie on plain HTTP, which the VM uses inside the VPN.
 - Errors: `409 E_EMAIL_TAKEN`; after 5 failures per IP in 10 minutes `429 E_RATE_LIMITED` with `Retry-After`.
 
-**`POST /api/auth/login`** `{ "email", "password" }` → `200 Me` with a new cookie; an older cookie sent with the request is revoked. Any wrong email or password is the same `401 E_INVALID_CREDENTIALS` (an unknown email still runs one scrypt check). 5 failures per IP or per email in 10 minutes → `429 E_RATE_LIMITED`.
+**`POST /api/auth/login`** `{ "email", "password" }` → `200 Me` with a new cookie; an older cookie sent with the request is revoked. Any wrong email or password is the same `401 E_INVALID_CREDENTIALS` (an unknown email still runs one scrypt check) and is audited without the address (a hash prefix only). 5 failures per IP or per email in 10 minutes → `429 E_RATE_LIMITED`. The session opens in the workspace the account last joined.
 
-**`POST /api/session`** `{ "accessCode" }` → `200 Me` with a new cookie — the judges' guest path (06 IAM-FR-13, deviation D2). Only on `crest`, where `GET /api/meta` reports `judgeAccess: true`; the code is compared in constant time with `JUDGE_ACCESS_CODE`, and anything else (including every other environment) is `401 E_ACCESS_DENIED`. It signs in to the one shared Judges guest account, whose projects carry `accessScope: "judge"`. 5 failures per IP in 10 minutes → `429 E_RATE_LIMITED`.
+**`POST /api/session`** `{ "accessCode" }` → `200 Me` with a new cookie — the judges' path (06 IAM-FR-13). Only on `crest`, where `GET /api/meta` reports `judgeAccess: true`; the code is compared in constant time with `JUDGE_ACCESS_CODE`, and anything else (including every other environment) is `401 E_ACCESS_DENIED`. It opens a `guest` session on the one shared Judges account, an editor of the single `demo` workspace "Judges" (deviation D2 of module 06). Jobs created there are tagged `demo`; a guest cannot create workspaces, accept invitations, change members or publish recordings (`403 E_FORBIDDEN_ROLE`). 5 failures per IP in 10 minutes → `429 E_RATE_LIMITED`.
 
 **`POST /api/auth/logout`** → `204`; revokes the session row and clears the cookie. Works without a valid session.
 
-**`GET /api/me`** → `200 Me` or `401 E_UNAUTHENTICATED`. **`PATCH /api/me/onboarding`** `{ "tour": "home" | "editor", "status": "not_started" | "completed" | "dismissed" }` → `200 Me` (the welcome tours; `not_started` replays one).
+**`GET /api/me`** → `200 Me` or `401 E_UNAUTHENTICATED`. **`PATCH /api/me/onboarding`** `{ "tour": "home" | "editor", "status": "not_started" | "completed" | "dismissed" }` → `200 Me` (the welcome tours; `not_started` replays one). **`PUT /api/me/active-workspace`** `{ "workspaceId" }` → `200 Me`; not a member → `404 E_NOT_FOUND`.
 
 ```json
 // Me
 { "user": { "userId": "usr_…", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
             "createdAt": "2026-12-20T09:00:00.000Z" },
-  "session": { "expiresAt": "2026-12-20T21:00:00.000Z" },
-  "onboarding": { "tours": { "home": "completed", "editor": "not_started" } } }
+  "session": { "kind": "user", "expiresAt": "2026-12-20T21:00:00.000Z" },
+  "onboarding": { "tours": { "home": "completed", "editor": "not_started" } },
+  "activeWorkspace": { "workspaceId": "wsp_…", "name": "Ada's workspace", "kind": "standard", "createdAt": "…", "role": "owner" },
+  "workspaces": [ { "workspaceId": "wsp_…", "name": "Ada's workspace", "kind": "standard", "createdAt": "…", "role": "owner" } ] }
 ```
 
-**Project roles.** Creating a project makes the caller its `owner`. An `editor` can rename, save, restore and start engine runs; only the owner shares. A `viewer` can read the project, its versions, members and engine runs, and nothing else. `GET /api/projects?scope=mine|shared` lists owned or shared projects; each `ProjectSummary` carries the caller's `role` and the `owner` (`userId`, names, email).
+**Sessions.** `GET /api/me/sessions` → `{ "sessions": SessionListItem[] }` (the caller's unrevoked, unexpired sessions; `current` marks this one; a guest sees only its own). `DELETE /api/me/sessions/:sessionId` → `204`; another account's session → `404`. Sessions last `auth.sessionHours` (12 by default, at most 24) from sign-in.
+
+**Roles** (module 06 §2.2). Every member of a workspace can read all its projects. `owner` and `admin` manage members, invitations, settings and the audit list; `owner`, `admin` and `editor` create, rename and change projects, run engine runs and jobs, and apply results; a `viewer` reads only. Only an owner can make someone an owner, and a workspace always keeps one owner (`409 E_LAST_OWNER`). `GET /api/projects` lists the active workspace's projects; each `ProjectSummary` carries `workspaceId`, the caller's `role` and `createdBy` (`Person` or `null`).
 
 | Request | Who | Response |
 |---|---|---|
-| `GET /api/projects/:id/members` | any member | `200 { "members": [ { "userId", "firstName", "lastName", "email", "role", "addedAt" } ] }`, owner first |
-| `POST /api/projects/:id/members` `{ "email", "role": "editor" \| "viewer" }` | owner | `200` members. Unknown email → `404 E_NOT_FOUND` on `/email` ("ask them to sign up first"); own email → `422 E_VALIDATION`; an existing member gets the new role |
-| `PATCH /api/projects/:id/members/:userId` `{ "role" }` | owner | `200` members; the owner's row → `403 E_FORBIDDEN_ROLE` |
-| `DELETE /api/projects/:id/members/:userId` | owner, or the member themself (leave) | `204`; the owner's row → `403 E_FORBIDDEN_ROLE` |
+| `GET /api/workspaces` | any | `{ "workspaces": MemberWorkspace[] }` in the order the caller joined them |
+| `POST /api/workspaces` `{ "name" }` | user (not guest) | `201 Workspace`; the caller is its owner (1–80 code points, `E_TEXT_LIMIT` above) |
+| `PATCH /api/workspaces/:id` `{ "name" }` | owner, admin | `200 Workspace` |
+| `GET /api/workspaces/:id/members` | any member | `{ "members": WorkspaceMember[] }` |
+| `PATCH /api/workspaces/:id/members/:userId` `{ "role" }` | owner, admin (owner role: owner only) | `200 WorkspaceMember`; open SSE streams of a removed or demoted member close |
+| `DELETE /api/workspaces/:id/members/:userId` | owner, admin, or the member themself (leave) | `204`; the last owner → `409 E_LAST_OWNER` |
+| `POST /api/workspaces/:id/invitations` `{ "role", "email"?, "projectId"?, "expiresInDays"? }` | owner, admin | `201 { "invitation", "url" }`; the URL carries the token (32 random bytes, only its SHA-256 is stored) and is returned only here; at most 7 days |
+| `GET /api/workspaces/:id/invitations`; `DELETE …/invitations/:invitationId` | owner, admin | The list with `status`; revoke → `204` |
+| `GET /api/invitations/:token` | anyone (rate-limited) | `InvitationPreview` `{ workspaceName, inviterName, role, expiresAt, projectName, projectId, email }`; unknown, expired, used or revoked → `404 E_INVITE_INVALID` |
+| `POST /api/invitations/:token/accept` | user (not guest) | `{ "workspaceId", "projectId" }`; that workspace becomes active; an invitation for another email → `404 E_INVITE_INVALID` |
+| `GET /api/workspaces/:id/audit?cursor&limit` | owner, admin | `{ "events": AuditEvent[], "next" }`, newest first |
+| `GET /api/workspaces/:id/settings` | any member | `EffectiveSettingsResponse` `{ values, source, bounds }` for the keys a workspace may see (module 07) |
+| `PATCH /api/workspaces/:id/settings` `{ "patch", "reason"? }` | owner, admin | The new effective settings; a value outside its bounds or a platform-only key → `422 E_SETTING_INVALID`; audited |
 
 ### 5.2 Health and metadata
 
@@ -1742,7 +1759,9 @@ type KnowledgePort = {
   evaluatePredicate(predicateId: string, doc: ArchitectureDoc, result: ValidResult | null): PredicateOutcome;   // job policy bound
 };
 type LLMClient = { call<T>(req: { task: TaskId; schema: unknown; projectId: string; contextHash: string; tags?: string[];
-                                  messages: { role: 'system' | 'user' | 'assistant'; content: string }[] }): Promise<LLMResult<T>> };
+                                  messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
+                                  promptVersion?: string; retrievalManifest?: RetrievalManifest | null;
+                                  repair?: boolean }): Promise<LLMResult<T>> };   // repair: charged to remaining.repairs (08)
 type SpanFactory = { start(kind: TraceSpan['kind'], name: string, attrs?: TraceSpan['attrs'])
                        : { spanId: string; end(status: 'ok' | 'error', attrs?: TraceSpan['attrs']): Promise<void> } };
 type CheckpointStore = { load(): Promise<Record<string, unknown>>; save(stepId: string, data: unknown): Promise<void> };
@@ -1773,26 +1792,56 @@ declare const runDraft: Pipeline, runAdvise: Pipeline, runReport: Pipeline, runA
 ## 9. PostgreSQL schema (Drizzle; DDL shown for review)
 
 ```sql
+CREATE TABLE workspaces (                   -- module 06 IAM-02: the tenant
+  id text PRIMARY KEY, name text NOT NULL, kind text NOT NULL CHECK (kind IN ('standard','demo')),   -- demo = Judges
+  llm_quota_micro_usd bigint,                -- IAM-08 soft quota; null = none (the global cap stays the hard limit)
+  created_by text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX workspaces_one_demo ON workspaces (kind) WHERE kind = 'demo';   -- exactly one Judges workspace
 CREATE TABLE projects (
-  id text PRIMARY KEY, access_scope text NOT NULL CHECK (access_scope IN ('team','judge','sample')),
+  id text PRIMARY KEY,
+  workspace_id text REFERENCES workspaces(id),   -- the tenant; null only for global, read-only templates
+  is_template boolean NOT NULL DEFAULT false, created_by text,
   name text NOT NULL, head_version_id text, requirement_rev integer,
   requirement_rev_seq integer NOT NULL DEFAULT 0,   -- last allocated revision: monotonic, independent of the pointer (§5.4)
-  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT projects_owner CHECK (is_template OR workspace_id IS NOT NULL));
+CREATE INDEX projects_workspace_updated ON projects (workspace_id, updated_at DESC);
 CREATE TABLE users (                        -- module 06 core subset (§5.1): email stored trimmed and lower-cased
   id text PRIMARY KEY, email text NOT NULL CONSTRAINT users_email_key UNIQUE, first_name text NOT NULL, last_name text NOT NULL,
   password_hash text NOT NULL,              -- scrypt$<log2 N>$<r>$<p>$<salt b64url>$<key b64url>
   onboarding jsonb NOT NULL DEFAULT '{}',   -- { tours: { home, editor } } (§5.1)
   created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz);
 CREATE TABLE sessions (                     -- the sealed cookie carries only the id; sign-out sets revoked_at
-  id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id), created_at timestamptz NOT NULL DEFAULT now(),
-  expires_at timestamptz NOT NULL, revoked_at timestamptz);
+  id text PRIMARY KEY, kind text NOT NULL DEFAULT 'user' CHECK (kind IN ('user','guest')),   -- guest: the Judges account
+  user_id text NOT NULL REFERENCES users(id),
+  workspace_id text NOT NULL REFERENCES workspaces(id),   -- the active workspace (IAM-04)
+  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, revoked_at timestamptz);
 CREATE INDEX sessions_user_idx ON sessions (user_id);
-CREATE TABLE project_members (              -- per-project sharing; exactly one owner, set when the project is created
-  project_id text NOT NULL REFERENCES projects(id), user_id text NOT NULL REFERENCES users(id),
-  role text NOT NULL CHECK (role IN ('owner','editor','viewer')), added_by text REFERENCES users(id),
-  created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (project_id, user_id));
-CREATE UNIQUE INDEX project_members_one_owner ON project_members (project_id) WHERE role = 'owner';
-CREATE INDEX project_members_user_idx ON project_members (user_id);
+CREATE INDEX sessions_workspace_user_idx ON sessions (workspace_id, user_id);
+CREATE TABLE memberships (                  -- one role per person and workspace (IAM-04)
+  id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspaces(id), user_id text NOT NULL REFERENCES users(id),
+  role text NOT NULL CHECK (role IN ('owner','admin','editor','viewer')),
+  created_at timestamptz NOT NULL DEFAULT now(), CONSTRAINT memberships_workspace_user UNIQUE (workspace_id, user_id));
+CREATE INDEX memberships_user_idx ON memberships (user_id);
+CREATE TABLE invitations (                  -- single-use links; only the token's SHA-256 is stored (IAM-05)
+  id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspaces(id),
+  role text NOT NULL CHECK (role IN ('owner','admin','editor','viewer')),
+  token_hash text NOT NULL CONSTRAINT invitations_token_hash_key UNIQUE, email text,
+  project_id text REFERENCES projects(id), created_by text NOT NULL REFERENCES users(id), expires_at timestamptz NOT NULL,
+  accepted_by text REFERENCES users(id), accepted_at timestamptz, revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX invitations_workspace_idx ON invitations (workspace_id, created_at);
+CREATE TABLE audit_events (                 -- IAM-FR-16; platform rows (failed sign-ins) have no workspace
+  id text PRIMARY KEY, workspace_id text REFERENCES workspaces(id), actor_user_id text, action text NOT NULL,
+  target_type text NOT NULL, target_id text, details jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX audit_events_workspace_created ON audit_events (workspace_id, created_at DESC);
+CREATE TABLE platform_settings (            -- module 07 ADM-02; empty = code and environment defaults (CFG-01)
+  key text PRIMARY KEY, value jsonb NOT NULL, version integer NOT NULL DEFAULT 1,
+  updated_by text REFERENCES users(id), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE workspace_settings (
+  workspace_id text PRIMARY KEY REFERENCES workspaces(id), settings jsonb NOT NULL DEFAULT '{}',
+  overrides jsonb NOT NULL DEFAULT '{}',     -- quota overrides, platform administrators only (extended release)
+  version integer NOT NULL DEFAULT 1, updated_by text REFERENCES users(id), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE requirement_revisions (                                   -- [GD-22]
   project_id text NOT NULL REFERENCES projects(id), rev integer NOT NULL, spec jsonb NOT NULL, traits text[] NOT NULL,
   source text NOT NULL CHECK (source IN ('draft','user','sample')), confirmed boolean NOT NULL,
@@ -1828,6 +1877,7 @@ CREATE TABLE jobs (
   lease_owner text,                        -- NULL whenever the job is not running: requeue and finalise revoke it atomically
   lease_expires_at timestamptz, attempt_deadline timestamptz, job_deadline timestamptz,
   remaining jsonb NOT NULL DEFAULT '{}',   -- work allowance (llmCalls, repairs, searchEvaluations), charged at dispatch
+  config jsonb NOT NULL DEFAULT '{}',      -- settings pinned at creation (module 07); never changed for a running job
   last_seq integer NOT NULL DEFAULT 0,     -- the single job_events sequence allocator
   cancel_requested_at timestamptz,
   priority integer NOT NULL DEFAULT 0, tags text[] NOT NULL DEFAULT '{}', result_ref jsonb, error jsonb,
@@ -1841,7 +1891,9 @@ CREATE TABLE proposals (                    -- checked AI results; apply inserts
   id text PRIMARY KEY, job_id text NOT NULL REFERENCES jobs(id), project_id text NOT NULL REFERENCES projects(id),
   base_version_id text, baseline_run_id text, destination_head_id text NOT NULL, requirement_rev integer, basis_id text,
   scope_id text, client_rev integer,
-  doc jsonb NOT NULL, doc_hash text NOT NULL, input_hash text NOT NULL, proposed_requirement jsonb, checks jsonb NOT NULL,
+  doc jsonb NOT NULL, doc_hash text NOT NULL, input_hash text NOT NULL,
+  diff_summary text NOT NULL DEFAULT '',     -- ReadyToApply.diffSummary; the applied version's change_summary (errata 2026-12-21)
+  proposed_requirement jsonb, checks jsonb NOT NULL,
   run_id text NOT NULL,                        -- [GD] the proposal's canonical run (its checks ran on it)
   policy jsonb NOT NULL, policy_digest text NOT NULL,   -- [GD] the effective PolicyContext the checks used; dependent jobs pin it
   input_origins jsonb NOT NULL DEFAULT '{}',   -- copied to graph_versions.input_origins on apply
@@ -1904,16 +1956,35 @@ CREATE TABLE budget_ledger (                -- the source of truth for spend; jo
   reserved_micro_usd bigint NOT NULL, cost_micro_usd bigint,
   cost_source text, gateway_key_spend_micro_usd bigint,   -- from the proxy's cost headers, for reconciliation
   proxy_call_id text, proxy_retries integer, proxy_fallbacks integer,   -- [GD] x-litellm-call-id and attempted retries / fallbacks
-  key_class text NOT NULL DEFAULT 'main' CHECK (key_class IN ('main','demo')),   -- [GD] LLM_API_KEY or LLM_API_KEY_DEMO
+  key_class text NOT NULL DEFAULT 'main' CHECK (key_class IN ('main','demo','probe')),   -- [GD] LLM_API_KEY, LLM_API_KEY_DEMO; probe = the T1 opening row (08 P-1)
+  workspace_id text REFERENCES workspaces(id),   -- IAM-08 attribution; outside row-level security
   key_spend_before_micro_usd bigint,         -- [GD] the key's spend captured under its lock before sending (serialised mode)
   status text NOT NULL CHECK (status IN ('reserved','settled','released','unknown','exceeded')), tag text,
   cleared_reason text,                       -- [GD] set by an operator when an 'exceeded' row is cleared after a reviewed rates.json change
+  evidence_ref text,                         -- the opening row's probe report reference (08 §2.5, errata 2026-12-21)
   created_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX budget_ledger_one_opening ON budget_ledger ((tag)) WHERE tag = 'opening';   -- T1 opening balance, once
+CREATE INDEX budget_ledger_job ON budget_ledger (job_id);
 CREATE TABLE gateway_keys (                 -- [GD, errata 2026-12-19] per-key state shared by every process on T1 (modules/09-ai-gateway-and-providers.md, LLM client specification)
   key_class text PRIMARY KEY CHECK (key_class IN ('main','demo')),
   serialised_since timestamptz,              -- set by the first response without x-litellm-call-id; never cleared automatically
   serialised_reason text);
+-- Row-level security (IAM-06; migration 0002): FORCE applies the policies to the tables' owner, the application role.
+-- withTenant() sets app.workspace_id, withSystem() sets app.system ('on'), per transaction; no context = no rows.
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY; ALTER TABLE projects FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON projects
+  USING (is_template OR workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on')
+  WITH CHECK (workspace_id = current_setting('app.workspace_id', true) OR current_setting('app.system', true) = 'on');
+-- The same project policy (USING: the project is visible; WITH CHECK: it is visible and not a template, or system mode) on
+-- graph_versions, requirement_revisions, engine_runs, scenario_sets, jobs, proposals, search_records, replay_recordings,
+-- advisor_threads, reports, findings, llm_cache, llm_prompts and trace_spans (whose project-less rows only system mode sees);
+-- job_events and candidate_evals check through their job, advisor_messages through its thread; workspace_settings by its
+-- own workspace_id. budget_ledger, gateway_keys and the identity tables hold no tenant content and stay outside it.
+ALTER TABLE graph_versions ENABLE ROW LEVEL SECURITY; ALTER TABLE graph_versions FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON graph_versions
+  USING (EXISTS (SELECT 1 FROM projects p WHERE p.id = graph_versions.project_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM projects p WHERE p.id = graph_versions.project_id AND NOT p.is_template)
+              OR current_setting('app.system', true) = 'on');
 ```
 
 - **Queue.** pg-boss creates and owns its own `pgboss` schema. Our `jobs` table is the domain record and the outbox; the pg-boss message carries only `{ jobId }` and is sent by the dispatcher ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)).
@@ -1945,9 +2016,9 @@ Each check is **enabled in the stage its producer delivers**. Before that stage 
 
 ## 11. Planned contracts: identity, tenancy, collaboration and onboarding
 
-> **Planned, not frozen.** These contracts arrive with the [Identity](./modules/06-accounts-workspaces-and-access.md), [Collaboration](./modules/16-real-time-collaboration.md) and [Onboarding](./modules/15-onboarding-and-templates.md) modules (A§14.5, D-31–D-33). Each part moves into §2–§8 through its module's contract PR ([IAM-01](./modules/06-accounts-workspaces-and-access.md#iam-01), [COL-01](./modules/16-real-time-collaboration.md#col-01), [ONB-01](./modules/15-onboarding-and-templates.md#onb-01)). Each table moves into the §9 DDL in the pull request that adds its migration, because contract check 13 compares the two. Until then CI checks nothing in this section, and its examples are illustrative.
+> **Identity and tenancy delivered (modules 06 and 08 branch).** §11.1, §11.2, §11.4 (except `collab_documents`, `onboarding_progress` and `graph_versions.author_ids`) and §11.6 are built and now specified in §2, §4, §5.1 and the §9 DDL (migration `0002_tenancy`). They differ from this plan as follows: `User` has `firstName` and `lastName`, not `name`; login answers `200 Me`, not `204`; `POST /api/session` takes only the judge code (on `crest`) and opens a `guest` session of the shared Judges account in the `demo` workspace, with no team-code guest session; `Me.user` is never null; `accessScope` is removed from project responses rather than kept derived (IAM-09); and the application role still owns the tables on Docker and the VM, so the policies are `FORCE`d instead (06 deviation D9). Collaboration (§11.3) and onboarding (§11.5) stay planned.
 
-> **Delivered early (modules 02–04 branch).** A core subset is live and now specified in §5.1 and §9: sign-up, sign-in, sign-out, `GET /api/me`, the welcome tours in `PATCH /api/me/onboarding` (`{ tour, status }`), and per-project sharing through `project_members` (owner, editor, viewer). It differs from this plan: there are no workspaces, guests or invitations yet, so `POST /api/session` is gone instead of opening a guest session; sign-up takes `firstName` and `lastName`, not `name`; login answers `200 Me`, not `204`; and a session is a row in `sessions` named by an encrypted cookie. Workspaces, invitations and the rest of this section stay planned.
+> **Planned, not frozen.** These contracts arrive with the [Identity](./modules/06-accounts-workspaces-and-access.md), [Collaboration](./modules/16-real-time-collaboration.md) and [Onboarding](./modules/15-onboarding-and-templates.md) modules (A§14.5, D-31–D-33). Each part moves into §2–§8 through its module's contract PR ([IAM-01](./modules/06-accounts-workspaces-and-access.md#iam-01), [COL-01](./modules/16-real-time-collaboration.md#col-01), [ONB-01](./modules/15-onboarding-and-templates.md#onb-01)). Each table moves into the §9 DDL in the pull request that adds its migration, because contract check 13 compares the two. Until then CI checks nothing in this section, and its examples are illustrative.
 
 ### 11.1 Identity and tenancy types
 
@@ -2031,7 +2102,7 @@ type CollabMessage =
 
 ### 11.4 Planned tables
 
-These tables join the §9 DDL with their migrations, and each of those PRs raises `TABLE_COUNT` in `database/test/schema-contract.test.ts` (20 today) by the tables it adds. This block is a review copy only: contract check 13 reads the first SQL block of §9, never this one.
+These tables join the §9 DDL with their migrations, and each of those PRs raises `TABLE_COUNT` in `database/test/contract-ddl.test.ts` (28 today, after `0002_tenancy` added `workspaces`, `memberships`, `invitations`, `audit_events`, `platform_settings` and `workspace_settings`) by the tables it adds. This block is a review copy only: contract check 13 reads the first SQL block of §9, never this one.
 
 ```sql
 CREATE TABLE workspaces (

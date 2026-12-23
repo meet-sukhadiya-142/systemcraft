@@ -1,0 +1,7 @@
+{
+  "code": "E_FORBIDDEN_ROLE",
+  "message": "Only an owner or admin can do this; you are an editor.",
+  "details": [],
+  "nodeId": null,
+  "edgeId": null
+}

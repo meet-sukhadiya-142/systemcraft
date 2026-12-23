@@ -1,0 +1,9 @@
+{
+  "type": "progress",
+  "seq": 7,
+  "data": {
+    "done": 2,
+    "total": 3,
+    "unit": "steps"
+  }
+}

@@ -1,0 +1,408 @@
+import { createHash } from 'node:crypto';
+import { schema, type Tx } from '@systemcraft/db';
+import {
+  AppError,
+  type createJobRequestSchema,
+  hashCanonical,
+  type JobInput,
+  type JobStatus,
+  jobStatusSchema,
+} from '@systemcraft/domain';
+import { and, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import type { RequestContext } from '#core/http/context.js';
+import { newId } from '#core/ids.js';
+import { callerKey, rateLimited } from '#core/security/rate-limit.js';
+import { requireProject, tenantDb } from '#modules/identity/index.js';
+import { fixtureTag, normaliseText } from './fixture-tags.js';
+import { allowanceOf, countsAsAiJob, isReplay, priorityOf } from './kinds.js';
+import type { JobsCore } from './core.js';
+
+const {
+  advisorThreads,
+  engineRuns,
+  graphVersions,
+  jobs,
+  proposals,
+  replayRecordings,
+  scenarioSets,
+} = schema;
+
+// Module 08 §2.3 "Submit" (CONTRACTS §5.8): validate, check access and rate limits, resolve every pin, then
+// one insert that is the transactional outbox. Idempotent per (project, kind, key): the same pinned input
+// returns the same job (200); anything else is 409 E_IDEMPOTENCY_CONFLICT. Never budget-gated.
+
+export type ParsedRequest = z.output<typeof createJobRequestSchema>;
+
+interface Pins {
+  versionId: string | null;
+  baseDocHash: string | null;
+  /** The pinned version's engine input hash, for the fixture lookup. */
+  versionInputHash: string | null;
+  basisId: string | null;
+  requirementRev: number | null;
+  destinationHeadId: string | null;
+  baselineRunId: string | null;
+  baselineInputHash: string | null;
+  proposalId: string | null;
+}
+
+const fieldError = (
+  code: 'E_VALIDATION' | 'E_NOT_FOUND' | 'E_PROOF_STALE',
+  message: string,
+  field: string,
+) => new AppError(code, message, { details: [{ field }] });
+
+const resultRefSchema = z.looseObject({
+  result: z.looseObject({ type: z.string(), id: z.string() }).nullable().optional(),
+  search: z.looseObject({ status: z.string() }).optional(),
+});
+
+async function versionOf(tx: Tx, projectId: string, versionId: string, field: string) {
+  const [row] = await tx
+    .select({
+      id: graphVersions.id,
+      docHash: graphVersions.docHash,
+      inputHash: graphVersions.inputHash,
+    })
+    .from(graphVersions)
+    .where(and(eq(graphVersions.id, versionId), eq(graphVersions.projectId, projectId)));
+  if (!row) throw fieldError('E_NOT_FOUND', 'No such version in this project.', field);
+  return row;
+}
+
+async function proposalOf(tx: Tx, projectId: string, proposalId: string, field: string) {
+  const [row] = await tx
+    .select()
+    .from(proposals)
+    .where(and(eq(proposals.id, proposalId), eq(proposals.projectId, projectId)));
+  if (!row) throw fieldError('E_NOT_FOUND', 'No such proposal in this project.', field);
+  return row;
+}
+
+async function resolvePins(
+  tx: Tx,
+  project: { id: string; headVersionId: string | null; requirementRev: number | null },
+  body: ParsedRequest,
+): Promise<Pins> {
+  const input = body.input;
+  const pins: Pins = {
+    versionId: null,
+    baseDocHash: null,
+    versionInputHash: null,
+    basisId: null,
+    requirementRev: project.requirementRev,
+    destinationHeadId: project.headVersionId,
+    baselineRunId: null,
+    baselineInputHash: null,
+    proposalId: null,
+  };
+  const pinVersion = async (versionId: string | null | undefined, field: string) => {
+    const id = versionId ?? project.headVersionId;
+    if (!id) return;
+    const version = await versionOf(tx, project.id, id, field);
+    pins.versionId = version.id;
+    pins.baseDocHash = version.docHash;
+    pins.versionInputHash = version.inputHash;
+  };
+  const pinProposal = async (proposalId: string, field: string, states: readonly string[]) => {
+    const proposal = await proposalOf(tx, project.id, proposalId, field);
+    if (!states.includes(proposal.state)) {
+      throw fieldError('E_PROOF_STALE', `The proposal is ${proposal.state}.`, field);
+    }
+    pins.proposalId = proposal.id;
+    // A job naming a proposal pins the proposal's own requirement revision and run (errata 2026-12-19).
+    pins.requirementRev = proposal.requirementRev;
+    pins.baselineRunId = proposal.runId;
+    pins.baselineInputHash = proposal.inputHash;
+    pins.baseDocHash = proposal.docHash;
+    return proposal;
+  };
+
+  switch (input.kind) {
+    case 'draft':
+      await pinVersion(body.versionId, '/versionId');
+      if (input.answers) await checkAnswers(tx, project.id, input.requirement, input.answers);
+      break;
+    case 'advise':
+      await pinVersion(body.versionId ?? input.basis?.versionId, '/versionId');
+      if (input.threadId) {
+        const [thread] = await tx
+          .select({ id: advisorThreads.id })
+          .from(advisorThreads)
+          .where(
+            and(eq(advisorThreads.id, input.threadId), eq(advisorThreads.projectId, project.id)),
+          );
+        if (!thread) throw fieldError('E_NOT_FOUND', 'No such advisor thread.', '/input/threadId');
+      }
+      break;
+    case 'review':
+      if (input.proposalId) {
+        if (body.versionId) {
+          throw fieldError('E_VALIDATION', 'A proposal review takes no versionId.', '/versionId');
+        }
+        await pinProposal(input.proposalId, '/input/proposalId', ['checked', 'applied']);
+      } else {
+        await pinVersion(body.versionId, '/versionId');
+      }
+      break;
+    case 'report': {
+      const [set] = await tx
+        .select({ versionId: scenarioSets.versionId })
+        .from(scenarioSets)
+        .where(
+          and(eq(scenarioSets.id, input.scenarioSetId), eq(scenarioSets.projectId, project.id)),
+        );
+      if (!set) throw fieldError('E_NOT_FOUND', 'No such scenario set.', '/input/scenarioSetId');
+      await pinVersion(set.versionId, '/input/scenarioSetId');
+      break;
+    }
+    case 'alternatives':
+      if (input.proposalId) {
+        if (input.basis) {
+          throw fieldError('E_VALIDATION', 'A proposal search takes no basis.', '/input/basis');
+        }
+        await pinProposal(input.proposalId, '/input/proposalId', ['checked', 'applied']);
+      } else {
+        await pinVersion(input.basis?.versionId ?? body.versionId, '/input/basis/versionId');
+      }
+      break;
+    case 'architect':
+      if (input.mode === 'improve') {
+        await pinVersion(input.basis.versionId, '/input/basis/versionId');
+        const [run] = pins.versionInputHash
+          ? await tx
+              .select({ id: engineRuns.id })
+              .from(engineRuns)
+              .where(
+                and(
+                  eq(engineRuns.projectId, project.id),
+                  eq(engineRuns.inputHash, pins.versionInputHash),
+                ),
+              )
+          : [];
+        if (!run) {
+          throw fieldError(
+            'E_VALIDATION',
+            'The Architect improves a verified version only.',
+            '/input/basis/versionId',
+          );
+        }
+        pins.baselineRunId = run.id;
+        pins.baselineInputHash = pins.versionInputHash;
+      } else if (input.mode === 'from_proposal') {
+        const proposal = await pinProposal(input.proposalId, '/input/proposalId', ['checked']);
+        if (
+          proposal.versionOrigin !== 'ai_draft' &&
+          proposal.versionOrigin !== 'reference_template'
+        ) {
+          throw fieldError('E_VALIDATION', 'The proposal must be a draft.', '/input/proposalId');
+        }
+      } else if (input.mode === 'continue') {
+        await copyPins(tx, project.id, input.resumeOf, pins);
+      }
+      // from_numbers starts from the generic B.1 document of module 13; its baseline is pinned there.
+      break;
+  }
+
+  if (isReplay(input) && 'replay' in input && input.replay) {
+    // Row-level security admits the workspace's own recordings and, for the Judges workspace, published ones.
+    const [recording] = await tx
+      .select({ kind: replayRecordings.kind })
+      .from(replayRecordings)
+      .where(eq(replayRecordings.id, input.replay.recordingId));
+    if (!recording || recording.kind !== input.kind) {
+      throw fieldError('E_NOT_FOUND', 'No such recording.', '/input/replay/recordingId');
+    }
+  }
+  return pins;
+}
+
+/** A `continue` job copies every pin of the INCOMPLETE search it resumes (CONTRACTS §5.8). */
+async function copyPins(tx: Tx, projectId: string, resumeOf: string, pins: Pins) {
+  const [source] = await tx
+    .select()
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.id, resumeOf),
+        eq(jobs.projectId, projectId),
+        inArray(jobs.kind, ['architect', 'alternatives']),
+      ),
+    );
+  const ref = source ? resultRefSchema.safeParse(source.resultRef) : null;
+  if (!source || !ref?.success || ref.data.search?.status !== 'INCOMPLETE') {
+    throw fieldError(
+      'E_VALIDATION',
+      'Only an incomplete search can be continued.',
+      '/input/resumeOf',
+    );
+  }
+  Object.assign(pins, {
+    versionId: source.versionId,
+    requirementRev: source.requirementRev,
+    proposalId: source.proposalId,
+    basisId: source.basisId,
+    baselineRunId: source.baselineRunId,
+    baselineInputHash: source.baselineInputHash,
+    destinationHeadId: source.destinationHeadId,
+  });
+}
+
+/** Draft answers must belong to the clarification that job returned for this exact text (CONTRACTS §5.8). */
+async function checkAnswers(
+  tx: Tx,
+  projectId: string,
+  requirement: string,
+  answers: NonNullable<Extract<JobInput, { kind: 'draft' }>['answers']>,
+) {
+  const [source] = await tx
+    .select({ kind: jobs.kind, resultRef: jobs.resultRef })
+    .from(jobs)
+    .where(and(eq(jobs.id, answers.sourceJobId), eq(jobs.projectId, projectId)));
+  const ref = source ? resultRefSchema.safeParse(source.resultRef) : null;
+  const result = ref?.success ? ref.data.result : null;
+  const textHash = createHash('sha256').update(normaliseText(requirement), 'utf8').digest('hex');
+  if (
+    source?.kind !== 'draft' ||
+    result?.type !== 'clarification' ||
+    result.id !== answers.clarificationId ||
+    answers.textHash !== textHash
+  ) {
+    throw fieldError(
+      'E_VALIDATION',
+      'The answers do not belong to the clarification raised for this text.',
+      '/input/answers',
+    );
+  }
+}
+
+export interface Submitted {
+  created: boolean;
+  jobId: string;
+  status: JobStatus;
+}
+
+export async function submitJob(
+  core: JobsCore,
+  c: RequestContext,
+  body: ParsedRequest,
+): Promise<Submitted> {
+  const input = body.input;
+  const replay = isReplay(input);
+  if (!replay && !core.ctx.jobs.pipelines[input.kind]) {
+    throw new AppError(
+      'E_UNAVAILABLE',
+      `${input.kind} jobs are not available in this release yet.`,
+      {
+        details: [{ field: '/kind' }],
+      },
+    );
+  }
+  const aiJob = countsAsAiJob(input);
+  if (aiJob) {
+    const retry = core.ctx.limiters.aiJobs.check(callerKey(c), c.workspace.id, {
+      perUser: c.config['limits.aiJobsPerUserPer10Min'],
+      perWorkspace: c.config['limits.aiJobsPerWorkspacePer10Min'],
+    });
+    if (retry > 0) throw rateLimited(retry);
+  }
+  // Jobs of the Judges workspace are demo jobs (GD-21); clients cannot set tags.
+  const demo = c.workspace.kind === 'demo';
+
+  const submitted = await tenantDb(
+    core.ctx,
+    c,
+  )(async (tx): Promise<Submitted> => {
+    const { project } = await requireProject(tx, c, body.projectId, 'run_job');
+    const pins = await resolvePins(tx, project, body);
+    const inputHash = hashCanonical({
+      input,
+      baseDocHash: pins.baseDocHash,
+      basisId: pins.basisId,
+      baselineInputHash: pins.baselineInputHash,
+      requirementRev: pins.requirementRev,
+    });
+    const tags = [
+      ...(demo ? ['demo'] : []),
+      ...(core.ctx.env.llm.transport === 'fixture' && !replay
+        ? [
+            await fixtureTag(
+              core.fixtures,
+              input.kind,
+              'requirement' in input
+                ? input.requirement
+                : 'question' in input
+                  ? (input.question ?? null)
+                  : null,
+              pins.versionInputHash,
+            ),
+          ]
+        : []),
+    ];
+    const jobId = newId('job');
+    const inserted = await tx
+      .insert(jobs)
+      .values({
+        id: jobId,
+        projectId: project.id,
+        versionId: pins.versionId,
+        kind: input.kind,
+        status: 'queued',
+        input,
+        inputHash,
+        idempotencyKey: body.idempotencyKey,
+        basisId: pins.basisId,
+        requirementRev: pins.requirementRev,
+        clientRev: body.clientRev ?? null,
+        baselineInputHash: pins.baselineInputHash,
+        baselineRunId: pins.baselineRunId,
+        destinationHeadId: pins.destinationHeadId,
+        proposalId: pins.proposalId,
+        remaining: allowanceOf(input),
+        config: c.config,
+        priority: priorityOf(tags),
+        tags,
+      })
+      .onConflictDoNothing({ target: [jobs.projectId, jobs.kind, jobs.idempotencyKey] })
+      .returning({ id: jobs.id });
+
+    if (inserted.length === 0) {
+      const [existing] = await tx
+        .select({ id: jobs.id, inputHash: jobs.inputHash, status: jobs.status })
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.projectId, project.id),
+            eq(jobs.kind, input.kind),
+            eq(jobs.idempotencyKey, body.idempotencyKey),
+          ),
+        );
+      if (!existing || existing.inputHash !== inputHash) {
+        throw new AppError(
+          'E_IDEMPOTENCY_CONFLICT',
+          'This idempotency key was used for a different job.',
+          { details: [{ field: '/idempotencyKey' }] },
+        );
+      }
+      return { created: false, jobId: existing.id, status: jobStatusSchema.parse(existing.status) };
+    }
+
+    // An advise job without a thread starts one, so every answer it writes has a home.
+    if (input.kind === 'advise' && !input.threadId) {
+      const threadId = newId('thr');
+      await tx.insert(advisorThreads).values({ id: threadId, projectId: project.id });
+      await tx
+        .update(jobs)
+        .set({ input: { ...input, threadId } })
+        .where(eq(jobs.id, jobId));
+    }
+    return { created: true, jobId, status: 'queued' };
+  });
+
+  if (submitted.created) {
+    if (aiJob) core.ctx.limiters.aiJobs.hit(callerKey(c), c.workspace.id);
+    core.wake();
+  }
+  return submitted;
+}

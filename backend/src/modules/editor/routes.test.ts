@@ -1,5 +1,5 @@
-import { createDb, type DbHandle, runMigrations, schema } from '@systemcraft/db';
-import { type TestDb, testDatabaseUrl, withTestDb } from '@systemcraft/db/testing';
+import type { DbHandle } from '@systemcraft/db';
+import { testDatabaseUrl } from '@systemcraft/db/testing';
 import {
   AppError,
   type ArchitectureDoc,
@@ -16,12 +16,10 @@ import {
   versionDetailSchema,
 } from '@systemcraft/domain';
 import i1 from '@systemcraft/domain/fixtures/api/architecture-doc.i1.json' with { type: 'json' };
-import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ComputePool } from '#core/compute/pool.js';
-import { paths } from '#core/config/paths.js';
-import { signUp, testApp } from '#core/testing.js';
+import { dbTestApp, signUp, testApp } from '#core/testing.js';
 
 // Modules 03–04 API (CONTRACTS §5.4–5.6) against a real PostgreSQL.
 
@@ -29,23 +27,17 @@ const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const I1 = i1 as ArchitectureDoc;
 
 describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', () => {
-  let testDb: TestDb;
+  let t: Awaited<ReturnType<typeof dbTestApp>>;
   let db: DbHandle;
   let app: FastifyInstance;
   let cookie: string;
 
   beforeAll(async () => {
-    testDb = await withTestDb();
-    await runMigrations(testDb.url, paths.migrations);
-    db = createDb(testDb.url, { max: 4 });
-    ({ app } = await testApp({ db }));
+    t = await dbTestApp();
+    ({ app, db } = t);
     ({ cookie } = await signUp(app));
   });
-  afterAll(async () => {
-    await app?.close();
-    await db?.close();
-    await testDb?.drop();
-  });
+  afterAll(async () => t?.close());
 
   const call = (
     method: 'GET' | 'POST' | 'PATCH' | 'PUT',
@@ -169,23 +161,36 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
       expect(code(bad)).toBe('E_BAD_REQUEST');
     });
 
-    it("hides a project the caller isn't a member of, with its versions and runs, behind 404", async () => {
-      const { project, version } = await create('Mine');
-      await db.db
-        .insert(schema.projects)
-        .values({ id: 'prj_ownerlessaaaaaaa', accessScope: 'team', name: 'Nobody' });
+    it("hides another workspace's project, with its versions and runs, behind 404", async () => {
+      const other = await signUp(app);
+      const theirs = createProjectResponseSchema.parse(
+        (
+          await app.inject({
+            method: 'POST',
+            url: '/api/projects',
+            payload: { name: 'Theirs', sample: 'I1' },
+            headers: { cookie: other.cookie },
+          })
+        ).json(),
+      );
+      const { project, version } = theirs;
       for (const url of [
-        '/api/projects/prj_ownerlessaaaaaaa',
-        '/api/projects/prj_ownerlessaaaaaaa/versions',
+        `/api/projects/${project.projectId}`,
+        `/api/projects/${project.projectId}/versions`,
+        `/api/versions/${version.versionId}`,
+        `/api/engine/runs/${version.runId}`,
+        `/api/engine/runs/${version.runId}/derivations?pointer=/ceilings/breaksAtRps`,
       ]) {
-        expect((await call('GET', url)).statusCode).toBe(404);
+        const response = await call('GET', url);
+        expect([url, response.statusCode, code(response)]).toEqual([url, 404, 'E_NOT_FOUND']);
       }
-      // Losing the membership must hide the version and run as well.
-      await db.db
-        .delete(schema.projectMembers)
-        .where(eq(schema.projectMembers.projectId, project.projectId));
-      expect((await call('GET', `/api/versions/${version.versionId}`)).statusCode).toBe(404);
-      expect((await call('GET', `/api/engine/runs/${version.runId}`)).statusCode).toBe(404);
+      const write = await call('POST', `/api/projects/${project.projectId}/versions`, {
+        parentId: version.versionId,
+        clientRev: 1,
+        doc: I1,
+        inputOrigins: {},
+      });
+      expect(write.statusCode).toBe(404);
     });
 
     it('needs a session', async () => {

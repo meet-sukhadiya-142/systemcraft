@@ -1,0 +1,16 @@
+{
+  "invitation": {
+    "invitationId": "inv_invitegrace23456",
+    "workspaceId": "wsp_adaworkspace234a",
+    "role": "editor",
+    "email": "grace@example.com",
+    "projectId": "prj_checkoutapi23456",
+    "createdBy": "usr_adalovelace2345a",
+    "createdAt": "2026-12-23T10:00:00.000Z",
+    "expiresAt": "2026-12-30T10:00:00.000Z",
+    "acceptedAt": null,
+    "revokedAt": null,
+    "status": "pending"
+  },
+  "url": "http://localhost:5173/invite/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+}

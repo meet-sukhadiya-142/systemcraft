@@ -15,6 +15,13 @@
       "when": 1797960300835,
       "tag": "0001_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798022572221,
+      "tag": "0002_tenancy",
+      "breakpoints": true
     }
   ]
 }

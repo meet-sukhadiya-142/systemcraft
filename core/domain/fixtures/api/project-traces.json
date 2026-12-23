@@ -1,0 +1,18 @@
+{
+  "runs": [
+    {
+      "traceId": "trc_tracescripted234",
+      "jobId": "job_scriptedreview23",
+      "kind": "review",
+      "status": "succeeded",
+      "startedAt": "2026-12-23T10:00:00.000Z",
+      "durationMs": 4000,
+      "llmCalls": 1,
+      "tokensIn": 0,
+      "tokensOut": 0,
+      "llmCostMicroUsd": 0,
+      "engineRuns": 1,
+      "origin": "fixture"
+    }
+  ]
+}

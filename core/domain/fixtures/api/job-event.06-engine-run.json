@@ -1,0 +1,11 @@
+{
+  "type": "engine_run",
+  "seq": 6,
+  "data": {
+    "runId": "run_runcheckout23456",
+    "inputHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "resultHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "verdict": "INFEASIBLE",
+    "totalMicroUsd": 3341340879
+  }
+}

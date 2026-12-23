@@ -47,14 +47,14 @@ export const EDITOR_TOUR: TourStep[] = [
   {
     target: 'share',
     title: 'Share',
-    body: 'Invite teammates by email as editors or viewers.',
+    body: 'Everyone in this workspace can open the project. Owners and admins create invitation links for new teammates.',
   },
 ];
 
 export const VIEWER_TOUR: TourStep[] = [
   {
     title: 'You can view this design',
-    body: 'The owner shared it with you as a viewer: explore it and every result, but changes are off.',
+    body: 'You are a viewer in this workspace: explore the design and every result, but changes are off.',
   },
   {
     target: 'canvas',
@@ -66,6 +66,6 @@ export const VIEWER_TOUR: TourStep[] = [
   {
     target: 'share',
     title: 'People with access',
-    body: 'See who else can open this project, or leave it.',
+    body: 'See who else in the workspace can open this project.',
   },
 ];

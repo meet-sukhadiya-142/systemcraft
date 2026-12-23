@@ -10,10 +10,11 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ms, usdShort } from '@/shared/format';
 import { Badge, Tooltip, cn } from '@/shared/ui';
 import { ceiling, dimension } from './health';
+import { checkValue } from './messageList';
 import type { PreviewStatus } from './preview';
+import { ExplainNumber } from './run-inspector/ExplainNumber';
 
 const CHECK_META = {
   throughput: { label: 'Throughput', icon: Gauge },
@@ -21,15 +22,7 @@ const CHECK_META = {
   budget: { label: 'Budget', icon: Wallet },
 } as const;
 
-function formatValue(value: number | string, unit: string): string {
-  if (typeof value !== 'number') return value === 'unbounded' ? '∞' : value;
-  if (unit === 'microUSD') return `${usdShort(value)}/mo`;
-  if (unit === 'ms') return ms(value);
-  if (unit === 'ratio') return `${Math.round(value * 100)}%`;
-  if (unit === 'rps' || unit === 'RPS') return `${Math.round(value).toLocaleString('en-US')} RPS`;
-  return `${value} ${unit}`;
-}
-
+/** A check: the label selects the limiting component, the value opens its evidence (RES-04). */
 function CheckChip({
   check,
   labelOf,
@@ -46,45 +39,111 @@ function CheckChip({
   const detail = unavailable
     ? check.reason.message
     : check.check === 'throughput'
-      ? `The busiest component runs at ${formatValue(check.actual, check.unit)} utilisation; the limit is ${formatValue(check.target, check.unit)}.`
-      : `${formatValue(check.actual, check.unit)} against a limit of ${formatValue(check.target, check.unit)}.`;
+      ? `The busiest component runs at ${checkValue(check.actual, check.unit)} utilisation; the limit is ${checkValue(check.target, check.unit)}.`
+      : `${checkValue(check.actual, check.unit)} against a limit of ${checkValue(check.target, check.unit)}.`;
   const limiting = !unavailable ? check.limiting?.nodeId : undefined;
   const hint = limiting ? `${detail} Limited by ${labelOf(limiting)}; click to select it.` : detail;
   return (
-    <Tooltip content={hint}>
-      <button
-        type="button"
-        aria-label={`${meta.label}: ${unavailable ? 'unavailable' : pass ? 'pass' : 'fail'}. ${hint}`}
-        aria-disabled={!limiting}
-        onClick={limiting ? () => onFocusNode(limiting) : undefined}
-        className={cn(
-          'flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-accent',
-          limiting ? 'cursor-pointer hover:brightness-125' : 'cursor-default',
-          unavailable
-            ? 'border-line bg-tile text-muted'
-            : pass
-              ? 'border-healthy/35 bg-healthy/8'
-              : 'border-critical/40 bg-critical/8',
-        )}
-      >
-        <Icon className="h-3.5 w-3.5 text-subtle" aria-hidden />
-        <span className="text-muted">{meta.label}</span>
-        <span className="font-mono font-medium text-text tabular-nums">
-          {unavailable ? '—' : formatValue(check.actual, check.unit)}
-        </span>
-        {unavailable ? (
-          <Ban className="h-3.5 w-3.5 text-idle" aria-hidden />
-        ) : pass ? (
-          <CircleCheck className="h-3.5 w-3.5 text-healthy" aria-hidden />
-        ) : (
-          <CircleX className="h-3.5 w-3.5 text-critical" aria-hidden />
-        )}
-      </button>
-    </Tooltip>
+    <span
+      className={cn(
+        'flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs',
+        unavailable
+          ? 'border-line bg-tile text-muted'
+          : pass
+            ? 'border-healthy/35 bg-healthy/8'
+            : 'border-critical/40 bg-critical/8',
+      )}
+    >
+      <Tooltip content={hint}>
+        <button
+          type="button"
+          aria-label={`${meta.label}: ${unavailable ? 'unavailable' : pass ? 'pass' : 'fail'}. ${hint}`}
+          aria-disabled={!limiting}
+          onClick={limiting ? () => onFocusNode(limiting) : undefined}
+          className={cn(
+            'flex items-center gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            limiting ? 'cursor-pointer hover:brightness-125' : 'cursor-default',
+          )}
+        >
+          <Icon className="size-3.5 text-subtle" aria-hidden />
+          <span className="text-muted">{meta.label}</span>
+        </button>
+      </Tooltip>
+      {unavailable ? (
+        <span className="font-mono font-medium text-text">—</span>
+      ) : (
+        <ExplainNumber
+          pointer={check.evidencePointer}
+          label={`${meta.label} ${checkValue(check.actual, check.unit)}`}
+          className="font-medium text-text"
+        >
+          {checkValue(check.actual, check.unit)}
+        </ExplainNumber>
+      )}
+      {unavailable ? (
+        <Ban className="size-3.5 text-idle" aria-hidden />
+      ) : pass ? (
+        <CircleCheck className="size-3.5 text-healthy" aria-hidden />
+      ) : (
+        <CircleX className="size-3.5 text-critical" aria-hidden />
+      )}
+    </span>
   );
 }
 
-/** The verdict row (RES-02 stand-in): feasibility, the three checks and where the design breaks. */
+/** The overall verdict in one line; the dock's message filter never hides it. */
+export function VerdictLine({
+  result,
+  onShowIssues,
+}: {
+  result: EngineResult | null;
+  onShowIssues?: () => void;
+}) {
+  if (!result) {
+    return (
+      <Badge tone="neutral">
+        <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />{' '}
+        Computing…
+      </Badge>
+    );
+  }
+  if (!result.valid) {
+    const errors = result.issues.filter((i) => i.severity === 'error');
+    const first = errors[0] ?? result.issues[0];
+    return (
+      <button
+        type="button"
+        onClick={onShowIssues}
+        disabled={!onShowIssues}
+        className="flex min-w-0 items-center gap-2 rounded-full text-left focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-default"
+      >
+        <Badge tone="critical" className="shrink-0 hover:bg-critical/20">
+          <OctagonAlert className="size-3" aria-hidden /> {errors.length || result.issues.length} to
+          fix before results
+        </Badge>
+        {first && (
+          <span className="truncate text-xs text-muted hover:text-text">{first.message}</span>
+        )}
+      </button>
+    );
+  }
+  const v = result.verdict.overall;
+  return (
+    <Badge
+      tone={v === 'FEASIBLE' ? 'healthy' : v === 'INFEASIBLE' ? 'critical' : 'idle'}
+      className="text-xs"
+    >
+      {v === 'FEASIBLE' ? (
+        <CircleCheck className="size-3.5" aria-hidden />
+      ) : (
+        <CircleX className="size-3.5" aria-hidden />
+      )}
+      {v === 'FEASIBLE' ? 'Feasible' : v === 'INFEASIBLE' ? 'Infeasible' : 'Cost unavailable'}
+    </Badge>
+  );
+}
+
+/** The verdict row (EDT-07, RES-02): feasibility, the three checks and where the design breaks. */
 export function VerdictBar({
   result,
   status,
@@ -104,49 +163,7 @@ export function VerdictBar({
   onShowIssues: () => void;
   extra?: ReactNode;
 }) {
-  const busy = status === 'loading' || (status === 'running' && !result);
-  let overall: ReactNode;
-  if (!result) {
-    overall = (
-      <Badge tone="neutral">
-        <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> {busy ? 'Computing…' : 'Waiting'}
-      </Badge>
-    );
-  } else if (!result.valid) {
-    const errors = result.issues.filter((i) => i.severity === 'error');
-    const first = errors[0] ?? result.issues[0];
-    overall = (
-      <button
-        type="button"
-        onClick={onShowIssues}
-        className="flex min-w-0 items-center gap-2 rounded-full text-left focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-      >
-        <Badge tone="critical" className="shrink-0 hover:bg-critical/20">
-          <OctagonAlert className="h-3 w-3" aria-hidden /> {errors.length || result.issues.length}{' '}
-          to fix before results
-        </Badge>
-        {first && (
-          <span className="truncate text-xs text-muted hover:text-text">{first.message}</span>
-        )}
-      </button>
-    );
-  } else {
-    const v = result.verdict.overall;
-    overall = (
-      <Badge
-        tone={v === 'FEASIBLE' ? 'healthy' : v === 'INFEASIBLE' ? 'critical' : 'idle'}
-        className="text-xs"
-      >
-        {v === 'FEASIBLE' ? (
-          <CircleCheck className="h-3.5 w-3.5" aria-hidden />
-        ) : (
-          <CircleX className="h-3.5 w-3.5" aria-hidden />
-        )}
-        {v === 'FEASIBLE' ? 'Feasible' : v === 'INFEASIBLE' ? 'Infeasible' : 'Cost unavailable'}
-      </Badge>
-    );
-  }
-
+  const waiting = !result && status !== 'loading' && status !== 'running';
   const regimes = result?.valid ? (Object.keys(result.regimes) as Regime[]) : [];
   const breaksAt = result?.valid ? result.ceilings : null;
   const checkRegime = (c: Check) => ('regime' in c ? c.regime : undefined);
@@ -173,7 +190,11 @@ export function VerdictBar({
       className="flex min-h-12 flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-3 py-2"
     >
       <div aria-live="polite" className="flex min-w-0 items-center gap-2">
-        {overall}
+        {waiting ? (
+          <Badge tone="neutral">Waiting</Badge>
+        ) : (
+          <VerdictLine result={result} onShowIssues={onShowIssues} />
+        )}
       </div>
       {regimes.length > 1 && (
         <div
@@ -195,9 +216,7 @@ export function VerdictBar({
               )}
             >
               {r}
-              {failing.has(r) && (
-                <span className="h-1.5 w-1.5 rounded-full bg-critical" aria-hidden />
-              )}
+              {failing.has(r) && <span className="size-1.5 rounded-full bg-critical" aria-hidden />}
             </button>
           ))}
         </div>
@@ -217,9 +236,13 @@ export function VerdictBar({
       {breaksAt && (
         <div className="flex items-center gap-1.5 text-xs text-muted">
           <span className="text-subtle">Breaks at</span>
-          <span className="font-mono font-medium text-text tabular-nums">
+          <ExplainNumber
+            pointer="/ceilings/breaksAtRps"
+            label={`Breaks at ${ceiling(breaksAt.breaksAtRps)}`}
+            className="font-medium text-text"
+          >
             {ceiling(breaksAt.breaksAtRps)}
-          </span>
+          </ExplainNumber>
           {breaksAt.breaksAtNodeId && (
             <button
               type="button"

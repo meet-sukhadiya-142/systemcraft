@@ -1,0 +1,29 @@
+{
+  "rev": 1,
+  "spec": {
+    "domain": "flash_sale",
+    "summary": "Checkout API at 1,000 RPS with a $1,500 monthly budget",
+    "capabilities": [
+      {
+        "id": "payments",
+        "level": "must"
+      }
+    ],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "q1"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "q2"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": ["80% reads"]
+  },
+  "traits": ["flash_sale"],
+  "source": "user",
+  "confirmed": true,
+  "createdAt": "2026-12-23T10:00:00.000Z"
+}
