@@ -31,3 +31,6 @@ evidence/
 
 # Playwright MCP session output (exploratory UI testing)
 .playwright-mcp/
+
+# Agent skills: .agents/skills/ is committed; the Claude Code copy is recreated by `npx skills install`
+.claude/skills/

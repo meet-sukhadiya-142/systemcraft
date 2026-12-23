@@ -137,7 +137,7 @@ Setup ([SETUP-GUIDE §2](docs/SETUP-GUIDE.md#2-quick-start)). Node is pinned to 
 - **Health bands:** Healthy below 70%, Warning 70–95% inclusive, Critical above 95%.
 - **Text:** render user and model text as plain text and never use `dangerouslySetInnerHTML`. The CSP allows no inline scripts.
 - **Policy checks:** a G4 mandatory gap blocks a recommendation. G5 findings are advisory and counted by severity. There is no synthetic weighted score.
-- **Reuse before adding:** use existing components and shadcn/ui primitives before writing new ones.
+- **Reuse before adding:** use existing components and shadcn/ui primitives before writing new ones. For UI work, agents use the shadcn skill in `.agents/skills/shadcn/` (MIT, pinned in `skills-lock.json`, owned by 04); `npx skills install --frozen-lockfile -a claude-code --copy` restores it from the lock, plus the git-ignored `.claude/skills/` copy for Claude Code. Never edit it by hand; refresh it with `npx skills update shadcn` in its own change.
 - **Dependencies:** use the libraries in [ARCHITECTURE §4.9](docs/ARCHITECTURE.md#49-technology-stack), and justify any new dependency in the PR. Add no feature flag or abstraction that the slice doesn't need.
 - **Comments:** only where needed. Each formula cites its ARCHITECTURE section, and every `TODO` has an issue number and an owning module. The full list is in [REPO §12](docs/implementation/REPO-AND-STANDARDS.md#12-code-conventions-specific-to-this-project).
 
