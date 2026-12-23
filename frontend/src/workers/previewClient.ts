@@ -162,6 +162,9 @@ export function createPreviewClient({
   let initDigest: string | null = null;
   // Bumped when the worker gets other bundles: older replies and dedupe keys no longer apply.
   let generation = 0;
+  // Bumped by `reset`: an evaluation still in flight belongs to the forgotten state and its reply is
+  // dropped, so it must not count as a duplicate of a request made after the reset.
+  let epoch = 0;
   let counter = 0;
   /** The sequence number whose reply the screen waits for; any other reply is stale. */
   let latestSeq = 0;
@@ -178,7 +181,7 @@ export function createPreviewClient({
 
   const worker = () => (api ??= connect());
   const keyOf = (doc: ArchitectureDoc) =>
-    `${generation}:${JSON.stringify([doc.nodes, doc.edges, doc.workload, doc.constraints, doc.settings])}`;
+    `${generation}:${epoch}:${JSON.stringify([doc.nodes, doc.edges, doc.workload, doc.constraints, doc.settings])}`;
   const shownStatus = (): PreviewStatus => {
     const result = store.getState().result;
     return result ? (result.valid ? 'ready' : 'invalid') : initialised ? 'idle' : 'loading';
@@ -417,6 +420,7 @@ export function createPreviewClient({
       pending = null;
       shown = null;
       lastDoc = null;
+      epoch += 1;
       counter += 1;
       latestSeq = counter;
       const { digests, expectedDigests, mismatchedDigests, engineVersion, policyRev } =

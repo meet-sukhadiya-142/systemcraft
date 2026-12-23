@@ -272,4 +272,18 @@ describe('RES-01 preview client', () => {
     expect(store.getState().result).toBeNull();
     expect(store.getState().status).toBe('idle');
   });
+
+  it('after a reset, the same document is evaluated again rather than skipped as the one in flight', async () => {
+    // Opening a project: loading the document requests it, then the editor resets and requests it again.
+    const { client, store, seen } = setup(50);
+    await client.init(previewBundle);
+    client.request(i1());
+    client.reset();
+    client.request(i1());
+    await settle();
+    expect(store.getState().status).toBe('ready');
+    expect(valid(store.getState().result!).inputs.workload.rps).toBe(1000);
+    expect(seen.seqs).toHaveLength(2);
+    expect(client.debug().dropped).toBe(1);
+  });
 });
