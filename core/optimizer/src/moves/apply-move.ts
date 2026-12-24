@@ -1,8 +1,11 @@
 import type { ArchitectureDoc, Move, MoveError, MoveId } from '@systemcraft/domain';
+import { addCache } from './add_cache.js';
 import { apigwToAlb } from './apigw_to_alb.js';
 import { refuse, type Rewrite } from './edit.js';
 import {
   addReadReplicas,
+  dynamoCapacityMode,
+  enableMultiAz,
   restToHttp,
   scaleHorizontal,
   scaleVertical,
@@ -17,6 +20,9 @@ const REWRITES: Readonly<Partial<Record<MoveId, Rewrite>>> = {
   apigw_rest_to_http: restToHttp,
   to_graviton: toGraviton,
   add_read_replicas: addReadReplicas,
+  add_cache: addCache,
+  dynamo_capacity_mode: dynamoCapacityMode,
+  enable_multi_az: enableMultiAz,
   scale_vertical: scaleVertical,
   scale_horizontal: scaleHorizontal,
 };

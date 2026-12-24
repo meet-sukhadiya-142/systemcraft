@@ -10,3 +10,7 @@ export {
 } from './sizer/choices.js';
 export { inputHash } from './sizer/assess.js';
 export { type ExplicitSizing, sizeAll } from './sizer/size-all.js';
+export { declareSpace } from './space/declare.js';
+export { inputAt, positionsPerBranch, totalPositions } from './space/positions.js';
+export { enumerate, nextSlice, spaceDigest, startRecord } from './enumerate/enumerate.js';
+export { type CheaperDesign, cheaperDesign } from './alternatives/g10.js';

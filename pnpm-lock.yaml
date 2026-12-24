@@ -571,6 +571,9 @@ importers:
       '@systemcraft/knowledge':
         specifier: workspace:*
         version: link:../../core/knowledge
+      '@systemcraft/optimizer':
+        specifier: workspace:*
+        version: link:../../core/optimizer
     devDependencies:
       tsx:
         specifier: 4.23.16

@@ -80,3 +80,24 @@ export const restToHttp: Rewrite = (doc, move) => {
     );
   return replaceNode(doc, { ...node, variant: 'apiGateway.http', config });
 };
+
+/** On-demand request units to provisioned ones. The engine sizes the provisioned units from the load. */
+export const dynamoCapacityMode: Rewrite = (doc, move) => {
+  const node = nodeOf(doc, move.targetIds[0]);
+  if (node?.variant !== 'nosql.dynamodb') return refuse(move, 'The target is not DynamoDB');
+  const mode = move.params['capacityMode'] ?? 'provisioned';
+  if (mode !== 'provisioned' && mode !== 'onDemand')
+    return refuse(move, 'The move names no capacity mode');
+  if ((node.config['capacityMode'] ?? 'onDemand') === mode)
+    return refuse(move, 'The table already uses this capacity mode');
+  return replaceNode(doc, { ...node, config: { ...node.config, capacityMode: mode } });
+};
+
+/** A standby in a second zone, for a single-AZ relational database. */
+export const enableMultiAz: Rewrite = (doc, move) => {
+  const node = nodeOf(doc, move.targetIds[0]);
+  if (node?.type !== 'rdbms') return refuse(move, 'The target is not a relational database');
+  if ((node.config['deployment'] ?? 'singleAz') !== 'singleAz')
+    return refuse(move, 'The database already runs in several zones');
+  return replaceNode(doc, { ...node, config: { ...node.config, deployment: 'multiAzInstance' } });
+};

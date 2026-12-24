@@ -125,6 +125,45 @@ describe('SCN-05 component swaps', () => {
     });
   });
 
+  it('puts a cache in front of a store and leaves its writes alone', () => {
+    const bare = i1();
+    bare.nodes = bare.nodes.filter((n) => n.id !== 'cache');
+    bare.edges = bare.edges.filter((e) => e.source !== 'cache' && e.target !== 'cache');
+    bare.edges.find((e) => e.id === 'app__db')!.carries = 'both';
+    const next = applied(bare, move('add_cache', 'db'));
+    expect(next.edges.filter((e) => e.target === 'db' || e.target === 'cache')).toEqual([
+      expect.objectContaining({ id: 'app__db', source: 'app', carries: 'writes' }),
+      expect.objectContaining({ source: 'app', target: 'cache', carries: 'reads' }),
+      expect.objectContaining({ source: 'cache', target: 'db', carries: 'reads' }),
+    ]);
+    // The same traffic as I1, whose cache also keeps 75% of the reads from the database.
+    expect(run(next).regimes.baseline.nodes['db']?.offered).toMatchObject({
+      readRps: 200,
+      writeRps: 200,
+    });
+    const half = applied(bare, move('add_cache', 'db', { hitPercent: 50 }));
+    expect(run(half).regimes.baseline.nodes['db']?.offered.readRps).toBe(400);
+    expect(applyMove(i1(), move('add_cache', 'db'))).toMatchObject({ code: 'E_MOVE_PRECONDITION' });
+  });
+
+  it('switches the capacity mode of DynamoDB and the zones of a database once', () => {
+    const table = applied(i1(), move('swap', 'db', { target: 'nosql.dynamodb' }));
+    const provisioned = applied(table, move('dynamo_capacity_mode', 'db'));
+    expect(provisioned.nodes.find((n) => n.id === 'db')?.config).toMatchObject({
+      capacityMode: 'provisioned',
+    });
+    const zones = applied(i1(), move('enable_multi_az', 'db'));
+    expect(zones.nodes.find((n) => n.id === 'db')?.config).toMatchObject({
+      deployment: 'multiAzInstance',
+    });
+    for (const [doc, m] of [
+      [provisioned, move('dynamo_capacity_mode', 'db')],
+      [i1(), move('dynamo_capacity_mode', 'db')],
+      [zones, move('enable_multi_az', 'db')],
+    ] as const)
+      expect(applyMove(doc, m)).toMatchObject({ code: 'E_MOVE_PRECONDITION' });
+  });
+
   it('answers moves that do not apply with an error, never a changed design', () => {
     for (const m of [
       move('swap', 'cache', { target: 'nosql.dynamodb' }),

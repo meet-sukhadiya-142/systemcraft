@@ -16,7 +16,8 @@
     "@systemcraft/catalog": "workspace:*",
     "@systemcraft/domain": "workspace:*",
     "@systemcraft/engine": "workspace:*",
-    "@systemcraft/knowledge": "workspace:*"
+    "@systemcraft/knowledge": "workspace:*",
+    "@systemcraft/optimizer": "workspace:*"
   },
   "devDependencies": {
     "tsx": "4.23.16",
