@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   type EdgeSpec,
   type G0Report,
@@ -334,7 +335,7 @@ describe('AIA-03 topology prompt', () => {
       isolation: ['silo', 'pool', 'bridge'],
     });
     expect(data.examples.length).toBeLessThanOrEqual(2);
-    const prompt = loadPrompts(new URL('../prompts', import.meta.url).pathname).build(
+    const prompt = loadPrompts(fileURLToPath(new URL('../prompts', import.meta.url))).build(
       'topology',
       data,
     );

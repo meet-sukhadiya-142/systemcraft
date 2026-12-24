@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import {
   type ComputedOption,
   type DecisionReportDetail,
@@ -24,7 +25,7 @@ import { apiFixture, bundles, fixtureLlm, seed } from './helpers.js';
 const loaded = loadDefaultKnowledge();
 if (!loaded.ok) throw new Error('knowledge failed to load');
 const k: Knowledge = loaded.knowledge;
-const prompts = loadPrompts(new URL('../prompts', import.meta.url).pathname);
+const prompts = loadPrompts(fileURLToPath(new URL('../prompts', import.meta.url)));
 const policy: PolicyContext = {
   requirementRev: null,
   source: 'none',

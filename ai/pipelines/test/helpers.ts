@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defaultRawBundles, loadBundles } from '@systemcraft/catalog';
 import {
   architectureDocSchema,
@@ -79,7 +80,7 @@ export function fixtureLlm(scenario: string) {
 const loadedKnowledge = loadDefaultKnowledge();
 if (!loadedKnowledge.ok) throw new Error('knowledge failed to load');
 export const knowledge: Knowledge = loadedKnowledge.knowledge;
-export const prompts = loadPrompts(new URL('../prompts', import.meta.url).pathname);
+export const prompts = loadPrompts(fileURLToPath(new URL('../prompts', import.meta.url)));
 
 export const noPolicy: PolicyContext = {
   requirementRev: null,
