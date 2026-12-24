@@ -21,7 +21,13 @@ import { FACT_DIMENSIONS } from '@systemcraft/knowledge';
 import { allowList } from '@systemcraft/quality';
 import { bindConceptFacts, bindFacts } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
-import { EXPLANATION_UNAVAILABLE, renderDecision, renderVerdict } from '../claims/decision.js';
+import {
+  EXPLANATION_UNAVAILABLE,
+  renderDecision,
+  renderFirstLimit,
+  renderLargestCost,
+  renderVerdict,
+} from '../claims/decision.js';
 import { type ClaimRun, issueClaims } from '../claims/issue.js';
 import { renderAnswer, type RenderInput, unstated } from '../claims/render.js';
 import { answerData, planData } from '../context/advise.js';
@@ -545,7 +551,11 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
               )
             : onlyDesign
               ? renderVerdict(base.result, input, 'design')
-              : [],
+              : executed.cheaper
+                ? renderLargestCost(base.result, input)
+                : executed.surge
+                  ? renderFirstLimit(base.result, input)
+                  : [],
       });
       if (executed.surge) {
         // Alternatives are judged at the same load, so their decisions already say what the surge does.
@@ -679,13 +689,14 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
     const chosen = [...new Set([...claimed, ...(grounded?.accepted.claimIds ?? [])])];
     let withheld = grounded?.withheld.length ?? 0;
     const parts: RenderedSegment[][] = [];
+    const leads = evidence.flatMap((e) => e.lead);
     for (const e of evidence) {
       const input: RenderInput = { issued: e.issued, runs: e.runs, facts: [], names: e.names };
       const own = new Set(e.issued.map((c) => c.claimId));
       const claimIds = unstated(
         chosen.filter((id) => own.has(id)),
         input,
-        e.lead,
+        [...leads, ...parts.flat()],
       );
       const figures = renderAnswer(
         { accepted: { claimIds, prosCons: [], notes: [] }, withheld: [] },

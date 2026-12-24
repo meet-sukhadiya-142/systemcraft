@@ -4,12 +4,12 @@
   "pricingSnapshot": "org-chart-2026-12-18",
   "assumptions": "asm-2026-12-23",
   "knowledge": "kn-2026-12-23",
-  "prompts": "pr-dba48439f1e0",
+  "prompts": "pr-60d754239bf4",
   "digests": {
     "assumptions": "fff9c8529857086e8c6e0c85354f9b76f3f3daea47bce46062aaa14dea381fab",
     "catalog": "73320118f596e5849510f871541932d36db1ad021e45914b1b587e0b77fba85c",
     "knowledge": "c1e1c4c49183b04fc0fe8c2b4c89a6fd118fbe2f95182c709afe58f2fa58065e",
     "pricingSnapshot": "f28e68f1f8cf6c2ef38e445d09a533c539d051e42e961685e5b922ed6351ab1e",
-    "prompts": "dba48439f1e0868481b540a2765de7ca193fc3c3100a0b36e143d5171ebc40c2"
+    "prompts": "60d754239bf4f252230f3ba368749da2ad9818bc103ddeab81ff666747a3b6dd"
   }
 }

@@ -330,7 +330,9 @@ describe('AIA-08 answers', () => {
     expect(outcome.status).toBe('succeeded');
     expect(scenarios.requests).toHaveLength(1);
     const answer = reply!.answer!;
-    expect(plain(answer)).toMatch(/^No option meets every target\. The closest is 3× resized\./);
+    expect(plain(answer)).toMatch(
+      /^As traffic grows, PostgreSQL is the first part to reach its limit\. No option meets every target\. The closest is 3× resized\./,
+    );
     for (const s of answer.segments)
       if (s.kind === 'metric') expect(s.links.length).toBeGreaterThan(0);
     const data = dataOf(requests[1]!);
@@ -398,6 +400,20 @@ describe('AIA-08 answers', () => {
     const horizontal = scaling['options'].find((o: Data) => o['optionId'] === 'horizontal');
     expect(horizontal['findings']).toContain('cannot fix: writes are bound to the primary');
     expect(JSON.stringify(scaling['options'].map((o: Data) => o['findings']))).not.toMatch(/\d/);
+  });
+
+  it('says what breaks first and what costs most, whatever the model picks', async () => {
+    const { reply, requests } = await advise('Which part will break first?', {
+      plan: () => ({ intent: 'explain_metric', steps: [{ tool: 'getArchitecture' }] }),
+      answer: (data) => ({ notes: [note(data)] }),
+    });
+    const text = plain(reply?.answer);
+    expect(text).toContain('As traffic grows, PostgreSQL is the first part to reach its limit.');
+    expect(text).toContain(
+      'The largest cost is API Gateway. API Gateway: monthly cost is $2,395.20.',
+    );
+    // The model is told, so it does not call it unknown.
+    expect(dataOf(requests[1]!)['evidence'][0].stated).toContain('first part to reach its limit');
   });
 
   it('a figure the decision already stated is not repeated', async () => {
@@ -501,7 +517,7 @@ describe('AIA-08 answers', () => {
     });
     expect(outcome.status).toBe('degraded');
     expect(plain(reply?.answer)).toMatch(
-      /^No option meets every target.*AI explanation unavailable/,
+      /No option meets every target.*AI explanation unavailable/,
     );
     expect(plain(reply?.answer)).not.toContain('5 dollars');
   });

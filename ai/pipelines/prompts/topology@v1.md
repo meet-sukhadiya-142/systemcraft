@@ -6,7 +6,7 @@ Answer with one JSON object that matches the output schema: a complete design fo
 
 - A complete design carries each kind of request the whole way: from a client, batch source or scheduler, through an entry point where there are user requests, to a service that handles it and the store or queue that keeps its data. This holds even when `capabilities` is empty.
 
-- `nodes`: each component once, with a short lower-case `id`, a `type` and `variant` pair from `components`, and a plain `label`.
+- `nodes`: each component once, with a short lower-case `id`, a `type` and `variant` pair from `components`, and a plain `label` of one to four words, such as "Order database".
   - `qualitative`: only settings listed for that variant in `components`, and only a listed value. Where the listed value is `name`, give a short identifier. Leave out a setting whose default will do.
   - `rationale`: a `text` of at most five words, the `patternIds` it takes part in, and in `factIds` the one entry of `facts` that supports it best.
 - `edges`: each call or message once, from the caller to the component it calls, with a `purpose` of one or two words.

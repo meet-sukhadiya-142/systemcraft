@@ -31,6 +31,37 @@ function figuresOf(claimIds: readonly string[], input: RenderInput): RenderedSeg
   return segments.length === 0 ? [] : [{ kind: 'text', text: ' ' }, ...segments];
 }
 
+/** The component with the largest share of the bill, with its figure; nothing when the cost is not known. */
+export function renderLargestCost(result: ValidResult, input: RenderInput): RenderedSegment[] {
+  if (result.cost.status !== 'AVAILABLE') return [];
+  const [largest] = Object.entries(result.cost.byNode).sort(
+    ([a, x], [b, y]) => y - x || (a < b ? -1 : 1),
+  );
+  if (!largest || largest[1] === 0) return [];
+  const [nodeId] = largest;
+  const claims = input.issued.filter((c) => c.subject === nodeId && c.metric === 'monthlyCost');
+  return [
+    { kind: 'text', text: `The largest cost is ${input.names?.[nodeId] ?? nodeId}.` },
+    ...figuresOf(
+      claims.map((c) => c.claimId),
+      input,
+    ),
+  ];
+}
+
+const spaced = (segments: RenderedSegment[]): RenderedSegment[] =>
+  segments.length === 0 ? [] : [{ kind: 'text', text: ' ' }, ...segments];
+
+/** The engine's own answer to "what breaks first". */
+export const renderFirstLimit = (result: ValidResult, input: RenderInput): RenderedSegment[] => {
+  const nodeId = result.ceilings.breaksAtNodeId;
+  if (nodeId === undefined) return [];
+  const name = input.names?.[nodeId] ?? nodeId;
+  return [
+    { kind: 'text', text: `As traffic grows, ${name} is the first part to reach its limit.` },
+  ];
+};
+
 /** A draft's verdict in code's words: what it misses, with each figure and its target linked to the check run. */
 export function renderVerdict(
   result: ValidResult,
@@ -53,6 +84,10 @@ export function renderVerdict(
     return [
       ...say(`This ${subject} does not meet every target.`),
       ...figuresOf(failed, input),
+      ...(result.verdict.checks.some((c) => c.check === 'budget' && c.status === 'FAIL')
+        ? spaced(renderLargestCost(result, input))
+        : []),
+      ...spaced(renderFirstLimit(result, input)),
       ...caution,
     ];
   }
@@ -60,6 +95,7 @@ export function renderVerdict(
     ...(result.verdict.overall === 'FEASIBLE'
       ? say(`This ${subject} meets every target the engine checks.`)
       : say('A price is missing, so the budget could not be checked.')),
+    ...spaced(renderFirstLimit(result, input)),
     ...caution,
   ];
 }

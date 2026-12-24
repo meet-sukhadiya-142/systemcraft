@@ -619,7 +619,8 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 50. A person's edit of a confirmed requirement stays confirmed; edits of a draft's requirement stay unconfirmed until Confirm.
 51. "Open as report" shows the decision and the cited pros and cons; the full report view is AID-04.
 52. **Not built here:** "View diff" (there is no diff view yet), and "Find the lowest cost" and "Run review" next to a proposal, which come with AID-05. The result of the automatic cheaper-design search appears in **AI runs** only.
-53. The journeys were run in an installed Chrome against the built server with simulated AI. A real model has not been used through the screens.
+53. **Screens with a real model (2026-12-26, `openai` preset, $0.34 in all).** A requirement written for the test (an online course platform) was described, answered, drafted and applied twice, and seven questions were asked. A draft took 21 to 29 s a round and $0.09 to $0.10 with its questions; an answer took 6 to 21 s and $0.01 to $0.05. Fixed after it: code now names the largest cost and the first part to reach its limit (the model had called that limit unknown and left out an email provider that was 85% of the bill), figures are not repeated between the parts of an answer, and labels are asked to be one to four words.
+54. **Open:** `findCheaper` stopped early on both 12-component drafts (64 evaluations, item 40). A combined option's label shows the move's ID ("then apigw_to_alb"), which module 12 writes.
 
 ## 4. Testing
 
