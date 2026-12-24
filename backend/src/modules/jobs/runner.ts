@@ -18,7 +18,7 @@ import {
 import { policyDigest, policyFor } from '@systemcraft/knowledge';
 import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { requirementAt } from '#modules/editor/index.js';
+import { genericDesign, requirementAt } from '#modules/editor/index.js';
 import { allowanceSchema, checkpointSchema } from './checkpoint.js';
 import type { JobsCore } from './core.js';
 import { buildDeps } from './deps.js';
@@ -104,6 +104,11 @@ export interface RunningAttempt {
  * there would hold up the request.
  */
 async function pinBaseline(core: JobsCore, job: Claimed, own: Own): Promise<void> {
+  const generic = genericOf(core, job);
+  if (generic && !job.baselineRunId) {
+    await pinRun(core, job, own, { doc: generic.doc });
+    return;
+  }
   if (!job.basisId || job.baselineRunId || !job.versionId) return;
   const { input, versionId, requirementRev } = job;
   const request = 'basis' in input && input.basis ? input.basis : { versionId };
@@ -115,7 +120,21 @@ async function pinBaseline(core: JobsCore, job: Claimed, own: Own): Promise<void
       'E_PROOF_STALE',
       'The design to improve changed since the job was submitted.',
     );
-  const outcome = await core.runs.run((fn) => own(({ tx }) => fn(tx)), job.projectId, basis.input);
+  await pinRun(core, job, own, basis.input);
+}
+
+/** An Architect job "from numbers" has no design of its own: it starts from the generic one, never from a version. */
+const genericOf = (core: JobsCore, { input }: Claimed) =>
+  input.kind === 'architect' && input.mode === 'from_numbers'
+    ? genericDesign(
+        input.workload,
+        input.constraints,
+        core.ctx.bundles.catalog.bundles.pricing.snapshotId,
+      )
+    : null;
+
+async function pinRun(core: JobsCore, job: Claimed, own: Own, input: EngineInput): Promise<void> {
+  const outcome = await core.runs.run((fn) => own(({ tx }) => fn(tx)), job.projectId, input);
   if (outcome.kind === 'invalid')
     throw new AppError(
       'E_GRAPH_INVALID',
@@ -205,8 +224,8 @@ async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Pro
           input,
           inputHash: run.inputHash,
           runId: job.baselineRunId,
-          inputOrigins: await originsOf(tx, job),
-          source: job.proposalId ? 'proposal' : 'basis',
+          inputOrigins: genericOf(core, job)?.inputOrigins ?? (await originsOf(tx, job)),
+          source: job.proposalId ? 'proposal' : genericOf(core, job) ? 'generic_b1' : 'basis',
         };
       }
     }

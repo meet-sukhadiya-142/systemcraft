@@ -12,7 +12,8 @@ import {
 } from '@systemcraft/domain';
 import { swapGuard } from '@systemcraft/knowledge';
 import { applyMove } from '../moves/apply-move.js';
-import { applySizing } from '../sizer/choices.js';
+import { inputHash } from '../sizer/assess.js';
+import { applySizing, currentSizing } from '../sizer/choices.js';
 
 // Stable positions in S (CONTRACTS §3.5): a branch is `b` plus one bit per switch, and a position is the mixed-radix
 // number of its size choices, last node fastest.
@@ -164,4 +165,46 @@ export function inputAt(
   const applies = sizable(space, input.doc, topology.doc);
   const sizes = sizesAt(space, applies, digitsOf(space, position.index));
   return { ...input, doc: applySizing(topology.doc, sizes, bundles) };
+}
+
+const sameMove = (a: Move, b: Move): boolean =>
+  a.moveId === b.moveId &&
+  a.targetIds.join() === b.targetIds.join() &&
+  (a.params['target'] ?? null) === (b.params['target'] ?? null);
+
+/**
+ * Where a design made with `moves` lies in the space, or null when the space does not hold it. The position is read
+ * back into a design and compared, so a design is never counted as searched because it looks similar.
+ */
+export function positionOf(
+  input: EngineInput,
+  space: Space,
+  moves: readonly Move[],
+  doc: ArchitectureDoc,
+  policy: PolicyContext,
+  bundles: Bundles,
+): SearchPosition | null {
+  const on = space.switches.map((s) => moves.some((m) => sameMove(m, s.move)));
+  if (on.filter(Boolean).length !== moves.length) return null;
+  const branchId: BranchId = `b${on.map((x) => (x ? '1' : '0')).join('')}`;
+  let index = 0;
+  for (const { nodeId, choices } of space.sizing) {
+    const node = doc.nodes.find((n) => n.id === nodeId);
+    const now = node && currentSizing(node, bundles);
+    const same = node?.variant === input.doc.nodes.find((n) => n.id === nodeId)?.variant;
+    // A node the moves removed or replaced has one position only: its first choice.
+    const digit =
+      now && same
+        ? choices.findIndex(
+            (c) => c.tier === now.tier && c.replicas === now.replicas && c.shards === now.shards,
+          )
+        : 0;
+    if (digit < 0) return null;
+    index = index * choices.length + digit;
+  }
+  const position = { branchId, index };
+  const held = inputAt(input, space, position, policy, bundles);
+  return held && inputHash(held, bundles) === inputHash({ ...input, doc }, bundles)
+    ? position
+    : null;
 }

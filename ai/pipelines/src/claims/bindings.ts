@@ -78,3 +78,10 @@ export const bindConceptFacts = (facts: readonly Fact[]): FactBinding[] =>
     variants,
     conditions,
   }));
+
+/** Variants that only one of two designs runs: what an explanation of the change has to be about. */
+export function changedVariants(docs: readonly Pick<ArchitectureDoc, 'nodes'>[]): string[] {
+  const [a, b] = docs.map((doc) => new Set(doc.nodes.map((n) => n.variant)));
+  if (!a || !b) return [];
+  return [...[...a].filter((v) => !b.has(v)), ...[...b].filter((v) => !a.has(v))];
+}

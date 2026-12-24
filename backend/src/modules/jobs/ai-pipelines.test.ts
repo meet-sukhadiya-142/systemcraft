@@ -1,6 +1,11 @@
 import { schema } from '@systemcraft/db';
 import { testDatabaseUrl } from '@systemcraft/db/testing';
-import { createAdvisorPipeline, createDraftPipeline, createReportPipeline } from '@systemcraft/ai';
+import {
+  createAdvisorPipeline,
+  createArchitectPipeline,
+  createDraftPipeline,
+  createReportPipeline,
+} from '@systemcraft/ai';
 import {
   architectureDocSchema,
   type Clarification,
@@ -23,7 +28,7 @@ import { dbTestApp, signUp } from '#core/testing.js';
 // AIA-07 and AID-01 through the real server: PostgreSQL, the job runner, the stores and the committed fixtures, with
 // the pipelines main.ts registers. Only the model is simulated.
 
-const { graphVersions, jobs, llmPrompts, proposals } = schema;
+const { candidateEvals, graphVersions, jobEvents, jobs, llmPrompts, proposals } = schema;
 const FLASH = 'Flash-sale checkout, 2,000 RPS normally, 10× peaks, $3,000/month';
 const TERMINAL = ['succeeded', 'degraded', 'failed', 'blocked', 'cancelled'];
 
@@ -37,6 +42,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
         runner: true,
         pipelines: {
           advise: createAdvisorPipeline(prompts),
+          architect: createArchitectPipeline(prompts),
           draft: createDraftPipeline(prompts),
           report: createReportPipeline(prompts),
         },
@@ -314,4 +320,127 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     for (const m of histories)
       expect(m.split('\\"history\\":')[1]!.split(']')[0]).not.toContain('$');
   }, 90_000);
+
+  describe('the Architect', () => {
+    beforeAll(async () => {
+      // Its own user, below one user's AI job limit.
+      ({ cookie } = await signUp(t.app));
+    });
+    const improve = (versionId: string | null) => ({
+      kind: 'architect',
+      mode: 'improve',
+      basis: { versionId },
+      space: { preset: 'i1_ingress' },
+    });
+    const callsOf = (jobId: string) =>
+      t.asSystem(async (tx) =>
+        (
+          await tx
+            .select({ payload: jobEvents.payload })
+            .from(jobEvents)
+            .where(and(eq(jobEvents.jobId, jobId), eq(jobEvents.type, 'llm_call')))
+        ).map((e) => (e.payload as { task: string }).task),
+      );
+
+    it('proves I1 without its gateway, explains it, and applies it once', async () => {
+      const project = await newProject('Architect');
+      const job = await run(project.projectId, 'architect-1', improve(project.headVersionId));
+      expect(job, JSON.stringify(job.error)).toMatchObject({
+        status: 'succeeded',
+        origin: 'fixture',
+        result: { type: 'report' },
+        search: { status: 'OPTIMAL' },
+        proposal: { state: 'checked', readyToApply: { versionOrigin: 'ai_architect' } },
+      });
+      const report = decisionReportSchema.parse(
+        (await call('GET', `/api/reports/${job.result!.id}`)).json(),
+      );
+      expect(textOf(report.narrative as never)).toMatch(
+        /^Proven: .*replace API Gateway with an Application Load Balancer.*saves \$2,395\.20/,
+      );
+      const apply = (basis: object) =>
+        call('POST', `/api/jobs/${job.jobId}/apply`, {
+          expectedHeadVersionId: project.headVersionId,
+          requirementRev: null,
+          basis,
+          dirty: false,
+        });
+      // The proof holds at the load it was made for.
+      const stale = await apply({
+        versionId: project.headVersionId,
+        surge: { multiplier: 3, mode: 'sustained' },
+      });
+      expect(errorEnvelopeSchema.parse(stale.json()).code).toBe('E_PROOF_STALE');
+      const applied = await apply({ versionId: project.headVersionId });
+      expect(applied.statusCode, applied.body).toBe(201);
+      const twice = await apply({ versionId: project.headVersionId });
+      expect(twice.statusCode).toBe(409);
+    }, 60_000);
+
+    it('starts from numbers alone, without a version of its own', async () => {
+      const project = await newProject('Numbers');
+      const job = await run(project.projectId, 'architect-numbers', {
+        kind: 'architect',
+        mode: 'from_numbers',
+        workload: { rps: 500, readShare: 0.8, payloadKB: 2 },
+        constraints: { monthlyBudgetUsd: 1500, maxLatencyMs: 200, feasibilityMode: 'no_critical' },
+        space: { preset: 'i1_ingress' },
+      });
+      // No simulated answer exists for these numbers: the search proves its result without the model.
+      expect(job).toMatchObject({
+        status: 'degraded',
+        versionId: null,
+        search: { status: 'OPTIMAL' },
+        proposal: { state: 'checked', readyToApply: { baseVersionId: null } },
+      });
+      const { proposedVersionDoc, inputOrigins } = job.proposal!.readyToApply;
+      expect(proposedVersionDoc.workload.rps).toBe(500);
+      expect(inputOrigins['/workload/rps']).toBe('user');
+      const rows = await t.asSystem((tx) =>
+        tx
+          .select({ base: candidateEvals.baseVersionId, run: candidateEvals.baselineRunId })
+          .from(candidateEvals)
+          .where(eq(candidateEvals.jobId, job.jobId)),
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(row).toEqual({ base: null, run: job.baselineRunId });
+      const applied = await call('POST', `/api/jobs/${job.jobId}/apply`, {
+        expectedHeadVersionId: project.headVersionId,
+        requirementRev: null,
+        dirty: false,
+      });
+      expect(applied.statusCode, applied.body).toBe(201);
+    }, 60_000);
+
+    it('a second attempt repeats no paid round', async () => {
+      const project = await newProject('Crash');
+      const job = await run(project.projectId, 'architect-crash', improve(project.headVersionId));
+      const before = await callsOf(job.jobId);
+      expect(before.filter((task) => task === 'architect_moves').length).toBeGreaterThan(0);
+      // Back to where a crash before the explanation would leave it.
+      await t.asSystem(async (tx) => {
+        const [row] = await tx.select().from(jobs).where(eq(jobs.id, job.jobId));
+        const checkpoint = { ...(row!.checkpoint as Record<string, unknown>) };
+        delete checkpoint['architect.report'];
+        const rounds = checkpoint['architect.rounds'] as { finished: boolean };
+        checkpoint['architect.rounds'] = { ...rounds, finished: true };
+        await tx
+          .update(jobs)
+          .set({
+            status: 'queued',
+            attempt: 1,
+            checkpoint,
+            resultRef: null,
+            finishedAt: null,
+            dispatchedAt: null,
+          })
+          .where(eq(jobs.id, job.jobId));
+      });
+      const again = await settled(job.jobId);
+      expect(again).toMatchObject({ attempt: 2, search: job.search });
+      expect(again.proposal?.proposalId).toBe(job.proposal?.proposalId);
+      const after = (await callsOf(job.jobId)).slice(before.length);
+      expect(after).not.toContain('architect_moves');
+    }, 60_000);
+  });
 });

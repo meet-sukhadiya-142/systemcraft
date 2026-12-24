@@ -19,7 +19,7 @@ import {
 } from '@systemcraft/domain';
 import { FACT_DIMENSIONS } from '@systemcraft/knowledge';
 import { allowList } from '@systemcraft/quality';
-import { bindConceptFacts, bindFacts } from '../claims/bindings.js';
+import { bindConceptFacts, bindFacts, changedVariants } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
 import {
   EXPLANATION_UNAVAILABLE,
@@ -367,13 +367,6 @@ const mentions = (question: string, { id, label }: { id: string; label: string }
   });
 };
 
-/** Variants that only one of two designs runs. */
-function changed(docs: Evidence['docs']): string[] {
-  const [a, b] = docs.map(({ doc }) => new Set(doc.nodes.map((n) => n.variant)));
-  if (!a || !b) return [];
-  return [...[...a].filter((v) => !b.has(v)), ...[...b].filter((v) => !a.has(v))];
-}
-
 /** The claims worth offering: whole-design figures, comparisons, failures and components the question or plan names. */
 function relevant(issued: readonly IssuedClaim[], named: ReadonlySet<string>): IssuedClaim[] {
   const rank = (c: IssuedClaim) =>
@@ -602,7 +595,8 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
     // The components the question is about, or the whole design when it names none, as they run in every option.
     const site = new Set(doc?.nodes.filter((n) => about.has(n.id)).map((n) => n.variant));
     // What a search changed is what its answer has to explain.
-    for (const variant of changed(executed?.cheaper?.docs ?? [])) site.add(variant);
+    for (const variant of changedVariants((executed?.cheaper?.docs ?? []).map((d) => d.doc)))
+      site.add(variant);
     const variants = [
       ...new Set([
         ...(site.size > 0 ? site : (doc?.nodes.map((n) => n.variant) ?? [])),

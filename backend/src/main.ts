@@ -1,4 +1,9 @@
-import { createAdvisorPipeline, createDraftPipeline, createReportPipeline } from '@systemcraft/ai';
+import {
+  createAdvisorPipeline,
+  createArchitectPipeline,
+  createDraftPipeline,
+  createReportPipeline,
+} from '@systemcraft/ai';
 import { createDb } from '@systemcraft/db';
 import { BundleError, loadPromptFiles, verifyBundles } from '#core/config/bundles.js';
 import { ConfigError, providerConfig, readEnv } from '#core/config/env.js';
@@ -61,6 +66,7 @@ const app = await buildApp({
     runner: env.role !== 'api',
     pipelines: {
       advise: createAdvisorPipeline(prompts),
+      architect: createArchitectPipeline(prompts),
       draft: createDraftPipeline(prompts),
       report: createReportPipeline(prompts),
     },

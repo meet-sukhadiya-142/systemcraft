@@ -74,3 +74,29 @@ export function startDocument(
       : {}),
   };
 }
+
+/**
+ * The disclosed generic design an Architect job "from numbers" starts from (A§10.8): the B.1 topology with the given
+ * workload and targets. Its other settings stay the sample's, so the cache hit ratio is marked as assumed.
+ */
+export function genericDesign(
+  workload: ArchitectureDoc['workload'],
+  constraints: ArchitectureDoc['constraints'],
+  pricingSnapshotId: string,
+): { doc: ArchitectureDoc; inputOrigins: InputOrigins } {
+  const base = i1 as ArchitectureDoc;
+  const cache = base.nodes.findIndex((n) => n.type === 'cache');
+  return {
+    doc: {
+      ...base,
+      name: 'Generic web application',
+      workload,
+      constraints,
+      settings: { ...base.settings, pricingSnapshotId },
+    },
+    inputOrigins: {
+      ...Object.fromEntries(BRIEF_FIELDS.map((field) => [field, 'user'])),
+      [`/nodes/${cache}/config/hitRatio`]: 'assumed',
+    },
+  };
+}

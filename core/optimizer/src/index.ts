@@ -10,8 +10,15 @@ export {
 } from './sizer/choices.js';
 export { inputHash } from './sizer/assess.js';
 export { type ExplicitSizing, sizeAll } from './sizer/size-all.js';
-export { declareSpace } from './space/declare.js';
-export { inputAt, positionsPerBranch, totalPositions } from './space/positions.js';
+export { declareSpace, legalMoves } from './space/declare.js';
+export {
+  inputAt,
+  lockedPolicy,
+  moveProblem,
+  positionOf,
+  positionsPerBranch,
+  totalPositions,
+} from './space/positions.js';
 export {
   enumerate,
   interrupted,

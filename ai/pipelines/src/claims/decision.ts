@@ -1,5 +1,8 @@
 import type {
+  ArchitectureDoc,
+  FailedCheck,
   IssuedClaim,
+  Move,
   MoveId,
   RenderedAnswer,
   RenderedSegment,
@@ -18,6 +21,9 @@ const MOVES: Partial<Record<MoveId, string>> = {
   scale_horizontal: 'run more of {node}',
   scale_vertical: 'use a larger size for {node}',
   add_cache: 'add a cache in front of {node}',
+  dynamo_capacity_mode: 'use provisioned capacity for {node}',
+  enable_multi_az: 'run {node} in several zones',
+  to_graviton: 'move {node} to the Graviton (arm64) processor',
 };
 const moveText = (moveId: MoveId, node: string): string =>
   (MOVES[moveId] ?? `${moveId.replaceAll('_', ' ')} on {node}`).replace('{node}', () => node);
@@ -171,6 +177,96 @@ export function renderDecision(set: ScenarioSet, input: RenderInput): RenderedSe
       );
   }
 }
+
+const SWAP_TO: Readonly<Record<string, string>> = {
+  'nosql.dynamodb': 'DynamoDB',
+  'serverless.lambda': 'Lambda functions',
+};
+
+/** What a proved or suggested design changes, by component name; sizes are named without their figures. */
+export function changesText(
+  moves: readonly Move[],
+  resized: readonly string[],
+  doc: Pick<ArchitectureDoc, 'nodes' | 'edges'>,
+): string {
+  const name = (id: string) => {
+    const node = doc.nodes.find((n) => n.id === id);
+    if (node) return node.label;
+    // A queue is put on a connection, in front of the store it leads to.
+    const edge = doc.edges.find((e) => e.id === id);
+    return doc.nodes.find((n) => n.id === edge?.target)?.label ?? id;
+  };
+  const parts = moves.map((move) => {
+    const site = name(move.targetIds[0] ?? '');
+    const to = move.params['target'];
+    return move.moveId === 'swap' && typeof to === 'string'
+      ? `replace ${site} with ${SWAP_TO[to] ?? to}`
+      : moveText(move.moveId, site);
+  });
+  if (resized.length > 0) parts.push(`resize ${resized.map(name).join(', ')}`);
+  return parts.join('; ');
+}
+
+export type SearchFinding =
+  | { status: 'improved'; changes: string; saving: string[]; proposed: string[] }
+  | { status: 'unchanged'; met: boolean }
+  | { status: 'unpriced' }
+  | { status: 'infeasible'; limiting: readonly FailedCheck[] }
+  | { status: 'incomplete'; reason: string; found: boolean };
+
+/** The Architect's result in code's words (A§10.8 step 6): only a finished proof speaks of the lowest cost. */
+export function renderSearch(finding: SearchFinding, input: RenderInput): RenderedSegment[] {
+  const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
+  switch (finding.status) {
+    case 'improved':
+      return [
+        ...say(
+          `Proven: the proposed design has the lowest cost of all designs in the searched space. It would ${finding.changes}.`,
+        ),
+        ...figuresOf([...finding.saving, ...finding.proposed], input),
+      ];
+    case 'unchanged':
+      return say(
+        finding.met
+          ? 'No change in the searched space gives a cheaper design that meets every target, so the design stays as it is.'
+          : 'The search found no design to propose, so the design stays as it is.',
+      );
+    case 'unpriced':
+      return say(
+        'A price of this design is missing, so no saving can be claimed and nothing is proposed.',
+      );
+    case 'infeasible': {
+      const names = [
+        ...new Set(
+          finding.limiting.flatMap((c) =>
+            c.limiting ? [input.names?.[c.limiting.nodeId] ?? c.limiting.nodeId] : [],
+          ),
+        ),
+      ];
+      const checks = [...new Set(finding.limiting.map((c) => c.check))];
+      return say(
+        `Proven: no design in the searched space meets every target.${checks.length > 0 ? ` What stands in the way: ${checks.join(', ')}${names.length > 0 ? ` (${names.join(', ')})` : ''}.` : ''} Change a target, or allow more changes.`,
+      );
+    }
+    case 'incomplete':
+      return say(
+        `The search is not finished, so nothing is proven yet. ${finding.reason} ${finding.found ? 'The best design checked so far meets every target, but a cheaper one may exist.' : 'No design that meets every target was found so far.'} Continue the search to finish the proof.`,
+      );
+  }
+}
+
+/** An idea of the model that the proof does not cover: verified by the engine, and never offered as proven. */
+export const renderOutside = (
+  changes: string,
+  claimIds: readonly string[],
+  input: RenderInput,
+): RenderedSegment[] => [
+  {
+    kind: 'text',
+    text: `Outside the searched space, the AI also suggested to ${changes}. The engine checked that design and it meets every target, but no proof covers it.`,
+  },
+  ...figuresOf(claimIds, input),
+];
 
 /** A narrative whose first part is the decision and whose rest is whatever of the answer was accepted. */
 export const withDecision = (

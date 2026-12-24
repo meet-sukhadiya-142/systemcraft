@@ -618,11 +618,12 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01, tested with fixtures and without a real model. `report` jobs run on the server; the view is AID-04. AID-02 to AID-05 and all APR slices are not built.
+**Built:** AID-01 and AID-02. `report` and `architect` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect only with fixtures. AID-03 to AID-05 and all APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
 - **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps its looser schema until AID-04.
+- **Architect:** `ai/pipelines/src/pipelines/architect.ts` (the modes and the result), `architect-rounds.ts` (the model's rounds), `src/context/architect.ts`, the prompts `architect_moves@v1` and `architect_explain@v1`, and `renderSearch` in `src/claims/decision.ts`. In module 12: `legalMoves` and `positionOf` (`core/optimizer/src/space/`). On the server: the generic design of `from_numbers` (`modules/editor/samples.ts`, `modules/jobs/runner.ts`).
 - **Fixtures:** `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). The I1 sample's saved design is indexed to `surge-3x`, so a report on its 3× surge works with simulated AI; other comparisons of it end `degraded` with the decision.
 
 **Deviations and decisions**
@@ -633,6 +634,15 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 4. A retry finds the saved report through the job's checkpoint. A crash between saving the report and the checkpoint can leave a second one.
 5. A component's figure now names its option too ("3× resized, Redis cache: utilisation is …"), because a report has several designs.
 6. A break-even stays in `comparison.sensitivity`; the text does not repeat it, because it links to no single run.
+7. **The model picks from a list.** `legalMoves` lists the changes that apply to the design under its policy and locks; anything else is refused before it runs. Sizes are never asked for, because the sizer sets them.
+8. **What a round evaluates.** Each change of a round on the untouched baseline, then all of them together, so at most six designs. An answer with some usable changes is used without the others; one with none is repaired.
+9. **Inside or outside S.** `positionOf` reads a candidate back from its place in the space and compares hashes. A design with a size the space does not list is outside it, even when its changes are searched ones, and is stored as `OUTSIDE_SCOPE`.
+10. An outside idea is mentioned only when it costs less than what the search offers, and it is never proposed.
+11. **A finished proof ends the rounds**, but a call already sent is waited for and its ideas are still checked. On a small design one round is therefore usual.
+12. The job's result is the report (`result.type: 'report'`); the search is in `job.search` as before, which is what Apply reads. `continue` keeps module 12's result and has no text of its own.
+13. A failed explanation ends the job `degraded`; a proven proposal can still be applied.
+14. The rationale of a change is not stored or shown, so its fact IDs are not checked.
+15. **Open:** a design with a dozen components often uses up its 256 evaluations and ends `INCOMPLETE`; "Continue search" goes on from there. Its budget may also be out of reach while the traffic shares of module 11 (item 28) are missing.
 
 ## 4. Testing
 
