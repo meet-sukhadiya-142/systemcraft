@@ -56,18 +56,18 @@ type Row = Omit<ComputedCandidate, 'source' | 'switchesOn' | 'sizing' | 'positio
 
 export const spaceDigest = (space: SearchSpace): string => hashCanonical(space);
 
-interface Branch {
+export interface Branch {
   doc: ArchitectureDoc;
   applies: boolean[];
   model: BranchModel | null;
 }
 
 const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const byPosition = (a: SearchPosition, b: SearchPosition): number =>
+export const byPosition = (a: SearchPosition, b: SearchPosition): number =>
   text(a.branchId, b.branchId) || a.index - b.index;
 
 /** Everything about the space that does not change while it is searched. */
-class Search {
+export class Search {
   readonly policy: PolicyContext;
   readonly size: number;
   readonly limits: Limits;

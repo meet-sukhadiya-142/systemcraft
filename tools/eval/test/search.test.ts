@@ -1,6 +1,6 @@
 import type { CandidateEvent, PolicyContext, SearchSummary } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
-import { enumerate, inputAt, positionsPerBranch } from '@systemcraft/optimizer';
+import { certify, enumerate, inputAt, positionsPerBranch } from '@systemcraft/optimizer';
 import { describe, expect, it } from 'vitest';
 import { bundlesFor, design, type SearchCase, spaceOf } from '../b10/designs.js';
 import { type OracleEntry, readOracle } from '../b10/generate.js';
@@ -35,19 +35,32 @@ function search(c: SearchCase) {
   )?.position;
   const input = winner && inputAt({ doc }, space, winner, policy, bundles);
   const result = input && evaluate(input, bundles);
-  return { space, summary, winner, result };
+  const certification =
+    summary.status === 'INCOMPLETE'
+      ? null
+      : certify({ doc }, space, bundles, policy, {
+          status: summary.status,
+          covered: summary.certificate?.covered ?? [],
+          rows,
+          ...(summary.winner ? { winnerInputHash: summary.winner.inputHash } : {}),
+        });
+  return { space, summary, winner, result, certification };
 }
 
 describe('T-24 search against the oracle', () => {
   it.each([...b10, ...b4.infeasible, ...b4.controls].map((e) => [e.case.id, e] as const))(
     '%s',
     (_, { case: c, expected }) => {
-      const { space, summary, winner, result } = search(c);
+      const { space, summary, winner, result, certification } = search(c);
       expect(summary.status).toBe(expected.status);
       if (expected.status === 'INCOMPLETE') {
         expect(summary.certificate).toBeUndefined();
         return;
       }
+      if (!certification?.certified) throw new Error(certification?.reason);
+      expect(certification.branches.map((b) => b.branchId)).toEqual(
+        expected.branches.map((b) => b.branchId),
+      );
       expect(winner ?? null).toEqual(
         expected.winner && { branchId: expected.winner.branchId, index: expected.winner.index },
       );
