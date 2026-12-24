@@ -416,14 +416,16 @@
         "target": "jobs",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Scheduler to Scheduled jobs, asynchronous"
+        "purpose": "Scheduler to Scheduled jobs, asynchronous",
+        "patternId": "scheduler-worker"
       },
       {
         "source": "jobs",
         "target": "db",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Scheduled jobs to Bookings DB, synchronous"
+        "purpose": "Scheduled jobs to Bookings DB, synchronous",
+        "classMap": "w_to_rw"
       }
     ]
   },

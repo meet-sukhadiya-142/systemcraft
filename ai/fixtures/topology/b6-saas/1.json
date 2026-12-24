@@ -310,14 +310,17 @@
         "target": "usage",
         "mode": "async",
         "carries": "both",
-        "purpose": "App service to Usage stream, asynchronous"
+        "purpose": "App service to Usage stream, asynchronous",
+        "classMap": "rw_to_w",
+        "patternId": "metering-pipeline"
       },
       {
         "source": "usage",
         "target": "meter",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Usage stream to Usage meter, asynchronous"
+        "purpose": "Usage stream to Usage meter, asynchronous",
+        "patternId": "metering-pipeline"
       },
       {
         "source": "meter",
@@ -331,14 +334,16 @@
         "target": "billjob",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Billing schedule to Billing job, asynchronous"
+        "purpose": "Billing schedule to Billing job, asynchronous",
+        "patternId": "scheduler-worker"
       },
       {
         "source": "billjob",
         "target": "usagedb",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Billing job to Usage table, synchronous"
+        "purpose": "Billing job to Usage table, synchronous",
+        "classMap": "w_to_r"
       },
       {
         "source": "billjob",

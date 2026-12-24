@@ -214,14 +214,16 @@
         "target": "enrich",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Event stream to Enricher, asynchronous"
+        "purpose": "Event stream to Enricher, asynchronous",
+        "patternId": "stream-ingestion"
       },
       {
         "source": "enrich",
         "target": "refcache",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Enricher to Reference cache, synchronous"
+        "purpose": "Enricher to Reference cache, synchronous",
+        "classMap": "w_to_r"
       },
       {
         "source": "refcache",
@@ -256,14 +258,18 @@
         "target": "landing",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Nightly files to Landing bucket, synchronous"
+        "purpose": "Nightly files to Landing bucket, synchronous",
+        "batchUnit": "file",
+        "patternId": "batch-ingestion"
       },
       {
         "source": "files",
         "target": "fileq",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Nightly files to File-ready queue, asynchronous"
+        "purpose": "Nightly files to File-ready queue, asynchronous",
+        "batchUnit": "file",
+        "patternId": "batch-ingestion"
       },
       {
         "source": "cron",
@@ -291,21 +297,27 @@
         "target": "landing",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "ETL job to Landing bucket, synchronous"
+        "purpose": "ETL job to Landing bucket, synchronous",
+        "batchUnit": "file",
+        "classMap": "w_to_r"
       },
       {
         "source": "etl",
         "target": "lake",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "ETL job to Data lake, synchronous"
+        "purpose": "ETL job to Data lake, synchronous",
+        "batchUnit": "file",
+        "classMap": "w_to_rw"
       },
       {
         "source": "etl",
         "target": "dw",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "ETL job to Warehouse, synchronous"
+        "purpose": "ETL job to Warehouse, synchronous",
+        "batchUnit": "record",
+        "patternId": "batch-ingestion"
       }
     ]
   },
