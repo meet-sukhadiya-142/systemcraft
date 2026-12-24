@@ -258,9 +258,15 @@ importers:
       '@systemcraft/knowledge':
         specifier: workspace:*
         version: link:../../core/knowledge
+      '@systemcraft/optimizer':
+        specifier: workspace:*
+        version: link:../../core/optimizer
       '@systemcraft/quality':
         specifier: workspace:*
         version: link:../../core/quality
+      '@systemcraft/scenarios':
+        specifier: workspace:*
+        version: link:../../core/scenarios
       elkjs:
         specifier: 0.12.2
         version: 0.12.2
@@ -271,12 +277,6 @@ importers:
       '@systemcraft/engine':
         specifier: workspace:*
         version: link:../../core/engine
-      '@systemcraft/optimizer':
-        specifier: workspace:*
-        version: link:../../core/optimizer
-      '@systemcraft/scenarios':
-        specifier: workspace:*
-        version: link:../../core/scenarios
 
   backend:
     dependencies:

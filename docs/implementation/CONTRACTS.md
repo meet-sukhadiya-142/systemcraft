@@ -955,6 +955,7 @@ type JobContext = {
   // Architect only: the canonical starting point, stored as a run before the job starts (finding 15). improve → the basis
   // run; from_proposal → the draft proposal's run; from_numbers → the generic B.1 doc with the given numbers. Never a version.
   baseline: { input: EngineInput; inputHash: string; runId: string; inputOrigins: InputOrigins; source: 'basis' | 'proposal' | 'generic_b1' } | null;
+  history?: AdvisorMessage[];                     // [GD, errata 2026-12-25] advise only: the thread's last six messages, oldest first
   destinationHeadVersionId: string | null;                          // the project head pinned at submission (apply target)
   attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/08-jobs-events-and-tracing.md, job system for the recovery rule
   remaining: { llmCalls: number; repairs: number; searchEvaluations: number };   // charged at dispatch, kept across attempts

@@ -1,6 +1,6 @@
 import { schema } from '@systemcraft/db';
 import { testDatabaseUrl } from '@systemcraft/db/testing';
-import { createDraftPipeline, createReportPipeline } from '@systemcraft/ai';
+import { createAdvisorPipeline, createDraftPipeline, createReportPipeline } from '@systemcraft/ai';
 import {
   architectureDocSchema,
   type Clarification,
@@ -23,7 +23,7 @@ import { dbTestApp, signUp } from '#core/testing.js';
 // AIA-07 and AID-01 through the real server: PostgreSQL, the job runner, the stores and the committed fixtures, with
 // the pipelines main.ts registers. Only the model is simulated.
 
-const { graphVersions, jobs, proposals } = schema;
+const { graphVersions, jobs, llmPrompts, proposals } = schema;
 const FLASH = 'Flash-sale checkout, 2,000 RPS normally, 10× peaks, $3,000/month';
 const TERMINAL = ['succeeded', 'degraded', 'failed', 'blocked', 'cancelled'];
 
@@ -36,6 +36,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
       jobs: {
         runner: true,
         pipelines: {
+          advise: createAdvisorPipeline(prompts),
           draft: createDraftPipeline(prompts),
           report: createReportPipeline(prompts),
         },
@@ -243,4 +244,70 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     expect(report).toMatchObject({ status: 'complete', comparison: { outcome: 'no_fit' } });
     expect(report.prosCons).toHaveLength(8);
   }, 60_000);
+
+  const textOf = (answer: { segments: { text?: string; display?: string }[] }) =>
+    answer.segments.map((x) => x.text ?? x.display ?? '').join('');
+
+  it('the Advisor answers in one thread: a comparison, a what-if, a search and a concept', async () => {
+    const project = await newProject('Advisor');
+    let threadId: string | undefined;
+    const ask = async (key: string, question: string) => {
+      const response = await submit(project.projectId, key, {
+        kind: 'advise',
+        question,
+        ...(threadId ? { threadId } : {}),
+      });
+      expect(response.statusCode, response.body).toBe(202);
+      const job = await settled(createJobResponseSchema.parse(response.json()).jobId);
+      expect(job, question).toMatchObject({
+        status: 'succeeded',
+        result: { type: 'advisor_message' },
+      });
+      if (!threadId) {
+        const [row] = await t.asSystem((tx) =>
+          tx.select({ input: jobs.input }).from(jobs).where(eq(jobs.id, job.jobId)),
+        );
+        threadId = (row!.input as { threadId: string }).threadId;
+      }
+      const thread = (await call('GET', `/api/advisor/threads/${threadId}`)).json();
+      return thread.messages.at(-1);
+    };
+
+    const compared = await ask('advisor-1', 'Should we move the database to NoSQL for a 3× surge?');
+    expect(textOf(compared.answer)).toMatch(/^No option meets every target\./);
+    const refs = compared.toolResults as { tool: string; ref: string }[];
+    expect(refs.map((r) => r.tool)).toEqual(['runSurge', 'swapComponent', 'report']);
+    const report = (await call('GET', `/api/reports/${refs.at(-1)!.ref}`)).json();
+    expect(report).toMatchObject({ status: 'complete', comparison: { outcome: 'no_fit' } });
+
+    const surged = await ask('advisor-2', 'What happens at 3× traffic?');
+    expect(textOf(surged.answer)).toContain('The closest is 3× resized.');
+
+    const cheaper = await ask('advisor-3', 'Do we need API Gateway here?');
+    expect(textOf(cheaper.answer)).toMatch(
+      /costs less than this one.*Monthly cost|This design: monthly cost/i,
+    );
+    expect(cheaper.toolResults).toMatchObject([{ tool: 'findCheaper' }]);
+
+    const concept = await ask('advisor-4', 'How does cache-aside work?');
+    expect(concept.answer.segments.some((x: { kind: string }) => x.kind === 'citation')).toBe(true);
+
+    const thread = (await call('GET', `/api/advisor/threads/${threadId}`)).json();
+    expect(thread.messages.map((m: { role: string }) => m.role)).toEqual(
+      Array.from({ length: 4 }, () => ['user', 'assistant']).flat(),
+    );
+    // The last planner call saw the thread, without a figure in it.
+    const calls = await t.asSystem((tx) =>
+      tx
+        .select({ messages: llmPrompts.redactedMessages })
+        .from(llmPrompts)
+        .where(eq(llmPrompts.projectId, project.projectId)),
+    );
+    const histories = calls
+      .map((c) => JSON.stringify(c.messages))
+      .filter((m) => m.includes('\\"history\\":[{'));
+    expect(histories.length).toBeGreaterThan(0);
+    for (const m of histories)
+      expect(m.split('\\"history\\":')[1]!.split(']')[0]).not.toContain('$');
+  }, 90_000);
 });

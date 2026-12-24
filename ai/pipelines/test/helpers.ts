@@ -17,10 +17,21 @@ import {
   type PipelineEvent,
   type PolicyContext,
   type ProposalRecord,
+  type BasisRequest,
+  type EngineInput,
+  hashCanonical,
+  type OptionInput,
+  type ScenarioComputation,
+  type ScenarioRequest,
+  type ScenarioSet,
+  scenarioSetSchema,
+  type StoredRun,
+  type ValidResult,
 } from '@systemcraft/domain';
 import { evaluate, validate } from '@systemcraft/engine';
 import { loadDefaultKnowledge, retrieve } from '@systemcraft/knowledge';
 import { sizeAll } from '@systemcraft/optimizer';
+import { compare, createBasis, scaling, surge, swap } from '@systemcraft/scenarios';
 import { loadPrompts } from '../src/prompts.js';
 
 const loaded = loadBundles(defaultRawBundles());
@@ -79,6 +90,123 @@ export const noPolicy: PolicyContext = {
   locks: [],
   knowledgeDigest: knowledge.digest,
 };
+
+/** The scenario service over the pure scenario functions: every option's run is stored under its own ID. */
+export function scenarioHarness(doc: ArchitectureDoc) {
+  const runs = new Map<string, StoredRun>();
+  const sets: ScenarioSet[] = [];
+  const requests: ScenarioRequest[] = [];
+  const id = (prefix: string, n: number) =>
+    `${prefix}_${n
+      .toString(26)
+      .padStart(16, '0')
+      .replace(/./g, (c) => String.fromCharCode(97 + parseInt(c, 26)))}`;
+  const store = (input: EngineInput, result: ValidResult): string => {
+    const known = [...runs.values()].find((r) => r.result.inputHash === result.inputHash);
+    if (known) return known.runId;
+    const runId = id('run', runs.size + 1);
+    runs.set(runId, { runId, input, result, durationMs: 1 });
+    return runId;
+  };
+  const basisOf = (basis: BasisRequest) =>
+    createBasis(
+      {
+        versionId: basis.versionId,
+        docHash: hashCanonical(doc),
+        requirementRev: null,
+        doc,
+        surge: basis.surge
+          ? { kind: 'surge', ...basis.surge }
+          : { kind: 'surge', multiplier: 1, mode: 'sustained' },
+        knowledgeVersion: 'test',
+      },
+      bundles,
+    );
+  const compute = (request: ScenarioRequest): ScenarioComputation => {
+    switch (request.kind) {
+      case 'surge':
+        return surge(basisOf(request.basis), { kind: 'surge', ...request.spec }, bundles, noPolicy);
+      case 'scaling':
+        return scaling(basisOf(request.basis), request.nodeId, bundles, noPolicy)!;
+      case 'swap':
+        return swap(basisOf(request.basis), request.target, bundles, noPolicy);
+      case 'compare': {
+        const basis = basisOf(request.target);
+        const options = request.options.map((ref, i): OptionInput => {
+          if (ref.kind !== 'scenario_option') throw new Error('not used');
+          const from = sets.find((s) => s.scenarioSetId === ref.scenarioSetId)!;
+          const option = from.options.find((o) => o.optionId === ref.optionId)!;
+          return {
+            optionKey: 'ABCD'.charAt(i),
+            kind: option.kind,
+            label: option.label,
+            ref,
+            versionId: basis.versionId,
+            patch: option.patch,
+            doc: runs.get(option.runId!)!.input.doc,
+          };
+        });
+        return compare(basis, options, bundles, noPolicy);
+      }
+    }
+  };
+  const run = async (request: ScenarioRequest): Promise<ScenarioSet> => {
+    requests.push(request);
+    const computed = compute(request);
+    const runOf = new Map(
+      computed.options.flatMap((o) =>
+        o.input && o.result?.valid ? [[o.optionKey, store(o.input, o.result)] as const] : [],
+      ),
+    );
+    const basis = basisOf(request.kind === 'compare' ? request.target : request.basis);
+    const set = scenarioSetSchema.parse({
+      scenarioSetId: id('scn', sets.length + 1),
+      projectId: 'prj_aaaaaaaaaaaaaaaa',
+      versionId: basis.versionId,
+      basis,
+      kind: computed.kind,
+      spec:
+        request.kind === 'surge'
+          ? { kind: 'surge', ...request.spec }
+          : request.kind === 'scaling'
+            ? { kind: 'scaling', nodeId: request.nodeId }
+            : request.kind === 'swap'
+              ? { kind: 'swap', ...request.target }
+              : { optionRefs: request.options },
+      options: computed.options.map((o) => {
+        const result = o.result?.valid ? o.result : null;
+        return {
+          optionId: o.optionKey,
+          kind: o.kind,
+          label: o.label,
+          patch: o.patch,
+          runId: runOf.get(o.optionKey) ?? null,
+          inputHash: o.inputHash,
+          resultHash: result?.resultHash ?? null,
+          verdict: result?.verdict.overall ?? null,
+          totalMicroUsd: result?.cost.status === 'AVAILABLE' ? result.cost.totalMicroUsd : null,
+          systemMaxRps: result?.ceilings.systemMaxRps ?? null,
+          e2eMs: result?.regimes.baseline.latency.e2eMs ?? null,
+          ...(o.blocked ? { blocked: o.blocked } : {}),
+          ...(o.sizing ? { sizing: o.sizing } : {}),
+          notes: o.notes,
+        };
+      }),
+      comparison: {
+        ...computed.comparison,
+        deltas: computed.comparison.deltas.map(({ operands, ...delta }) => ({
+          ...delta,
+          operands: operands.map((o) => ({ runId: runOf.get(o.optionKey), pointer: o.pointer })),
+        })),
+      },
+      ...(computed.surge ? { surge: computed.surge } : {}),
+      createdAt: '2026-12-25T00:00:00.000Z',
+    });
+    sets.push(set);
+    return set;
+  };
+  return { run, runs, sets, requests, store };
+}
 
 /** The draft's ports over the real engine, sizer and knowledge, with an in-memory store. */
 export function draftHarness(llm: LlmPort) {

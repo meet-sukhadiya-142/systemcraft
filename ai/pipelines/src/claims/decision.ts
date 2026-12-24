@@ -35,6 +35,8 @@ function figuresOf(claimIds: readonly string[], input: RenderInput): RenderedSeg
 export function renderVerdict(
   result: ValidResult,
   input: RenderInput,
+  /** What the verdict is about. */
+  subject: 'draft' | 'design' = 'draft',
   /** Needed components that get almost no traffic, so no figure includes them. */
   idle: readonly string[] = [],
 ): RenderedSegment[] {
@@ -49,14 +51,14 @@ export function renderVerdict(
         );
   if (failed.length > 0) {
     return [
-      ...say('This draft does not meet every target.'),
+      ...say(`This ${subject} does not meet every target.`),
       ...figuresOf(failed, input),
       ...caution,
     ];
   }
   return [
     ...(result.verdict.overall === 'FEASIBLE'
-      ? say('This draft meets every target the engine checks.')
+      ? say(`This ${subject} meets every target the engine checks.`)
       : say('A price is missing, so the budget could not be checked.')),
     ...caution,
   ];

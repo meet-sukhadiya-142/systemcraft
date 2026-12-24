@@ -120,6 +120,30 @@ export function renderCited(
   return [text(item.text), ...citations];
 }
 
+/**
+ * The chosen claims whose figure the text before them has not shown yet. A check and a cost line can be the same number
+ * of the same run, so figures are compared as they read, not by claim.
+ */
+export function unstated(
+  claimIds: readonly string[],
+  input: RenderInput,
+  before: readonly RenderedSegment[],
+): string[] {
+  const figure = (segments: readonly RenderedSegment[]) =>
+    segments.flatMap((s) =>
+      s.kind === 'metric' ? [`${s.display} ${s.links.map((l) => l.runId).join()}`] : [],
+    );
+  const shown = new Set(figure(before));
+  return claimIds.filter((id) => {
+    const claim = input.issued.find((c) => c.claimId === id);
+    const [value] = figure((claim && renderClaim(claim, input)) ?? []);
+    if (value === undefined) return true;
+    if (shown.has(value)) return false;
+    shown.add(value);
+    return true;
+  });
+}
+
 /** The claims in the order they were issued, then the notes. Pros and cons are rendered per option by the report. */
 export function renderAnswer(
   { accepted, withheld }: Pick<GroundingReport, 'accepted' | 'withheld'>,

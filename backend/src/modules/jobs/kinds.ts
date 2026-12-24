@@ -30,7 +30,8 @@ export const KINDS: Readonly<Record<JobKind, KindSpec>> = {
   advise: {
     queue: QUEUES.llm,
     usesLlm: true,
-    allowance: { llmCalls: 2, repairs: 2, searchEvaluations: 0 },
+    // Enough evaluations for `findCheaper` on a small design, and few enough to leave time for the answer.
+    allowance: { llmCalls: 2, repairs: 2, searchEvaluations: 64 },
     durationKey: 'jobs.advise.maxDurationSec',
   },
   report: {

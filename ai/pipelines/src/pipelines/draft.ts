@@ -528,6 +528,7 @@ async function explain(
       renderVerdict(
         run.result,
         input,
+        'draft',
         idle.map((i) => i.nodeId),
       ),
       explanation,

@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** AIA-01 to AIA-07 are built and tested with fixtures: draft jobs run on the server. The Advisor (AIA-08) and the screens (AIA-09) are not built, and no real model has been used yet. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-08 are built: draft and Advisor jobs run on the server. Both were also run with a real model. The screens (AIA-09) are not built. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -552,7 +552,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01 to AIA-07, tested with fixtures and without a real model. `draft` jobs run on the server through `POST /api/jobs`; AIA-08 and AIA-09 are not built, so there is no screen yet.
+**Built:** AIA-01 to AIA-08. `draft` and `advise` jobs run on the server through `POST /api/jobs`; AIA-09 is not built, so there is no screen yet. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
@@ -561,6 +561,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **AIA-04**: `src/pipelines/repair.ts` (`ask`, `RepairBudget`), `src/pipelines/topology.ts` (`draftTopology`: stages E and F) and `src/templates/reference.ts`.
 - **AIA-05**: `src/layout/elk.ts` and `src/proposal/propose.ts`.
 - **AIA-07**: `ai/pipelines/src/pipelines/draft.ts` (stages A–K) and `grounded.ts` (an explanation with G6, G7 and repairs, shared with the report), the `draft_explain@v1` prompt, and on the server the registration (`backend/src/main.ts`), the answers of a clarification (`modules/jobs/submit.ts`), the cheaper-design job (`modules/jobs/follow-ups.ts`) and the prompt digest in `bundles.manifest.json`. End-to-end test: `backend/src/modules/jobs/ai-pipelines.test.ts`.
+- **AIA-08**: `ai/pipelines/src/pipelines/advise.ts` and `plan.ts` (the whole-plan check), `src/context/advise.ts` and `history.ts`, the prompts `advisor_plan@v1` and `advisor_answer@v1`, and on the server the pinned baseline (`modules/jobs/submit.ts`) and the thread history (`runner.ts`).
 - **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
 
 **Deviations and decisions**
@@ -601,6 +602,15 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 34. **Open:** the model cannot say that a customer waits for the payment (`requires_sync_confirmation` is only set in the checklist), so a draft with a synchronous payment is always asked to queue it.
 35. **Live run of the repairs (2026-12-25, `openai` preset, one run each, $0.40 in all).** Booking, flash sale, data pipeline and SaaS all completed inside the 120 s attempt (30 to 55 s a job, plus one round of questions for three of them) and ended with every must-have covered. Three needed one graph repair: two moved the payment behind a queue, one removed a cycle. None meets its budget, and neither do the reference designs: monthly cost was $71,107 for booking (reference $67,356), $178,000 for the flash sale ($180,379), $41,513 for the pipeline ($19,850) and $26,935 for SaaS ($30,191).
 36. **Open, seen in that run and not caught by a check:** the pipeline loads partner files into the warehouse but not into the lake, although the text asks for both; SaaS calls the payment provider on every write; booking starts an approval workflow on every write ($61,722 of its cost). The last two are the missing traffic shares of item 28.
+37. **Advisor plans.** The planner sees only what this design supports: the components that can be scaled, the swaps the scenario rules offer, the issued claims and the approved cards. `checkPlan` uses the same lists, so one wrong ID rejects the plan and nothing runs. `simulate` is in the schema but no intent allows it, because the model never runs failure tests.
+38. A question's own load replaces the one on screen, and each alternative starts from the saved design at that load. `sizeNode` and `compareScaling` run the same scaling set, once.
+39. **A comparison is a decision report.** `compare_options` explains the stored set with the `report` task instead of `advisor_answer` and saves the report; the message carries its text and its ID. Several alternatives are first put into one compare set.
+40. `findCheaper` runs the certified search inside the job with 64 evaluations (`kinds.ts`), so a large design may get "stopped early". Code says what the search proved.
+41. `JobContext.history` is new: the thread's last six messages, for the planner only, with each figure replaced by `[figure]`. An `advise` job pins its verified version as the baseline; without one, concept questions still work and the others say that a valid design is needed.
+42. The model gets the facts of the components that the plan or the question names and of those a search changed, or of the whole design when there are none.
+43. `ai.advisor.historyMessages` is a code constant until P-3 is decided.
+44. **Live run of the six B8 questions (2026-12-25, `openai` preset, $0.13 in all, 2 to 21 s each).** Every plan was valid and used an acceptable intent. Concept, out-of-scope, metric and replica questions were answered at once. The comparison was cut off at the 1,500-token `report` cap; with a shorter prompt it needed 621. Fixed after it: code states the band and its colour, says why an option cannot fix the problem (from the scenario's own findings), gives one decision when alternatives are judged under a surge, and does not repeat a figure. B8's labels are drafts, and not every mandatory fact was cited (B8-2, B8-3 and B8-4 used others).
+45. **Advisor plan cap raised (errata 2026-12-25).** The gateway question was cut off at 300 tokens (A§10.2) and needed 514 when asked again with 600; other plans used 63 to 338. The cap is now 800. A cut-off plan still ends the job without an answer.
 
 ## 4. Testing
 

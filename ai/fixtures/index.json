@@ -3,7 +3,10 @@
   "text:2f6865d1bd313026e5810d050d820e9ea31b34d3706da66c0ecbaf06164fa5c4": "edge-truncation",
   "text:38fa2d6990aef0d37c99f27f3bef279ef942355c1093101ac5c691c5c74c6ad9": "b6-saas",
   "text:3d2c20625b7cf79c93cea866b885727500d5eca8530b0ee6d8c8c4065a39d48f": "out-of-scope",
+  "text:4e2e3646dfce5a6be4034fc1a87b14f718965f9ec67e1187e51c8eabb3e9e140": "what-if-surge",
+  "text:5367de8994779056fd84e32fef7b4ccd54e972f4c6974d306c5f141259ad7135": "out-of-scope",
   "text:56d1aadd7294c2dec63be023b6e321180108cb25fecf0d217aed8403b44e387a": "concept-cache-aside",
+  "text:5fc838dafffdb3ffb39c936751764511aa516ed58bbf3b2dcf0ede19075e47a1": "cheaper-gateway",
   "text:66d224f9ab94a1eaed8d15eb4fd261a823a541d42296b7a181e1fe6b11e4daca": "i1",
   "text:810e86f824d8942845615ec031b3ae9095c380ee88d55fba2193079e4fbc72ab": "edge-schema-invalid",
   "text:8f1a70c29666607ef36ae6466373f9a5135b4c232fd7cb8aa705b0398a27ffb0": "i3-nosql",
@@ -14,5 +17,6 @@
   "text:bf05484cd3bcba6b2253ea2e9851239fa8910617b0f3ec2d53aed90061d5af80": "edge-missing-usage",
   "text:c518884beb60d16c2c1f8e3ffbabd25ca3952df67e2d507a6a501e993f4c2d79": "edge-invalid-plan",
   "text:c7347442f1788cc4bbba76f61d068f19194ab74d2ab57157e95861b73fb0b3bf": "edge-refusal",
+  "text:da55b7df82ea6977612607a337938854bb1ab2445a0de1ccb91bfc3699df630d": "concept-cache-aside",
   "text:dc44d3c77ca5e8840d8b8d6fb7a98ef0fb562e5c5686721b3fe33200c8088ec6": "flash-sale"
 }

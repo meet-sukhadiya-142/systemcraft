@@ -138,7 +138,20 @@ async function resolvePins(
       await pinVersion(body.versionId, '/versionId');
       break;
     case 'advise':
-      await pinVersion(body.versionId ?? input.basis?.versionId, '/versionId');
+      await pinVersion(input.basis?.versionId ?? body.versionId, '/versionId');
+      // A verified design is the evidence the answer starts from; without one, only concepts can be answered.
+      if (pins.versionId && pins.versionInputHash) {
+        const [verified] = await tx
+          .select({ id: engineRuns.id })
+          .from(engineRuns)
+          .where(
+            and(
+              eq(engineRuns.projectId, project.id),
+              eq(engineRuns.inputHash, pins.versionInputHash),
+            ),
+          );
+        if (verified) await pinBasis(input.basis ?? { versionId: pins.versionId });
+      }
       if (input.threadId) {
         const [thread] = await tx
           .select({ id: advisorThreads.id })
