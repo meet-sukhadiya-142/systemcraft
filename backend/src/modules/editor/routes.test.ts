@@ -400,6 +400,32 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
       expect(body.details?.length).toBeGreaterThan(0);
     });
 
+    it('runs a failure test, and answers 422 on the field of one that does not fit', async () => {
+      const { project, version } = await create('Failure tests');
+      const test = (nodeId: string) => {
+        const scenario = { kind: 'whatif', patch: { op: 'primary_failure', nodeId } };
+        return call('POST', '/api/engine/runs', {
+          projectId: project.projectId,
+          doc: I1,
+          scenario,
+        });
+      };
+      const lost = await test('db');
+      expect(lost.statusCode).toBe(200);
+      const run = storedRunSchema.parse(
+        (await call('GET', `/api/engine/runs/${lost.json().runId}`)).json(),
+      );
+      expect(run.result.ceilings.systemMaxRps).toBe(0);
+      expect(run.runId).not.toBe(version.runId);
+
+      const refused = await test('app');
+      expect(refused.statusCode).toBe(422);
+      expect(errorEnvelopeSchema.parse(refused.json())).toMatchObject({
+        code: 'E_VALIDATION',
+        details: [{ field: '/scenario/patch/op' }],
+      });
+    });
+
     it('needs exactly one of versionId and doc', async () => {
       const { project, version } = await create('Xor');
       const both = await call('POST', '/api/engine/runs', {

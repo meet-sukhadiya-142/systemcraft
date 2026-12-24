@@ -238,7 +238,7 @@ cmd_init() {
   else
     next+=("Then: bash scripts/vm.sh preview update .   (this unpacked zip; or a git tag, branch or commit)")
   fi
-  next+=("The team code for sign-up is APP_ACCESS_CODE in $APP_ENV_FILE; read it on the VM, never paste it")
+  next+=("Sign-up is open (D-46); APP_ACCESS_CODE in $APP_ENV_FILE is needed only if an administrator gates it")
   ui_box "$env_name is set up" "${next[@]}"
 }
 

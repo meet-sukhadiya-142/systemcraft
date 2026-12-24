@@ -14,6 +14,7 @@ import {
   versionDetailSchema,
 } from '@systemcraft/domain';
 import b4 from '@systemcraft/domain/fixtures/api/architecture-doc.b4.json' with { type: 'json' };
+import i1 from '@systemcraft/domain/fixtures/api/architecture-doc.i1.json' with { type: 'json' };
 import { policyDigest, SAMPLE_REQUIREMENTS } from '@systemcraft/knowledge';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -29,6 +30,7 @@ const { engineRuns, proposals } = schema;
 const TERMINAL = ['succeeded', 'degraded', 'failed', 'blocked', 'cancelled'];
 
 const B4 = b4 as ArchitectureDoc;
+const I1 = i1 as ArchitectureDoc;
 
 /** A draft that proposes the B.4 document under the job's policy. */
 const drafting: Pipeline = async function* (job, deps) {
@@ -221,6 +223,33 @@ describe.skipIf(!testDatabaseUrl())('policy checks and findings (module 10 KNW-0
         .where(eq(engineRuns.projectId, project.projectId)),
     );
     for (const runId of runIds) expect(stored.map((r) => r.id)).toContain(runId);
+  });
+
+  it('COST-04 compares a stored Lambda run for a lightly loaded service, and stays quiet when it is dearer', async () => {
+    const quiet = await create('Busy', 'I1');
+    const items = async (projectId: string, versionId: string) =>
+      (await findingsOf(projectId, `versionId=${versionId}`)).filter((f) => f.item === 'COST-04');
+    expect(await items(quiet.project.projectId, quiet.version.versionId)).toEqual([]);
+
+    const doc = {
+      ...I1,
+      workload: { ...I1.workload, rps: 2 },
+    };
+    const saved = await call('POST', `/api/projects/${quiet.project.projectId}/versions`, {
+      parentId: quiet.version.versionId,
+      clientRev: 1,
+      doc,
+      inputOrigins: {},
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const { versionId } = saved.json<{ versionId: string }>();
+    const [finding] = await items(quiet.project.projectId, versionId);
+    expect(finding).toMatchObject({ nodeIds: ['app'], severity: 'info' });
+    const runId = /priced run (run_\w+)/.exec(String(finding?.message))?.[1];
+    const [run] = await t.asSystem((tx) =>
+      tx.select({ id: engineRuns.id }).from(engineRuns).where(eq(engineRuns.id, runId!)),
+    );
+    expect(run?.id).toBe(runId);
   });
 
   it('exactly one of versionId and proposalId (422 otherwise)', async () => {

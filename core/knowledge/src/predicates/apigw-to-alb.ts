@@ -1,5 +1,5 @@
-import type { PolicyContext, PredicateOutcome } from '@systemcraft/domain';
-import { type DesignGraph, type GNode, isGateway, isLoadBalancer, nodePointer } from '../graph.js';
+import type { ArchitectureDoc, PolicyContext, PredicateOutcome } from '@systemcraft/domain';
+import { type DesignGraph, isGateway, nodePointer } from '../graph.js';
 import { Evidence, fail, notApplicable, pass } from './outcome.js';
 
 // The one ingress-rewrite eligibility predicate of ARCHITECTURE §5.13 (`apigw_to_alb`), shared by the swap dialog,
@@ -19,16 +19,62 @@ export interface GatewayEligibility {
   albId: string | null;
 }
 
-function blockers(n: GNode): string[] {
-  const c = n.config;
+/** The gateway features in use that an ALB cannot provide. Every one is off by default in the catalog. */
+export function gatewayFeatures(config: Readonly<Record<string, unknown>>): string[] {
   const found: string[] = [];
-  if (c['usagePlans'] === true) found.push('usage plans');
-  if (c['apiKeys'] === true) found.push('API keys');
-  if (c['requestValidation'] === true) found.push('request validation');
-  if (typeof c['authoriser'] === 'string' && c['authoriser'] !== 'none')
+  if (config['usagePlans'] === true) found.push('usage plans');
+  if (config['apiKeys'] === true) found.push('API keys');
+  if (config['requestValidation'] === true) found.push('request validation');
+  if (typeof config['authoriser'] === 'string' && config['authoriser'] !== 'none')
     found.push('an authoriser');
-  if (typeof c['cacheGB'] === 'number' && c['cacheGB'] > 0) found.push('response caching');
+  if (typeof config['cacheGB'] === 'number' && config['cacheGB'] > 0)
+    found.push('response caching');
   return found;
+}
+
+const ALB = 'loadBalancer.alb';
+/** Controls a request passes through unchanged on its way to an existing ALB. */
+const PASS_THROUGH = new Set(['limiter', 'waf']);
+/** Edge settings that change the traffic, so dropping the hop would change the design. */
+const RESHAPING = ['routing', 'weight', 'share', 'callsPerRequest', 'classMap', 'retry'] as const;
+
+export interface GatewayRoute {
+  /** Why the gateway hop cannot be removed, or null when it can. */
+  problem: string | null;
+  successorId: string | null;
+  albId: string | null;
+}
+
+/** The structural half of the ingress rewrite, read from the document alone so `applyMove` shares it. */
+export function gatewayRoute(doc: ArchitectureDoc, gatewayId: string): GatewayRoute {
+  const node = (id: string) => doc.nodes.find((n) => n.id === id);
+  const outOf = (id: string) => doc.edges.filter((e) => e.source === id);
+  const into = doc.edges.filter((e) => e.target === gatewayId);
+  const out = outOf(gatewayId);
+  const [hop] = out;
+  const no = (problem: string): GatewayRoute => ({ problem, successorId: null, albId: null });
+  if (!hop || out.length !== 1 || hop.mode !== 'sync')
+    return no('the route is not one synchronous pass-through');
+  if (into.length === 0 || into.some((e) => e.mode !== 'sync'))
+    return no('the gateway has no synchronous caller');
+  if (hop.carries === 'reads' || hop.carries === 'writes' || RESHAPING.some((k) => k in hop))
+    return no('the gateway’s outgoing connection changes the traffic it forwards');
+
+  const seen = new Set([gatewayId]);
+  let at = node(hop.target);
+  while (at && !seen.has(at.id) && PASS_THROUGH.has(at.type)) {
+    seen.add(at.id);
+    const next = outOf(at.id);
+    at = next.length === 1 && next[0]?.mode === 'sync' ? node(next[0].target) : undefined;
+  }
+  const alb = at?.variant === ALB ? at : undefined;
+  if (alb?.config['scheme'] === 'internal')
+    return no(`${alb.id} is an internal load balancer, which clients cannot reach`);
+  const parallel = into.some((e) =>
+    doc.edges.some((o) => o.source === e.source && o.target === hop.target),
+  );
+  if (alb && parallel) return no('the caller already connects to the gateway’s target');
+  return { problem: null, successorId: hop.target, albId: alb?.id ?? null };
 }
 
 /** Per gateway: may the route become ALB-only without losing a configured or required capability? */
@@ -44,23 +90,20 @@ export function gatewayEligibility(g: DesignGraph, policy: PolicyContext): Gatew
         (n.spec.variant === 'apiGateway.http' || n.spec.variant === 'apiGateway.rest'),
     )
     .map((n) => {
-      const out = g.out(n.id);
-      const into = g.in(n.id);
-      const next = out.length === 1 ? g.node(out[0]!.target) : undefined;
-      const albId =
-        next && isLoadBalancer(next) && next.spec.variant === 'loadBalancer.alb' ? next.id : null;
-      const lost = blockers(n);
+      const lost = gatewayFeatures(n.config);
+      const route = gatewayRoute(g.doc, n.id);
       let reason = '';
       if (lost.length > 0) reason = `the gateway uses ${lost.join(', ')}`;
       else if (mustFeatures) reason = 'a confirmed MUST needs per-client throttling or usage plans';
       else if (policy.locks.some((l) => l.nodeId === n.id && l.what === 'variant')) {
         reason = 'the gateway is locked';
-      } else if (out.length !== 1 || !out[0]!.sync) {
-        reason = 'the route is not one synchronous pass-through';
-      } else if (into.length === 0 || into.some((e) => !e.sync)) {
-        reason = 'the gateway has no synchronous caller';
-      }
-      return { nodeId: n.id, eligible: reason === '', reason: reason || 'eligible', albId };
+      } else if (route.problem) reason = route.problem;
+      return {
+        nodeId: n.id,
+        eligible: reason === '',
+        reason: reason || 'eligible',
+        albId: route.albId,
+      };
     });
 }
 

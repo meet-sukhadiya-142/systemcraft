@@ -568,56 +568,93 @@ describe.skipIf(!testDatabaseUrl())('IAM-08 per-user API limit', () => {
   });
 });
 
-describe.skipIf(!testDatabaseUrl())('IAM-FR-04 sign-up gate on preview', () => {
-  const ACCESS = 'preview-team-access-code-24';
-  let t: Awaited<ReturnType<typeof dbTestApp>>;
-  beforeAll(async () => {
-    t = await dbTestApp({ env: testEnv({ APP_ENV: 'preview', APP_ACCESS_CODE: ACCESS }) });
-  });
-  afterAll(async () => t?.close());
-
-  const signup = (extra: object, email: string, headers = {}) =>
-    t.app.inject({
-      method: 'POST',
-      url: '/api/auth/signup',
-      headers,
-      payload: { firstName: 'P', lastName: 'Q', email, password: TEST_PASSWORD, ...extra },
+describe.skipIf(!testDatabaseUrl())('D-46 open sign-up on preview and crest', () => {
+  for (const appEnv of ['preview', 'crest'] as const) {
+    it(`${appEnv}: email and password only, no access code`, async () => {
+      // crest is built like the judge-access tests below: its live LLM settings do not matter here.
+      const env =
+        appEnv === 'crest'
+          ? { ...testEnv(), appEnv, judgeAccessCode: 'judge-access-code-24-chars' }
+          : testEnv({ APP_ENV: appEnv, APP_ACCESS_CODE: 'team-access-code-24-chars' });
+      const t = await dbTestApp({ env });
+      try {
+        const meta = metaSchema.parse((await t.app.inject('/api/meta')).json());
+        expect(meta.signup).toEqual({ accessCodeRequired: false, invitationRequired: false });
+        const created = await t.app.inject({
+          method: 'POST',
+          url: '/api/auth/signup',
+          payload: {
+            firstName: 'O',
+            lastName: 'P',
+            email: `open-${appEnv}@example.com`,
+            password: TEST_PASSWORD,
+          },
+        });
+        expect(created.statusCode).toBe(201);
+        expect(created.cookies.find((c) => c.name === 'sc_session')).toBeDefined();
+      } finally {
+        await t.close();
+      }
     });
-
-  it('reports the gate in /api/meta and needs the team code or an invitation', async () => {
-    const meta = metaSchema.parse((await t.app.inject('/api/meta')).json());
-    expect(meta.signup).toEqual({ accessCodeRequired: true, invitationRequired: false });
-    expect(status(await signup({}, 'gate1@example.com'))).toEqual([401, 'E_ACCESS_DENIED']);
-    expect(
-      status(await signup({ accessCode: 'wrong-code-but-long-enough' }, 'gate2@example.com')),
-    ).toEqual([401, 'E_ACCESS_DENIED']);
-    const owner = await signup({ accessCode: ACCESS }, 'gate3@example.com');
-    expect(owner.statusCode).toBe(201);
-    const workspaceId = meSchema.parse(owner.json()).activeWorkspace.workspaceId;
-    const created = await call(
-      t.app,
-      cookieOf(owner),
-      'POST',
-      `/api/workspaces/${workspaceId}/invitations`,
-      {
-        role: 'editor',
-      },
-    );
-    const { url } = createInvitationResponseSchema.parse(created.json());
-    const invited = await signup({ invitationToken: tokenOf(url) }, 'gate4@example.com');
-    expect(invited.statusCode).toBe(201);
-  });
-
-  it('marks the cookie Secure only over HTTPS, so the plain-HTTP VM preview still signs in', async () => {
-    const http = await signup({ accessCode: ACCESS }, 'http@example.com');
-    const plain = http.cookies.find((c) => c.name === 'sc_session')!;
-    expect(plain.secure).toBeUndefined();
-    const https = await signup({ accessCode: ACCESS }, 'https@example.com', {
-      'x-forwarded-proto': 'https',
-    });
-    expect(https.cookies.find((c) => c.name === 'sc_session')!.secure).toBe(true);
-  });
+  }
 });
+
+describe.skipIf(!testDatabaseUrl())(
+  'IAM-FR-04 sign-up gate on preview, set by an administrator',
+  () => {
+    const ACCESS = 'preview-team-access-code-24';
+    let t: Awaited<ReturnType<typeof dbTestApp>>;
+    beforeAll(async () => {
+      t = await dbTestApp({ env: testEnv({ APP_ENV: 'preview', APP_ACCESS_CODE: ACCESS }) });
+      await t.asSystem((tx) =>
+        tx.insert(schema.platformSettings).values({ key: 'auth.signup', value: 'invite_or_code' }),
+      );
+    });
+    afterAll(async () => t?.close());
+
+    const signup = (extra: object, email: string, headers = {}) =>
+      t.app.inject({
+        method: 'POST',
+        url: '/api/auth/signup',
+        headers,
+        payload: { firstName: 'P', lastName: 'Q', email, password: TEST_PASSWORD, ...extra },
+      });
+
+    it('reports the gate in /api/meta and needs the team code or an invitation', async () => {
+      const meta = metaSchema.parse((await t.app.inject('/api/meta')).json());
+      expect(meta.signup).toEqual({ accessCodeRequired: true, invitationRequired: false });
+      expect(status(await signup({}, 'gate1@example.com'))).toEqual([401, 'E_ACCESS_DENIED']);
+      expect(
+        status(await signup({ accessCode: 'wrong-code-but-long-enough' }, 'gate2@example.com')),
+      ).toEqual([401, 'E_ACCESS_DENIED']);
+      const owner = await signup({ accessCode: ACCESS }, 'gate3@example.com');
+      expect(owner.statusCode).toBe(201);
+      const workspaceId = meSchema.parse(owner.json()).activeWorkspace.workspaceId;
+      const created = await call(
+        t.app,
+        cookieOf(owner),
+        'POST',
+        `/api/workspaces/${workspaceId}/invitations`,
+        {
+          role: 'editor',
+        },
+      );
+      const { url } = createInvitationResponseSchema.parse(created.json());
+      const invited = await signup({ invitationToken: tokenOf(url) }, 'gate4@example.com');
+      expect(invited.statusCode).toBe(201);
+    });
+
+    it('marks the cookie Secure only over HTTPS, so the plain-HTTP VM preview still signs in', async () => {
+      const http = await signup({ accessCode: ACCESS }, 'http@example.com');
+      const plain = http.cookies.find((c) => c.name === 'sc_session')!;
+      expect(plain.secure).toBeUndefined();
+      const https = await signup({ accessCode: ACCESS }, 'https@example.com', {
+        'x-forwarded-proto': 'https',
+      });
+      expect(https.cookies.find((c) => c.name === 'sc_session')!.secure).toBe(true);
+    });
+  },
+);
 
 describe.skipIf(!testDatabaseUrl())('IAM-FR-13 judge access', () => {
   const JUDGE = 'judge-access-code-for-the-demo-24';

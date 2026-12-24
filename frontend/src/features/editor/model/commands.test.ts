@@ -20,6 +20,27 @@ const load = (readOnly: boolean) =>
     at: '2026-12-18T00:00:00.000Z',
   });
 
+it('SCN-11: applying an option is one undo step and keeps the name, workload and targets', () => {
+  load(false);
+  const before = useEditor.getState().doc;
+  const option = JSON.parse(JSON.stringify(before)) as ArchitectureDoc;
+  option.nodes = option.nodes.filter((n) => n.id !== 'cache');
+  option.name = 'Changed';
+  option.workload.rps = 3000;
+  useEditor.getState().select({ nodes: ['db', 'cache'] });
+  useEditor.getState().applyDoc(option);
+  const { doc, selection } = useEditor.getState();
+  expect(doc.nodes.some((n) => n.id === 'cache')).toBe(false);
+  expect([doc.name, doc.workload, doc.constraints]).toEqual([
+    before.name,
+    before.workload,
+    before.constraints,
+  ]);
+  expect(selection.nodes).toEqual(['db']);
+  useEditor.temporal.getState().undo();
+  expect(useEditor.getState().doc).toEqual(before);
+});
+
 describe('editor commands for viewers', () => {
   beforeEach(() => vi.mocked(toast).mockClear());
 

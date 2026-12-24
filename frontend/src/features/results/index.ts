@@ -12,6 +12,7 @@ export {
 } from './health';
 export {
   checkPreviewDigests,
+  evaluatePreview,
   explainPreview,
   flushPreview,
   initPreview,
@@ -20,7 +21,10 @@ export {
   resetPreview,
   selectPreviewBlocked,
   setPreviewConnector,
+  setPreviewFailure,
   setPreviewPolicy,
+  setPreviewSurge,
+  setPreviewTypingDebounce,
   surgePreview,
   usePreview,
   usePreviewBlocked,
@@ -28,6 +32,7 @@ export {
   type PreviewState,
   type PreviewStatus,
 } from './preview';
+export { acknowledgePreviewSpans, takePreviewSpans } from '@/workers/previewSpans';
 export { ResultsDock, RunInspector, preloadResultsPanels } from './LazyResultsDock';
 export { PreviewAlerts } from './PreviewAlerts';
 export type { DockTab, ResultsDockProps } from './ResultsDock';
@@ -43,4 +48,5 @@ export {
   useInspector,
   type InspectorTarget,
 } from './run-inspector/store';
+export { checkValue } from './messageList';
 export { routes } from './routes';

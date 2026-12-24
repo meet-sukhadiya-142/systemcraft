@@ -1,4 +1,4 @@
-import type { JobInput, JobKind, SettingKey, WorkAllowance } from '@systemcraft/domain';
+import type { JobInput, JobKind, Pipeline, SettingKey, WorkAllowance } from '@systemcraft/domain';
 
 // Module 08 §2.3: per job kind, its queue, whether it makes model calls, its work allowance and the setting
 // that pins its attempt deadline (ARCHITECTURE §7.4, §10.8; module 07 `jobs.<kind>.maxDurationSec`).
@@ -62,6 +62,16 @@ export const KINDS: Readonly<Record<JobKind, KindSpec>> = {
 /** An Architect `continue` resumes a search with no model calls, on the alternatives queue. */
 export const isContinue = (input: JobInput) =>
   input.kind === 'architect' && input.mode === 'continue';
+
+/** The job a `continue` resumes. */
+export const resumeOf = (input: JobInput): string | null =>
+  input.kind === 'architect' && input.mode === 'continue' ? input.resumeOf : null;
+
+/** The pipeline of a job: a `continue` has its own, whatever kind of job it resumes. */
+export const pipelineOf = (
+  pipelines: Partial<Record<JobKind | 'continue', Pipeline>>,
+  input: JobInput,
+): Pipeline | undefined => pipelines[isContinue(input) ? 'continue' : input.kind];
 
 export const isReplay = (input: JobInput): boolean => 'replay' in input && Boolean(input.replay);
 

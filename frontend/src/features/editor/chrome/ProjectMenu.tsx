@@ -3,6 +3,8 @@ import {
   ChevronDown,
   Copy,
   Download,
+  FileImage,
+  FileText,
   FolderOpen,
   History,
   LayoutGrid,
@@ -14,12 +16,14 @@ import { DropdownMenu as M } from 'radix-ui';
 import { type ReactNode, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { useCreateProject, useProjects } from '@/shared/api/queries';
+import { useCreateProject, useMeta, useProjects } from '@/shared/api/queries';
 import { relativeTime } from '@/shared/format';
 import { Spinner, Tooltip, cn } from '@/shared/ui';
 import { useView } from '../model/view';
+import { useExports } from '../export/useExports';
 import { useProjectFile } from './projectFile';
 
+/** `editor.recentProjects`: the code default until `/api/meta` delivers the platform's (P-6). */
 const RECENT = 8;
 
 /**
@@ -39,13 +43,15 @@ export function ProjectMenu({
 }) {
   const navigate = useNavigate();
   const projects = useProjects();
+  const recentCount = useMeta().data?.editor.recentProjects ?? RECENT;
   const create = useCreateProject();
   const file = useProjectFile(name);
+  const exports = useExports(projectId, name);
   const openHistory = () => useView.getState().set({ historyOpen: true });
   // The active workspace's projects, most recently edited first (the list query's own order).
   const recent = useMemo(
-    () => (projects.data?.pages[0]?.projects ?? []).slice(0, RECENT),
-    [projects.data],
+    () => (projects.data?.pages[0]?.projects ?? []).slice(0, recentCount),
+    [projects.data, recentCount],
   );
   // Runs once the menu has closed, instead of Radix returning focus to the trigger.
   const afterClose = useRef<(() => void) | null>(null);
@@ -99,6 +105,23 @@ export function ProjectMenu({
           </Item>
           <Item icon={<Download />} onSelect={file.exportJson}>
             Export as JSON
+          </Item>
+          <Item
+            icon={<FileImage />}
+            disabled={exports.busy}
+            onSelect={() => exports.exportImage('png')}
+          >
+            Export as PNG
+          </Item>
+          <Item
+            icon={<FileImage />}
+            disabled={exports.busy}
+            onSelect={() => exports.exportImage('svg')}
+          >
+            Export as SVG
+          </Item>
+          <Item icon={<FileText />} disabled={exports.busy} onSelect={exports.exportPdf}>
+            Export as PDF report
           </Item>
           <Separator />
           <M.Label className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted">

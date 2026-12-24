@@ -194,27 +194,33 @@ export const surgeSpecSchema = z.strictObject({
   mode: z.enum(['sustained', 'burst']),
   durationSec: finite.optional(),
 });
-export const scenarioSpecSchema = z.discriminatedUnion('kind', [
+export type SurgeSpec = z.infer<typeof surgeSpecSchema>;
+
+const nodeSwapFields = { nodeId: slugSchema, target: variantIdSchema };
+const edgeSwapFields = { edgeId: slugSchema, target: z.literal('queueWorker') };
+export const swapTargetSchema = z
+  .union([z.strictObject(nodeSwapFields), z.strictObject(edgeSwapFields)])
+  .meta({ id: 'SwapTarget' });
+export type SwapTarget = z.infer<typeof swapTargetSchema>;
+
+export const whatIfPatchSchema = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.enum(['replicas_minus_one', 'cold_cache', 'primary_failure', 'dependency_slowdown']),
+    nodeId: slugSchema,
+  }),
+  z.strictObject({ op: z.literal('az_loss') }),
+]);
+export type WhatIfPatch = z.infer<typeof whatIfPatchSchema>;
+
+const swapKind = z.literal('swap');
+export const scenarioSpecSchema = z.union([
   surgeSpecSchema,
   z.strictObject({ kind: z.literal('scaling'), nodeId: slugSchema }),
-  z.strictObject({
-    kind: z.literal('swap'),
-    nodeId: slugSchema.optional(),
-    edgeId: slugSchema.optional(),
-    target: z.string(),
-  }),
+  z.strictObject({ kind: swapKind, ...nodeSwapFields }),
+  z.strictObject({ kind: swapKind, ...edgeSwapFields }),
   z.strictObject({
     kind: z.literal('whatif'),
-    patch: z.strictObject({
-      op: z.enum([
-        'replicas_minus_one',
-        'cold_cache',
-        'primary_failure',
-        'dependency_slowdown',
-        'az_loss',
-      ]),
-      nodeId: slugSchema.optional(),
-    }),
+    patch: whatIfPatchSchema,
     surge: surgeSpecSchema.optional(),
   }),
 ]);

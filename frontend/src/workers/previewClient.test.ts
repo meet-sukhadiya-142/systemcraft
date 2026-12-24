@@ -287,4 +287,64 @@ describe('RES-01 preview client', () => {
     expect(seen.seqs).toHaveLength(2);
     expect(client.debug().dropped).toBe(1);
   });
+
+  const at3 = { kind: 'surge', multiplier: 3, mode: 'sustained' } as const;
+  const hashesAt1 = () => {
+    const { inputHash, resultHash } = valid(evaluate({ doc: i1() }, previewBundle.bundles));
+    return { inputHash, resultHash };
+  };
+
+  it('S-I1: 1× → 3× → 5× → 1× surges the saved design and returns its original hash', async () => {
+    const { client, store } = setup();
+    await client.init(previewBundle);
+    client.request(i1());
+    await settle();
+    const app = () => valid(store.getState().result!).regimes.baseline.nodes.app!.rho;
+    expect(app()).toBe(0.5);
+    for (const [multiplier, rho] of [
+      [3, 1.5],
+      [5, 2.5],
+    ] as const) {
+      client.setSurge({ ...at3, multiplier });
+      await settle();
+      expect(app()).toBe(rho);
+      // The server verifies a saved version at 1×, so the hashes it is compared with stay at 1×.
+      expect(store.getState().baseHashes).toEqual(hashesAt1());
+      expect(store.getState().inputHash).not.toBe(hashesAt1().inputHash);
+    }
+    client.setSurge(null);
+    await settle();
+    expect(store.getState().inputHash).toBe(hashesAt1().inputHash);
+    expect(app()).toBe(0.5);
+  });
+
+  it('an edit during a surge is evaluated at the surge, and reset returns to 1×', async () => {
+    const { client, store } = setup();
+    await client.init(previewBundle);
+    client.request(i1());
+    client.setSurge(at3);
+    client.request(withRps(500));
+    await settle();
+    expect(valid(store.getState().result!).regimes.baseline.nodes.app!.rho).toBe(0.75);
+    client.reset();
+    client.request(i1());
+    await settle();
+    expect(store.getState().surge).toBeNull();
+    expect(store.getState().inputHash).toBe(hashesAt1().inputHash);
+  });
+
+  it('returning to the shown load while its 1× hashes are computed does not stay running', async () => {
+    const { client, store } = setup(50);
+    await client.init(previewBundle);
+    client.request(i1());
+    await settle();
+    client.setSurge(at3);
+    await vi.advanceTimersByTimeAsync(60);
+    client.setSurge({ ...at3, multiplier: 5 });
+    client.setSurge(at3);
+    await settle();
+    expect(store.getState().status).toBe('ready');
+    expect(valid(store.getState().result!).regimes.baseline.nodes.app!.rho).toBe(1.5);
+    expect(store.getState().baseHashes).toEqual(hashesAt1());
+  });
 });

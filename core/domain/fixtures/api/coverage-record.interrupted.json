@@ -1,0 +1,67 @@
+{
+  "coverageId": "cov_x3cu7wmcj6endgfi",
+  "scopeId": "scp_beatmvrbwnm5eire",
+  "jobId": "job_3bk6jwp6tqqppfbb",
+  "slice": 1,
+  "counts": {
+    "evaluated": 2,
+    "duplicate": 0,
+    "excluded": 0,
+    "boundPruned": 0,
+    "unresolved": 0,
+    "unexplored": 2
+  },
+  "complete": false,
+  "continuation": {
+    "scopeId": "scp_beatmvrbwnm5eire",
+    "spaceDigest": "f4eed16b5072232c58e1539bf27159699867d1a72c8b254f38ff97ae157634bf",
+    "policyDigest": "0e7ac95aa9c958a6fc27b0f0ead531f96601a5e177ec890c3962dea5719f5c6d",
+    "versions": {
+      "engine": "0.4.0",
+      "catalog": "cat-2026-12-23",
+      "pricingSnapshot": "org-chart-2026-12-18",
+      "assumptions": "asm-2026-12-23",
+      "knowledge": "kn-2026-12-23"
+    },
+    "slice": 1,
+    "cursor": {
+      "branchId": "b",
+      "index": 2
+    },
+    "frontier": [
+      {
+        "branchId": "b",
+        "floorMicroUsd": null
+      }
+    ],
+    "covered": [
+      {
+        "branchId": "b",
+        "from": 0,
+        "to": 2,
+        "slice": 1
+      }
+    ],
+    "incumbent": {
+      "inputHash": "ea9f9210273a69a23e5d0930b9000afaa787070b2c23eedfac70e99bb803473b",
+      "position": {
+        "branchId": "b",
+        "index": 1
+      },
+      "costMicroUsd": 216240000
+    },
+    "unresolved": [],
+    "counts": {
+      "evaluated": 2,
+      "duplicate": 0,
+      "excluded": 0,
+      "boundPruned": 0,
+      "unresolved": 0,
+      "unexplored": 2
+    },
+    "remaining": {
+      "evaluations": 0
+    }
+  },
+  "incumbentRunId": "run_5qgdwushje5gz3zd"
+}

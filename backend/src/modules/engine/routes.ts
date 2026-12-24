@@ -51,6 +51,12 @@ export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: Run
       const input = { doc, ...(body.scenario ? { scenario: body.scenario } : {}) };
       const outcome = await runs.run(tenant, body.projectId, input);
       if (outcome.kind === 'invalid') {
+        const errors = outcome.issues.filter((i) => i.severity === 'error');
+        // The design is fine but the scenario cannot run on it, such as a failure test on the wrong component.
+        if (errors.length > 0 && errors.every((i) => i.field?.startsWith('/scenario')))
+          throw new AppError('E_VALIDATION', 'This scenario cannot run on this design.', {
+            details: errors,
+          });
         throw new AppError('E_GRAPH_INVALID', 'The graph has validation errors.', {
           details: outcome.issues,
         });

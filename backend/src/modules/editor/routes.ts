@@ -332,17 +332,21 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      const { parentId, clientRev, doc, inputOrigins, changeSummary } = request.body;
+      const { parentId, clientRev, doc, inputOrigins, changeSummary, previewSpans } = request.body;
       const c = ctxOf(request);
       const tenant = tenantDb(ctx, c);
       await tenant((tx) => requireProject(tx, c, request.params.id, 'write'));
-      const saved = await versions.saveVersion(tenant, request.params.id, {
-        parentId,
-        clientRev,
-        doc,
-        inputOrigins,
-        changeSummary,
-      });
+      const saved = await versions.saveVersion(
+        tenant,
+        request.params.id,
+        { parentId, clientRev, doc, inputOrigins, changeSummary, previewSpans },
+        // The count the server keeps of preview–canonical mismatches (CONTRACTS §5.5; target zero).
+        (mismatches) =>
+          request.log.warn(
+            { projectId: request.params.id, mismatches, metric: 'preview_canonical_mismatch' },
+            'preview and canonical result hashes differ',
+          ),
+      );
       return reply.code(201).send(saved);
     },
   );

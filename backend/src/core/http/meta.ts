@@ -12,18 +12,26 @@ export const metaRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
   app.get(
     '/api/meta',
     { config: { public: true }, schema: { response: { 200: metaSchema } } },
-    async (): Promise<Meta> => ({
-      appEnv: env.appEnv,
-      role: env.role,
-      aiMode: live ? 'live' : 'simulated',
-      reviewAutoRun: env.reviewAutoRun,
-      // Discovery (core/llm/discovery.ts): false until every routed model is listed by the endpoint.
-      routesVerified: live ? (ai.routesVerified() ?? false) : null,
-      build: env.build,
-      versions,
-      digests,
-      signup: await signupGate(ctx),
-      judgeAccess: judgeAccessOpen(ctx),
-    }),
+    async (): Promise<Meta> => {
+      const settings = await ctx.settings.platform();
+      return {
+        appEnv: env.appEnv,
+        role: env.role,
+        aiMode: live ? 'live' : 'simulated',
+        reviewAutoRun: env.reviewAutoRun,
+        // Discovery (core/llm/discovery.ts): false until every routed model is listed by the endpoint.
+        routesVerified: live ? (ai.routesVerified() ?? false) : null,
+        build: env.build,
+        versions,
+        digests,
+        signup: await signupGate(ctx),
+        judgeAccess: judgeAccessOpen(ctx),
+        editor: {
+          autosaveIdleMs: settings['editor.autosaveIdleMs'],
+          recentProjects: settings['editor.recentProjects'],
+          typingDebounceMs: settings['preview.typingDebounceMs'],
+        },
+      };
+    },
   );
 };

@@ -16,9 +16,22 @@ import {
   requestPreview,
   resetPreview,
   setPreviewPolicy,
+  setPreviewTypingDebounce,
   useInspectorDeepLink,
   usePreview,
 } from '@/features/results';
+import {
+  BottleneckBanner,
+  CompareButton,
+  type EditorPort,
+  FailureButton,
+  FailureStrip,
+  resetOptions,
+  resetScenarios,
+  ScenarioBar,
+  SurgeSummary,
+  useScenarios,
+} from '@/features/scenarios';
 import { SwitchWorkspaceOffer, workspaceOfMissing } from '@/features/identity';
 import type { Role } from '@systemcraft/domain';
 import {
@@ -33,8 +46,7 @@ import {
 } from '@/shared/api/queries';
 import { blockingError, refreshError } from '@/shared/api/refresh';
 import { Tour } from '@/shared/tour';
-import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
-import { Canvas } from './canvas/Canvas';
+import { Button, EmptyState, Spinner, Tooltip } from '@/shared/ui';
 import { viewport } from './canvas/viewport';
 import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
 import { CommandPalette } from './chrome/CommandPalette';
@@ -43,17 +55,31 @@ import { HistoryPanel } from './chrome/HistoryPanel';
 import { StatusBar } from './chrome/StatusBar';
 import { EditorKeys } from './EditorKeys';
 import { EditorSkeleton } from './EditorSkeleton';
-import { Inspector } from './inspector/Inspector';
 import { indexCatalog } from './model/catalog';
 import { CatalogContext } from './model/context';
-import { useEditor } from './model/store';
+import { undo, useEditor } from './model/store';
 import { useView } from './model/view';
-import { Palette } from './palette/Palette';
-import { schedule } from './sync/autosave';
+import { EditorPanels } from './EditorPanels';
+import { ScenarioOptions } from './ScenarioOptions';
+import { flush, schedule, setAutosaveIdleMs } from './sync/autosave';
 import { useAutosave } from './sync/useAutosave';
 import { EDITOR_TOUR, VIEWER_TOUR } from './tour';
 import { useNarrow } from './useNarrow';
 import { WorkloadBar } from './workload/WorkloadBar';
+
+/** Saves pending edits for a server scenario, which always starts from a saved version. */
+async function saveHead(): Promise<string | null> {
+  await flush();
+  const s = useEditor.getState();
+  return s.rev === s.savedRev ? s.headVersionId : null;
+}
+
+/** One undo step, saved at once, so the applied design is the version the next scenario starts from. */
+async function applyDoc(doc: ArchitectureDoc): Promise<void> {
+  useEditor.getState().applyDoc(doc);
+  await flush();
+  toast.success('Applied to your design', { action: { label: 'Undo', onClick: undo } });
+}
 
 /** Only these parts of the document change the engine's answer; moving a node never re-runs it. */
 const computeInputsChanged = (a: ArchitectureDoc, b: ArchitectureDoc) =>
@@ -90,7 +116,11 @@ export function EditorPage() {
     if (bundle.data) void initPreview(bundle.data);
   }, [bundle.data]);
   useEffect(() => {
-    if (meta.data) checkPreviewDigests(meta.data.digests);
+    if (!meta.data) return;
+    checkPreviewDigests(meta.data.digests);
+    // Module 04 P-6: the platform's browser settings.
+    setAutosaveIdleMs(meta.data.editor.autosaveIdleMs);
+    setPreviewTypingDebounce(meta.data.editor.typingDebounceMs);
   }, [meta.data]);
 
   // RES-FR-04: a requirement or trait change refreshes G4 and G5 only; the engine result stays.
@@ -114,6 +144,8 @@ export function EditorPage() {
       local.patchSync({ saving: false, saveError: null, verifying: false, readOnly: false });
       setLoadedFor(projectId);
       resetPreview();
+      resetScenarios();
+      resetOptions();
       requestPreview(local.doc);
       schedule(0);
       return;
@@ -127,10 +159,16 @@ export function EditorPage() {
       doc: version.data.doc,
       inputOrigins: version.data.inputOrigins,
       state: version.data.state,
+      hashes:
+        version.data.inputHash && version.data.resultHash
+          ? { inputHash: version.data.inputHash, resultHash: version.data.resultHash }
+          : null,
       at: version.data.createdAt,
     });
     setLoadedFor(projectId);
     resetPreview();
+    resetScenarios();
+    resetOptions();
     requestPreview(version.data.doc);
   }, [version.data, projectId, loadedFor, userId, role]);
 
@@ -270,6 +308,18 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
   // Module 10: findings stored for the saved head that the preview cannot compute (break-evens, reviewer).
   const savedFindings = useVersionFindings(projectId, useProject(projectId).data?.head?.versionId);
 
+  const editor = useMemo<EditorPort>(
+    () => ({ projectId, canStore: !readOnly, save: saveHead, apply: applyDoc }),
+    [projectId, readOnly],
+  );
+  const savedHead = useEditor((s) => (s.rev === s.savedRev ? s.headVersionId : null));
+  // A burst adds its own regime: show it while it exists.
+  const burst = useScenarios((s) => s.load.multiplier > 1 && s.load.mode === 'burst');
+  useEffect(() => {
+    if (burst) useView.getState().set({ regime: 'surge' });
+    else if (useView.getState().regime === 'surge') useView.getState().set({ regime: 'baseline' });
+  }, [burst]);
+
   // One drawer at a time on narrow screens; the inspector starts closed there.
   useEffect(() => {
     if (narrow) useView.getState().set({ paletteOpen: false, inspectorOpen: false });
@@ -283,6 +333,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
   }, [narrow, hasSelection]);
 
   const labelOf = useCallback((id: string) => nodes.find((n) => n.id === id)?.label ?? id, [nodes]);
+  const nodeToFix = readOnly ? undefined : (id: string) => nodes.find((n) => n.id === id);
   const focusNode = useCallback(
     (id: string) => {
       select({ nodes: [id], edges: [] });
@@ -338,55 +389,61 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
           </div>
         }
       />
-      <PreviewAlerts />
-      <div className="relative flex min-h-0 flex-1">
-        {view.paletteOpen && !readOnly && (
-          <div
-            data-tour="palette"
-            className={cn(
-              'flex w-64 shrink-0 flex-col border-r border-line bg-surface',
-              narrow &&
-                'absolute inset-y-0 left-0 z-20 w-72 shadow-panel motion-safe:animate-[fade-up_150ms_ease-out]',
-            )}
-          >
-            <Palette />
-          </div>
-        )}
-        <main className="relative min-w-0 flex-1" aria-label="Design canvas">
-          <Canvas />
-        </main>
-        {view.inspectorOpen && (
-          <div
-            data-tour="inspector"
-            className={cn(
-              'flex w-80 shrink-0 flex-col border-l border-line bg-surface',
-              narrow &&
-                'absolute inset-y-0 right-0 z-20 w-[min(88vw,340px)] shadow-panel motion-safe:animate-[fade-up_150ms_ease-out]',
-            )}
-          >
-            <Inspector />
-          </div>
+      <div
+        role="region"
+        aria-label="Scenarios"
+        className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/40 px-3 py-1.5"
+      >
+        <ScenarioBar editor={editor} />
+        {!readOnly && <CompareButton />}
+        <FailureButton />
+        {result?.valid && (
+          <BottleneckBanner
+            result={result}
+            regime={view.regime}
+            labelOf={labelOf}
+            onFocusNode={focusNode}
+            nodeToFix={nodeToFix}
+          />
         )}
       </div>
-      <ResultsDock
-        regime={view.regime}
-        open={view.dockOpen}
-        onOpenChange={(dockOpen) => view.set({ dockOpen })}
-        tab={view.dockTab}
-        onTab={(dockTab) => view.set({ dockTab })}
+      <SurgeSummary
+        editor={editor}
+        currentVersionId={savedHead}
         labelOf={labelOf}
-        onSelectNode={focusNode}
-        onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
-        highlightedPath={view.highlightedPath}
-        onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
-        savedFindings={savedFindings.data?.findings}
+        onFocusNode={focusNode}
+      />
+      <FailureStrip labelOf={labelOf} nodeToFix={nodeToFix} />
+      <PreviewAlerts />
+      <EditorPanels
+        narrow={narrow}
+        showPalette={view.paletteOpen && !readOnly}
+        showInspector={view.inspectorOpen}
+        dockOpen={view.dockOpen}
+        dock={(fill) => (
+          <ResultsDock
+            fill={fill}
+            regime={view.regime}
+            open={view.dockOpen}
+            onOpenChange={(dockOpen) => view.set({ dockOpen })}
+            tab={view.dockTab}
+            onTab={(dockTab) => view.set({ dockTab })}
+            labelOf={labelOf}
+            onSelectNode={focusNode}
+            onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
+            highlightedPath={view.highlightedPath}
+            onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
+            savedFindings={savedFindings.data?.findings}
+          />
+        )}
       />
       <StatusBar />
       <EditorKeys />
       <ShortcutsDialog />
-      <CommandPalette name={name} />
+      <CommandPalette projectId={projectId} name={name} />
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
+      <ScenarioOptions editor={editor} labelOf={labelOf} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />
       {leaving && (

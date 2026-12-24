@@ -1,6 +1,7 @@
 import { type Database, schema, type Tx, withTenant } from '@systemcraft/db';
 import type { JobResult, SearchResult, TerminalJobStatus } from '@systemcraft/domain';
 import { and, eq, gt, sql } from 'drizzle-orm';
+import type { SearchService } from '#modules/scenarios/index.js';
 import type { EventBus } from './events/bus.js';
 import type { Events } from './events.js';
 
@@ -35,6 +36,8 @@ export interface Owned {
   cancelRequested: boolean;
   /** Appends a validated event with the next `seq`; published after commit. */
   append(type: string, data: unknown): Promise<number | null>;
+  /** Appends events of one type together. */
+  appendAll(type: string, data: readonly unknown[]): Promise<void>;
 }
 
 export interface OwnershipDeps {
@@ -72,6 +75,9 @@ export async function withOwnership<T>(
         const seq = await deps.events.append(tx, a.jobId, a.attempt, type, data);
         if (seq !== null) appended += 1;
         return seq;
+      },
+      appendAll: async (type, data) => {
+        appended += await deps.events.appendAll(tx, a.jobId, a.attempt, type, data);
       },
     });
   });
@@ -144,11 +150,12 @@ export function systemAppender(tx: Tx, events: Events, jobId: string, attempt: n
 
 /**
  * A forced end (`E_LEASE_EXPIRED`, `E_DEADLINE`) never discards verified work: a stored `checked` proposal
- * stays applicable (the job's read model carries it), so the job ends `degraded`; anything else ends
- * `failed`. The search frontier of module 12 joins this rule when its coverage records exist.
+ * stays applicable (the job's read model carries it), and a search keeps its frontier as an `INCOMPLETE` result
+ * that can be continued, so the job ends `degraded`; anything else ends `failed`.
  */
 export async function forcedEnd(
   tx: Tx,
+  search: SearchService,
   jobId: string,
   code: 'E_LEASE_EXPIRED' | 'E_DEADLINE',
 ): Promise<Final> {
@@ -163,6 +170,18 @@ export async function forcedEnd(
         ? 'The job ran out of time.'
         : 'The job stopped responding and could not be recovered.',
   };
+  const [job] = await tx
+    .select({ id: jobs.id, projectId: jobs.projectId, checkpoint: jobs.checkpoint })
+    .from(jobs)
+    .where(eq(jobs.id, jobId));
+  const found = job ? await search.salvage(tx, job, error.message) : null;
+  if (found)
+    return {
+      status: 'degraded',
+      result: { type: 'search', id: found.coverageId },
+      search: found,
+      error,
+    };
   return { status: proposal ? 'degraded' : 'failed', result: null, error };
 }
 

@@ -425,7 +425,9 @@ type BlockedOption = { ruleId: string; message: string; factIds: string[];
 // was blocked has no patch and travels as a blocked input: compare never evaluates, ranks or recommends it, never picks it
 // as noFit.closestOptionId and never turns it into a copy of the baseline. Under another requirement revision it is shown
 // as `stale` ("blocked under rev 3; re-run the swap to recheck under rev 5"), still without a run.
-type OptionInput = { optionKey: string; kind: OptionKind; label: string; ref: OptionRef } & (
+// `patch` and `versionId` say how `doc` was built, so an option found by compare can still be applied.
+type OptionInput = { optionKey: string; kind: OptionKind; label: string; ref: OptionRef;
+                     versionId?: string; patch?: OptionPatch | null } & (
   | { doc: ArchitectureDoc; blocked?: never }
   | { doc: null; blocked: BlockedOption });
 
@@ -584,7 +586,8 @@ type ContinuationRecord = {
   counts: SearchSummary['counts'];                                     // cumulative over slices
   remaining: { evaluations: number };                                  // left in this slice
 };
-type SearchEvent = { kind: 'candidate'; candidate: CandidateEvent }
+// [GD] The enumerator is pure, so its candidates have no candidateId; the server assigns it when it stores the row.
+type SearchEvent = { kind: 'candidate'; candidate: Omit<CandidateEvent, 'candidateId'> }
                  | { kind: 'checkpoint'; continuation: ContinuationRecord };   // after every settled position
 type CoverageRecord = { coverageId: string; scopeId: string; jobId: string; slice: number;
                         counts: SearchSummary['counts']; complete: boolean;
@@ -609,7 +612,7 @@ type CandidateEvent = {
 type SearchSummary = {
   scopeId: string; status: 'OPTIMAL' | 'INFEASIBLE' | 'INCOMPLETE';
   counts: { evaluated: number; duplicate: number; excluded: number; boundPruned: number; unresolved: number; unexplored: number };
-  winner?: { inputHash: string; costMicroUsd: number };
+  winner?: { inputHash: string; costMicroUsd: number; position: SearchPosition };
   limiting?: FailedCheck[]; stopReason?: 'deadline' | 'work_cap' | 'cancelled' | 'unpriced';
   certificate?: { scopeId: string; covered: CoveredRange[];              // evidence for G9; only OPTIMAL and INFEASIBLE
                   branches: { branchId: string; evidence: 'evaluated' | 'bound' | 'excluded' | 'mixed'; ref: string }[] };
@@ -621,7 +624,7 @@ type SearchSummary = {
 
 - **Retry** is attempt 2 of the same job ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)). It resumes from the last persisted `checkpoint` record with the **same** `slice` and the **stored** `remaining`, never refilled, so a crash cannot buy extra work. A position re-evaluated after that checkpoint is recognised by `(job, branch, position)` and is neither stored nor streamed twice.
 - **Continuation** is a new `continue` job. It inherits every pin of the job it resumes (`resumeOf`): the requirement revision, proposal, basis, baseline run, destination head and scope. It runs under the scope's stored `policy`, never a policy rebuilt from the project, so a search started from an unapplied draft keeps the draft's policy (errata 2026-12-19). It loads `CoverageRecord.continuation` and rejects with `409 E_PROOF_STALE` only if the stored policy no longer hashes to `policyDigest`, `scopeId` or `spaceDigest` differ, `versions` differ (a new engine, catalog, pricing, assumptions or knowledge version), or the running `build.sha` differs from the scope's `buildSha` (a new release). A change to the project's head or requirement since then is caught at apply, as for any Architect result. It runs slice + 1 with fresh `remaining = limits.maxEvaluations`, never revisits a covered position and makes no model call.
-- **G9** accepts a certificate only if the `covered` ranges of all slices tile every branch's positions exactly once and every position has exactly one evidence row.
+- **G9** accepts a certificate only if the `covered` ranges of all slices tile every branch's positions exactly once and every position is settled by exactly one evidence row. A row with a `resultHash`, or for one invalid design, settles its own position; any other row settles the positions up to the next row or the end of its branch.
 - **`stopReason: 'unpriced'`** offers no continuation: the same snapshot cannot price the unresolved candidates.
 
 ### 3.6 Knowledge [GD]
@@ -943,10 +946,11 @@ type JobContext = {
   // [GD, errata 2026-12-19] A job bound to a stored proposal (input.proposalId, or inherited by a continue job through resumeOf):
   // the subject is the proposal's own doc and run, and requirementRev is the proposal's. policy is the proposal's stored one,
   // except for a continue job, which runs under its scope's stored policy (§3.5). Never the project's current requirement.
-  proposal: { proposalId: string; doc: ArchitectureDoc; inputHash: string; runId: string; policyDigest: string } | null;
+  proposal: { proposalId: string; doc: ArchitectureDoc; inputHash: string; runId: string; policyDigest: string;
+              proposedRequirement?: ReadyToApply['proposedRequirement'] } | null;
   // Architect only: the canonical starting point, stored as a run before the job starts (finding 15). improve → the basis
   // run; from_proposal → the draft proposal's run; from_numbers → the generic B.1 doc with the given numbers. Never a version.
-  baseline: { input: EngineInput; inputHash: string; runId: string; source: 'basis' | 'proposal' | 'generic_b1' } | null;
+  baseline: { input: EngineInput; inputHash: string; runId: string; inputOrigins: InputOrigins; source: 'basis' | 'proposal' | 'generic_b1' } | null;
   destinationHeadVersionId: string | null;                          // the project head pinned at submission (apply target)
   attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/08-jobs-events-and-tracing.md, job system for the recovery rule
   remaining: { llmCalls: number; repairs: number; searchEvaluations: number };   // charged at dispatch, kept across attempts
@@ -1086,7 +1090,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | HTTP | When | Codes |
 |---|---|---|
 | 400 | Malformed JSON, wrong content type, bad query parameter | `E_BAD_REQUEST` |
-| 401 | No or expired session; wrong email or password; wrong team access code at sign-up | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
+| 401 | No or expired session; wrong email or password; wrong team access code at sign-up (when an administrator set that gate) | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
 | 403 | The caller's workspace role is not enough (a viewer saving, an editor managing members); judge access changing a workspace or publishing a recording | `E_FORBIDDEN_ROLE`, `E_ACCESS_DENIED` |
 | 404 | Unknown ID **or** an ID outside the session's active workspace (never reveal existence); an unknown, expired, used or revoked invitation | `E_NOT_FOUND`, `E_INVITE_INVALID` |
 | 409 | Email already registered at sign-up; stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs; removing or demoting a workspace's last owner | `E_EMAIL_TAKEN`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE`, `E_LAST_OWNER` |
@@ -1109,6 +1113,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `I_WEIGHTS_NORMALISED`, `E_ROUTING` [A] | Info / error | engine V9 | Weights normalised; missing route |
 | `E_LIMIT` [A] | Error | engine V11 | Payload above service maximum |
 | `I_CACHE_ASIDE` [A] | Info | engine R-CA | Implied cache-aside routing applied |
+| `I_FAILURE_EFFECT` [A] | Info | engine A§9.4 | What a failure test changed: one message per affected component, plus the placement assumption of a zone loss |
 | `E_NUMERIC_RANGE` [A] | Error | engine | Overflow; never hash NaN/Infinity |
 | `E_PRICE_MISSING` [A] | Result state | engine cost | Missing rate → cost/budget `UNAVAILABLE` |
 | `E_BUNDLE_MISSING` [A] | 422 / startup failure | server, import | Pinned bundle absent or digest mismatch |
@@ -1165,7 +1170,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 ```
 
 - Validation: names 1–60 code points after trimming; email lower-cased, at most 254 characters; password at least `auth.passwordMinLength` (10 by default, never below 10) and at most 128 code points, not equal to the email (`422 E_WEAK_PASSWORD`). Passwords are hashed with scrypt (N=2^15, r=8, p=3, 32 MiB).
-- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (only where `APP_ENV=local`, the default there), `invite_or_code` (the default on `preview` and `crest`: an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
+- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (the default on every deployment, D-46), `invite_or_code` (an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`; an administrator may choose any of them. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
 - **Without an invitation** the account gets its own workspace, "<first name>'s workspace", as owner. **With `invitationToken`** it joins that workspace with the invitation's role instead (a bad token is `404 E_INVITE_INVALID`); either way the new session's active workspace is that one.
 - `Secure` is set only when the browser used HTTPS (directly, or through the proxy's `X-Forwarded-Proto`), because browsers drop a `Secure` cookie on plain HTTP, which the VM uses inside the VPN.
 - Errors: `409 E_EMAIL_TAKEN`; after 5 failures per IP in 10 minutes `429 E_RATE_LIMITED` with `Retry-After`.
@@ -1222,8 +1227,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
   "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" },
-  "signup": { "accessCodeRequired": true }, "judgeAccess": false }
+  "signup": { "accessCodeRequired": false, "invitationRequired": false }, "judgeAccess": false,
+  "editor": { "autosaveIdleMs": 2000, "recentProjects": 8, "typingDebounceMs": 50 } }
 ```
+
+- **`editor`** carries the platform's browser settings (module 04 P-6, adopted 2026-12-24): `editor.autosaveIdleMs` (500–10,000), `editor.recentProjects` (3–20) and `preview.typingDebounceMs` (0–250), resolved from the settings registry (module 07) like every other platform value.
 
 `aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
 
@@ -1321,11 +1329,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 - **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision ([Editor: state and data flow](./modules/04-canvas-editor-and-projects.md#state-and-data-flow)).
 - **`inputOrigins`** are stored with the version (`graph_versions.input_origins`). They are excluded from the engine hash.
-- **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4).
+- **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4). Schema `PreviewSpans`: `editorSessionId` (UUID), `fromSeq`, `spans[]` (`seq`, `inputHash`, `resultHash` or `null` for an invalid preview, `durationMs`, `startedAt`) and `dropped`; anything else is `422 E_VALIDATION`. A dropped evaluation takes no `seq`.
   - **Durable before acknowledged** (finding 24). The spans are inserted as `trace_spans` (kind `engine`, `attrs.site = "browser"`) **in the same transaction** as the version, so a `201` always means they are stored. A crash before the commit loses the whole save, and the client resends it.
   - **Sequence per editor session.** `editorSessionId` is a random ID per page load, and `seq` counts within it. A span already stored for `(project, editorSessionId, seq)` is skipped, so a retried batch is never duplicated.
   - **Gaps.** `dropped > 0`, or a `fromSeq` that does not follow the last stored `seq` of that editor session, is stored in the same transaction as a "preview evaluations not recorded" span, never silently.
-  - A preview–canonical mismatch is counted when a span's `inputHash` equals the canonical run's but its `resultHash` differs (target: zero).
+  - A preview–canonical mismatch is counted when a span's `inputHash` equals the canonical run's but its `resultHash` differs (target: zero). The span carries `attrs.mismatch: true` and the server logs `metric: preview_canonical_mismatch` with the count.
   - The client clears a batch only after the `201`.
 
 ```json
@@ -1703,9 +1711,9 @@ interface PreviewWorkerApi {
 | `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (10) | ai draft, server project view, worker |
 | `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (10; engine-facing rules reviewed by 03) | worker, server saves, ai |
 | `ground(claims, ctx): GroundingReport` (G6, G7, G8) | quality (11; G8 by 13) | ai pipelines |
-| `sizeAll(input, target, bundles, policy): SizingResult` — always returns a valid `asBuilt` | optimizer (12) | scenarios, ai draft, Architect, sample builder |
+| `sizeAll(input, target, bundles, policy, space?): SizingResult` — always returns a valid `asBuilt`; `space` limits the choices to an explicit list (`SearchSpace.sizing`) | optimizer (12) | scenarios, ai draft, Architect, sample builder |
 | `applyMove(doc, move): ArchitectureDoc \| MoveError` — new edges from `edgeId()` | optimizer (12) | optimizer, ai Architect merge, scenarios swap |
-| `declareSpace(baseline, request, bundles, policy): SearchSpace` | optimizer (12) | server (`declareScope` port) |
+| `declareSpace(baseline, request, bundles, policy): Omit<SearchSpace, 'scopeId'>` (pure: the server assigns `scopeId`) | optimizer (12) | server (`declareScope` port) |
 | `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>` (pure) | optimizer (12) | server `search` port in Piscina (Architect, alternatives, continue) |
 | `surge(basis, spec, bundles, policy)`, `scaling(basis, nodeId, bundles, policy)`, `swap(basis, target, bundles, policy)`, `compare(target, options, bundles, policy)` → `ScenarioComputation` (pure: no IDs, no clock) | scenarios (12) | server scenario service (assigns IDs, persists): the §5.7 routes and the `scenarios` port |
 | `nextAction(target, assess): NextAction` (A§9.7.1) | scenarios (12) | compare |
@@ -1727,9 +1735,10 @@ interface PreviewWorkerApi {
 declare function evaluate(input: EngineInput, bundles: Bundles): EngineResult;
 declare function validate(doc: ArchitectureDoc, bundles: Bundles): Issue[];
 declare function explain(result: ValidResult, pointer: string): Derivation;
-declare function sizeAll(input: EngineInput, target: SizingTarget, bundles: Bundles, policy: PolicyContext): SizingResult;
+declare function sizeAll(input: EngineInput, target: SizingTarget, bundles: Bundles, policy: PolicyContext,
+                         space?: SearchSpace['sizing']): SizingResult;
 declare function applyMove(doc: ArchitectureDoc, move: Move): ArchitectureDoc | MoveError;
-declare function declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): SearchSpace;
+declare function declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): Omit<SearchSpace, 'scopeId'>;
 declare function enumerate(input: EngineInput, space: SearchSpace, bundles: Bundles, policy: PolicyContext,
                            resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>;
 declare function coverage(spec: RequirementSpec, doc: ArchitectureDoc, result: ValidResult, k: KnowledgeSubset,
@@ -1758,9 +1767,11 @@ type OptimizerPort = {
   declareScope(baseline: RunRef, request: SpaceRequest): Promise<SearchScope>;       // stores the scope with the job's policy
                                                                                     // and proposal reference (§3.5)
   search(scope: SearchScope, resume?: ContinuationRecord): SearchStream;             // stops before the attempt deadline
+  resumable(): Promise<{ scope: SearchScope; continuation: ContinuationRecord;       // continue jobs only: what resumeOf left,
+                         startedBy: 'architect' | 'alternatives' }>;                 // checked again for staleness
 };
 type ScenarioRequest =
-  | { kind: 'surge'; basis: BasisRequest; spec: SurgeRequest }                       // basis must be 1×
+  | { kind: 'surge'; basis: BasisRequest; spec: Omit<SurgeSpec, 'kind'> }            // basis must be 1×; multiplier 1–20
   | { kind: 'scaling'; basis: BasisRequest; nodeId: string }
   | { kind: 'swap'; basis: BasisRequest; target: SwapTarget }
   | { kind: 'compare'; target: BasisRequest; options: OptionRef[] };
@@ -1799,8 +1810,9 @@ declare const runDraft: Pipeline, runAdvise: Pipeline, runReport: Pipeline, runA
 - **Pipelines** never import `backend` or the database driver. Only `POST /api/jobs/:id/apply` turns a proposal into a graph version.
 - **Pool boundary.** Pure functions stay synchronous and run in Piscina. A port awaits the pool task, persists, appends its event and only then resolves.
 - **Search port.** `search()` consumes the pool task's `SearchEvent` stream over a `MessagePort`:
-  - it stores each candidate, deduplicated by `(job, branch, position)`;
-  - it persists each checkpoint record before acknowledging the next event;
+  - events arrive in chunks; one transaction stores a chunk's runs, candidates and events, its last checkpoint record and the evaluations it used;
+  - candidates are deduplicated by `(job, branch, position)`, and the enumerator's row replaces an agent's for the same position;
+  - the next chunk starts only after the last one is stored;
   - it resolves `done` after writing the coverage record, which carries the continuation when the search is INCOMPLETE.
 
   The `alternatives` and `continue` jobs use the same port without a pipeline.

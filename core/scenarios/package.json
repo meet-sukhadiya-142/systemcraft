@@ -9,5 +9,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/scenarios --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/catalog": "workspace:*",
+    "@systemcraft/domain": "workspace:*",
+    "@systemcraft/engine": "workspace:*",
+    "@systemcraft/knowledge": "workspace:*",
+    "@systemcraft/optimizer": "workspace:*"
   }
 }

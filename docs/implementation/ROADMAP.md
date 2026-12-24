@@ -98,7 +98,7 @@ A gate is **fixture** (runs against committed fixtures and route contracts) unti
 <a id="stage-1"></a>
 ## Stage 1 · Foundations and first vertical slice
 
-**Goal.** The frozen contracts are merged, CI enforces layer rules, the protected preview is reachable with the team access code and labelled "Simulated AI", the canvas draws and edits a graph from the catalog, saves create versions on the server, the engine returns health for the I1 fixture, and a fixture `LLMClient` call returns a typed result. No live model calls anywhere.
+**Goal.** The frozen contracts are merged, CI enforces layer rules, the protected preview is reachable with an account (open sign-up, D-46) and labelled "Simulated AI", the canvas draws and edits a graph from the catalog, saves create versions on the server, the engine returns health for the I1 fixture, and a fixture `LLMClient` call returns a typed result. No live model calls anywhere.
 
 ### Slices
 
@@ -142,7 +142,7 @@ Each row must pass on the preview (from Stage 6: on T1) before the stage is done
 | ID | Producer → consumer (modules) | Must work |
 |---|---|---|
 | S1.1 | Platform (CI) → every module | `contracts-v1` tag on `main`; CI green with the Stage 1 column of the gate matrix (§2), where SSE and import are route contracts on fixtures until Stage 3/Stage 4; a deliberate `import 'openai'` in `core/engine` fails the layer check |
-| S1.2 | Platform (preview) → Editor | `https://<preview>/` asks for the access code; after login `/api/meta` shows `aiMode: "simulated"` and the banner is visible |
+| S1.2 | Platform (preview) → Editor | `https://<preview>/` asks for sign-in or sign-up (email and password, D-46); after login `/api/meta` shows `aiMode: "simulated"` and the banner is visible |
 | S1.3 | Catalog (route) → Editor (palette) | Palette shows the 13 P0 items grouped by family from the **labelled stub catalog** (fixture data: `fixture: true` on each stub variant; chart tiers with organiser-assumption capacity and latency, no prices yet; P0-lite may still be missing); dragging an item creates a node; connecting two nodes creates a slug edge ID from `edgeId()`. Selectability is enforced from Stage 2 for delivered entries and from Stage 4 for all |
 | S1.4 | Editor (store) → Editor (versions API) | Edit → autosave or Save → `201` with `versionId`, `state` and the echoed `clientRev`; reload restores the graph; a stale `parentId` returns `409 E_STALE_PARENT`, and the rebase keeps the edit |
 | S1.5 | Engine → Engine (run route) | `POST /api/engine/runs` on the I1 fixture returns a stored run whose PostgreSQL node has `rho` 0.8 and `health: "warning"` (cost and latency may be absent until Stage 2–Stage 3) |
@@ -305,7 +305,7 @@ Each row must pass on the preview (from Stage 6: on T1) before the stage is done
 | S3.3 | AI assistant (draft dialog and pipeline) → Jobs (jobs, SSE) → Scenarios (sizer) | Submit the flash-sale requirement. Stages stream over SSE, and the **checked proposal** appears with Apply enabled before the explanation finishes. Its graph is the sizer's as-built design: at 10× peaks the gateway sees 11,180 RPS against the 10,000 RPS quota, so it is labelled INFEASIBLE with that failure, never feasible. Apply creates exactly one version with origin `ai_draft` as one undo step. The explanation renders with linked numbers, and the job shows `origin: fixture`. A two-budget requirement returns the clarification form instead of a graph |
 | S3.4 | AI assistant (Advisor) → Engine | Advisor question "Why is the database amber?" (fixture plan `explain_metric` naming a catalogued claim) returns an answer whose number chip opens the same derivation |
 | S3.5 | Onboarding (samples) → Editor (project menu) | The project menu ([EDT-08](./modules/04-canvas-editor-and-projects.md#edt-08)) lists the session's projects, opens and renames them, and saves a pending edit before switching. Its "Load a sample" entry creates copies of I1, B.3, B.5 and B10-01 in the caller's scope; all compute without validation errors, and B.3 shows its gateway-throughput failure. B.3 and B.5 come from their **declared seed fixtures** today (labelled in the menu); the sized seeds replace them in Stage 4. The full onboarding screen is Stage 5 |
-| S3.6 | Identity (accounts, invitations) → Identity screens | Through the API, because the screens land in Stage 4: sign up with the team code on the preview, sign out and in again; create an invitation and accept it as a second user; a viewer's write returns `403 E_FORBIDDEN_ROLE` |
+| S3.6 | Identity (accounts, invitations) → Identity screens | Through the API, because the screens land in Stage 4: sign up with email and password on the preview (D-46), sign out and in again; create an invitation and accept it as a second user; a viewer's write returns `403 E_FORBIDDEN_ROLE` |
 | S3.7 | Collaboration (sync server) → Editor (store) | Two browsers on one project: edits to different nodes, and to different fields of one node, merge within 500 ms; a viewer cannot change the document; a reload keeps the shared state |
 
 ### Acceptance criteria

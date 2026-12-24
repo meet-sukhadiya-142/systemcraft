@@ -143,10 +143,24 @@ describe('resolveSettings (ADM-02)', () => {
     ).toEqual(override);
   });
 
-  it('narrows auth.signup outside local: open sign-up is never effective on a shared deployment', () => {
-    expect(resolveSettings({ platform: {} }, local).values['auth.signup']).toBe('open');
-    const stored = resolveSettings({ platform: { 'auth.signup': 'open' } }, preview);
+  it('D-46 opens auth.signup by default on every deployment; an administrator may tighten it', () => {
+    for (const env of envs)
+      expect(resolveSettings({ platform: {} }, env).values['auth.signup']).toBe('open');
+    const stored = resolveSettings({ platform: { 'auth.signup': 'invite_or_code' } }, preview);
     expect(stored.values['auth.signup']).toBe('invite_or_code');
+  });
+});
+
+describe('module 04 P-6 browser settings', () => {
+  it('defaults the autosave idle time, recent projects and typing delay, within their bounds', () => {
+    const { values, bounds } = resolveSettings({ platform: {} }, preview);
+    expect(values['editor.autosaveIdleMs']).toBe(2000);
+    expect(values['editor.recentProjects']).toBe(8);
+    expect(values['preview.typingDebounceMs']).toBe(50);
+    expect(bounds['editor.autosaveIdleMs']).toEqual({ min: 500, max: 10_000 });
+    expect(validateSettingsPatch('platform', { 'preview.typingDebounceMs': 300 }, preview).ok).toBe(
+      false,
+    );
   });
 });
 
@@ -165,9 +179,11 @@ describe('validateSettingsPatch (ADM-FR-04)', () => {
     ]);
   });
 
-  it('rejects a key of the other tier, and open sign-up outside local', () => {
+  it('rejects a key of the other tier, and accepts any sign-up gate on every deployment (D-46)', () => {
     expect(validateSettingsPatch('workspace', { 'auth.sessionHours': 12 }, local).ok).toBe(false);
-    expect(validateSettingsPatch('platform', { 'auth.signup': 'open' }, preview).ok).toBe(false);
+    for (const gate of ['open', 'invite_or_code', 'invite_only']) {
+      expect(validateSettingsPatch('platform', { 'auth.signup': gate }, preview).ok).toBe(true);
+    }
   });
 
   it('accepts valid values and null (clear)', () => {

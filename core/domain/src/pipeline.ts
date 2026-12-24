@@ -17,23 +17,35 @@ import type {
 } from './schemas/knowledge.js';
 import type { TaskId } from './schemas/llm.js';
 import type { Derivation, Issue, StoredRun, ValidResult } from './schemas/engine.js';
-import type { ArchitectureDoc, EngineInput } from './schemas/graph.js';
+import type { ArchitectureDoc, EngineInput, InputOrigins } from './schemas/graph.js';
 import type {
   BasisRequest,
+  CandidateEvent,
+  ContinuationRecord,
+  Move,
+  MoveError,
+  ScenarioRequest,
+  ScenarioSet,
+  SearchResult,
+  SearchScope,
+  SearchSummary,
+  SizingResult,
+  SizingTarget,
+  SpaceRequest,
+} from './schemas/scenarios.js';
+import type {
   JobInput,
   JobKind,
   JobResult,
   LlmOrigin,
   PipelineEvent,
   ReadyToApply,
-  SearchResult,
   SpanAttrs,
   SpanKind,
 } from './schemas/jobs.js';
 
 // CONTRACTS §8: what the job runner (module 08) hands a pipeline, and the asynchronous ports a pipeline
 // uses to reach the outside world. Pipelines (modules 11, 13) never import the server or the database.
-// The optimiser and scenario shapes belong to module 12 and stay opaque here.
 
 /**
  * The part of the platform's `AbortSignal` a pipeline reads. Declared here because the deterministic packages
@@ -70,11 +82,14 @@ export interface JobContext {
     inputHash: string;
     runId: string;
     policyDigest: string;
+    /** A draft's own requirement: a design proved from it carries it to Apply. */
+    proposedRequirement?: ReadyToApply['proposedRequirement'];
   } | null;
   baseline: {
     input: EngineInput;
     inputHash: string;
     runId: string;
+    inputOrigins: InputOrigins;
     source: 'basis' | 'proposal' | 'generic_b1';
   } | null;
   destinationHeadVersionId: string | null;
@@ -112,25 +127,35 @@ export interface EnginePort {
   getRun(runId: string): Promise<StoredRun>;
 }
 
-export interface OptimizerPort {
-  sizeAll(input: EngineInput, target: unknown, policy?: PolicyContext): Promise<unknown>;
-  applyMove(
-    doc: ArchitectureDoc,
-    move: unknown,
-  ): ArchitectureDoc | { code: string; message: string };
-  declareScope(baseline: RunRef, request: unknown): Promise<unknown>;
-  search(
-    scope: unknown,
-    resume?: unknown,
-  ): {
-    candidates: AsyncIterable<unknown>;
-    done: Promise<{ result: SearchResult; summary: unknown }>;
-  };
+export interface SearchStream {
+  /** Each candidate is already stored, with its run when it was evaluated. */
+  candidates: AsyncIterable<CandidateEvent>;
+  /** Resolves after the coverage record, and the certificate when there is one, are stored. */
+  done: Promise<{ result: SearchResult; summary: SearchSummary }>;
 }
 
+export interface OptimizerPort {
+  /** Uses the job's policy unless the caller passes its own (a draft's `proposedPolicy`). */
+  sizeAll(input: EngineInput, target: SizingTarget, policy?: PolicyContext): Promise<SizingResult>;
+  applyMove(doc: ArchitectureDoc, move: Move): ArchitectureDoc | MoveError;
+  declareScope(baseline: RunRef, request: SpaceRequest): Promise<SearchScope>;
+  /** Stops before the attempt deadline. */
+  search(scope: SearchScope, resume?: ContinuationRecord): SearchStream;
+  /** `continue` jobs only: the search that `resumeOf` names, checked again for staleness. */
+  resumable(): Promise<ResumableSearch>;
+}
+
+export interface ResumableSearch {
+  scope: SearchScope;
+  continuation: ContinuationRecord;
+  /** The job that began the search: only an Architect result becomes a proposal. */
+  startedBy: 'architect' | 'alternatives';
+}
+
+/** The same service as the §5.7 routes, bound to the job's project. */
 export interface ScenarioPort {
-  run(request: unknown): Promise<unknown>;
-  get(scenarioSetId: string): Promise<unknown>;
+  run(request: ScenarioRequest): Promise<ScenarioSet>;
+  get(scenarioSetId: string): Promise<ScenarioSet>;
 }
 
 /** Module 10's knowledge, bound to the job's pinned policy (§3.6, §8). */
@@ -205,7 +230,7 @@ export type ProposalRecord = Omit<ReadyToApply, 'proposalId'> & {
 };
 
 export interface PipelineStore {
-  saveCandidate(event: unknown): Promise<void>;
+  saveCandidate(event: CandidateEvent): Promise<void>;
   saveReport(report: Omit<DecisionReport, 'reportId'>): Promise<string>;
   saveAdvisorMessage(message: Omit<AdvisorMessage, 'messageId'>): Promise<string>;
   /** Review jobs only: the adapter attaches the reviewed subject as the target. */

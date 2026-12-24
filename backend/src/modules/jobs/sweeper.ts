@@ -26,7 +26,12 @@ async function recover(
       .where(eq(jobs.id, job.id));
     return false;
   }
-  const final = await forcedEnd(tx, job.id, job.deadlineReached ? 'E_DEADLINE' : 'E_LEASE_EXPIRED');
+  const final = await forcedEnd(
+    tx,
+    core.search,
+    job.id,
+    job.deadlineReached ? 'E_DEADLINE' : 'E_LEASE_EXPIRED',
+  );
   const writer = systemAppender(tx, core.events, job.id, job.attempt);
   await finaliseLocked(tx, writer.append, job.id, final);
   return writer.appended() > 0;

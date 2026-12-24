@@ -2,6 +2,8 @@
 
 > **In one line:** one-click what-ifs and the deterministic search behind the AI Architect. It covers traffic surge (1×, 3×, 5×), vertical and horizontal scaling, component swaps, compare and rank, five failure tests and an N+1 sweep, the sizer, the enumerator with its proof certificates (G9) and cheaper-design check (G10), and the screens that show them: the scenario bar, the bottleneck banner with "Breaks at", the scale and swap dialogs, the compare view and the failure controls.
 >
+> **Status:** SCN-01 to SCN-13 are built. The search runs as `alternatives` and `continue` jobs; its screens come with [module 13](./13-ai-decisions-and-approaches.md). See [build status](#build-status).
+>
 > Area: Modelling · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
 ## 1. Requirements
@@ -267,10 +269,10 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 - **Output.** Yield `{kind: 'candidate'}` for every evaluation, duplicate, invalid move and pruned branch, each with its `SearchPosition` and no `candidateId` (a `ComputedCandidate`; the server assigns the ID when it stores the candidate), and return a `SearchSummary` with counts.
 - **Positions.** A branch is `'b'` + one bit per switch in declared order. Inside a branch, sizings are positions 0 … N−1 in mixed-radix order over `SearchSpace.sizing`: declared node order, then declared choice order, last node fastest. Positions are settled in increasing order; a bound may settle a contiguous range or a whole branch at once.
 - **Checkpoints.** After every settled position, yield `{kind: 'checkpoint', continuation}`: a pure `ContinuationRecord` with the cursor, the frontier with floors, the covered ranges, the incumbent, unresolved prices, cumulative counts and the evaluations left in this slice.
-- **Stop.** On a stop (work cap, deadline or cancel), return `INCOMPLETE` with `continuation` set; it is never certified. The generator reads no clock: the search port passes `{ stop: 'deadline' | 'cancelled' }` to `next()` (`EnumerateControl`), and a work-cap stop comes from `remaining.evaluations`. An unpriced stop returns `INCOMPLETE` without a continuation.
+- **Stop.** On a stop (work cap, deadline or cancel), return `INCOMPLETE` with `continuation` set; it is never certified. The generator reads no clock: the search port passes `{ stop: 'deadline' | 'cancelled' }` to `next()` (`EnumerateControl`), and a work-cap stop comes from `remaining.evaluations`. An unpriced stop also returns `INCOMPLETE` with its record, which lists the unresolved positions; there is nothing left to visit, so continuing it cannot help.
 - **Resume.** `resume` restarts at exactly `continuation.cursor` and the frontier, never revisiting a covered position: no model calls, same S. A **retry** (attempt 2) passes the last persisted record unchanged (same slice, the stored remainder). A **continuation** job passes it with `slice + 1` and a fresh `remaining`, after the server has checked the digests.
 - **G10.** Run the same search without the LLM and report the verified cheaper alternative, the gap and the completion status.
-- **Before certificates exist.** Until G9 ([SCN-13](#scn-13)), the enumerator reports `complete` coverage from its own branch accounting, but there is no certificate. The server stores the result as `INCOMPLETE` with the reason "certificate pending" and the best verified candidate. The UI shows that candidate and "coverage complete — verdict pending certificate", never an `OPTIMAL` or `INFEASIBLE` label, and offers no Architect Apply.
+- **A refused proof.** The server certifies every finished search with G9 ([§2.10](#certificates)). When G9 refuses, the result is `INCOMPLETE` with its reason and the best verified candidate: never `OPTIMAL` or `INFEASIBLE`, and no Architect Apply.
 
 <a id="search-records-and-jobs"></a>
 ### 2.9 Search records, `alternatives` and `continue` jobs (CONTRACTS §5.12)
@@ -594,6 +596,34 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
   - An unknown price on a provably failing candidate does not block a proof; on a potentially feasible one it prevents both `OPTIMAL` and `INFEASIBLE`.
   - **Imported baselines** ([product cases 46–47](../INTEGRATION-AND-TESTING.md#product-cases)): re-import verified I1, run `improve` at 1× with `i1_ingress`: before 3,341,340,879 µUSD and 40.45 ms, after 946,140,879 µUSD and 35.45 ms; only the gateway and incident wiring change; PostgreSQL stays at 80%; cancel makes no version, Apply creates one, undo restores the original. Gateway-only dependencies, a locked node, a missing price, an incomplete search and a changed head block incompatible removals and offer no Apply.
 - **Done when.** All tests pass.
+
+<a id="build-status"></a>
+
+### 3.5 Build status and recorded deviations
+
+**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, [SCN-06](#scn-06) compare, ranking and no-fit action, [SCN-07](#scn-07) search, bounds and G10, [SCN-08](#scn-08) five failure tests and the N+1 inputs, [SCN-09](#scn-09) search records, `alternatives` and `continue` jobs, [SCN-10](#scn-10) compare view, [SCN-11](#scn-11) scale and swap dialogs with apply and undo, [SCN-12](#scn-12) failure controls and the N+1 table, and [SCN-13](#scn-13) G9 certificates. The Playwright journeys `surge`, `options`, `failures` and `search` in `tests/e2e/` run S-I1 in Chromium against the built server.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | The preview client carries the chosen load through every edit instead of the bar calling `surgePreview`. While surged it also evaluates the design at 1×, which the save status compares with the server. | `surgePreview` has no burst duration, and an edit made during a surge must keep the load |
+| D2 | The bar shows the load ("At 3× sustained") without a version number. | Versions have no number |
+| D3 | The banner's "Fix…" menu offers Scale and Swap; its Architect action waits for module 13, and so does the compare view's report button. | Neither exists yet |
+| D4 | The PDF export is refused above 1×, and an image export states the load. | A report must show the saved workload |
+| D5 | A verified no-fit move is stored as one more option, `next` (kind `next_action`). It is never eligible, ranked or recommended. `effectPointer` is `/comparison/deltas/<index>`, the change against the closest option. | The effect must link two stored runs, and a set can only link the runs of its options |
+| D6 | `requiresMultiRowTransactions` cannot block a swap: no design or requirement records it, so the DynamoDB option carries a note instead. | A block needs evidence |
+| D7 | `swapped_sized` resizes only new, changed or overloaded components. It frees the rest only when a throughput or latency check still fails, and a note lists what else changed. | Like-for-like sizing must not credit the swap with savings from unrelated components |
+| D8 | The policy fixture is `core/domain/fixtures/api/scenario-set.compare-policy.json`, computed by the engine rather than by the oracle. | Fixtures are found by their schema name; its winner follows from the high-availability rule alone |
+| D9 | Scale, swap and compare share one dialog and one table, and a difference is shown only where the stored comparison has one. The design on the canvas is always named "As built"; an option that ends in the same design as an earlier one says so, and one that would change nothing has no Apply. | The three show the same figures for the same kind of option |
+| D10 | A failure test runs in the preview client like a surge (D1), so the whole editor shows it, at the load on screen. It is never saved, it ends when an edit removes its target, and the PDF export is refused while it runs. The N+1 table is a dialog beside it, computed in the browser; a row's figures link to their derivation once the server has verified that row. | One place holds what the editor is showing, and only a stored run has a derivation to link to |
+| D11 | `add_cdn` is reported as unavailable, and a cache's replicas per shard are never searched. | The CDN needs traffic shares no design records, and `SizingValues` has no field for the replicas |
+| D12 | Bounds may settle a run of positions in one row: a row without a `resultHash` covers the positions up to the next row, or to the end of its branch. An excluded topology is one row for the whole branch. | A default space holds about 35,000 positions, and one stored row for each would add nothing |
+| D13 | When nothing is feasible, the limiting figures come from the design closest to feasible in the whole space, evaluated after the search. The budget figure names the component with the largest charge. | Pruned designs are never evaluated, and the answer must not depend on the order of the search |
+| D14 | A design that breaks a requirement whatever its load is ruled out without an evaluation, as a `BLOCKED_REQUIREMENT` row without a `resultHash`. G9 checks each of those positions again. | With a confirmed requirement the 256 evaluations went on cheap designs that it forbids, and the search never finished |
+| D15 | A job searches one scope, and its result `id` is the coverage record's. The search runs as one pool task that sends its rows in chunks and waits until each is stored. | Preparing a large space takes seconds, so it is done once; one transaction per chunk keeps rows, runs, progress and allowance together |
+| D16 | G9 reads the rows of the job and of those it continues, never those of another continuation of the same search. It rechecks every bound, duplicate and forbidden design, not only the winner. | The same unfinished search may be continued twice, and a proof must not rest on the search's own account |
+| D17 | Submission pins the basis; the runner evaluates it and pins the baseline run. | A request never waits for the engine |
+| D18 | A continued Architect search that proves a strictly better design saves the proposal itself; an `alternatives` job only reports. | `continue` has no pipeline of module 13 to do it |
+| D19 | An unfinished search with nothing left to visit (a missing price, a refused proof) cannot be continued: `422 E_VALIDATION`. | Its continuation could only repeat the same answer |
 
 ## 4. Testing
 

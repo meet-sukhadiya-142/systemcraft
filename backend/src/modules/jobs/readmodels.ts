@@ -70,7 +70,8 @@ async function eventFacts(db: Executor, jobIds: string[]) {
       llmCalls: sql<number>`COUNT(*) FILTER (WHERE ${jobEvents.type} = 'llm_call')::int`,
       tokensIn: sql<number>`COALESCE(SUM((${jobEvents.payload} ->> 'tokensIn')::int) FILTER (WHERE ${jobEvents.type} = 'llm_call'), 0)::int`,
       tokensOut: sql<number>`COALESCE(SUM((${jobEvents.payload} ->> 'tokensOut')::int) FILTER (WHERE ${jobEvents.type} = 'llm_call'), 0)::int`,
-      engineRuns: sql<number>`COUNT(*) FILTER (WHERE ${jobEvents.type} = 'engine_run')::int`,
+      // A search stores the run of each design it evaluates and announces it in the candidate's own event.
+      engineRuns: sql<number>`COUNT(*) FILTER (WHERE ${jobEvents.type} = 'engine_run' OR (${jobEvents.type} = 'candidate' AND ${jobEvents.payload} ->> 'source' = 'enumerator' AND ${jobEvents.payload} ->> 'resultHash' IS NOT NULL))::int`,
       origins: sql<
         string[]
       >`COALESCE(array_agg(DISTINCT ${jobEvents.payload} ->> 'origin') FILTER (WHERE ${jobEvents.type} = 'llm_call'), '{}')`,
@@ -136,7 +137,9 @@ export function createReadModels(core: JobsCore) {
       core.ledger.costOfJobs(tx, [row.id]),
       tx.select().from(proposals).where(eq(proposals.jobId, row.id)),
     ]);
-    const input = jobInputSchema.parse(row.input);
+    // A continued search shows the basis of the request that began it.
+    const input =
+      (await core.search.lineage(tx, row.id)).at(-1)?.input ?? jobInputSchema.parse(row.input);
     const ref = resultRefSchema.safeParse(row.resultRef);
     const search = ref.success ? ref.data.search : undefined;
     const now = latest.get(row.id);

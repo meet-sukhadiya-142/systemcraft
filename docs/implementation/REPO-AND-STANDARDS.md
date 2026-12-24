@@ -240,8 +240,9 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | `ROLE` | `all` | `all` | `all` | `api` / `worker` are accepted names for a later split (A§4.3) but refused until [OPS-01](./modules/01-platform-and-operations.md#ops-01) |
 | `PORT` | `3000` | `3000` | `3000` | [GD-10]; Caddy publishes the host port |
 | `HOST` | optional | `0.0.0.0` (set by Compose) | `0.0.0.0` (set by Compose) | Listen address; default `localhost` on local, all interfaces elsewhere |
-| `DATABASE_URL` | unset: the embedded PostgreSQL; or `postgres://systemcraft:<local-password>@localhost:5432/systemcraft` | set by Compose | set by Compose | On Docker hosts Compose builds it from `SYSTEMCRAFT_DB_PASSWORD`, so `app.env` never holds it. A different database and password per environment; never copied between them |
+| `DATABASE_URL` | unset: the embedded PostgreSQL; or `postgres://systemcraft:<local-password>@localhost:5432/systemcraft` | set by Compose; in `/etc/systemcraft/app.env` on the native VM (D-45) | set by Compose | On Docker hosts Compose builds it from `SYSTEMCRAFT_DB_PASSWORD`, so `app.env` never holds it. A different database and password per environment; never copied between them |
 | `TEST_DATABASE_URL` | optional (a server where the test role may `CREATE DATABASE`) | — | — | Tests create and drop one database per test file; CI points it at its `postgres:16` service |
+| `TRUST_PROXY` | unset (`false`) | unset (`true`, behind Caddy); `false` on the native VM | unset (`true`) | `true` or `false`. Whether rate limits trust `X-Forwarded-For`. Set `false` wherever no proxy sits in front of the app (D-45) |
 | `SHUTDOWN_GRACE_MS` | `10000` | `10000` | `10000` | 1,000–30,000. In-flight drain time on `SIGTERM`; Compose `stop_grace_period` stays ≥ this + 5 s |
 | `COMPUTE_THREADS` | optional | optional | optional | 2–64. Piscina worker threads; default from the CPU count |
 | `RATE_LIMIT_LOGIN_FAILURES`, `RATE_LIMIT_AI_JOBS`, `RATE_LIMIT_API_PER_MIN` | `5`, `10`, `300` | same | same | 1–50, 1–30, 60–1,200 (UR-3). `RATE_LIMIT_AI_JOBS` and `RATE_LIMIT_API_PER_MIN` are the environment defaults of the settings `limits.aiJobsPerUserPer10Min` and `limits.apiPerUserPerMin` ([07 Settings](./modules/07-settings-and-administration.md#build-status)) |
@@ -250,7 +251,7 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | `JOBS_LEASE_RENEW_SEC`, `JOBS_DEADLINE_MARGIN_SEC` | `20`, `5` | same | same | 5–30, 1–15. Lease renewal period (the lease is 60 s) and how early pipelines stop before an attempt deadline |
 | `TRACE_FLUSH_MS`, `TRACE_FLUSH_MAX_SPANS` | `1000`, `100` | same | same | 100–5,000, 10–1,000. Batch flush of buffered engine, gate, candidate and render spans |
 | `PROMPT_RETENTION_DAYS` | `7` | `7` | `7` | 1–30. Redacted prompt records expire after this; the sweeper purges them daily |
-| `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | The team code that sign-up asks for on `preview` and `crest` (sign-up is open on `local`); rotated before the demo (A§12.1) |
+| `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | The team code; sign-up asks for it only when an administrator sets `auth.signup` to `invite_or_code` (open by default everywhere, D-46); rotated before the demo (A§12.1) |
 | `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | T1 only: `POST /api/session` with it opens the shared Judges guest session in the `demo` workspace (06 IAM-FR-13) |
 | `SESSION_SECRET` | `<openssl rand -base64 32>` | same command, new value | same command, new value | 32 bytes, base64 |
 | `LLM_TRANSPORT` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key | `fixture` | `direct` | Startup rules below (A§4.7) |
@@ -359,7 +360,7 @@ More commands (the golden, property, E2E and fixture commands arrive with their 
 |---|---|
 | One package's tests | `pnpm --filter @systemcraft/engine test` |
 | Goldens, properties, layers | `pnpm test:golden`, `pnpm test:property`, `pnpm lint:layers` |
-| E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3000 with `LLM_TRANSPORT=fixture`) |
+| E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3100, so `pnpm dev` can stay up, with `LLM_TRANSPORT=fixture` and its own database `systemcraft_e2e`, recreated on every run; `E2E_BASE_URL` tests a server that is already running) |
 | The whole stack in containers | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build` |
 | Reset the local database | `pnpm db:reset` (embedded or container database: drops every table, then migrates) |
 | psql shell | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml exec db psql -U systemcraft systemcraft` |

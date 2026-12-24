@@ -6,6 +6,8 @@ import {
   Download,
   History,
   Keyboard,
+  FileImage,
+  FileText,
   LayoutGrid,
   Maximize,
   PanelBottom,
@@ -34,6 +36,7 @@ import { useView } from '../model/view';
 import { usePlaceVariant } from '../palette/usePlaceVariant';
 import { flush } from '../sync/autosave';
 import { modKey } from './EditorHeader';
+import { useExports } from '../export/useExports';
 import { useProjectFile } from './projectFile';
 
 const itemClass =
@@ -42,7 +45,7 @@ const groupClass =
   '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-subtle [&_[cmdk-group-heading]]:uppercase';
 
 /** ⌘K (EDT-04): search components to place and run editor actions from one list. */
-export function CommandPalette({ name }: { name: string }) {
+export function CommandPalette({ projectId, name }: { projectId: string; name: string }) {
   const open = useView((s) => s.commandOpen);
   const set = useView((s) => s.set);
   const readOnly = useEditor((s) => s.readOnly);
@@ -52,6 +55,7 @@ export function CommandPalette({ name }: { name: string }) {
   const flow = useReactFlow();
   const navigate = useNavigate();
   const file = useProjectFile(name);
+  const exports = useExports(projectId, name);
 
   const close = () => set({ commandOpen: false });
   const run = (action: () => void) => () => {
@@ -173,6 +177,27 @@ export function CommandPalette({ name }: { name: string }) {
                 </Entry>
                 <Entry icon={<Download />} onSelect={run(file.exportJson)}>
                   Export as JSON
+                </Entry>
+                <Entry
+                  icon={<FileImage />}
+                  disabled={exports.busy}
+                  onSelect={run(() => exports.exportImage('png'))}
+                >
+                  Export as PNG
+                </Entry>
+                <Entry
+                  icon={<FileImage />}
+                  disabled={exports.busy}
+                  onSelect={run(() => exports.exportImage('svg'))}
+                >
+                  Export as SVG
+                </Entry>
+                <Entry
+                  icon={<FileText />}
+                  disabled={exports.busy}
+                  onSelect={run(exports.exportPdf)}
+                >
+                  Export as PDF report
                 </Entry>
                 <Entry icon={<LayoutGrid />} onSelect={run(() => void navigate('/'))}>
                   All projects
