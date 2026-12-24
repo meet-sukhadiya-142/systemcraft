@@ -135,7 +135,7 @@ describe('SCN-10 compare view', () => {
     pickTwo();
     openCompare();
     show();
-    await waitFor(() => expect(headers()).toEqual(['Single-AZ', 'Multi-AZ Recommended']));
+    await waitFor(() => expect(headers()).toEqual(['As built', 'Multi-AZ Recommended']));
     expect(cells('Verdict')[0]).toContain('Misses your requirements: high availability');
     expect(cells('Monthly cost')[1]).toContain('+$59.45');
   });
@@ -180,6 +180,36 @@ describe('SCN-10 compare view', () => {
       path: '/api/scenarios/swap',
       body: { target: { edgeId: 'app__db', target: 'queueWorker' } },
     });
+  });
+
+  it('names your own design, says which option repeats it, and never offers to apply it', async () => {
+    const [vertical, horizontal] = nosql.options as [ScenarioOption, ScenarioOption];
+    const { inputHash, runId } = vertical;
+    answer = () => ({
+      ...nosql,
+      options: [
+        { ...vertical, kind: 'saved_version', label: 'Saved at some time', patch: null },
+        { ...vertical, optionId: 'B', kind: 'hybrid', label: 'Hybrid: sql.medium' },
+        { ...horizontal, optionId: 'C' },
+      ],
+      comparison: { ...nosql.comparison, deltas: [] },
+    });
+    expect([inputHash, runId]).not.toContain(null);
+    openScaling('db');
+    show();
+    await waitFor(() =>
+      expect(headers()).toEqual([
+        'As built',
+        'Hybrid: sql.mediumSame design as As built',
+        'Horizontal: sql.small + 1 read replica',
+      ]),
+    );
+    expect(screen.queryByRole('button', { name: 'Apply Hybrid: sql.medium' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Apply Horizontal/ })).toBeVisible();
+    // The two columns read one run, asked for once.
+    expect(
+      vi.mocked(api).mock.calls.filter(([, path]) => path === `/api/engine/runs/${runId}`),
+    ).toHaveLength(1);
   });
 
   it('the current design joins the chosen options, and a removed one is computed out', async () => {

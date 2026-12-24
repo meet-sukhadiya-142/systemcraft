@@ -12,6 +12,7 @@ import {
   jobSchema,
   type Pipeline,
   projectDetailSchema,
+  projectTracesResponseSchema,
   type SearchResult,
   searchScopeSchema,
   type SpaceRequest,
@@ -233,7 +234,12 @@ describe.skipIf(!testDatabaseUrl())('module 12 search jobs', () => {
     expect(new Set(ids)).toEqual(new Set(rows.map((r) => r.id)));
     expect(ids).toHaveLength(rows.length);
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
-    expect(rows.filter((r) => r.resultHash).every((r) => r.runId !== null)).toBe(true);
+    const evaluated = rows.filter((r) => r.resultHash);
+    expect(evaluated.every((r) => r.runId !== null)).toBe(true);
+    const { runs } = projectTracesResponseSchema.parse(
+      (await call('GET', `/api/projects/${projectId}/traces`)).json(),
+    );
+    expect(runs[0]?.engineRuns).toBe(evaluated.length);
     expect(events.filter((e) => e.type === 'gate').map((e) => e.payload)).toMatchObject([
       { gate: 'G9', status: 'pass' },
       { gate: 'G10', status: 'warn' },

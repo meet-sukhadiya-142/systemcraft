@@ -70,7 +70,8 @@ async function eventFacts(db: Executor, jobIds: string[]) {
       llmCalls: sql<number>`COUNT(*) FILTER (WHERE ${jobEvents.type} = 'llm_call')::int`,
       tokensIn: sql<number>`COALESCE(SUM((${jobEvents.payload} ->> 'tokensIn')::int) FILTER (WHERE ${jobEvents.type} = 'llm_call'), 0)::int`,
       tokensOut: sql<number>`COALESCE(SUM((${jobEvents.payload} ->> 'tokensOut')::int) FILTER (WHERE ${jobEvents.type} = 'llm_call'), 0)::int`,
-      engineRuns: sql<number>`COUNT(*) FILTER (WHERE ${jobEvents.type} = 'engine_run')::int`,
+      // A search stores the run of each design it evaluates and announces it in the candidate's own event.
+      engineRuns: sql<number>`COUNT(*) FILTER (WHERE ${jobEvents.type} = 'engine_run' OR (${jobEvents.type} = 'candidate' AND ${jobEvents.payload} ->> 'source' = 'enumerator' AND ${jobEvents.payload} ->> 'resultHash' IS NOT NULL))::int`,
       origins: sql<
         string[]
       >`COALESCE(array_agg(DISTINCT ${jobEvents.payload} ->> 'origin') FILTER (WHERE ${jobEvents.type} = 'llm_call'), '{}')`,

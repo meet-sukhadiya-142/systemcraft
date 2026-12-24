@@ -22,6 +22,7 @@ import { engineRunQuery } from '@/shared/api/queries';
 import { ms } from '@/shared/format';
 import { Badge, cn, formatMoney, MoneyLink, Skeleton } from '@/shared/ui';
 import { slowestLatency } from './busiest';
+import { nameOf, twinOf } from './options';
 
 const VERDICT = {
   FEASIBLE: { label: 'Feasible', tone: 'healthy' },
@@ -95,16 +96,17 @@ export interface CompareTableProps {
 export function CompareTable({ set, node, actions, blockedAction }: CompareTableProps) {
   const { comparison } = set;
   const options = set.options.filter((o) => o.kind !== 'next_action');
-  const runs = useQueries({
-    queries: options.map((o) => ({ ...engineRunQuery(o.runId ?? ''), enabled: o.runId !== null })),
-  });
-  const columns = options.map((option, i): Column => {
-    const run: StoredRun | undefined = runs[i]?.data;
+  // Options with the same design share one run.
+  const runIds = [...new Set(options.flatMap((o) => o.runId ?? []))];
+  const runs = useQueries({ queries: runIds.map((id) => engineRunQuery(id)) });
+  const columns = options.map((option): Column => {
+    const query = option.runId === null ? undefined : runs[runIds.indexOf(option.runId)];
+    const run: StoredRun | undefined = query?.data;
     return {
       option,
       runId: option.runId,
       result: run?.result,
-      loading: runs[i]?.isLoading ?? false,
+      loading: query?.isLoading ?? false,
       labelOf: (id) => run?.input.doc.nodes.find((n) => n.id === id)?.label ?? id,
       delta: (metric) =>
         comparison.deltas.find((d) => d.metric === metric && d.toOptionId === option.optionId),
@@ -141,24 +143,32 @@ export function CompareTable({ set, node, actions, blockedAction }: CompareTable
         <thead>
           <tr>
             <td className="w-36" />
-            {columns.map(({ option }) => (
-              <th
-                key={option.optionId}
-                scope="col"
-                className="min-w-44 px-3 pb-2 text-left align-top"
-              >
-                <span className="flex flex-col items-start gap-1.5">
-                  <span className={cn('font-semibold', option.blocked && 'text-muted')}>
-                    {option.label}
+            {columns.map(({ option }) => {
+              const twin = twinOf(set, option);
+              return (
+                <th
+                  key={option.optionId}
+                  scope="col"
+                  className="min-w-44 px-3 pb-2 text-left align-top"
+                >
+                  <span className="flex flex-col items-start gap-1.5">
+                    <span className={cn('font-semibold', option.blocked && 'text-muted')}>
+                      {nameOf(set, option)}
+                    </span>
+                    {twin && (
+                      <span className="font-normal text-muted">
+                        Same design as {nameOf(set, twin)}
+                      </span>
+                    )}
+                    {comparison.recommendation?.optionId === option.optionId && (
+                      <Badge tone="accent">
+                        <CircleCheck className="size-3" aria-hidden /> Recommended
+                      </Badge>
+                    )}
                   </span>
-                  {comparison.recommendation?.optionId === option.optionId && (
-                    <Badge tone="accent">
-                      <CircleCheck className="size-3" aria-hidden /> Recommended
-                    </Badge>
-                  )}
-                </span>
-              </th>
-            ))}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -178,7 +188,7 @@ export function CompareTable({ set, node, actions, blockedAction }: CompareTable
                 <MoneyLink
                   microUsd={option.totalMicroUsd}
                   suffix="/mo"
-                  label={`${option.label} monthly cost`}
+                  label={`${nameOf(set, option)} monthly cost`}
                   onExplain={() => explainRunNumber(runId, '/cost/totalMicroUsd')}
                   className="font-medium"
                 />
@@ -193,7 +203,7 @@ export function CompareTable({ set, node, actions, blockedAction }: CompareTable
                 <ExplainNumber
                   runId={runId}
                   pointer="/ceilings/systemMaxRps"
-                  label={`${option.label} system maximum`}
+                  label={`${nameOf(set, option)} system maximum`}
                 >
                   {ceiling(option.systemMaxRps)}
                 </ExplainNumber>
@@ -238,7 +248,7 @@ export function CompareTable({ set, node, actions, blockedAction }: CompareTable
                 <ExplainNumber
                   runId={runId}
                   pointer={slowestLatency(result).pointer}
-                  label={`${option.label} slowest latency`}
+                  label={`${nameOf(set, option)} slowest latency`}
                 >
                   {ms(option.e2eMs)}
                 </ExplainNumber>

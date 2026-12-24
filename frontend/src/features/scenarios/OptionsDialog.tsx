@@ -19,11 +19,13 @@ import { applyOption } from './apply';
 import { CompareTable, DeltaValue } from './CompareTable';
 import { loadLabel } from './load';
 import {
+  changesDesign,
   isCurrent,
   isPicked,
   isReadyToRun,
   loadOf,
   MAX_OPTIONS,
+  nameOf,
   openOptions,
   openSwap,
   type Picked,
@@ -273,8 +275,8 @@ function Options({
       setApplying(false);
     }
   };
-  const applyButton = (option: ScenarioOption, name = option.label) =>
-    option.patch && option.patch.moves.length + option.patch.sizing.length > 0 ? (
+  const applyButton = (option: ScenarioOption, name = nameOf(set, option)) =>
+    changesDesign(set, option) ? (
       <Button
         size="sm"
         variant="primary"
@@ -313,9 +315,9 @@ function Options({
                 <Button
                   size="sm"
                   aria-pressed={added}
-                  aria-label={`${added ? 'Remove' : 'Add'} ${option.label} ${added ? 'from' : 'to'} compare`}
+                  aria-label={`${added ? 'Remove' : 'Add'} ${nameOf(set, option)} ${added ? 'from' : 'to'} compare`}
                   disabled={!added && picked.length >= MAX_OPTIONS}
-                  onClick={() => togglePick({ ref, label: option.label })}
+                  onClick={() => togglePick({ ref, label: nameOf(set, option) })}
                 >
                   {!added && <Plus className="size-3.5" aria-hidden />}
                   {added ? 'Added to compare' : 'Add to compare'}
@@ -375,7 +377,7 @@ const moveText = (moveId: MoveId, node: string) =>
 
 /** Why nothing is recommended, and the checked next step when there is one (SCN-FR-18). */
 function Outcome({
-  set: { comparison, options },
+  set,
   labelOf,
   applyButton,
 }: {
@@ -383,9 +385,13 @@ function Outcome({
   labelOf: (nodeId: string) => string;
   applyButton: (option: ScenarioOption, name?: string) => ReactNode;
 }) {
+  const { comparison, options } = set;
   const { outcome, noFit, withheld } = comparison;
   if (outcome === 'recommended') return null;
-  const label = (optionId: string) => options.find((o) => o.optionId === optionId)?.label;
+  const label = (optionId: string) => {
+    const option = options.find((o) => o.optionId === optionId);
+    return option && nameOf(set, option);
+  };
   return (
     <section
       aria-label="Comparison result"

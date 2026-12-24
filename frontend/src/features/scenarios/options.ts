@@ -66,6 +66,26 @@ export const refOf = (set: ScenarioSet, option: ScenarioOption): OptionRef =>
     ? { kind: 'version', versionId: set.versionId }
     : { kind: 'scenario_option', scenarioSetId: set.scenarioSetId, optionId: option.optionId };
 
+/** The design on the canvas when the set was made: a set's starting point, or its saved version in a comparison. */
+const isAsBuilt = (set: ScenarioSet, option: ScenarioOption): boolean =>
+  option.kind === 'baseline' ||
+  (option.kind === 'saved_version' && option.versionId === set.versionId);
+
+export const nameOf = (set: ScenarioSet, option: ScenarioOption): string =>
+  isAsBuilt(set, option) ? 'As built' : option.label;
+
+/** An earlier option with the very same design: sizing in two ways can end in one answer. */
+export const twinOf = (set: ScenarioSet, option: ScenarioOption): ScenarioOption | undefined =>
+  set.options
+    .slice(0, set.options.indexOf(option))
+    .find((o) => o.inputHash !== null && o.inputHash === option.inputHash);
+
+/** Whether applying the option would change the design it was computed from. */
+export const changesDesign = (set: ScenarioSet, option: ScenarioOption): boolean =>
+  option.patch !== null &&
+  option.patch.moves.length + option.patch.sizing.length > 0 &&
+  !set.options.some((o) => isAsBuilt(set, o) && o.inputHash === option.inputHash);
+
 /** Adds or removes an option; a change to an open comparison computes it again. */
 export function togglePick(pick: Picked) {
   const { picked, subject } = useOptions.getState();
