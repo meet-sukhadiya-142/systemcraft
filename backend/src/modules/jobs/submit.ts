@@ -50,6 +50,8 @@ interface Pins {
   baselineRunId: string | null;
   baselineInputHash: string | null;
   proposalId: string | null;
+  /** A review of a proposal: the job that stored it. */
+  proposalJobId: string | null;
 }
 
 const fieldError = (
@@ -97,6 +99,7 @@ async function resolvePins(
     baselineRunId: null,
     baselineInputHash: null,
     proposalId: null,
+    proposalJobId: null,
   };
   const pinVersion = async (versionId: string | null | undefined, field: string) => {
     const id = versionId ?? project.headVersionId;
@@ -133,6 +136,17 @@ async function resolvePins(
     pins.baselineInputHash = core.runs.inputHash(start);
   };
 
+  const isVerified = async (): Promise<boolean> => {
+    if (!pins.versionInputHash) return false;
+    const [run] = await tx
+      .select({ id: engineRuns.id })
+      .from(engineRuns)
+      .where(
+        and(eq(engineRuns.projectId, project.id), eq(engineRuns.inputHash, pins.versionInputHash)),
+      );
+    return run !== undefined;
+  };
+
   switch (input.kind) {
     case 'draft':
       await pinVersion(body.versionId, '/versionId');
@@ -140,18 +154,8 @@ async function resolvePins(
     case 'advise':
       await pinVersion(input.basis?.versionId ?? body.versionId, '/versionId');
       // A verified design is the evidence the answer starts from; without one, only concepts can be answered.
-      if (pins.versionId && pins.versionInputHash) {
-        const [verified] = await tx
-          .select({ id: engineRuns.id })
-          .from(engineRuns)
-          .where(
-            and(
-              eq(engineRuns.projectId, project.id),
-              eq(engineRuns.inputHash, pins.versionInputHash),
-            ),
-          );
-        if (verified) await pinBasis(input.basis ?? { versionId: pins.versionId });
-      }
+      if (pins.versionId && (await isVerified()))
+        await pinBasis(input.basis ?? { versionId: pins.versionId });
       if (input.threadId) {
         const [thread] = await tx
           .select({ id: advisorThreads.id })
@@ -167,9 +171,15 @@ async function resolvePins(
         if (body.versionId) {
           throw fieldError('E_VALIDATION', 'A proposal review takes no versionId.', '/versionId');
         }
-        await pinProposal(input.proposalId, '/input/proposalId', ['checked', 'applied']);
+        const { jobId } = await pinProposal(input.proposalId, '/input/proposalId', [
+          'checked',
+          'applied',
+        ]);
+        pins.proposalJobId = jobId;
       } else {
         await pinVersion(body.versionId, '/versionId');
+        // The stored run is what the review reads; without one it ends with that reason and no model call.
+        if (pins.versionId && (await isVerified())) await pinBasis({ versionId: pins.versionId });
       }
       break;
     case 'report': {
@@ -199,18 +209,7 @@ async function resolvePins(
     case 'architect':
       if (input.mode === 'improve') {
         await pinVersion(input.basis.versionId, '/input/basis/versionId');
-        const [run] = pins.versionInputHash
-          ? await tx
-              .select({ id: engineRuns.id })
-              .from(engineRuns)
-              .where(
-                and(
-                  eq(engineRuns.projectId, project.id),
-                  eq(engineRuns.inputHash, pins.versionInputHash),
-                ),
-              )
-          : [];
-        if (!run) {
+        if (!(await isVerified())) {
           throw fieldError(
             'E_VALIDATION',
             'The Architect improves a verified version only.',
@@ -313,6 +312,13 @@ async function withEarlierAnswers(
   };
 }
 
+/** A simulated proposal is reviewed by its own scenario: nothing in the design itself names one. */
+async function tagOf(tx: Tx, jobId: string | null): Promise<string | undefined> {
+  if (!jobId) return undefined;
+  const [job] = await tx.select({ tags: jobs.tags }).from(jobs).where(eq(jobs.id, jobId));
+  return job?.tags.find((t) => t.startsWith('fixture:'));
+}
+
 export interface Submitted {
   created: boolean;
   jobId: string;
@@ -374,16 +380,17 @@ export async function submitJob(
       ...(demo ? ['demo'] : []),
       ...(core.ctx.env.llm.transport === 'fixture' && !replay
         ? [
-            await fixtureTag(
-              core.fixtures,
-              input.kind,
-              'requirement' in input
-                ? input.requirement
-                : 'question' in input
-                  ? (input.question ?? null)
-                  : null,
-              pins.versionInputHash,
-            ),
+            (await tagOf(tx, pins.proposalJobId)) ??
+              (await fixtureTag(
+                core.fixtures,
+                input.kind,
+                'requirement' in input
+                  ? input.requirement
+                  : 'question' in input
+                    ? (input.question ?? null)
+                    : null,
+                pins.versionInputHash,
+              )),
           ]
         : []),
     ];

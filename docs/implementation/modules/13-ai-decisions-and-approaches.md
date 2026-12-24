@@ -618,13 +618,14 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01 and AID-02. `report` and `architect` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16). AID-03 to AID-05 and all APR slices are not built.
+**Built:** AID-01 to AID-03. `report`, `architect` and `review` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer only with fixtures. AID-04, AID-05 and all APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
 - **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps its looser schema until AID-04.
 - **Architect:** `ai/pipelines/src/pipelines/architect.ts` (the modes and the result), `architect-rounds.ts` (the model's rounds), `src/context/architect.ts`, the prompts `architect_moves@v1` and `architect_explain@v1`, and `renderSearch` in `src/claims/decision.ts`. In module 12: `legalMoves` and `positionOf` (`core/optimizer/src/space/`). On the server: the generic design of `from_numbers` (`modules/editor/samples.ts`, `modules/jobs/runner.ts`).
-- **Fixtures:** `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). The I1 sample's saved design is indexed to `surge-3x`, so a report on its 3× surge works with simulated AI; other comparisons of it end `degraded` with the decision.
+- **Reviewer:** `ai/pipelines/src/pipelines/review.ts`, its blind context in `src/context/review.ts` and the prompt `review@v1`. On the server: the automatic review in `modules/jobs/follow-ups.ts`, and `GET /api/findings` (module 10).
+- **Fixtures:** `ai/fixtures/review/` has one review per sample draft, one for the I1 sample and one for its Architect result, and `edge-unknown-node`. `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). The I1 sample's saved design is indexed to `surge-3x`, so a report on its 3× surge works with simulated AI; other comparisons of it end `degraded` with the decision.
 
 **Deviations and decisions**
 
@@ -646,6 +647,14 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 16. **Live run (2026-12-26, `openai` preset, seven jobs, $0.14 in all).** I1 with the full space was proven in 7 to 10 s five times out of five, for $0.02 to $0.03: $729.40 a month without the gateway. The model picked that change every time, in 63 to 190 of its 600 tokens. One of seven first answers did not match the schema and was repaired; its cause was not seen. A 12-component AI draft ended `INCOMPLETE` after 256 of 11,664 designs, twice.
 17. When a budget is missed and nothing is proposed, code names the largest cost, says when that part alone is over the budget, and says when no allowed change is about it. This reads the stored run; it is not a proof.
 18. **Open, for module 12: no cost bound for designs with sinks.** In that draft an email provider costs $13,716 against a $2,500 budget, yet no branch is pruned. `BranchModel` (`core/optimizer/src/bounds/bounds.ts`) gives up on a branch that holds a component outside `SEPARABLE`, such as an email or payment sink, or a queue whose consumer is sized. A sound floor for charges no size can change would prove such a search `INFEASIBLE` at once. It changes what counts as proven, so it needs that module's review and the independent oracle.
+19. **When the automatic review starts.** It is queued in the transaction that ends a draft or an Architect job (also a `continue`), on the proposal that job stored, so it cannot delay Apply. It does not count towards a user's AI job limit, but its calls are paid like any others. A job the sweeper had to end gets none.
+20. **One wrong finding never costs the others.** G1, G6 and G7 check each finding by itself. Wrong ones go back to the model while the repairs last, then they are left out and the gate shows `warn`. A suggested change that does not apply is dropped and its finding stays.
+21. **No findings and no review are different.** An empty list is a `succeeded` review. When nothing passes the checks the job is `failed` with `E_CLAIMS_WITHHELD`, never an empty review.
+22. `item` is one of J1–J8, and every finding names at least one component. The components of a suggested change come first in `nodeIds`: its node, or both ends of its connection with the caller first. AID-05 pins the change from them. `confidence` is not stored.
+23. **Which facts the reviewer gets.** Only dimensions the rubric is about (`JUDGED` in `src/context/review.ts`), at most 160, one card at a time. The first version cut the list by ID at 80: a large design was then reviewed on load balancer prices, without one fact about idempotency or tenants.
+24. **Reviewing again.** `GET /api/findings` lists only the latest finished review of a design, counting its proposal and the version it became as one. Earlier reviews stay stored with their jobs.
+25. **Open, for module 10: nothing to cite about observability or secrets.** No card has facts about metrics, logs, traces, secrets management or encryption at rest. The reviewer must cite a fact, so it cannot raise J8 and only part of J6.
+26. **Open, T-18.** The reviewer has not been used with a real model, so how many real flaws it finds and how many false ones it reports is unknown. The prompt was written without the B5 cases.
 
 ## 4. Testing
 

@@ -3,6 +3,7 @@ import {
   createArchitectPipeline,
   createDraftPipeline,
   createReportPipeline,
+  createReviewPipeline,
 } from '@systemcraft/ai';
 import { createDb } from '@systemcraft/db';
 import { BundleError, loadPromptFiles, verifyBundles } from '#core/config/bundles.js';
@@ -69,6 +70,7 @@ const app = await buildApp({
       architect: createArchitectPipeline(prompts),
       draft: createDraftPipeline(prompts),
       report: createReportPipeline(prompts),
+      review: createReviewPipeline(prompts),
     },
   },
 });

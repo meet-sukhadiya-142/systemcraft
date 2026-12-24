@@ -5,6 +5,7 @@ import {
   createArchitectPipeline,
   createDraftPipeline,
   createReportPipeline,
+  createReviewPipeline,
 } from '@systemcraft/ai';
 import {
   architectureDocSchema,
@@ -14,6 +15,7 @@ import {
   createProjectResponseSchema,
   decisionReportSchema,
   errorEnvelopeSchema,
+  findingsResponseSchema,
   type Job,
   jobSchema,
   projectDetailSchema,
@@ -23,7 +25,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadPromptFiles } from '#core/config/bundles.js';
-import { dbTestApp, signUp } from '#core/testing.js';
+import { dbTestApp, signUp, testEnv } from '#core/testing.js';
 
 // AIA-07 and AID-01 through the real server: PostgreSQL, the job runner, the stores and the committed fixtures, with
 // the pipelines main.ts registers. Only the model is simulated.
@@ -45,6 +47,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
           architect: createArchitectPipeline(prompts),
           draft: createDraftPipeline(prompts),
           report: createReportPipeline(prompts),
+          review: createReviewPipeline(prompts),
         },
         timings: { dispatchIntervalMs: 100, sweepIntervalMs: 60_000, traceFlushMs: 50 },
       },
@@ -321,6 +324,138 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
       expect(m.split('\\"history\\":')[1]!.split(']')[0]).not.toContain('$');
   }, 90_000);
 
+  const reviewsOf = (projectId: string) =>
+    t.asSystem((tx) =>
+      tx
+        .select({ id: jobs.id, proposalId: jobs.proposalId, tags: jobs.tags })
+        .from(jobs)
+        .where(and(eq(jobs.projectId, projectId), eq(jobs.kind, 'review'))),
+    );
+  const findingsOf = async (projectId: string, target: string) =>
+    findingsResponseSchema
+      .parse((await call('GET', `/api/findings?projectId=${projectId}&${target}`)).json())
+      .findings.filter((f) => f.source === 'reviewer');
+
+  describe('the reviewer', () => {
+    beforeAll(async () => {
+      ({ cookie } = await signUp(t.app));
+    });
+    const ITEMS = ['J1', 'J2', 'J6'];
+    /** The flash-sale draft, its one question answered. */
+    const draftOf = async (projectId: string) => {
+      const input = { kind: 'draft', requirement: FLASH };
+      const asked = await run(projectId, 'reviewed-round-1', input);
+      const answers = answersFor(asked, clarificationSchema.parse(asked.result?.clarification));
+      expect(await reviewsOf(projectId)).toEqual([]);
+      return run(projectId, 'reviewed-round-2', { ...input, answers });
+    };
+
+    it('AID-FR-21 · a draft is reviewed once by itself, after it ended and without holding up Apply', async () => {
+      const project = await newProject('Reviewed draft');
+      const drafted = await draftOf(project.projectId);
+      expect(drafted, JSON.stringify(drafted.error)).toMatchObject({ status: 'succeeded' });
+      const { proposalId } = drafted.proposal!.readyToApply;
+      const reviews = await reviewsOf(project.projectId);
+      expect(reviews).toEqual([{ id: expect.any(String), proposalId, tags: drafted.tags }]);
+
+      const applied = await call('POST', `/api/jobs/${drafted.jobId}/apply`, {
+        expectedHeadVersionId: project.headVersionId,
+        requirementRev: null,
+        dirty: false,
+      });
+      expect(applied.statusCode, applied.body).toBe(201);
+      const review = await settled(reviews[0]!.id);
+      expect(review, JSON.stringify(review.error)).toMatchObject({
+        status: 'succeeded',
+        result: { type: 'findings', id: review.jobId },
+      });
+      expect(review.startedAt! >= drafted.finishedAt!).toBe(true);
+      const found = await findingsOf(project.projectId, `proposalId=${proposalId}`);
+      expect(found.map((f) => f.item)).toEqual(ITEMS);
+      const { versionId } = applied.json<{ versionId: string }>();
+      for (const f of found)
+        expect(f.target).toEqual({ kind: 'proposal', proposalId, appliedVersionId: versionId });
+      expect(await findingsOf(project.projectId, `versionId=${versionId}`)).toHaveLength(
+        ITEMS.length,
+      );
+
+      // "Run review" on the same proposal is answered in simulated mode too.
+      const again = await run(project.projectId, 'review-again', { kind: 'review', proposalId });
+      expect(again).toMatchObject({ status: 'succeeded', tags: drafted.tags });
+      // Only the latest review of a design is listed, also through the version it became.
+      for (const target of [`proposalId=${proposalId}`, `versionId=${versionId}`]) {
+        const listed = await findingsOf(project.projectId, target);
+        expect(listed.map((f) => f.item)).toEqual(ITEMS);
+        for (const f of listed) expect(found.map((x) => x.findingId)).not.toContain(f.findingId);
+      }
+    }, 60_000);
+
+    it('AID-FR-20 · a saved version is reviewed on demand, against its stored run', async () => {
+      const project = await newProject('Reviewed version');
+      const job = await run(project.projectId, 'review-version', { kind: 'review' });
+      expect(job, JSON.stringify(job.error)).toMatchObject({
+        status: 'succeeded',
+        versionId: project.headVersionId,
+        baselineRunId: expect.any(String),
+      });
+      const target = { kind: 'version', versionId: project.headVersionId };
+      const found = await findingsOf(project.projectId, `versionId=${project.headVersionId}`);
+      expect(found).toMatchObject([
+        { item: 'J6', nodeIds: ['gw'], target },
+        { item: 'J7', nodeIds: ['gw', 'lb'], fixMoveId: 'apigw_to_alb', target },
+      ]);
+    }, 60_000);
+
+    it('a second attempt stores no finding twice', async () => {
+      const project = await newProject('Review crash');
+      const job = await run(project.projectId, 'review-crash', { kind: 'review' });
+      // Back to a crash after the findings were stored and before the checkpoint was.
+      await t.asSystem((tx) =>
+        tx
+          .update(jobs)
+          .set({
+            status: 'queued',
+            attempt: 1,
+            checkpoint: {},
+            resultRef: null,
+            finishedAt: null,
+            dispatchedAt: null,
+          })
+          .where(eq(jobs.id, job.jobId)),
+      );
+      expect(await settled(job.jobId)).toMatchObject({ attempt: 2, status: 'succeeded' });
+      const target = `versionId=${project.headVersionId}`;
+      expect(await findingsOf(project.projectId, target)).toHaveLength(2);
+    }, 60_000);
+
+    it('REVIEW_AUTORUN=false · no review follows a draft, and "Run review" still works', async () => {
+      const prompts = loadPromptFiles();
+      const off = await dbTestApp({
+        env: testEnv({ REVIEW_AUTORUN: 'false', DATABASE_URL: process.env['DATABASE_URL'] }),
+        jobs: {
+          runner: true,
+          pipelines: { draft: createDraftPipeline(prompts), review: createReviewPipeline(prompts) },
+          timings: { dispatchIntervalMs: 100, sweepIntervalMs: 60_000, traceFlushMs: 50 },
+        },
+      });
+      const before = { t, cookie };
+      try {
+        t = off;
+        ({ cookie } = await signUp(off.app));
+        const project = await newProject('On demand');
+        const drafted = await draftOf(project.projectId);
+        expect(drafted.proposal).not.toBeNull();
+        expect(await reviewsOf(project.projectId)).toEqual([]);
+        const { proposalId } = drafted.proposal!.readyToApply;
+        const asked = await run(project.projectId, 'review-asked', { kind: 'review', proposalId });
+        expect(asked.status).toBe('succeeded');
+      } finally {
+        ({ t, cookie } = before);
+        await off.close();
+      }
+    }, 60_000);
+  });
+
   describe('the Architect', () => {
     beforeAll(async () => {
       // Its own user, below one user's AI job limit.
@@ -358,6 +493,9 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
       expect(textOf(report.narrative as never)).toMatch(
         /^Proven: .*replace API Gateway with an Application Load Balancer.*saves \$2,395\.20/,
       );
+      const [review] = await reviewsOf(project.projectId);
+      expect(review).toMatchObject({ proposalId: job.proposal!.readyToApply.proposalId });
+      expect(await settled(review!.id)).toMatchObject({ status: 'succeeded' });
       const apply = (basis: object) =>
         call('POST', `/api/jobs/${job.jobId}/apply`, {
           expectedHeadVersionId: project.headVersionId,

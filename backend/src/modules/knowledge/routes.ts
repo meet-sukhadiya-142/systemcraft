@@ -1,4 +1,4 @@
-import { schema } from '@systemcraft/db';
+import { schema, type Tx } from '@systemcraft/db';
 import {
   AppError,
   type Finding,
@@ -7,13 +7,14 @@ import {
   knowledgeCardParamsSchema,
   knowledgeCardResponseSchema,
 } from '@systemcraft/domain';
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { ctxOf, type ModuleContext } from '#core/http/context.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
 import type { Checks } from './service.js';
 
-const { findings, graphVersions, proposals } = schema;
+const { findings, graphVersions, jobs, proposals } = schema;
+type FindingRow = typeof findings.$inferSelect;
 
 // CONTRACTS §5.3 (approved knowledge cards) and §5.9 (findings), module 10 §2.8.
 
@@ -67,7 +68,12 @@ export const knowledgeRoutes: FastifyPluginAsyncZod<{
             .from(proposals)
             .where(and(eq(proposals.id, proposalId), eq(proposals.projectId, projectId)));
           if (!proposal) throw new AppError('E_NOT_FOUND', 'No such proposal.');
-          const rows = await tx.select().from(findings).where(eq(findings.proposalId, proposalId));
+          const rows = await latestReview(
+            tx,
+            projectId,
+            { proposalIds: [proposalId] },
+            await tx.select().from(findings).where(eq(findings.proposalId, proposalId)),
+          );
           const target = {
             kind: 'proposal' as const,
             proposalId,
@@ -102,7 +108,14 @@ export const knowledgeRoutes: FastifyPluginAsyncZod<{
           const viaProposal = proposalIds.length
             ? await tx.select().from(findings).where(inArray(findings.proposalId, proposalIds))
             : [];
-          return { own, viaProposal };
+          const all = await latestReview(tx, projectId, { versionId: version, proposalIds }, [
+            ...own,
+            ...viaProposal,
+          ]);
+          return {
+            own: all.filter((row) => row.versionId !== null),
+            viaProposal: all.filter((row) => row.versionId === null),
+          };
         });
 
       let rows = await read();
@@ -127,6 +140,36 @@ export const knowledgeRoutes: FastifyPluginAsyncZod<{
       return { findings: listed([...own, ...viaProposal]) };
     },
   );
+
+  /**
+   * A design can be reviewed again, also after its proposal was applied. Only the latest finished review counts, even
+   * when it found nothing; earlier ones stay stored with their jobs.
+   */
+  async function latestReview(
+    tx: Tx,
+    projectId: string,
+    reviewed: { versionId?: string; proposalIds: string[] },
+    rows: FindingRow[],
+  ): Promise<FindingRow[]> {
+    const { versionId, proposalIds } = reviewed;
+    const [latest] = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.projectId, projectId),
+          eq(jobs.kind, 'review'),
+          eq(jobs.status, 'succeeded'),
+          or(
+            ...(proposalIds.length > 0 ? [inArray(jobs.proposalId, proposalIds)] : []),
+            ...(versionId === undefined ? [] : [eq(jobs.versionId, versionId)]),
+          ),
+        ),
+      )
+      .orderBy(desc(jobs.finishedAt))
+      .limit(1);
+    return rows.filter((row) => row.source !== 'reviewer' || row.jobId === latest?.id);
+  }
 
   function listed(items: (Finding | null)[]): Finding[] {
     return items.filter((f): f is Finding => f !== null).sort(checks.compare);

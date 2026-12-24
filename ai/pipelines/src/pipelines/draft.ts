@@ -34,7 +34,8 @@ import type { RequiredInput } from '../proposal/map.js';
 import { draftSummary, propose } from '../proposal/propose.js';
 import { type IdleProvider, idleProviders } from '../proposal/traffic.js';
 import { askGrounded } from './grounded.js';
-import { ask, type AskResult, RepairBudget } from './repair.js';
+import { failed, gate, unavailable } from './outcomes.js';
+import { ask, RepairBudget } from './repair.js';
 import { draftTopology, type TopologyInputs } from './topology.js';
 import { beforeWrapUp } from './wrap-up.js';
 
@@ -53,23 +54,6 @@ const stage = (index: 1 | 2 | 3 | 4 | 5, name: string): PipelineEvent => ({
   data: { stage: name, label: STAGES[index - 1] ?? name, index, total: STAGES.length },
 });
 
-type Gate = Extract<PipelineEvent, { type: 'gate' }>['data'];
-/** At most 50 details of 500 characters each fit an event. */
-const gate = (
-  name: Gate['gate'],
-  status: Gate['status'],
-  details: readonly { code: string; message: string }[] = [],
-): PipelineEvent => ({
-  type: 'gate',
-  data: {
-    gate: name,
-    status,
-    details: details
-      .slice(0, 50)
-      .map(({ code, message }) => ({ code, message: message.slice(0, 500) })),
-  },
-});
-
 /** One draft raises at most one clarification, so its ID is the job's own: a retry raises the same one. */
 const clarificationIdOf = (jobId: string): string => jobId.replace(/^job_/, 'clr_');
 
@@ -78,28 +62,6 @@ const scaleBand = ({ rps, peak }: ArchitectureDoc['workload']): 'S' | 'M' | 'L' 
   const highest = rps * (peak?.multiplier ?? 1);
   return highest >= 10_000 ? 'L' : highest >= 200 ? 'M' : 'S';
 };
-
-const failed = (code: string, message: string): JobOutcome => ({
-  status: 'failed',
-  result: null,
-  error: { code, message },
-});
-
-/** A model step that gave nothing usable: a blocked budget is not a failure of the requirement. */
-function unavailable(answer: Extract<AskResult<never>, { status: 'stopped' }>, step: string) {
-  const status = answer.reason === 'blocked' ? ('blocked' as const) : ('failed' as const);
-  const why = {
-    refused: 'the model declined to answer',
-    incomplete: 'the answer was cut off',
-    blocked: 'the call was not allowed',
-    error: 'the AI service did not answer',
-  }[answer.reason];
-  return {
-    status,
-    result: null,
-    error: { code: answer.code, message: `${step} stopped: ${why}.` },
-  } satisfies JobOutcome;
-}
 
 /** IDs the schema cannot check: only the bundle's capabilities exist. */
 function extractionIssues(spec: RequirementSpec, known: ReadonlySet<string>): Issue[] {

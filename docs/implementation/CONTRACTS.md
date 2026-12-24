@@ -1578,7 +1578,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 |---|---|
 | `GET /api/advisor/threads/:id` | `{ "threadId", "projectId", "messages": AdvisorMessage[] }` (last 50) |
 | `GET /api/reports/:id` | `DecisionReport` (rendered segments with links; `status: "degraded"` when the AI explanation was withheld) |
-| `GET /api/findings?projectId=prj_…&versionId=ver_…` or `…&proposalId=prp_…` (exactly one; errata 2026-12-19; both or neither → `422 E_VALIDATION`, module 10 P-2) | `{ "findings": Finding[] }` (checklist G5 + reviewer R1, severity-sorted, each with its `target`). A `versionId` query also returns the reviewer findings of the proposal that version was applied from; a `proposalId` query returns that proposal's reviewer findings |
+| `GET /api/findings?projectId=prj_…&versionId=ver_…` or `…&proposalId=prp_…` (exactly one; errata 2026-12-19; both or neither → `422 E_VALIDATION`, module 10 P-2) | `{ "findings": Finding[] }` (checklist G5 + reviewer R1, severity-sorted, each with its `target`). A `versionId` query also returns the reviewer findings of the proposal that version was applied from; a `proposalId` query returns that proposal's reviewer findings. Reviewer findings come from the latest finished review of that design only (module 13 AID-03) |
 
 ### 5.10 Traces and budget
 

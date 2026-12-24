@@ -16,6 +16,7 @@ export { createAdvisorPipeline } from './pipelines/advise.js';
 export { createArchitectPipeline } from './pipelines/architect.js';
 export { createDraftPipeline } from './pipelines/draft.js';
 export { createReportPipeline } from './pipelines/report.js';
+export { createReviewPipeline } from './pipelines/review.js';
 export { ask, type AskResult, RepairBudget } from './pipelines/repair.js';
 export { draftTopology, type TopologyOutcome } from './pipelines/topology.js';
 export { loadPrompts, type PromptLibrary, type PromptMessages } from './prompts.js';

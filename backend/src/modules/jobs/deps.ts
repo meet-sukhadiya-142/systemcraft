@@ -5,9 +5,11 @@ import {
   type ArchitectureDoc,
   type Bundles,
   type ComputedFinding,
+  computedFindingSchema,
   type EngineInput,
   type EnginePort,
   type Finding,
+  findingSchema,
   hashCanonical,
   candidateEventSchema,
   type Knowledge,
@@ -309,6 +311,21 @@ export function buildDeps(
             .where(eq(proposals.id, job.proposalId));
           appliedVersionId = p?.applied ?? null;
         }
+        // A retry after a crash finds its own earlier findings: one job never lists a finding twice.
+        const target: Finding['target'] = job.proposalId
+          ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
+          : { kind: 'version', versionId: job.versionId ?? '' };
+        const saved = await o.tx.select().from(findings).where(eq(findings.jobId, job.jobId));
+        if (saved.length > 0) {
+          return saved.map((row) =>
+            findingSchema.parse({
+              ...computedFindingSchema.parse(row.payload),
+              findingId: row.id,
+              status: row.status,
+              target,
+            }),
+          );
+        }
         const out: Finding[] = [];
         for (const f of computed) {
           const findingId = newId('fnd');
@@ -329,9 +346,7 @@ export function buildDeps(
             ...f,
             findingId,
             status: 'open',
-            target: job.proposalId
-              ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
-              : { kind: 'version', versionId: job.versionId ?? '' },
+            target,
           });
         }
         return out;

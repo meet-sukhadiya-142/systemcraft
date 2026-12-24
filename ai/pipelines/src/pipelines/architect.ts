@@ -37,6 +37,7 @@ import { moveKey } from '../context/architect.js';
 import type { PromptLibrary } from '../prompts.js';
 import { ArchitectRounds, type Baseline, type Idea } from './architect-rounds.js';
 import { askGrounded } from './grounded.js';
+import { failed } from './outcomes.js';
 import { RepairBudget } from './repair.js';
 import { beforeWrapUp } from './wrap-up.js';
 
@@ -51,12 +52,6 @@ const MAX_FACTS = 80;
 const stage = (name: string, label: string, index: number): PipelineEvent => ({
   type: 'stage',
   data: { stage: name, label, index, total: STEPS },
-});
-
-const failed = (code: string, message: string): JobOutcome => ({
-  status: 'failed',
-  result: null,
-  error: { code, message },
 });
 
 const outcomeOf = (search: SearchResult, reportId: string, complete: boolean): JobOutcome => ({

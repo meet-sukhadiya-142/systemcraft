@@ -22,6 +22,7 @@ import { genericDesign, requirementAt } from '#modules/editor/index.js';
 import { allowanceSchema, checkpointSchema } from './checkpoint.js';
 import type { JobsCore } from './core.js';
 import { buildDeps } from './deps.js';
+import { scheduleReview } from './follow-ups.js';
 import { isReplay, KINDS, pipelineOf, resumeOf } from './kinds.js';
 import type { Claimed, Own } from './types.js';
 import { proposedRequirementSchema } from './proposals.js';
@@ -328,6 +329,7 @@ export async function runAttempt(
   const finalise = (final: Final) =>
     own(async (owned) => {
       await finaliseLocked(owned.tx, owned.append, job.id, final);
+      await scheduleReview(core, owned.tx, job, final);
     });
 
   let stageSpan: { end(status: 'ok' | 'error'): Promise<void> } | null = null;

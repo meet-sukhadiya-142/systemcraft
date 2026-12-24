@@ -1,7 +1,4 @@
 import {
-  type ClarificationAnswers,
-  clarificationSchema,
-  type JobOutcome,
   type LlmCallRequest,
   type LlmCallResult,
   type LlmPort,
@@ -10,63 +7,9 @@ import {
 } from '@systemcraft/domain';
 import { evaluate, validate } from '@systemcraft/engine';
 import { describe, expect, it } from 'vitest';
-import { createDraftPipeline } from '../src/index.js';
-import { bundles, draftHarness, draftJob, drive, fixtureLlm, prompts } from './helpers.js';
+import { answersTo, drafted, FLASH, pipeline, questionOf, type Scenario, TEXT } from './drafts.js';
+import { bundles, draftHarness, draftJob, drive, fixtureLlm } from './helpers.js';
 
-const pipeline = createDraftPipeline(prompts);
-const FLASH = 'Flash-sale checkout, 2,000 RPS normally, 10× peaks, $3,000/month';
-const TEXT = {
-  'flash-sale': FLASH,
-  'b4-booking': 'Booking marketplace for $4,000 a month',
-  'b5-pipeline': 'Data pipeline for $5,000 a month',
-  'b6-saas': 'SaaS for $8,000 a month',
-  i1: 'Web app at 1,000 RPS, 80% reads, 75% cache hit ratio, $1,500 a month',
-} as const;
-type Scenario = keyof typeof TEXT;
-/** What a user would type for each input a graph needs. */
-const TYPED: Record<string, number> = {
-  'payments.checkout': 5000,
-  'integration.third_party': 20,
-  'billing.subscriptions': 100,
-  'integration.webhooks': 500,
-  'notifications.email': 6000,
-  recordsPerFile: 10_000,
-};
-
-const questionOf = (outcome: JobOutcome) =>
-  outcome.result?.type === 'clarification'
-    ? clarificationSchema.parse(outcome.result.clarification)
-    : null;
-
-const answersTo = (outcome: JobOutcome): ClarificationAnswers => {
-  const question = questionOf(outcome);
-  if (!question) throw new Error('no question');
-  return {
-    clarificationId: question.clarificationId,
-    sourceJobId: 'job_aaaaaaaaaaaaaaaa',
-    textHash: question.textHash,
-    items: question.items.map((item) => ({
-      itemId: item.itemId,
-      optionIndex: item.options.findIndex((o) => o.kind === 'typed'),
-      value: TYPED[item.subject ?? item.field] ?? 1,
-    })),
-  };
-};
-
-/** The scenario from the first job to a proposal, answering what it asks. */
-async function drafted(scenario: Scenario, llmOf = (port: LlmPort) => port) {
-  let answers: ClarificationAnswers | undefined;
-  for (let round = 1; round <= 3; round += 1) {
-    const { llm, requests } = fixtureLlm(scenario);
-    const harness = draftHarness(llmOf(llm));
-    const job = draftJob(TEXT[scenario], answers ? { answers } : {});
-    const done = await drive(pipeline, job, harness.deps);
-    if (!questionOf(done.outcome)) return { ...done, ...harness, requests, round };
-    expect(harness.proposals).toEqual([]);
-    answers = answersTo(done.outcome);
-  }
-  throw new Error('still asking after three rounds');
-}
 const gates = (events: PipelineEvent[]) =>
   Object.fromEntries(
     events.flatMap((e) => (e.type === 'gate' ? [[e.data.gate, e.data] as const] : [])),
