@@ -41,5 +41,5 @@ test('I1: the built server proves a cheaper design and lists the run', async ({ 
 
   await page.getByRole('button', { name: 'AI runs' }).click();
   await expect(page.getByText(/alternatives|cheaper/i).first()).toBeVisible();
-  await page.screenshot({ path: 'evidence/e2e/search-run.png' });
+  await page.screenshot({ path: 'evidence/e2e/search-run.png', animations: 'disabled' });
 });
