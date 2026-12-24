@@ -21,6 +21,7 @@ export {
   selectPreviewBlocked,
   setPreviewConnector,
   setPreviewPolicy,
+  setPreviewSurge,
   setPreviewTypingDebounce,
   surgePreview,
   usePreview,

@@ -228,7 +228,7 @@ pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, data:chec
 | `pnpm test` | Unit and integration tests. One package: `pnpm --filter @systemcraft/<package> test` |
 | `pnpm test:golden` *(planned)* | The engine's golden cases (T-01) |
 | `pnpm test:property` *(planned)* | Property tests (T-03, T-07, T-26) |
-| `pnpm test:e2e` *(planned)* | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium` (browsers go to `.toolchain/ms-playwright`); run `pnpm build` first and stop `pnpm dev` |
+| `pnpm test:e2e` | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium` (browsers go to `.toolchain/ms-playwright`); run `pnpm build` first. It uses port 3100 and its own database, so `pnpm dev` can stay up |
 | `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) built so far: check 1 over `ai/fixtures`, check 9 (LLM schemas carry no number, verdict, ranking or URL) and check 13 (the migrations against the §9 DDL). The others arrive with their sections |
 | `pnpm data:check` | T-04 and T-05 over the catalog data, plus the selectable check for each delivered variant |
 | `pnpm ci:generated` | Fails when the pricing snapshot, `backend/bundles.manifest.json`, `docs/openapi.json` or the migrations are stale |

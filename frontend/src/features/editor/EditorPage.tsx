@@ -20,6 +20,14 @@ import {
   useInspectorDeepLink,
   usePreview,
 } from '@/features/results';
+import {
+  BottleneckBanner,
+  type EditorPort,
+  resetScenarios,
+  ScenarioBar,
+  SurgeSummary,
+  useScenarios,
+} from '@/features/scenarios';
 import { SwitchWorkspaceOffer, workspaceOfMissing } from '@/features/identity';
 import type { Role } from '@systemcraft/domain';
 import {
@@ -48,11 +56,18 @@ import { CatalogContext } from './model/context';
 import { useEditor } from './model/store';
 import { useView } from './model/view';
 import { EditorPanels } from './EditorPanels';
-import { schedule, setAutosaveIdleMs } from './sync/autosave';
+import { flush, schedule, setAutosaveIdleMs } from './sync/autosave';
 import { useAutosave } from './sync/useAutosave';
 import { EDITOR_TOUR, VIEWER_TOUR } from './tour';
 import { useNarrow } from './useNarrow';
 import { WorkloadBar } from './workload/WorkloadBar';
+
+/** Saves pending edits for a server scenario, which always starts from a saved version. */
+async function saveHead(): Promise<string | null> {
+  await flush();
+  const s = useEditor.getState();
+  return s.rev === s.savedRev ? s.headVersionId : null;
+}
 
 /** Only these parts of the document change the engine's answer; moving a node never re-runs it. */
 const computeInputsChanged = (a: ArchitectureDoc, b: ArchitectureDoc) =>
@@ -117,6 +132,7 @@ export function EditorPage() {
       local.patchSync({ saving: false, saveError: null, verifying: false, readOnly: false });
       setLoadedFor(projectId);
       resetPreview();
+      resetScenarios();
       requestPreview(local.doc);
       schedule(0);
       return;
@@ -138,6 +154,7 @@ export function EditorPage() {
     });
     setLoadedFor(projectId);
     resetPreview();
+    resetScenarios();
     requestPreview(version.data.doc);
   }, [version.data, projectId, loadedFor, userId, role]);
 
@@ -277,6 +294,18 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
   // Module 10: findings stored for the saved head that the preview cannot compute (break-evens, reviewer).
   const savedFindings = useVersionFindings(projectId, useProject(projectId).data?.head?.versionId);
 
+  const editor = useMemo<EditorPort>(
+    () => ({ projectId, canStore: !readOnly, save: saveHead }),
+    [projectId, readOnly],
+  );
+  const savedHead = useEditor((s) => (s.rev === s.savedRev ? s.headVersionId : null));
+  // A burst adds its own regime: show it while it exists.
+  const burst = useScenarios((s) => s.load.multiplier > 1 && s.load.mode === 'burst');
+  useEffect(() => {
+    if (burst) useView.getState().set({ regime: 'surge' });
+    else if (useView.getState().regime === 'surge') useView.getState().set({ regime: 'baseline' });
+  }, [burst]);
+
   // One drawer at a time on narrow screens; the inspector starts closed there.
   useEffect(() => {
     if (narrow) useView.getState().set({ paletteOpen: false, inspectorOpen: false });
@@ -344,6 +373,27 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
             </Tooltip>
           </div>
         }
+      />
+      <div
+        role="region"
+        aria-label="Scenarios"
+        className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/40 px-3 py-1.5"
+      >
+        <ScenarioBar editor={editor} />
+        {result?.valid && (
+          <BottleneckBanner
+            result={result}
+            regime={view.regime}
+            labelOf={labelOf}
+            onFocusNode={focusNode}
+          />
+        )}
+      </div>
+      <SurgeSummary
+        editor={editor}
+        currentVersionId={savedHead}
+        labelOf={labelOf}
+        onFocusNode={focusNode}
       />
       <PreviewAlerts />
       <EditorPanels

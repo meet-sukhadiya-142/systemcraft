@@ -1,4 +1,4 @@
-import type { ArchitectureDoc, PreviewBundle, ValidResult } from '@systemcraft/domain';
+import type { ArchitectureDoc, PreviewBundle, SurgeSpec, ValidResult } from '@systemcraft/domain';
 import { create } from 'zustand';
 import type { PreviewPolicy, PreviewWorkerApi } from '@/workers/previewApi';
 import {
@@ -33,6 +33,8 @@ export const setPreviewTypingDebounce = (ms: number) => client.setTypingDebounce
 /** A committed edit goes out at once; `{ typing: true }` waits for a short pause (50 ms default). */
 export const requestPreview = (doc: ArchitectureDoc, options?: { typing?: boolean }) =>
   client.request(doc, options);
+/** The scenario bar's load: every later preview runs at it; null returns to the saved workload. */
+export const setPreviewSurge = (surge: SurgeSpec | null) => client.setSurge(surge);
 export const flushPreview = () => client.flush();
 export const resetPreview = () => client.reset();
 /** The confirmed requirement or traits changed: G4 and G5 only, the engine result stays (RES-FR-04). */

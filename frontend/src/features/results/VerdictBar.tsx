@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, Tooltip, cn } from '@/shared/ui';
-import { ceiling, dimension } from './health';
 import { checkValue } from './messageList';
 import type { PreviewStatus } from './preview';
 import { ExplainNumber } from './run-inspector/ExplainNumber';
@@ -143,7 +142,7 @@ export function VerdictLine({
   );
 }
 
-/** The verdict row (EDT-07, RES-02): feasibility, the three checks and where the design breaks. */
+/** The verdict row (EDT-07, RES-02): feasibility and the three checks. */
 export function VerdictBar({
   result,
   status,
@@ -165,7 +164,6 @@ export function VerdictBar({
 }) {
   const waiting = !result && status !== 'loading' && status !== 'running';
   const regimes = result?.valid ? (Object.keys(result.regimes) as Regime[]) : [];
-  const breaksAt = result?.valid ? result.ceilings : null;
   const checkRegime = (c: Check) => ('regime' in c ? c.regime : undefined);
   const checks = result?.valid
     ? result.verdict.checks.filter((c) => {
@@ -231,28 +229,6 @@ export function VerdictBar({
               onFocusNode={onFocusNode}
             />
           ))}
-        </div>
-      )}
-      {breaksAt && (
-        <div className="flex items-center gap-1.5 text-xs text-muted">
-          <span className="text-subtle">Breaks at</span>
-          <ExplainNumber
-            pointer="/ceilings/breaksAtRps"
-            label={`Breaks at ${ceiling(breaksAt.breaksAtRps)}`}
-            className="font-medium text-text"
-          >
-            {ceiling(breaksAt.breaksAtRps)}
-          </ExplainNumber>
-          {breaksAt.breaksAtNodeId && (
-            <button
-              type="button"
-              onClick={() => onFocusNode(breaksAt.breaksAtNodeId!)}
-              className="rounded px-1 text-accent underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-            >
-              {labelOf(breaksAt.breaksAtNodeId)}
-              {breaksAt.breaksAtDimension ? ` · ${dimension(breaksAt.breaksAtDimension)}` : ''}
-            </button>
-          )}
         </div>
       )}
       {extra && <div className="ml-auto flex items-center gap-2">{extra}</div>}

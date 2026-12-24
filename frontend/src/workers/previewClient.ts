@@ -7,6 +7,7 @@ import type {
   EngineInput,
   EngineResult,
   PreviewBundle,
+  SurgeSpec,
   ValidResult,
 } from '@systemcraft/domain';
 import * as Comlink from 'comlink';
@@ -35,6 +36,13 @@ export interface PreviewState {
   /** The newest edit does not validate, so `lastValid` belongs to an older edit. */
   stale: boolean;
   inputHash: string | null;
+  /** The surge every evaluation runs at (module 12's scenario bar); null = the saved workload, 1×. */
+  surge: SurgeSpec | null;
+  /**
+   * Hashes at the saved workload for the newest edit. Under a surge they come from a second evaluation,
+   * because the server verifies a version at 1×.
+   */
+  baseHashes: { inputHash: string; resultHash: string | null } | null;
   /** G5 findings and G4 coverage for this edit (module 10); empty and null until it lands. */
   findings: ComputedFinding[];
   coverage: CoverageReport | null;
@@ -60,6 +68,8 @@ export const INITIAL_PREVIEW_STATE: PreviewState = {
   previousValid: null,
   stale: false,
   inputHash: null,
+  surge: null,
+  baseHashes: null,
   findings: [],
   coverage: null,
   policyRev: 0,
@@ -180,11 +190,12 @@ export function createPreviewClient({
   let policyKey = policyKeyOf(policy);
   let policySerial = 0;
   let surgeSeq = 0;
+  let surge: SurgeSpec | null = null;
   const stats = { evaluations: 0, dropped: 0, skipped: 0, maxPending: 0 };
 
   const worker = () => (api ??= connect());
   const keyOf = (doc: ArchitectureDoc) =>
-    `${generation}:${epoch}:${JSON.stringify([doc.nodes, doc.edges, doc.workload, doc.constraints, doc.settings])}`;
+    `${generation}:${epoch}:${JSON.stringify([doc.nodes, doc.edges, doc.workload, doc.constraints, doc.settings, surge])}`;
   const shownStatus = (): PreviewStatus => {
     const result = store.getState().result;
     return result ? (result.valid ? 'ready' : 'invalid') : initialised ? 'idle' : 'loading';
@@ -234,8 +245,39 @@ export function createPreviewClient({
         error: null,
       });
     }
+    if (!job.input.scenario) setBase(reply);
     // The worker evaluated with an older policy than the one set since: refresh G4 and G5 only.
     if (job.policySerial !== policySerial) void recheck();
+  }
+
+  type Reply = Awaited<ReturnType<PreviewWorkerApi['evaluate']>>;
+  const setBase = ({ inputHash, result }: Reply) =>
+    store.setState({
+      baseHashes: { inputHash, resultHash: result.valid ? result.resultHash : null },
+    });
+
+  /** Every evaluation the worker answered is a browser engine span, sent with the next save. */
+  const recordSpan = (reply: Reply, startedAt: string) =>
+    recordPreviewSpan({
+      inputHash: reply.inputHash,
+      resultHash: reply.result.valid ? reply.result.resultHash : null,
+      durationMs: reply.durationMs,
+      startedAt,
+    });
+
+  const isCurrent = (job: Job) => job.seq === latestSeq && job.generation === generation;
+
+  /** Evaluations run one at a time, so the last base stored always belongs to the result on screen. */
+  async function evaluateBase(job: Job) {
+    const [atGeneration, atEpoch] = [generation, epoch];
+    const startedAt = new Date().toISOString();
+    try {
+      const reply = await worker().evaluate({ seq: job.seq, input: { doc: job.input.doc } });
+      recordSpan(reply, startedAt);
+      if (atGeneration === generation && atEpoch === epoch) setBase(reply);
+    } catch {
+      // The surged result stands; the save status stays "Verifying…" until the next evaluation.
+    }
   }
 
   async function send(job: Job) {
@@ -243,7 +285,7 @@ export function createPreviewClient({
     store.setState({ status: 'running' });
     mark(`preview:submit:${job.seq}`);
     const startedAt = new Date().toISOString();
-    let reply: Awaited<ReturnType<PreviewWorkerApi['evaluate']>>;
+    let reply: Reply;
     try {
       await ready;
       // Stamped as it is posted: the worker answers with whichever bundle it loaded last.
@@ -252,24 +294,20 @@ export function createPreviewClient({
       reply = await worker().evaluate({ seq: job.seq, input: job.input });
     } catch (error) {
       inFlight = null;
-      if (job.seq === latestSeq && job.generation === generation) {
+      if (isCurrent(job)) {
         store.setState({ status: 'error', error: message(error) });
       }
       next();
       return;
     }
-    inFlight = null;
     mark(`preview:reply:${job.seq}`);
-    // Every evaluation the worker answered is a browser engine span, sent with the next save.
-    recordPreviewSpan({
-      inputHash: reply.inputHash,
-      resultHash: reply.result.valid ? reply.result.resultHash : null,
-      durationMs: reply.durationMs,
-      startedAt,
-    });
-    if (reply.seq === job.seq && job.seq === latestSeq && job.generation === generation) {
+    recordSpan(reply, startedAt);
+    if (reply.seq === job.seq && isCurrent(job)) {
       apply(job, reply);
+      if (job.input.scenario) await evaluateBase(job);
+      inFlight = null;
     } else {
+      inFlight = null;
       stats.dropped += 1;
     }
     next();
@@ -290,13 +328,7 @@ export function createPreviewClient({
       stats.skipped += 1;
       return;
     }
-    // Back to the input already in flight, or to the one on screen: nothing new to evaluate.
-    if (pending && inFlight?.key === key) {
-      pending = null;
-      latestSeq = inFlight.seq;
-      stats.skipped += 1;
-      return;
-    }
+    // Back to the input on screen, or to the one already in flight: nothing new to evaluate.
     if (inFlight && shown?.key === key) {
       pending = null;
       latestSeq = shown.seq;
@@ -304,8 +336,20 @@ export function createPreviewClient({
       store.setState({ status: shownStatus() });
       return;
     }
+    if (pending && inFlight?.key === key) {
+      pending = null;
+      latestSeq = inFlight.seq;
+      stats.skipped += 1;
+      return;
+    }
     counter += 1;
-    const job: Job = { seq: counter, key, input: { doc }, generation, policySerial };
+    const job: Job = {
+      seq: counter,
+      key,
+      input: surge ? { doc, scenario: surge } : { doc },
+      generation,
+      policySerial,
+    };
     latestSeq = job.seq;
     pending = null;
     if (inFlight || !ready) {
@@ -419,6 +463,15 @@ export function createPreviewClient({
       submit(doc);
     },
 
+    /** Module 12: evaluate the design at this surge from now on, or at the saved workload (null). */
+    setSurge(next: SurgeSpec | null) {
+      if (JSON.stringify(next) === JSON.stringify(surge)) return;
+      const doc = cancelTyping() ?? lastDoc;
+      surge = next;
+      store.setState({ surge });
+      if (doc) submit(doc);
+    },
+
     /** Applies the platform's `preview.typingDebounceMs` (0–250 ms) to the next keystroke. */
     setTypingDebounce(ms: number) {
       debounceMs = Math.min(250, Math.max(0, ms));
@@ -436,6 +489,7 @@ export function createPreviewClient({
       pending = null;
       shown = null;
       lastDoc = null;
+      surge = null;
       epoch += 1;
       counter += 1;
       latestSeq = counter;

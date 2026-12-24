@@ -360,7 +360,7 @@ More commands (the golden, property, E2E and fixture commands arrive with their 
 |---|---|
 | One package's tests | `pnpm --filter @systemcraft/engine test` |
 | Goldens, properties, layers | `pnpm test:golden`, `pnpm test:property`, `pnpm lint:layers` |
-| E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3000 with `LLM_TRANSPORT=fixture`) |
+| E2E against a local production build | `pnpm build && pnpm test:e2e` (Playwright starts the built server on 3100, so `pnpm dev` can stay up, with `LLM_TRANSPORT=fixture` and its own database `systemcraft_e2e`, recreated on every run; `E2E_BASE_URL` tests a server that is already running) |
 | The whole stack in containers | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --profile app up --build` |
 | Reset the local database | `pnpm db:reset` (embedded or container database: drops every table, then migrates) |
 | psql shell | `docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml exec db psql -U systemcraft systemcraft` |

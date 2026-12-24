@@ -2,6 +2,8 @@
 
 > **In one line:** one-click what-ifs and the deterministic search behind the AI Architect. It covers traffic surge (1×, 3×, 5×), vertical and horizontal scaling, component swaps, compare and rank, five failure tests and an N+1 sweep, the sizer, the enumerator with its proof certificates (G9) and cheaper-design check (G10), and the screens that show them: the scenario bar, the bottleneck banner with "Breaks at", the scale and swap dialogs, the compare view and the failure controls.
 >
+> **Status:** SCN-01 to SCN-04 are built (sizer, surge, routes, scenario bar and bottleneck banner); the other slices are not. See [build status](#build-status).
+>
 > Area: Modelling · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
 ## 1. Requirements
@@ -594,6 +596,19 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
   - An unknown price on a provably failing candidate does not block a proof; on a potentially feasible one it prevents both `OPTIMAL` and `INFEASIBLE`.
   - **Imported baselines** ([product cases 46–47](../INTEGRATION-AND-TESTING.md#product-cases)): re-import verified I1, run `improve` at 1× with `i1_ingress`: before 3,341,340,879 µUSD and 40.45 ms, after 946,140,879 µUSD and 35.45 ms; only the gateway and incident wiring change; PostgreSQL stays at 80%; cancel makes no version, Apply creates one, undo restores the original. Gateway-only dependencies, a locked node, a missing price, an incomplete search and a changed head block incompatible removals and offer no Apply.
 - **Done when.** All tests pass.
+
+<a id="build-status"></a>
+
+### 3.5 Build status and recorded deviations
+
+**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets (the surge kind and `GET /api/scenarios/{id}`; the other kinds arrive with their slices) and [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary. The Playwright journey `tests/e2e/surge.spec.ts` runs S-I1 in Chromium against the built server.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | The preview client carries the chosen load through every edit instead of the bar calling `surgePreview`. While surged it also evaluates the design at 1×, which the save status compares with the server. | `surgePreview` has no burst duration, and an edit made during a surge must keep the load |
+| D2 | The bar shows the load ("At 3× sustained") without a version number. | Versions have no number |
+| D3 | The banner's "Fix…" menu waits for [SCN-11](#scn-11) and module 13; a banner entry selects the component on the canvas for now. | Its three actions do not exist yet |
+| D4 | The PDF export is refused above 1×, and an image export states the load. | A report must show the saved workload |
 
 ## 4. Testing
 

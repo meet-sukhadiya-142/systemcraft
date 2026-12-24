@@ -7,7 +7,7 @@ const welcome: TourStep = {
 const verdict: TourStep = {
   target: 'verdict',
   title: 'The verdict',
-  body: 'Whether the design meets the traffic, budget and latency targets, and the load at which it first breaks.',
+  body: 'Whether the design meets the traffic, budget and latency targets. The row below raises the traffic and shows what breaks first.',
 };
 const results: TourStep = {
   target: 'results',
