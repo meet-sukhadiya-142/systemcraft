@@ -1,0 +1,5 @@
+{
+  "projectId": "prj_checkoutapi23456",
+  "basis": { "versionId": "ver_versionone234567" },
+  "target": { "nodeId": "gw", "target": "loadBalancer.alb" }
+}

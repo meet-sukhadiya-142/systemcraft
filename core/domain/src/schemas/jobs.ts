@@ -18,6 +18,12 @@ import {
   workloadSchema,
 } from './graph.js';
 import { versionOriginSchema } from './routes.js';
+import {
+  basisRequestSchema,
+  candidateEventSchema,
+  searchResultSchema,
+  spaceRequestSchema,
+} from './scenarios.js';
 
 // CONTRACTS §3.8, §5.8–§5.10, §5.13 and §6: jobs, their events, traces, the budget ledger and replay
 // recordings (module 08).
@@ -57,29 +63,6 @@ export type TerminalJobStatus = z.infer<typeof terminalJobStatusSchema>;
 
 /** Replays a recorded, verified live run; never falls back to a live call (§5.13). */
 export const replayRefSchema = z.strictObject({ recordingId: idSchema('rec') });
-
-export const surgeRequestSchema = z.union([
-  z.strictObject({ multiplier: z.number().gt(1).lte(20), mode: z.literal('sustained') }),
-  z.strictObject({
-    multiplier: z.number().gt(1).lte(20),
-    mode: z.literal('burst'),
-    durationSec: z.number().positive().optional(),
-  }),
-]);
-export type SurgeRequest = z.infer<typeof surgeRequestSchema>;
-
-/** §3.4: the version and the surge the user is looking at; absent surge = 1×. */
-export const basisRequestSchema = z
-  .strictObject({ versionId: idSchema('ver'), surge: surgeRequestSchema.optional() })
-  .meta({ id: 'BasisRequest' });
-export type BasisRequest = z.infer<typeof basisRequestSchema>;
-
-/** §3.5: the declared search space; `locks` is defined by module 12. */
-export const spaceRequestSchema = z.strictObject({
-  preset: z.enum(['i1_ingress', 'b10_01']).optional(),
-  sites: z.array(z.string().max(40)).max(100).optional(),
-  locks: z.unknown().optional(),
-});
 
 const replay = { replay: replayRefSchema.optional() };
 const space = { space: spaceRequestSchema.optional() };
@@ -230,14 +213,6 @@ export const jobResultSchema = z.strictObject({
 });
 export type JobResult = z.infer<typeof jobResultSchema>;
 
-/** §3.5 `SearchResult`; the scope, coverage and certificate records belong to module 12. */
-export const searchResultSchema = z.looseObject({
-  scopeId: z.string(),
-  coverageId: z.string(),
-  status: z.enum(['OPTIMAL', 'INFEASIBLE', 'INCOMPLETE']),
-});
-export type SearchResult = z.infer<typeof searchResultSchema>;
-
 export const jobErrorSchema = z.strictObject({ code: z.string(), message: z.string() });
 
 export const jobOriginSchema = z.enum(['none', 'fixture', 'live', 'replay', 'mixed']);
@@ -363,14 +338,7 @@ export const jobEventData = {
     status: z.enum(['pass', 'fail', 'warn', 'repaired', 'degraded']),
     details: z.array(z.strictObject({ code: z.string(), message: z.string().max(500) })).max(50),
   }),
-  /** CandidateEvent (§3.5), validated in full by module 12. */
-  candidate: z.looseObject({
-    candidateId: z.string(),
-    source: z.enum(['enumerator', 'agent', 'pinned']),
-    decision: z.enum(['kept', 'rejected', 'duplicate', 'pruned', 'unresolved', 'invalid']),
-    reasonCode: z.string(),
-    inputHash: z.string(),
-  }),
+  candidate: candidateEventSchema,
   partial_result: z.strictObject({
     kind: z.enum(['proposal', 'claims', 'search_progress', 'findings']),
     ref: z.string().max(100),

@@ -9,7 +9,7 @@ import {
   type EnginePort,
   type Finding,
   hashCanonical,
-  jobEventData,
+  candidateEventSchema,
   type Knowledge,
   type OptimizerPort,
   type PolicyContext,
@@ -80,7 +80,7 @@ const unavailable = (what: string): never => {
 
 const optimizerUnavailable: OptimizerPort = {
   sizeAll: async () => unavailable('Sizing (module 12)'),
-  applyMove: () => ({ code: 'E_UNAVAILABLE', message: 'Moves (module 12) are not available yet.' }),
+  applyMove: () => unavailable('Moves (module 12)'),
   declareScope: async () => unavailable('Search scopes (module 12)'),
   search: () => unavailable('The search (module 12)'),
 };
@@ -201,17 +201,11 @@ export function buildDeps(
     },
   };
 
-  const candidateRow = jobEventData.candidate;
-
   const store: PipelineStore = {
     async saveCandidate(event) {
-      const parsed = candidateRow.safeParse(event);
+      const parsed = candidateEventSchema.safeParse(event);
       if (!parsed.success) throw new AppError('E_INTERNAL', 'A candidate event failed validation.');
       const c = parsed.data;
-      const text = (key: string) => {
-        const value = Object.hasOwn(c, key) ? c[key] : undefined;
-        return typeof value === 'string' ? value : null;
-      };
       await own(async (o) => {
         await o.tx
           .insert(candidateEvals)
@@ -220,16 +214,19 @@ export function buildDeps(
             jobId: job.jobId,
             source: c.source,
             baseVersionId: job.baseVersionId,
-            baselineRunId: text('baselineRunId') ?? job.baselineRunId ?? '',
-            moves: Object.hasOwn(c, 'moves') ? (c.moves ?? []) : [],
-            sizingPatch: Object.hasOwn(c, 'sizingPatch') ? (c.sizingPatch ?? {}) : {},
+            baselineRunId: job.baselineRunId ?? '',
+            branchId: c.position?.branchId ?? null,
+            positionIndex: c.position?.index ?? null,
+            // Switch IDs of the declared scope, which holds the moves themselves.
+            moves: c.switchesOn,
+            sizingPatch: c.sizing,
             inputHash: c.inputHash,
-            resultHash: text('resultHash'),
-            runId: text('runId'),
-            verdict: text('verdict'),
+            resultHash: c.resultHash ?? null,
+            verdict: c.verdict ?? null,
+            costMicroUsd: c.costMicroUsd === undefined ? null : BigInt(c.costMicroUsd),
             decision: c.decision,
             reasonCode: c.reasonCode,
-            reason: Object.hasOwn(c, 'reason') ? (c.reason ?? null) : null,
+            reason: c.evidence ?? null,
           })
           .onConflictDoNothing();
         await o.append('candidate', c);

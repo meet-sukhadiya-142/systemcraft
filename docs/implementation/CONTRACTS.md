@@ -584,7 +584,8 @@ type ContinuationRecord = {
   counts: SearchSummary['counts'];                                     // cumulative over slices
   remaining: { evaluations: number };                                  // left in this slice
 };
-type SearchEvent = { kind: 'candidate'; candidate: CandidateEvent }
+// [GD] The enumerator is pure, so its candidates have no candidateId; the server assigns it when it stores the row.
+type SearchEvent = { kind: 'candidate'; candidate: Omit<CandidateEvent, 'candidateId'> }
                  | { kind: 'checkpoint'; continuation: ContinuationRecord };   // after every settled position
 type CoverageRecord = { coverageId: string; scopeId: string; jobId: string; slice: number;
                         counts: SearchSummary['counts']; complete: boolean;
@@ -1707,7 +1708,7 @@ interface PreviewWorkerApi {
 | `ground(claims, ctx): GroundingReport` (G6, G7, G8) | quality (11; G8 by 13) | ai pipelines |
 | `sizeAll(input, target, bundles, policy): SizingResult` — always returns a valid `asBuilt` | optimizer (12) | scenarios, ai draft, Architect, sample builder |
 | `applyMove(doc, move): ArchitectureDoc \| MoveError` — new edges from `edgeId()` | optimizer (12) | optimizer, ai Architect merge, scenarios swap |
-| `declareSpace(baseline, request, bundles, policy): SearchSpace` | optimizer (12) | server (`declareScope` port) |
+| `declareSpace(baseline, request, bundles, policy): Omit<SearchSpace, 'scopeId'>` (pure: the server assigns `scopeId`) | optimizer (12) | server (`declareScope` port) |
 | `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>` (pure) | optimizer (12) | server `search` port in Piscina (Architect, alternatives, continue) |
 | `surge(basis, spec, bundles, policy)`, `scaling(basis, nodeId, bundles, policy)`, `swap(basis, target, bundles, policy)`, `compare(target, options, bundles, policy)` → `ScenarioComputation` (pure: no IDs, no clock) | scenarios (12) | server scenario service (assigns IDs, persists): the §5.7 routes and the `scenarios` port |
 | `nextAction(target, assess): NextAction` (A§9.7.1) | scenarios (12) | compare |
@@ -1731,7 +1732,7 @@ declare function validate(doc: ArchitectureDoc, bundles: Bundles): Issue[];
 declare function explain(result: ValidResult, pointer: string): Derivation;
 declare function sizeAll(input: EngineInput, target: SizingTarget, bundles: Bundles, policy: PolicyContext): SizingResult;
 declare function applyMove(doc: ArchitectureDoc, move: Move): ArchitectureDoc | MoveError;
-declare function declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): SearchSpace;
+declare function declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): Omit<SearchSpace, 'scopeId'>;
 declare function enumerate(input: EngineInput, space: SearchSpace, bundles: Bundles, policy: PolicyContext,
                            resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>;
 declare function coverage(spec: RequirementSpec, doc: ArchitectureDoc, result: ValidResult, k: KnowledgeSubset,
@@ -1762,7 +1763,7 @@ type OptimizerPort = {
   search(scope: SearchScope, resume?: ContinuationRecord): SearchStream;             // stops before the attempt deadline
 };
 type ScenarioRequest =
-  | { kind: 'surge'; basis: BasisRequest; spec: SurgeRequest }                       // basis must be 1×
+  | { kind: 'surge'; basis: BasisRequest; spec: Omit<SurgeSpec, 'kind'> }            // basis must be 1×; multiplier 1–20
   | { kind: 'scaling'; basis: BasisRequest; nodeId: string }
   | { kind: 'swap'; basis: BasisRequest; target: SwapTarget }
   | { kind: 'compare'; target: BasisRequest; options: OptionRef[] };
