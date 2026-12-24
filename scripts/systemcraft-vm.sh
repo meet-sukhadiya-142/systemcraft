@@ -96,6 +96,8 @@ unpack() {
     printf 'BUILD_SHA=%s\nBUILD_TIME=%s\n' "$full" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RELEASE/.build.env"
     ui_ok "Unpacked commit $SHA"
   fi
+  # mktemp -d makes the folder 700; the app runs as the service user, which must be able to enter it.
+  chmod 755 "$RELEASE"
 }
 
 toolchain() {
