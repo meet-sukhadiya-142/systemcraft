@@ -1,0 +1,187 @@
+{
+  "cardId": "database-model-selection",
+  "kind": "pattern",
+  "title": "Choosing a database model: relational, key-value, document, wide-column, search",
+  "aliases": [
+    "sql vs nosql",
+    "database types",
+    "polyglot persistence",
+    "choose a database",
+    "relational vs nosql",
+    "wide-column"
+  ],
+  "problem": "Different databases exist because workloads need different trade-offs. Picking by label (\"NoSQL scales\") rather than by access pattern, consistency need and operating cost leads to either an overloaded single primary or a zoo of stores nobody can run.",
+  "triggers": {
+    "traits": ["write_heavy", "search"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN db    rdbms.postgres\nN kv    nosql.dynamodb\nE app->db sync rw\nE app->kv sync rw",
+  "engineEffect": "No engine input of its own. The relational and NoSQL swap changes engine numbers through the catalog variants; this card holds the cross-family reasoning (access pattern, consistency, scale, cost of an extra store) behind a swap recommendation and the cited facts the Advisor may quote.",
+  "companions": [
+    "search-index",
+    "change-data-capture",
+    "secondary-indexes",
+    "read-consistency-choice"
+  ],
+  "tradeOffs": [
+    "Relational stores give joins, constraints and transactions but scale writes beyond one primary only with extra work; key-partitioned stores scale writes easily but fix the queries you can ask.",
+    "Each extra database is another system to deploy, back up, monitor and keep in sync.",
+    "Normalised data keeps integrity and flexible queries; denormalised data answers known queries faster but copies must be kept in step."
+  ],
+  "antiPatterns": [
+    "Adding a specialised store before a real workload outgrows the existing one.",
+    "Choosing a store by label instead of by the dominant query, consistency need and growth."
+  ],
+  "facts": [
+    {
+      "factId": "am-db-default",
+      "cardId": "database-model-selection",
+      "subject": "Starting point",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "A single relational database is a sound default for most new applications; PostgreSQL, for example, covers JSON, full-text and vector search through extensions. A specialised store is added when a specific workload clearly outgrows it.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-types#12-a-practical-starting-point",
+      "sourceTitle": "AlgoMaster: Common Database Types",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-sql-fit",
+      "cardId": "database-model-selection",
+      "subject": "When relational fits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A relational database fits structured, related data, transactional needs such as payments, orders and inventory, many different queries and reports over the same data, and data that fits one primary with read replicas.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#11-when-to-choose-sql",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-nosql-fit",
+      "cardId": "database-model-selection",
+      "subject": "When NoSQL fits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "A NoSQL store fits when write volume or data size exceeds one primary, access patterns are known and simple (a key lookup, or a partition read in time order), the structure varies, or availability across regions matters more than immediate consistency.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#12-when-to-choose-nosql",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-scaling-diff",
+      "cardId": "database-model-selection",
+      "subject": "How each scales",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Relational databases usually scale up, add read replicas and then shard on top, which makes joins and transactions across shards hard. Many NoSQL stores partition by key from the start and redistribute data when nodes are added, at the price of joins and flexible queries.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#8-scaling",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-tunable",
+      "cardId": "database-model-selection",
+      "subject": "Tunable consistency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Some stores, such as Cassandra, let each query choose how many replicas must answer: a majority for stronger guarantees or one for lower latency. Transaction support in MongoDB and DynamoDB has narrowed the gap with relational stores, though often with restrictions or extra cost.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#7-transactions-and-consistency",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-payments-chat",
+      "cardId": "database-model-selection",
+      "subject": "Payments and chat",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "Payments are structured, closely related, correctness-first and queried many ways, which suits a relational database. Chat has very high write volume, one dominant query (latest messages of a conversation) and rarely edited rows, which suits a wide-column store partitioned by conversation and sorted by time.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#9-example-payments-vs-chat",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-myths",
+      "cardId": "database-model-selection",
+      "subject": "Common myths",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "NoSQL is fast only for the access pattern it was designed for; a well-indexed relational database is also fast for key lookups and faster for joins and aggregations. Relational systems scale with indexing, caching, replicas and sharding, so specific databases should be compared rather than labels.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#10-common-myths",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-polyglot",
+      "cardId": "database-model-selection",
+      "subject": "Polyglot persistence",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Large systems often place orders in a relational database, sessions and carts in Redis, a copy of the catalogue in a search engine and metrics in a time-series store. Each extra database adds operating work, and data copied between stores needs a reliable way to stay in sync.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-types#11-polyglot-persistence",
+      "sourceTitle": "AlgoMaster: Common Database Types",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-db-specialist-limits",
+      "cardId": "database-model-selection",
+      "subject": "Specialist stores",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Specialised stores carry their own limits: a search index lags behind the source of truth, vector search gives approximate results, time-series stores struggle with many unique labels, and wide-column tables are designed one per query.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-types#10-how-to-choose-a-database",
+      "sourceTitle": "AlgoMaster: Common Database Types",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-norm-def",
+      "cardId": "database-model-selection",
+      "subject": "Normalisation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Normalisation splits data into related tables so each piece of information is stored once, reducing redundancy and improving integrity, with data joined at query time.",
+      "sourceUrl": "https://blog.algomaster.io/p/system-design-top-15-trade-offs",
+      "sourceTitle": "AlgoMaster Newsletter: System Design Top 15 Trade-Offs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-denorm-def",
+      "cardId": "database-model-selection",
+      "subject": "Denormalisation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Denormalisation combines data back into fewer tables, accepting duplicated information to speed up queries, for example storing the latest comments with the post that is displayed.",
+      "sourceUrl": "https://blog.algomaster.io/p/system-design-top-15-trade-offs",
+      "sourceTitle": "AlgoMaster Newsletter: System Design Top 15 Trade-Offs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-norm-nosql",
+      "cardId": "database-model-selection",
+      "subject": "In NoSQL stores",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "Relational stores usually keep normalised data with flexible queries, while NoSQL stores often keep data denormalised in the shape it is read and design queries around known access patterns in advance.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sql-vs-nosql#5-data-modeling-normalization-vs-denormalization",
+      "sourceTitle": "AlgoMaster: SQL vs NoSQL",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

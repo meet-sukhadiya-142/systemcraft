@@ -1,0 +1,195 @@
+{
+  "cardId": "data-sharding",
+  "kind": "pattern",
+  "title": "Data sharding by shard key",
+  "aliases": [
+    "sharding",
+    "horizontal partitioning",
+    "shard key",
+    "partition key design",
+    "consistent hashing",
+    "resharding",
+    "range sharding",
+    "hash sharding"
+  ],
+  "problem": "A single database server eventually runs out of storage, compute or network capacity, and scaling it up has a ceiling. Splitting the data into shards that each hold a subset of keys spreads storage and load across servers, but the choice of shard key decides whether the load is even, which queries stay on one shard and how painful rebalancing becomes.",
+  "triggers": {
+    "traits": ["write_heavy", "hot_keys", "multi_tenant"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN kv    cache.redis\nN table nosql.dynamodb\nE app->kv sync rw\nE app->table sync rw",
+  "engineEffect": "The engine models sharding where the catalog has it: a cache node's shards field multiplies its capacity and its node cost, and a DynamoDB table is checked against per-partition read and write limits using its hotKeyShare, so a skewed key shows up as a hot partition (SCL-04). A self-managed relational shard set is not one node in the catalog; draw one database node per shard. Cross-shard queries and rebalancing are not modelled.",
+  "companions": ["hot-key-sharding", "tenant-isolation", "secondary-indexes", "table-partitioning"],
+  "tradeOffs": [
+    "Sharding raises the capacity ceiling but makes queries that span shards slower and more complex, and transactions across shards are hard, so most sharded systems accept eventual consistency between shards.",
+    "Hash-based keys spread load evenly but scatter range queries across every shard; range-based keys keep ranges together but concentrate new, busy keys on one shard.",
+    "Changing the shard key later usually means migrating all data, so the key must be chosen before the data grows."
+  ],
+  "antiPatterns": [
+    "Using an auto-incrementing ID or a timestamp as the shard key, which sends all new writes to one shard.",
+    "Choosing a shard key that the most common queries do not include, so most requests fan out to every shard.",
+    "Sharding before simpler options such as caching, read replicas or a bigger instance have run out."
+  ],
+  "facts": [
+    {
+      "factId": "shard-horizontal-subsets",
+      "cardId": "data-sharding",
+      "subject": "Definition",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Sharding divides a data store into horizontal partitions that share one schema but each hold a distinct subset of the data, and the system scales out by adding shards on more storage nodes.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#solution",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "shard-key-critical",
+      "cardId": "data-sharding",
+      "subject": "Shard key",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "The shard key is the most critical decision in a sharded system, because changing it later usually means migrating all data to a new layout.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#shard-key-selection",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "shard-key-avoid-sequential",
+      "cardId": "data-sharding",
+      "subject": "Shard key",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "A good shard key is immutable, has high cardinality and spreads load evenly; monotonically increasing values, low-cardinality attributes and frequently changing attributes lead to hotspots or costly data movement.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#shard-key-selection",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "shard-hash-vs-range",
+      "cardId": "data-sharding",
+      "subject": "Strategy",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "Hash-based sharding spreads sequential keys across shards and reduces hotspots, while range-based sharding keeps related keys together so range queries hit one shard but recent keys can concentrate load.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#hash-based-sharding-strategy",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "shard-cross-shard-latency",
+      "cardId": "data-sharding",
+      "subject": "Cross-shard queries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Queries that span shards add latency and complexity; even when run in parallel, the slowest shard sets the overall response time.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "shard-no-distributed-tx",
+      "cardId": "data-sharding",
+      "subject": "Transactions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Transactions across shards need distributed coordination that adds latency and failure modes, so most sharded systems avoid them and accept eventual consistency between shards.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "shard-rebalance-virtual",
+      "cardId": "data-sharding",
+      "subject": "Rebalancing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "Moving data to rebalance shards often costs downtime or throughput, and mapping many virtual partitions onto fewer physical shards makes rebalancing less frequent and less disruptive.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-shard-hot-shard",
+      "cardId": "data-sharding",
+      "subject": "Hot shards",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "Even with data spread evenly, a few very popular keys can overload the shard that holds them while the others sit idle, so sharding must balance load as well as data.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sharding#10-hot-shards",
+      "sourceTitle": "AlgoMaster: Database Sharding",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-shard-last-resort",
+      "cardId": "data-sharding",
+      "subject": "When to shard",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Cheaper options such as query tuning, indexes, caching, vertical scaling, read replicas, archiving and in-database partitioning should be exhausted before sharding.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/sharding#14-when-should-you-shard-",
+      "sourceTitle": "AlgoMaster: Database Sharding",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chash-modulo-remap",
+      "cardId": "data-sharding",
+      "subject": "Modulo hashing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "Assigning keys by hash modulo the number of servers remaps most keys when a server is added or removed.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/consistent-hashing#3-what-happens-when-servers-change",
+      "sourceTitle": "AlgoMaster: Consistent Hashing",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chash-moves-fraction",
+      "cardId": "data-sharding",
+      "subject": "Consistent hashing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "With consistent hashing, adding one server to N moves only about 1/(N+1) of the keys on average, instead of most of them.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/consistent-hashing#8-how-many-keys-move",
+      "sourceTitle": "AlgoMaster: Consistent Hashing",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chash-virtual-nodes",
+      "cardId": "data-sharding",
+      "subject": "Virtual nodes",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "Giving each server several positions on the hash ring, called virtual nodes, evens out how many keys each server owns.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/consistent-hashing#10-virtual-nodes",
+      "sourceTitle": "AlgoMaster: Consistent Hashing",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["ddb-key-range-throttle", "cache-cluster-shards", "kinesis-partition-key"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 5
+    },
+    {
+      "volume": 1,
+      "chapter": 6
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

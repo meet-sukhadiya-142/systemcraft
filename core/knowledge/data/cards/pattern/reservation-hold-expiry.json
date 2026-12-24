@@ -1,0 +1,126 @@
+{
+  "cardId": "reservation-hold-expiry",
+  "kind": "pattern",
+  "title": "Temporary reservation holds with expiry and compensation",
+  "aliases": [
+    "seat hold",
+    "temporary reservation",
+    "booking hold",
+    "cart reservation",
+    "hold and release",
+    "reservation timeout",
+    "ticket booking",
+    "compensating transaction"
+  ],
+  "problem": "Ticketing, flight, hotel and flash-sale checkouts hold a seat, room or unit while the user pays. The hold must stop anyone else taking the item, must lapse if the user abandons payment, and must be undone cleanly if a later step such as payment fails, without overwriting changes others made in the meantime.",
+  "triggers": {
+    "traits": ["inventory_contention", "flash_sale", "payments"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN holds nosql.dynamodb readConsistency=strong\nN pay   external.payment\nE app->holds sync rw\nE app->pay sync w",
+  "engineEffect": "Placing, confirming and releasing a hold are writes on the holds table, checked against its partition limits, so a single popular item behaves like a hot key (SCL-04). The payment call is a synchronous edge with the provider rate limit the user supplies. Expiry clean-up by TTL consumes no write capacity and is not modelled as traffic; expiry checks in reads and conditional writes are ordinary operations on the table.",
+  "companions": ["conditional-writes", "outbox-saga", "idempotency-keys", "hot-key-sharding"],
+  "tradeOffs": [
+    "A short hold frees stock quickly for other buyers but can expire while a slow payment is still running; a long hold blocks stock that abandoned carts never buy.",
+    "Relying on background expiry is cheap but imprecise, so reads and writes must also check the expiry time themselves."
+  ],
+  "antiPatterns": [
+    "Treating an item as free as soon as its expiry time passes, when the background delete may not have run yet.",
+    "Releasing a hold by restoring a saved stock count, which overwrites changes other buyers made meanwhile.",
+    "Non-idempotent release or compensation steps that fail when retried."
+  ],
+  "facts": [
+    {
+      "factId": "hold-short-lock-timeout",
+      "cardId": "reservation-hold-expiry",
+      "subject": "Holding resources",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A short-term lock with a timeout on each resource an operation needs, acquired before the work starts and finalised before the locks expire, improves the chance that a multi-step operation succeeds.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Compensating Transaction pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hold-compensate-not-restore",
+      "cardId": "reservation-hold-expiry",
+      "subject": "Undo",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A compensating transaction undoes the effects of completed steps rather than restoring the original state, because restoring could overwrite changes made by other concurrent instances.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#solution",
+      "sourceTitle": "Azure Architecture Center: Compensating Transaction pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hold-compensation-idempotent",
+      "cardId": "reservation-hold-expiry",
+      "subject": "Retries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Compensating steps should be idempotent commands so they can be repeated if the compensation itself fails.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Compensating Transaction pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hold-ttl-delete",
+      "cardId": "reservation-hold-expiry",
+      "subject": "Expiry",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "DynamoDB TTL deletes an item automatically after the expiry timestamp stored in it, without consuming write throughput, but typically within a few days of expiry rather than at that moment.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using time to live (TTL)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hold-ttl-filter-expired",
+      "cardId": "reservation-hold-expiry",
+      "subject": "Reading holds",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Expired items still appear in reads and writes until the background process deletes them, so queries should filter on the expiry attribute and updates should use a condition to skip expired items.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ttl-expired-items.html#ttl-expired-items-filter",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Working with expired items and TTL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hold-ttl-stream-event",
+      "cardId": "reservation-hold-expiry",
+      "subject": "Release events",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "Items removed by TTL appear in DynamoDB Streams as service deletions, which lets a consumer react when a hold lapses.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using time to live (TTL)",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "sinks": {
+      "pay": {
+        "rateLimitRps": {
+          "input": "rateLimitRps"
+        }
+      }
+    }
+  },
+  "requiredInputs": ["rateLimitRps"],
+  "requiredFactIds": ["nosql-conditional-update", "ddb-key-range-throttle"],
+  "bookRefs": [
+    {
+      "volume": 2,
+      "chapter": 7
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

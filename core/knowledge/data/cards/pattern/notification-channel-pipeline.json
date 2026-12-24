@@ -1,0 +1,95 @@
+{
+  "cardId": "notification-channel-pipeline",
+  "kind": "pattern",
+  "title": "Multi-channel notification pipeline",
+  "aliases": [
+    "email sms push",
+    "notification channels",
+    "user preferences",
+    "delivery confirmation",
+    "channel processor"
+  ],
+  "problem": "A notification service takes requests from many producers and sends email, SMS and push through different providers, each with its own limits and failures. It must respect user preferences, retry safely and not let one slow channel hold up the others.",
+  "triggers": {
+    "traits": ["notifications"]
+  },
+  "fragmentDsl": "N api    compute.fargate\nN queue  queue.sqs dlq=on\nN worker worker.fargate\nN mail   email.ses\nE api->queue async w\nE queue->worker async w\nE worker->mail async w",
+  "engineEffect": "No engine input of its own. Each channel is an async path ending in a rate-limited sink; the engine checks the sink's rate limit and the queue backlog. This card describes the stages around that path.",
+  "companions": ["async-notifications", "dlq-redrive", "circuit-breaker", "per-tenant-rate-limits"],
+  "tradeOffs": [
+    "One queue and processor per channel isolates providers and scales each independently, at the price of more components to run."
+  ],
+  "antiPatterns": [
+    "Sending synchronously from the request that triggered the notification.",
+    "Retrying immediately and forever against a provider that is down."
+  ],
+  "facts": [
+    {
+      "factId": "am-notify-flow",
+      "cardId": "notification-channel-pipeline",
+      "subject": "Stages",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The design accepts a request, looks up the user's preferences, schedules it if needed, builds the message, queues it, processes it with a channel-specific processor, sends it through the provider and records delivery confirmation.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-notification-service#4-detailed-design",
+      "sourceTitle": "AlgoMaster: Design a Notification Service",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-notify-scale-parts",
+      "cardId": "notification-channel-pipeline",
+      "subject": "Independent scaling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "The notification service, the queue and each channel processor can scale horizontally on their own, and user data and logs can be sharded by user or region.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-notification-service#52-scalability",
+      "sourceTitle": "AlgoMaster: Design a Notification Service",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-notify-cache-prefs",
+      "cardId": "notification-channel-pipeline",
+      "subject": "Preference cache",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Frequently read data such as user preferences is cached in Redis or Memcached, which reduces database load and speeds up real-time notifications.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-notification-service#52-scalability",
+      "sourceTitle": "AlgoMaster: Design a Notification Service",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-notify-time-partition",
+      "cardId": "notification-channel-pipeline",
+      "subject": "Log partitions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Notification logs can be partitioned by time, such as daily or monthly, to keep queries fast, and old delivery logs and content can be archived to cheaper long-term storage.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-notification-service#56-archiving-old-data",
+      "sourceTitle": "AlgoMaster: Design a Notification Service",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-notify-metrics",
+      "cardId": "notification-channel-pipeline",
+      "subject": "Per-channel metrics",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Success rate, failure rate, delivery latency and throughput should be tracked for each channel, with alerts when failure rates pass a threshold.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-notification-service#54-monitoring-and-logging",
+      "sourceTitle": "AlgoMaster: Design a Notification Service",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

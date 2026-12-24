@@ -1,0 +1,136 @@
+{
+  "cardId": "disaster-recovery-strategies",
+  "kind": "pattern",
+  "title": "Disaster recovery strategies: backup, pilot light, warm standby, active-active",
+  "aliases": [
+    "disaster recovery",
+    "dr strategy",
+    "rto and rpo",
+    "pilot light",
+    "warm standby",
+    "multi-region failover",
+    "hot standby",
+    "regional failure"
+  ],
+  "problem": "High availability within one region does not cover losing a whole region, a deleted dataset or corrupted data. The recovery objectives (time and data loss) decide how much standby infrastructure to pay for and keep ready.",
+  "triggers": {
+    "traits": ["high_availability", "no_data_loss"]
+  },
+  "fragmentDsl": "N app  compute.fargate\nN db   rdbms.aurora\nN snap objectStorage.s3\nE app->db sync rw\nE db->snap async w",
+  "engineEffect": "No engine input of its own. A standby region is extra nodes with their own cost, and cross-region replication adds write traffic and a recovery point; the user adds them to the design and sets the objectives as requirements. The engine does not simulate a regional disaster.",
+  "companions": ["backup-and-restore", "multi-az", "static-stability", "health-checks-failover"],
+  "tradeOffs": [
+    "Each step up from backups to multi-region active-active shortens recovery time and data loss but adds cost and complexity; the right step follows the objectives and the kind of disaster to survive.",
+    "A warm standby can serve traffic at once at reduced capacity and is easier to test continuously, while pilot light is cheaper but needs action before it can take requests."
+  ],
+  "antiPatterns": [
+    "Paying for multi-region active-active when losing one data centre is the only failure the business must survive.",
+    "Treating continuous replication as a substitute for point-in-time backups.",
+    "Never testing a failover, so the first real run is the disaster."
+  ],
+  "facts": [
+    {
+      "factId": "dr-four-tiers",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Four approaches",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "AWS groups disaster recovery into four approaches, from low-cost, low-complexity backups to multiple active Regions. In active/passive strategies the passive site serves no traffic until a failover is triggered.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-test",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Test the plan",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The recovery strategy should be assessed and tested regularly so there is confidence in invoking it when needed, and tooling can track whether the workload is likely to meet its recovery time and recovery point targets.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-scope",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Match the disaster",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "For loss of one physical data centre, a well-architected highly available workload may need only backup and restore. If a disaster includes losing a whole Region, or regulation requires protection against it, pilot light, warm standby or multi-site active/active should be considered.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-backup-restore",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Backup and restore",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Backup and restore protects against data loss and corruption, and copies in another Region cover a regional disaster. Infrastructure, configuration and application code must also be redeployed in the recovery Region, so deploying with infrastructure as code keeps recovery times within the objective.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-continuous",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Continuous replication",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Continuous replication gives the shortest, near-zero time to copy data to another location, but it may protect less well than point-in-time backups against data corruption or malicious deletion.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-pilot-light",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Pilot light",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "With pilot light, data is replicated to another Region and the core infrastructure is provisioned. Data stores stay on, while application servers hold code and configuration but are switched off until a failover or test, so core infrastructure is always available and can be scaled up quickly.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-warm-standby",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Warm standby",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Warm standby keeps a scaled-down but fully functional copy of production running in another Region. It recovers faster than pilot light and can be tested continuously, and unlike pilot light it can take traffic immediately, at reduced capacity.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dr-active-active",
+      "cardId": "disaster-recovery-strategies",
+      "subject": "Multi-site active-active",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Multi-site active/active serves traffic from every Region it runs in. It is the most complex and costly approach but can bring recovery time to near zero for most disasters; data corruption may still depend on backups, which leaves a non-zero recovery point. Hot standby is the active/passive variant that serves traffic from one Region only.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+      "sourceTitle": "AWS Whitepaper: Disaster Recovery of Workloads on AWS (Disaster recovery options in the cloud)",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

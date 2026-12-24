@@ -1,0 +1,155 @@
+{
+  "cardId": "websocket-push",
+  "kind": "pattern",
+  "title": "Server push over WebSocket connections",
+  "aliases": [
+    "websockets",
+    "real-time updates",
+    "server push",
+    "live updates",
+    "persistent connections",
+    "long polling alternative",
+    "chat delivery",
+    "live tracking"
+  ],
+  "problem": "Chat, live order or driver tracking, collaborative editing and dashboards need the server to tell the client about a change as it happens. Plain request-response makes the client poll, which wastes requests when nothing changed and delays updates by up to one poll interval; long polling holds many open requests on the server.",
+  "triggers": {
+    "traits": ["low_latency", "notifications"]
+  },
+  "fragmentDsl": "N client  client.mobile\nN ws      apiGateway.websocket\nN handler serverless.lambda\nN conns   nosql.dynamodb\nE client->ws sync rw\nE ws->handler sync rw\nE handler->conns sync rw\nE handler->ws sync w",
+  "engineEffect": "Client messages travel client->ws->handler like ordinary requests, and the handler stores connection IDs in a table it reads to find who to notify. Pushes go back out on handler->ws. The WebSocket gateway is priced per message and per connection minute from its connections setting, so the open connections cost money even when idle; capacity and latency of the handler and table are checked as usual.",
+  "companions": ["pubsub-fanout", "async-request-reply", "stateless-horizontal-scaling"],
+  "tradeOffs": [
+    "Pushing removes polling traffic and update delay, but every connected client costs connection minutes, and connections are closed by the service after idleness or a maximum lifetime, so clients must reconnect.",
+    "Connection state lives in the gateway and a connection table rather than in the handler, which keeps handlers stateless but adds a lookup on every push.",
+    "Authorisation happens only when the connection opens, so permission changes during a long-lived connection need explicit handling."
+  ],
+  "antiPatterns": [
+    "Polling an API every second for updates that arrive a few times an hour.",
+    "Keeping connection IDs in a handler instance memory, which breaks as soon as there is more than one instance.",
+    "Assuming a connection lasts for ever instead of handling disconnects and reconnects."
+  ],
+  "facts": [
+    {
+      "factId": "ws-two-way",
+      "cardId": "websocket-push",
+      "subject": "Communication model",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Unlike a REST API, an API Gateway WebSocket API supports two-way communication, so the backend can send callback messages to connected clients without waiting for a request.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-overview.html",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Overview of WebSocket APIs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ws-routes",
+      "cardId": "websocket-push",
+      "subject": "Routing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "A WebSocket API routes incoming JSON messages to backend integrations by a route key taken from the message, with predefined $connect, $disconnect and $default routes besides custom ones.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-overview.html#apigateway-websocket-api-overview-routes",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Overview of WebSocket APIs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ws-connections-post",
+      "cardId": "websocket-push",
+      "subject": "Server push",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "A backend sends a message to a connected client by making a signed POST request to the @connections endpoint with that client connection ID.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-how-to-call-websocket-api-connections.html",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Use @connections commands in your backend service",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ws-auth-on-connect",
+      "cardId": "websocket-push",
+      "subject": "Authorisation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "Because a WebSocket connection is stateful, authorisation can be configured only on the $connect route and is performed once, when the connection is established.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-route-keys-connect-disconnect.html#apigateway-websocket-api-routes-about-connect",
+      "sourceTitle": "Amazon API Gateway Developer Guide: $connect and $disconnect routes",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ws-store-connection-ids",
+      "cardId": "websocket-push",
+      "subject": "Connection registry",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "A $connect integration can store connection IDs and related details in a database such as DynamoDB so the backend later knows which connections to message.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-route-keys-connect-disconnect.html#apigateway-websocket-api-routes-about-connect",
+      "sourceTitle": "Amazon API Gateway Developer Guide: $connect and $disconnect routes",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ws-idle-close",
+      "cardId": "websocket-push",
+      "subject": "Connection lifetime",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "API Gateway closes a WebSocket connection when the client has been idle for 10 minutes or the connection reaches its maximum lifetime of 2 hours.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-websocket-api-overview.html#apigateway-websocket-status-codes",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Overview of WebSocket APIs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ws-reconnect-heartbeat",
+      "cardId": "websocket-push",
+      "subject": "Connection health",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Persistent connections break with network problems, so WebSocket clients need reconnection logic and periodic ping and pong messages to detect dead connections.",
+      "sourceUrl": "https://blog.algomaster.io/p/websockets#%C2%A74-challenges-and-considerations",
+      "sourceTitle": "AlgoMaster Newsletter: WebSockets",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ws-fallback",
+      "cardId": "websocket-push",
+      "subject": "Fallback",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "Some proxies and firewalls block WebSocket connections, so a fallback such as long polling is needed for clients that cannot connect.",
+      "sourceUrl": "https://blog.algomaster.io/p/websockets#%C2%A74-challenges-and-considerations",
+      "sourceTitle": "AlgoMaster Newsletter: WebSockets",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-longpoll-vs-ws",
+      "cardId": "websocket-push",
+      "subject": "Choosing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Long polling is enough when updates arrive every few seconds or minutes, while WebSockets suit frequent updates or two-way communication and scale better for heavy streams.",
+      "sourceUrl": "https://blog.algomaster.io/p/long-polling-vs-websockets#%C2%A74-choosing-the-right-solution",
+      "sourceTitle": "AlgoMaster Newsletter: Long Polling vs WebSockets",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["apigw-websocket-pricing", "apigw-websocket-connection-limits"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 12
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

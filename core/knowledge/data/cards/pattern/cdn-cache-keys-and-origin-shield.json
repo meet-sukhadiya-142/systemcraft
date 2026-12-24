@@ -1,0 +1,122 @@
+{
+  "cardId": "cdn-cache-keys-and-origin-shield",
+  "kind": "pattern",
+  "title": "CDN design: cache keys, origin shield, stampedes and private content",
+  "aliases": [
+    "cache key",
+    "pull cdn",
+    "push cdn",
+    "stale-while-revalidate",
+    "request coalescing",
+    "cdn personalization",
+    "anycast"
+  ],
+  "problem": "A CDN only helps when requests share cache entries and the origin is not hit by every edge at once. Cache key choice, shielding, expiry spread and the handling of personalised content decide the hit ratio, the origin load and whether one user can see another's data.",
+  "triggers": {
+    "traits": ["read_heavy"]
+  },
+  "fragmentDsl": "N client client.web\nN cdn    cdn.cloudfront\nN origin compute.fargate\nE client->cdn sync r\nE cdn->origin sync r(miss)",
+  "engineEffect": "No engine input of its own. The engine sends origin traffic from the CDN node's cacheable share and edge hit ratio, so cache-key and shield choices show up only through those two assumptions. This card explains what moves them and what must never be cached.",
+  "companions": ["cdn-cacheable-reads", "cache-eviction-and-stampede", "cache-aside"],
+  "tradeOffs": [
+    "Including more of the request in the cache key avoids wrong content but lowers the hit ratio; including less raises hits but risks serving the wrong variant.",
+    "Pull CDNs are simple but the first request per region is slow; push CDNs avoid that but need explicit content management."
+  ],
+  "antiPatterns": [
+    "Caching responses that depend on the logged-in user in a shared cache.",
+    "Including every query parameter or cookie in the cache key for public content."
+  ],
+  "facts": [
+    {
+      "factId": "am-cdn-routing",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "Routing to an edge",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Users are sent to a nearby healthy edge by DNS-based routing, where the CDN's DNS answers with a nearby edge, or by anycast, where many edges advertise one IP address and internet routing picks a close one; capacity and health also play a part.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#7-how-cdn-routing-works",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdn-pull-push",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "Pull and push",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "A pull CDN loads content into an edge on the first request, which is simple but makes that first request slower; a push CDN has the application upload content ahead of time, avoiding the first miss but requiring management of what is uploaded and when it changes.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#8-pull-cdns-and-push-cdns",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdn-shield",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "Origin shield",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "An origin shield is a cache layer between the edges and the origin. When many edges miss the same object, they ask the shield, which fetches from the origin once, reducing duplicate origin requests.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#9-origin-shield",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdn-stampede",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "Stampede protection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A popular object expiring at many edges at once can flood the origin. TTL jitter, stale-while-revalidate, request coalescing and origin shielding all reduce the burst.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#10-cache-stampedes",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdn-private",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "Personalised content",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A cached response that includes one user's data must not be served to another. Systems separate shared content from personalised requests, which go to the backend, and private user data should not be cached in a shared CDN cache without careful review.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#11-personalized-content",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdn-key",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "Cache key",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "The cache key decides whether two requests share an entry. A key that is too narrow, such as every query string or cookie, stores duplicate copies and lowers the hit ratio; one that is too broad can return the wrong variant, such as the wrong width or language.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#12-cache-keys",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdn-api",
+      "cardId": "cdn-cache-keys-and-origin-shield",
+      "subject": "API responses",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Public API responses that are the same for everyone and change rarely can be cached at the edge, cutting latency and backend load, while endpoints that depend on authentication, cookies or location, such as /api/me or checkout, should skip the shared cache.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/content-delivery-network-cdn#13-caching-api-responses",
+      "sourceTitle": "AlgoMaster: Content Delivery Network (CDN)",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

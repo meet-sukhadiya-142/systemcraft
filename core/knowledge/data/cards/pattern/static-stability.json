@@ -1,0 +1,161 @@
+{
+  "cardId": "static-stability",
+  "kind": "pattern",
+  "title": "Static stability with N+1 spare capacity",
+  "aliases": [
+    "n+1",
+    "n+1 redundancy",
+    "spare capacity",
+    "pre-provisioned capacity",
+    "survive instance loss",
+    "survive az loss",
+    "bimodal behaviour",
+    "headroom for failure"
+  ],
+  "problem": "A tier that runs near its limit in normal operation cannot absorb the loss of an instance or a zone: two instances at 70% become one at 140% and fail in turn. Relying on autoscaling to add capacity during the incident depends on the control plane and spare capacity exactly when they are least certain. Holding enough capacity in advance means a failure only needs traffic moved away from the lost resource.",
+  "triggers": {
+    "traits": ["high_availability"]
+  },
+  "fragmentDsl": "N lb  loadBalancer.alb\nN app compute.fargate\nN db  rdbms.postgres deployment=multiAzInstance\nE lb->app sync rw\nE app->db sync rw",
+  "engineEffect": "This is what the N+1 sweep and the availability-zone loss test measure. The sweep removes one serving replica from each loaded fixed pool, and promotes the standby for each relational primary, one row at a time from the same basis; a row survives only if every operational check still passes in every required regime. The zone test keeps n − ceil(n/z) of n instances spread over z zones. Spare replicas are priced in the normal monthly cost, and an autoscaling maximum is never counted as a spare.",
+  "companions": ["multi-az", "health-checks-failover", "stateless-horizontal-scaling"],
+  "tradeOffs": [
+    "Idle spare capacity costs money every month, so the level of protection should match the business value of staying up during each kind of failure.",
+    "Spreading a tier over more zones shrinks the share of capacity each zone must hold in reserve.",
+    "Static stability has to cover databases, storage and routing too; a spare compute tier in front of a single-zone store still fails with that zone."
+  ],
+  "antiPatterns": [
+    "Sizing a pool exactly to peak and counting on autoscaling to replace a lost instance or zone.",
+    "Letting clients bypass a cache when it fails, which shifts the full load onto the database at the worst moment.",
+    "Treating a read replica or an autoscaling maximum as a standby."
+  ],
+  "facts": [
+    {
+      "factId": "ss-single-mode",
+      "cardId": "static-stability",
+      "subject": "Definition",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "A statically stable workload behaves the same way during a failure as in normal operation, while a bimodal one changes behaviour, usually by trying to obtain new resources at the moment of impairment.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel11-bp05.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL11-BP05 Use static stability to prevent bimodal behavior",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ss-capacity-in-advance",
+      "cardId": "static-stability",
+      "subject": "Pre-provisioned capacity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "headroom",
+      "statement": "Static stability provisions enough capacity in each Availability Zone beforehand that the healthy zones can carry the full load if one zone is lost, so recovery only needs traffic routed away.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel11-bp05.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL11-BP05 Use static stability to prevent bimodal behavior",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ss-cost-tradeoff",
+      "cardId": "static-stability",
+      "subject": "Cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "Holding idle capacity to survive a zone or Region loss costs more than provisioning to demand, and the cheaper reactive approach is less reliable because it depends on operations most likely to be impaired during the event.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel11-bp05.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL11-BP05 Use static stability to prevent bimodal behavior",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ss-more-zones-less-spare",
+      "cardId": "static-stability",
+      "subject": "Zone count",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "Spreading a workload across more Availability Zones reduces the extra capacity each zone must reserve for static stability.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel11-bp05.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL11-BP05 Use static stability to prevent bimodal behavior",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ss-not-just-compute",
+      "cardId": "static-stability",
+      "subject": "Scope",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "Static stability applies to databases, storage and load balancing as well as compute; read replica fleets must carry the read load after losing a replica, and single-zone storage is not statically stable.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel11-bp05.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL11-BP05 Use static stability to prevent bimodal behavior",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ss-no-control-plane-recovery",
+      "cardId": "static-stability",
+      "subject": "Recovery dependency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A statically stable data plane does not make dynamic changes in response to failure, so its recovery does not depend on control plane operations that may themselves be impaired.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/aws-fault-isolation-boundaries/static-stability.html",
+      "sourceTitle": "AWS Fault Isolation Boundaries: Static stability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-spof-survivor-overload",
+      "cardId": "static-stability",
+      "subject": "Spare capacity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "headroom",
+      "statement": "Redundancy only helps if the survivors can absorb the failed instance's share: two instances each running at 70% leave one instance needing 140% of its capacity after a failure.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/single-point-of-failure-spof#6-spare-capacity",
+      "sourceTitle": "AlgoMaster: Single Point of Failure",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-spof-n-plus-two",
+      "cardId": "static-stability",
+      "subject": "N+2",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "headroom",
+      "statement": "Provisioning one instance more than peak needs (N+1) covers a single failure, and one more again (N+2) also covers a failure while another instance is down for planned maintenance.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/single-point-of-failure-spof#6-spare-capacity",
+      "sourceTitle": "AlgoMaster: Single Point of Failure",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-spof-common-cause",
+      "cardId": "static-stability",
+      "subject": "Correlated failure",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "Redundant copies all fail together when they share the same fault, such as a bad release or configuration pushed to every instance at once, which gradual rollouts limit.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/single-point-of-failure-spof#7-when-every-copy-fails-together",
+      "sourceTitle": "AlgoMaster: Single Point of Failure",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-spof-soft-dependency",
+      "cardId": "static-stability",
+      "subject": "Graceful degradation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Not every single point of failure needs removing: a less critical feature can degrade gracefully, turning a hard dependency that breaks the page into a soft one that only affects that feature.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/single-point-of-failure-spof#8-prioritize-and-degrade-gracefully",
+      "sourceTitle": "AlgoMaster: Single Point of Failure",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["rds-multi-az-standby", "lb-auto-scaling"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

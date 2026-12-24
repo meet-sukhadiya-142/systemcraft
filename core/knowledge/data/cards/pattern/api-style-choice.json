@@ -1,0 +1,132 @@
+{
+  "cardId": "api-style-choice",
+  "kind": "pattern",
+  "title": "API style: REST, GraphQL and RPC",
+  "aliases": [
+    "rest vs graphql",
+    "rest vs rpc",
+    "grpc",
+    "graphql",
+    "api style",
+    "over-fetching",
+    "under-fetching"
+  ],
+  "problem": "The API style decides how many requests a screen needs, whether HTTP caches and CDNs can help and how tightly clients and servers are coupled. Choosing by fashion rather than by client mix and caching need creates cost later.",
+  "triggers": {},
+  "fragmentDsl": "N client client.mobile\nN api    apiGateway.http\nN app    compute.fargate\nE client->api sync rw\nE api->app sync rw",
+  "engineEffect": "No engine input of its own. The style changes request counts and cacheability, which a user expresses in the workload (requests per user action, cache hit share); the engine does not model protocols.",
+  "companions": ["api-gateway-edge-concerns", "cache-aside", "cdn-cacheable-reads"],
+  "tradeOffs": [
+    "REST gets HTTP caching and tooling but can over-fetch or need several round trips; GraphQL fetches exactly what a client asks for but makes caching and cost control harder.",
+    "RPC has lower overhead and fits internal calls, but couples client and server tightly and is less standardised."
+  ],
+  "antiPatterns": [
+    "Exposing an unrestricted GraphQL endpoint with no depth, cost or rate limits.",
+    "Choosing RPC for a public API that many unknown clients and CDNs must use."
+  ],
+  "facts": [
+    {
+      "factId": "am-api-rest-cache",
+      "cardId": "api-style-choice",
+      "subject": "REST strengths",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "REST is stateless and can use HTTP caching, so browsers and CDNs can cache responses; it is well established and suits simple APIs and third-party integrations.",
+      "sourceUrl": "https://blog.algomaster.io/p/rest-vs-graphql",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs GraphQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-rest-fetch",
+      "cardId": "api-style-choice",
+      "subject": "REST fetching",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "REST endpoints often return more data than a client needs (over-fetching) or too little, forcing several requests to assemble one view (under-fetching).",
+      "sourceUrl": "https://blog.algomaster.io/p/rest-vs-graphql",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs GraphQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-gql-fetch",
+      "cardId": "api-style-choice",
+      "subject": "GraphQL fetching",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "With GraphQL the client states exactly which fields it needs and gets related data in one request, which helps mobile, web and other clients with different data needs.",
+      "sourceUrl": "https://blog.algomaster.io/p/rest-vs-graphql",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs GraphQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-gql-cache",
+      "cardId": "api-style-choice",
+      "subject": "GraphQL caching",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "GraphQL queries typically use POST requests, so HTTP-level caching and CDNs are harder to use than with REST.",
+      "sourceUrl": "https://blog.algomaster.io/p/rest-vs-graphql",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs GraphQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-gql-cost",
+      "cardId": "api-style-choice",
+      "subject": "GraphQL cost control",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Because clients decide what to fetch, a GraphQL API needs query depth limits, cost analysis and strict rate limiting to stop expensive queries, which adds implementation complexity.",
+      "sourceUrl": "https://blog.algomaster.io/p/rest-vs-graphql",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs GraphQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-hybrid",
+      "cardId": "api-style-choice",
+      "subject": "Using both",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Many organisations use GraphQL for client-facing applications that need flexibility and REST for admin interfaces, third-party integrations and internal services where statelessness, caching and simplicity help.",
+      "sourceUrl": "https://blog.algomaster.io/p/rest-vs-graphql",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs GraphQL",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-rpc",
+      "cardId": "api-style-choice",
+      "subject": "RPC",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "RPC, including gRPC, calls remote procedures directly with an interface definition language and often lower overhead than REST, but it couples client and server tightly, has less standardisation and fewer common tools.",
+      "sourceUrl": "https://blog.algomaster.io/p/106604fb-b746-41de-88fb-60e932b2ff68",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs RPC",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-api-rpc-where",
+      "cardId": "api-style-choice",
+      "subject": "Where each fits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "REST remains the usual choice for public APIs and web services, while RPC such as gRPC is more efficient for internal service-to-service calls and operations that do not fit create-read-update-delete.",
+      "sourceUrl": "https://blog.algomaster.io/p/106604fb-b746-41de-88fb-60e932b2ff68",
+      "sourceTitle": "AlgoMaster Newsletter: REST vs RPC",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

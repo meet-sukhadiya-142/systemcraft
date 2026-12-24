@@ -1,0 +1,180 @@
+{
+  "cardId": "webhook-delivery",
+  "kind": "pattern",
+  "title": "Reliable webhook delivery and receipt",
+  "aliases": [
+    "webhooks",
+    "http callbacks",
+    "event callbacks",
+    "outbound webhooks",
+    "inbound webhooks",
+    "payment provider callbacks",
+    "api destinations"
+  ],
+  "problem": "Payment providers, partners and SaaS tenants exchange events as HTTP callbacks. A callback crosses the internet, so it can fail, time out, arrive twice or arrive out of order. A sender that fires once and forgets loses events, and a receiver that does all its work before replying times out, triggers retries and processes the same event again.",
+  "triggers": {
+    "traits": ["third_party_dependency", "payments", "idempotency_required"]
+  },
+  "fragmentDsl": "N app     compute.fargate\nN bus     eventBus.eventbridge\nN partner external.api\nN sender  client.partner\nN inbox   apiGateway.http\nN inq     queue.sqs dlq=on\nN handler worker.lambda\nE app->bus async w\nE bus->partner async w\nE sender->inbox sync w\nE inbox->inq async w\nE inq->handler async w",
+  "engineEffect": "Outbound, the bus delivers each event to the partner asynchronously, so partner latency and outages stay off the user path; its send rate is bounded by the partner rate limit the user supplies. Inbound, the gateway writes the callback to a queue and acknowledges at once, so the handler drains the queue at its own pace and the engine checks that backlog against the async target. Retries on either side are at-least-once, which REL-04 expects idempotent consumers to absorb.",
+  "companions": ["idempotency-keys", "dlq-redrive", "circuit-breaker", "async-request-reply"],
+  "tradeOffs": [
+    "Retrying for hours makes delivery durable, but a receiver that stays down builds a backlog the sender must hold, and a low invocation rate can push events past the retry window.",
+    "Acknowledging only after the event is stored durably prevents loss, while doing the business logic later in a worker keeps the acknowledgement fast; doing both inside the request risks timeouts and duplicate processing.",
+    "Because order is not guaranteed, receivers either carry a version on each event and ignore stale ones, or treat the callback as a signal and fetch the current state."
+  ],
+  "antiPatterns": [
+    "Returning 200 to the sender before the event is safely stored, so a crash loses an event the sender will never resend.",
+    "Doing slow downstream work such as emails or invoices inside the webhook request.",
+    "Retrying client errors such as 400 or 403 that will never succeed, or retrying immediately with no backoff.",
+    "Accepting callbacks without verifying the signature or authorisation of the sender."
+  ],
+  "facts": [
+    {
+      "factId": "webhook-apid-https-target",
+      "cardId": "webhook-delivery",
+      "subject": "Outbound delivery",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "EventBridge API destinations let a rule send matching events as HTTPS requests to an external endpoint, using a connection that holds the authorisation method and credentials.",
+      "sourceUrl": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html",
+      "sourceTitle": "Amazon EventBridge User Guide: API destinations as targets",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "webhook-apid-5s-timeout",
+      "cardId": "webhook-delivery",
+      "subject": "Endpoint timeout",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "EventBridge times out a request to an API destination that takes longer than 5 seconds to respond, and retries the timed-out request under the retry policy.",
+      "sourceUrl": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html",
+      "sourceTitle": "Amazon EventBridge User Guide: API destinations as targets",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "webhook-eb-retry-default",
+      "cardId": "webhook-delivery",
+      "subject": "Retry policy",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "By default EventBridge retries a failed delivery for up to 24 hours and up to 185 attempts, with exponential backoff and jitter.",
+      "sourceUrl": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html",
+      "sourceTitle": "Amazon EventBridge User Guide: How EventBridge retries delivering events",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "webhook-eb-drop-without-dlq",
+      "cardId": "webhook-delivery",
+      "subject": "Undelivered events",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "An event that is still undelivered after all retries is dropped unless a dead-letter queue is configured for the target.",
+      "sourceUrl": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html",
+      "sourceTitle": "Amazon EventBridge User Guide: How EventBridge retries delivering events",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "webhook-apid-rate-backlog",
+      "cardId": "webhook-delivery",
+      "subject": "Invocation rate",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "If an API destination invocation rate is set far below the rate events arrive, the backlog can outgrow the 24-hour retry window and events are lost unless a dead-letter queue catches them.",
+      "sourceUrl": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html#eb-api-destination-event-delivery",
+      "sourceTitle": "Amazon EventBridge User Guide: API destinations as targets",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "webhook-at-least-once-unordered",
+      "cardId": "webhook-delivery",
+      "subject": "Delivery guarantees",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Event Grid delivers each event at least once to each matching webhook subscription and does not guarantee order, so a subscriber can receive events out of order.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/event-grid/delivery-and-retry#event-grid-message-delivery-and-retry",
+      "sourceTitle": "Azure Event Grid: message delivery and retry",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "webhook-no-retry-client-errors",
+      "cardId": "webhook-delivery",
+      "subject": "Error classes",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Event Grid does not retry a webhook delivery that fails with 400, 401, 403 or 413; it dead-letters the event if dead-lettering is configured and otherwise drops it.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/event-grid/delivery-and-retry#retry-schedule",
+      "sourceTitle": "Azure Event Grid: message delivery and retry",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-webhook-store-before-ack",
+      "cardId": "webhook-delivery",
+      "subject": "Acknowledgement",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "A webhook receiver should return success only after the event is durably stored, because a crash after acknowledging but before saving loses an event the sender will not resend.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/webhooks#6-return-quickly-process-asynchronously",
+      "sourceTitle": "AlgoMaster: Webhooks",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-webhook-version-or-refetch",
+      "cardId": "webhook-delivery",
+      "subject": "Ordering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Out-of-order webhooks are handled either by carrying a resource version and ignoring older ones, or by treating the webhook as a signal and fetching the current state from the source.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/webhooks#8-webhook-ordering",
+      "sourceTitle": "AlgoMaster: Webhooks",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-webhook-per-endpoint-isolation",
+      "cardId": "webhook-delivery",
+      "subject": "Provider isolation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "A webhook sender should isolate each destination with its own retry state, rate limit and timeout, so one broken endpoint does not delay the others and a recovered endpoint receives its backlog at a pace it can handle.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/webhooks#12-handling-slow-or-broken-consumers",
+      "sourceTitle": "AlgoMaster: Webhooks",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "handler": {
+        "idempotent": true
+      }
+    },
+    "sinks": {
+      "partner": {
+        "rateLimitRps": {
+          "input": "rateLimitRps"
+        }
+      }
+    }
+  },
+  "requiredInputs": ["rateLimitRps"],
+  "requiredFactIds": ["ext-retry-backoff-jitter", "ext-retry-idempotency", "sqs-dlq"],
+  "bookRefs": [
+    {
+      "volume": 2,
+      "chapter": 11
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

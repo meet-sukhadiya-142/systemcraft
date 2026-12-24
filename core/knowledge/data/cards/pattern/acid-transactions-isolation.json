@@ -1,0 +1,140 @@
+{
+  "cardId": "acid-transactions-isolation",
+  "kind": "pattern",
+  "title": "ACID transactions and isolation levels",
+  "aliases": [
+    "acid",
+    "transactions",
+    "isolation level",
+    "serializable",
+    "read committed",
+    "dirty read",
+    "two-phase commit",
+    "base consistency"
+  ],
+  "problem": "Money, stock and seats need all-or-nothing updates and protection from concurrent requests, but strong guarantees cost latency and contention, and they stop at the edge of one database. Designs need to know which data needs which guarantee.",
+  "triggers": {
+    "traits": ["strong_consistency", "inventory_contention", "payments"]
+  },
+  "fragmentDsl": "N app    compute.fargate\nN orders rdbms.postgres\nE app->orders sync rw",
+  "engineEffect": "No engine input of its own. Transaction semantics and lock contention are not engine inputs. This card gives the reasons for choosing a transactional store and for keeping its transactions short.",
+  "companions": [
+    "outbox-saga",
+    "conditional-writes",
+    "read-consistency-choice",
+    "idempotency-keys"
+  ],
+  "tradeOffs": [
+    "Stronger isolation prevents more anomalies but makes transactions wait or abort and retry, lowering throughput.",
+    "Two-phase commit gives atomicity across databases but adds latency and blocks on coordinator failure; sagas avoid locks but expose intermediate states."
+  ],
+  "antiPatterns": [
+    "Holding a transaction open across a slow network call, so other transactions queue on the same row.",
+    "Applying strict guarantees to data such as view counters that can tolerate being slightly stale."
+  ],
+  "facts": [
+    {
+      "factId": "am-acid-consistency",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Consistency in ACID",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "In ACID, consistency means a transaction leaves the data within its defined rules (constraints, foreign keys and rules the application keeps). This differs from consistency in the CAP theorem, which means behaving like a single up-to-date copy.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#4-consistency",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-anomalies",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Isolation anomalies",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Without proper isolation concurrent transactions can cause dirty reads (seeing uncommitted changes), non-repeatable reads, phantom rows and lost updates, where two transactions read the same value and one write overwrites the other.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#6-isolation-anomalies",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-levels",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Isolation levels",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Read Committed, the default in PostgreSQL, Oracle and SQL Server, prevents dirty reads only. Repeatable Read, the default in MySQL InnoDB, also prevents non-repeatable reads. Serializable behaves as if transactions ran one after another but makes transactions wait or abort more often.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#7-isolation-levels",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-impl-differs",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Implementations differ",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Databases do not always implement the isolation levels exactly as the SQL standard defines them; PostgreSQL's Repeatable Read also prevents phantom reads, so the behaviour of the chosen database should be checked.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#7-isolation-levels",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-locks-mvcc",
+      "cardId": "acid-transactions-isolation",
+      "subject": "How isolation works",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Databases provide isolation with row locks, where a second writer waits and a deadlock aborts one transaction, and with multiple row versions (MVCC), where readers see a consistent snapshot and do not block writers.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#8-how-databases-provide-isolation",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-wal",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Durability and the log",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "A committed transaction survives a crash because its log records reach durable storage before the commit is confirmed; write-ahead logging gives both durability and atomicity. Relaxing durability speeds commits but can lose transactions that were already reported as successful.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#10-write-ahead-logging",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-multi-db",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Across databases",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Two-phase commit gives atomicity across databases but adds latency and leaves participants waiting if the coordinator fails. A saga uses local transactions with compensating actions, avoiding cross-service locks but not providing isolation, so other requests may see intermediate states.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#12-transactions-across-multiple-databases",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-acid-base",
+      "cardId": "acid-transactions-isolation",
+      "subject": "Where weaker is acceptable",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "BASE-style eventual consistency suits data such as view counts, while payments, balances, inventory and seat bookings need strong guarantees. A practical split keeps critical data in a strongly transactional store and relaxes guarantees only where inconsistency is acceptable.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/acid-transactions#14-when-to-use-acid-transactions",
+      "sourceTitle": "AlgoMaster: ACID Transactions",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["rds-hot-row-lock-waits"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

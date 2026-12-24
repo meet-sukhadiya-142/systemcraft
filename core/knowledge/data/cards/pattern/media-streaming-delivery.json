@@ -1,0 +1,89 @@
+{
+  "cardId": "media-streaming-delivery",
+  "kind": "pattern",
+  "title": "Media streaming: chunked multi-quality audio and video through a CDN",
+  "aliases": [
+    "audio streaming",
+    "video streaming",
+    "adaptive bitrate",
+    "chunked delivery",
+    "signed url",
+    "drm",
+    "music streaming"
+  ],
+  "problem": "Playback should start almost at once, seek smoothly and adapt when the network degrades, while the origin cannot serve every listener directly and content must stay protected.",
+  "triggers": {
+    "traits": ["media_uploads"]
+  },
+  "fragmentDsl": "N client client.mobile\nN api    compute.fargate\nN cdn    cdn.cloudfront\nN origin objectStorage.s3\nE client->api sync r\nE client->cdn sync r\nE cdn->origin sync r(miss)",
+  "engineEffect": "No engine input of its own. Bytes served and the CDN hit ratio drive CDN cost and origin load, which come from the catalog and the user's hit-ratio assumption. Transcoding is an offline job outside the request path.",
+  "companions": [
+    "cdn-cacheable-reads",
+    "direct-upload-presigned-url",
+    "cache-eviction-and-stampede"
+  ],
+  "tradeOffs": [
+    "Many small chunks improve start time, seeking and caching but add requests and metadata; several quality levels multiply storage."
+  ],
+  "antiPatterns": [
+    "Sending the whole file to every listener from the origin.",
+    "Giving out permanent, unsigned content URLs for protected media."
+  ],
+  "facts": [
+    {
+      "factId": "am-media-signed-url",
+      "cardId": "media-streaming-delivery",
+      "subject": "Signed delivery URLs",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "The app server validates the request and returns a signed URL; the client then fetches the audio directly from the CDN, and on a cache miss the CDN fetches it from the origin, so the application servers do not carry the media bytes.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-spotify#41-requirement-1-music-streaming",
+      "sourceTitle": "AlgoMaster: Design Spotify",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-media-quality-levels",
+      "cardId": "media-streaming-delivery",
+      "subject": "Multiple qualities",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "The original high-quality audio is converted into several quality levels, so the client can switch to a lower one mid-song when the network degrades instead of buffering.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-spotify#61-audio-streaming-architecture",
+      "sourceTitle": "AlgoMaster: Design Spotify",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-media-chunks",
+      "cardId": "media-streaming-delivery",
+      "subject": "Chunks",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Each quality level is split into chunks a few seconds long, so the client needs only the first chunk to start, seeking fetches only the needed chunk, quality can change at chunk boundaries, and chunks are cached and evicted independently.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-spotify#61-audio-streaming-architecture",
+      "sourceTitle": "AlgoMaster: Design Spotify",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-media-drm",
+      "cardId": "media-streaming-delivery",
+      "subject": "Encryption",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "Chunks are encrypted for digital rights management and decrypted on playback with a license key tied to the user's subscription, which discourages extracting and redistributing files.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-spotify#61-audio-streaming-architecture",
+      "sourceTitle": "AlgoMaster: Design Spotify",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

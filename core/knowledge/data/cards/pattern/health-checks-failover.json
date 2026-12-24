@@ -1,0 +1,149 @@
+{
+  "cardId": "health-checks-failover",
+  "kind": "pattern",
+  "title": "Health checks and automatic failover",
+  "aliases": [
+    "health checks",
+    "heartbeats",
+    "failure detection",
+    "dns failover",
+    "active-passive failover",
+    "active-active failover",
+    "health endpoint",
+    "remove unhealthy targets"
+  ],
+  "problem": "Redundant instances only help if traffic stops going to the one that failed. Something has to probe each instance or endpoint, decide quickly but not too eagerly that it is unhealthy, route around it and bring it back once it recovers. Without that, a dead instance keeps receiving its share of requests and users see errors despite the spare capacity.",
+  "triggers": {
+    "traits": ["high_availability"]
+  },
+  "fragmentDsl": "N dns  loadBalancer.dns\nN lb   loadBalancer.alb\nN app  compute.fargate\nN db   rdbms.postgres deployment=multiAzInstance\nE dns->lb sync rw\nE lb->app sync rw\nE app->db sync rw",
+  "engineEffect": "No capacity or latency change in normal operation; health checks are what make the engine failure tests meaningful. Losing one instance removes one serving replica from the pool and losing an Availability Zone removes the fullest zone share, and the remaining replicas must carry the load. A declared Multi-AZ standby is promoted on primary failure, while a single-AZ primary loses service. The engine assumes routing around the failure and never assumes a failover time.",
+  "companions": ["multi-az", "static-stability", "stateless-horizontal-scaling"],
+  "tradeOffs": [
+    "Short intervals and low thresholds detect failure faster but can mark a slow, healthy instance as failed and trigger needless failover.",
+    "Deep health checks that test databases and dependencies on every probe catch more problems but add load and can fail every instance at once when a shared dependency blips.",
+    "Failing back too soon after a recovery can flap traffic between locations, so failback needs a settling period."
+  ],
+  "antiPatterns": [
+    "Health checks that only test that the process answers, while the instance cannot reach its database.",
+    "A health check that writes production data or triggers downstream work.",
+    "Designing failover but never rehearsing it."
+  ],
+  "facts": [
+    {
+      "factId": "hc-route-healthy-only",
+      "cardId": "health-checks-failover",
+      "subject": "Healthy targets",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Each Application Load Balancer node sends health checks to its registered targets and routes requests only to targets that are healthy in its enabled Availability Zones.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html",
+      "sourceTitle": "Elastic Load Balancing User Guide: Health checks for Application Load Balancer target groups",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hc-thresholds",
+      "cardId": "health-checks-failover",
+      "subject": "Thresholds",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "A target is taken out of service after UnhealthyThresholdCount consecutive failed checks, 2 by default, and returned after HealthyThresholdCount consecutive successes, 5 by default.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html#health-check-settings",
+      "sourceTitle": "Elastic Load Balancing User Guide: Health checks for Application Load Balancer target groups",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hc-fail-open",
+      "cardId": "health-checks-failover",
+      "subject": "Fail open",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "If every target in a target group fails its health checks at once, the load balancer fails open and sends traffic to all targets regardless of health.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html",
+      "sourceTitle": "Elastic Load Balancing User Guide: Health checks for Application Load Balancer target groups",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "r53-active-passive",
+      "cardId": "health-checks-failover",
+      "subject": "DNS failover",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "With Route 53 active-passive failover, DNS answers include only healthy primary resources, and only when all primaries are unhealthy does Route 53 answer with the healthy secondary resources.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-types.html#dns-failover-types-active-passive",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Active-active and active-passive failover",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "r53-active-active",
+      "cardId": "health-checks-failover",
+      "subject": "DNS failover",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "With Route 53 active-active failover all records of the same name and routing policy are served while healthy, and an unhealthy one is left out of DNS answers.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-types.html#dns-failover-types-active-active",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Active-active and active-passive failover",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "hc-deep-check-cost",
+      "cardId": "health-checks-failover",
+      "subject": "Probe cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Health checks that query databases, caches or external services on every probe consume connections, CPU and memory that would otherwise serve users, which can degrade performance at high probe rates across many instances.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/health-endpoint-monitoring#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Health Endpoint Monitoring pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "fo-aggressive-detection",
+      "cardId": "health-checks-failover",
+      "subject": "Detection tuning",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Failure detection that is too aggressive lets transient blips trigger unnecessary failovers.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel11-bp02.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL11-BP02 Fail over to healthy resources",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-heartbeat-interval-tradeoff",
+      "cardId": "health-checks-failover",
+      "subject": "Heartbeat interval",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Sending heartbeats more often detects failures sooner but costs more network traffic, while sending them less often saves traffic but delays detection.",
+      "sourceUrl": "https://blog.algomaster.io/p/heartbeats-in-distributed-systems#%C2%A7challenges-and-considerations",
+      "sourceTitle": "AlgoMaster Newsletter: Heartbeats in Distributed Systems",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-spof-test-failover",
+      "cardId": "health-checks-failover",
+      "subject": "Testing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "A failover mechanism that has never been exercised may not work when needed, because configurations drift and standbys fall behind, so failover should be tested regularly.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/single-point-of-failure-spof#9-testing-failover",
+      "sourceTitle": "AlgoMaster: Single Point of Failure",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["dns-health-check-filtering", "rds-multi-az-standby"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,167 @@
+{
+  "cardId": "change-data-capture",
+  "kind": "pattern",
+  "title": "Change data capture from the system of record",
+  "aliases": [
+    "cdc",
+    "database change stream",
+    "dynamodb streams",
+    "dual-write problem",
+    "log-based replication",
+    "sync search index",
+    "table triggers",
+    "ongoing replication"
+  ],
+  "problem": "A search index, cache or analytics store must stay in step with the main database. When the application writes to the database and then to each copy as separate calls, any failure or race in between leaves a copy stale with no error, because no single transaction spans all of them.",
+  "triggers": {
+    "traits": ["search", "streaming_ingestion"]
+  },
+  "fragmentDsl": "N app     compute.fargate\nN db      nosql.dynamodb\nN indexer worker.lambda\nN search  search.opensearch\nE app->db sync rw\nE db->indexer async w\nE indexer->search sync w",
+  "engineEffect": "The application writes only to the system of record; every committed write is carried asynchronously on db->indexer, so the copy is updated off the user path and the request latency excludes it. The engine checks the indexer drain against the async target, and the copy store carries the full write rate of the source. A lagging consumer shows as backlog, not as user latency.",
+  "companions": ["search-index", "outbox-saga", "stream-ingestion"],
+  "tradeOffs": [
+    "Downstream copies become eventually consistent with the source: reads from them can briefly show old data.",
+    "The change stream is kept only for a limited time, so a consumer that stays down longer than the retention loses changes and needs a full reload.",
+    "Consumers can see a change more than once after a restart, so applying a change must be idempotent."
+  ],
+  "antiPatterns": [
+    "Updating the database and the search index or cache as two independent writes from the application.",
+    "Polling tables on an updated-at column, which misses deletes and intermediate updates.",
+    "Attaching many independent consumers to one table stream instead of fanning out from a single consumer."
+  ],
+  "facts": [
+    {
+      "factId": "cdc-ddb-item-log",
+      "cardId": "change-data-capture",
+      "subject": "Captured changes",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "DynamoDB Streams records a time-ordered sequence of item-level changes to a table, optionally with the item as it was before and after each change, and makes them available in near-real time.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Change data capture for DynamoDB Streams",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cdc-ddb-per-item-order",
+      "cardId": "change-data-capture",
+      "subject": "Ordering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Each stream record appears once in the stream, and the records for any one item appear in the same order as the changes made to that item.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Change data capture for DynamoDB Streams",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cdc-ddb-24h-retention",
+      "cardId": "change-data-capture",
+      "subject": "Retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Records in a DynamoDB stream have a 24-hour lifetime, and anything older may be trimmed at any moment.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html#Streams.DataRetention",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Change data capture for DynamoDB Streams",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cdc-ddb-lambda-trigger",
+      "cardId": "change-data-capture",
+      "subject": "Triggers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "A Lambda function can be attached to a table stream as a trigger, so code runs automatically for each data modification in the table.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.Lambda.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB Streams and AWS Lambda triggers",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cdc-ddb-two-consumers",
+      "cardId": "change-data-capture",
+      "subject": "Consumer limit",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "Subscribing more than two Lambda functions to the same DynamoDB stream can cause read throttling on that stream.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.Lambda.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB Streams and AWS Lambda triggers",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cdc-dms-log-based",
+      "cardId": "change-data-capture",
+      "subject": "Relational sources",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "AWS DMS performs ongoing replication, or change data capture, by collecting changes from the source database logs through the engine native API.",
+      "sourceUrl": "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Task.CDC.html",
+      "sourceTitle": "AWS DMS User Guide: Creating tasks for ongoing replication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cdc-dms-no-latency-sla",
+      "cardId": "change-data-capture",
+      "subject": "Replication lag",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "AWS DMS change data capture is not real-time replication: its latency has no SLA and can grow to several minutes or more with load and target capacity.",
+      "sourceUrl": "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Task.CDC.html",
+      "sourceTitle": "AWS DMS User Guide: Creating tasks for ongoing replication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdc-query-trigger-limits",
+      "cardId": "change-data-capture",
+      "subject": "Capture methods",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Polling tables for changed rows misses deletes and intermediate updates, and trigger-based capture adds an extra write inside every transaction, which log-based capture avoids by reading the database's own transaction log.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/change-data-capture-cdc#3-query-based-and-trigger-based-cdc",
+      "sourceTitle": "AlgoMaster: Change Data Capture (CDC)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdc-offset-duplicates",
+      "cardId": "change-data-capture",
+      "subject": "Duplicates",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "A CDC connector that crashes after publishing events but before saving its log position republishes them on restart, so consumers should apply changes idempotently, for example by upserting on the primary key.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/change-data-capture-cdc#7-running-cdc-in-production",
+      "sourceTitle": "AlgoMaster: Change Data Capture (CDC)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cdc-log-growth",
+      "cardId": "change-data-capture",
+      "subject": "Log retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "A stalled CDC connector can make the source database keep transaction log files it has not yet read, which can fill the disk, so replication lag and log growth need monitoring.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/change-data-capture-cdc#7-running-cdc-in-production",
+      "sourceTitle": "AlgoMaster: Change Data Capture (CDC)",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "indexer": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

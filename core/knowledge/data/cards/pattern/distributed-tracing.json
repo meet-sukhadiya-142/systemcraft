@@ -1,0 +1,99 @@
+{
+  "cardId": "distributed-tracing",
+  "kind": "pattern",
+  "title": "Distributed tracing across services",
+  "aliases": [
+    "tracing",
+    "request tracing",
+    "trace id",
+    "x-ray",
+    "spans and segments",
+    "service map",
+    "latency breakdown",
+    "observability"
+  ],
+  "problem": "When one user request passes through a gateway, several services, queues and databases, logs on each component show only their own piece. Finding which hop made a request slow or failed means following that request across every component with a shared identifier.",
+  "triggers": {
+    "traits": ["low_latency", "third_party_dependency"]
+  },
+  "fragmentDsl": "N gw   apiGateway.http\nN app  compute.fargate\nN db   nosql.dynamodb\nN pay  external.api\nE gw->app sync rw\nE app->db sync rw\nE app->pay sync w",
+  "engineEffect": "No capacity, latency or cost change in the engine; tracing is an operational practice. The engine already reports the slowest synchronous path and each hop's share of it, which is the design-time counterpart of a trace. OPS-01 and the other operational checklist rules are P1 and return nothing in the core release.",
+  "companions": ["circuit-breaker", "health-checks-failover"],
+  "tradeOffs": [
+    "Tracing every request gives complete data but costs money and overhead, so most systems sample, which can miss rare slow requests.",
+    "Instrumentation must be added to every service and propagated across queues and calls, or traces break into fragments."
+  ],
+  "antiPatterns": [
+    "Trusting trace IDs or sampling decisions sent by external clients.",
+    "Sampling high-value write and payment paths at the same low rate as health checks and polling."
+  ],
+  "facts": [
+    {
+      "factId": "trace-segments-traces",
+      "cardId": "distributed-tracing",
+      "subject": "Model",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "X-Ray receives segments from each service, groups the segments that share a request into a trace and builds a service graph from the traces.",
+      "sourceUrl": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html",
+      "sourceTitle": "AWS X-Ray Developer Guide: AWS X-Ray concepts",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "trace-subsegments-downstream",
+      "cardId": "distributed-tracing",
+      "subject": "Downstream calls",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Subsegments break a segment into finer timing for downstream calls to AWS services, HTTP APIs or SQL databases, and services that send no segments of their own appear as inferred nodes.",
+      "sourceUrl": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html#xray-concepts-subsegments",
+      "sourceTitle": "AWS X-Ray Developer Guide: AWS X-Ray concepts",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "trace-header-propagation",
+      "cardId": "distributed-tracing",
+      "subject": "Propagation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The first X-Ray-integrated service a request reaches adds a tracing header with a root trace ID and sampling decision, which instrumented clients pass to downstream services along with the parent segment ID.",
+      "sourceUrl": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html#xray-concepts-tracingheader",
+      "sourceTitle": "AWS X-Ray Developer Guide: AWS X-Ray concepts",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "trace-header-untrusted",
+      "cardId": "distributed-tracing",
+      "subject": "Security",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A tracing header can come from the client, so an application can strip X-Amzn-Trace-Id from incoming requests to stop users injecting trace IDs or sampling decisions.",
+      "sourceUrl": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html#xray-concepts-tracingheader",
+      "sourceTitle": "AWS X-Ray Developer Guide: AWS X-Ray concepts",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "trace-default-sampling",
+      "cardId": "distributed-tracing",
+      "subject": "Sampling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "By default the X-Ray SDK traces the first request each second and five percent of further requests, and sampling rules can trace state-changing calls fully while sampling high-volume reads at a low rate.",
+      "sourceUrl": "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html#xray-concepts-sampling",
+      "sourceTitle": "AWS X-Ray Developer Guide: AWS X-Ray concepts",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

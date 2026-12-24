@@ -1,0 +1,110 @@
+{
+  "cardId": "service-discovery",
+  "kind": "pattern",
+  "title": "Service discovery for internal service calls",
+  "aliases": [
+    "service discovery",
+    "service registry",
+    "service mesh",
+    "cloud map",
+    "service connect",
+    "internal dns names",
+    "microservices communication"
+  ],
+  "problem": "In a microservice system, instances of each service come and go as they scale, deploy and fail, so their addresses keep changing. Callers need a stable name that resolves only to healthy instances, rather than hard-coded addresses or a load balancer in front of every internal service.",
+  "triggers": {
+    "traits": ["high_availability"]
+  },
+  "fragmentDsl": "N web    compute.fargate\nN orders compute.fargate\nN db     rdbms.postgres\nE web->orders sync rw\nE orders->db sync rw",
+  "engineEffect": "No change in the engine: a compute-to-compute edge is evaluated the same way whether the caller finds the callee through discovery, DNS or a load balancer. Requests split evenly across the callee's replicas, and the callee's capacity and latency are checked as usual. Discovery replaces an internal load balancer node, so leaving it out removes that node's cost from the design.",
+  "companions": ["health-checks-failover", "stateless-horizontal-scaling", "circuit-breaker"],
+  "tradeOffs": [
+    "A registry or mesh removes the need for an internal load balancer per service but becomes a shared dependency that must itself be highly available.",
+    "DNS-based discovery is simple but clients may cache old answers; API-based discovery and sidecar proxies react faster at the cost of extra moving parts."
+  ],
+  "antiPatterns": [
+    "Hard-coding instance addresses in configuration.",
+    "Registering instances without health checks, so callers keep receiving addresses of failed instances."
+  ],
+  "facts": [
+    {
+      "factId": "sd-cloud-map-names",
+      "cardId": "service-discovery",
+      "subject": "Registry",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "AWS Cloud Map maps logical names to the resources an application depends on, lets applications look them up through the API or DNS, and returns only healthy resources.",
+      "sourceUrl": "https://docs.aws.amazon.com/cloud-map/latest/dg/what-is-cloud-map.html",
+      "sourceTitle": "AWS Cloud Map Developer Guide: What is AWS Cloud Map?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "sd-cloud-map-health",
+      "cardId": "service-discovery",
+      "subject": "Health checking",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "A Cloud Map service can specify whether instances are health checked, using Route 53 health checks or a third-party checker.",
+      "sourceUrl": "https://docs.aws.amazon.com/cloud-map/latest/dg/what-is-cloud-map.html",
+      "sourceTitle": "AWS Cloud Map Developer Guide: What is AWS Cloud Map?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "sd-service-connect-mesh",
+      "cardId": "service-discovery",
+      "subject": "Service Connect",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Amazon ECS Service Connect builds both service discovery and a service mesh into ECS service configuration, letting services call each other by short names within a namespace.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Use Service Connect to connect Amazon ECS services",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "sd-proxy-outlier",
+      "cardId": "service-discovery",
+      "subject": "Client-side balancing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The Service Connect proxy in each task uses round-robin load balancing and outlier detection from earlier failures to choose which task of the target service to connect to.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Use Service Connect to connect Amazon ECS services",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sd-client-side",
+      "cardId": "service-discovery",
+      "subject": "Client-side discovery",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "In client-side discovery the caller queries the registry for instances and chooses one itself, which allows custom load balancing but puts discovery logic in every client.",
+      "sourceUrl": "https://blog.algomaster.io/p/service-discovery-in-distributed-systems#%C2%A741-client-side-discovery",
+      "sourceTitle": "AlgoMaster Newsletter: Service Discovery in Distributed Systems",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sd-server-side",
+      "cardId": "service-discovery",
+      "subject": "Server-side discovery",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "In server-side discovery the caller sends requests to a load balancer or gateway that looks up instances in the registry, keeping clients simple.",
+      "sourceUrl": "https://blog.algomaster.io/p/service-discovery-in-distributed-systems#%C2%A742-server-side-discovery",
+      "sourceTitle": "AlgoMaster Newsletter: Service Discovery in Distributed Systems",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

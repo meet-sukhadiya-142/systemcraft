@@ -1,0 +1,126 @@
+{
+  "cardId": "distributed-job-scheduler",
+  "kind": "pattern",
+  "title": "Distributed job scheduler: segments, coordinators, retries",
+  "aliases": [
+    "job scheduler",
+    "distributed cron",
+    "task scheduler",
+    "worker failure",
+    "job retries",
+    "coordinator"
+  ],
+  "problem": "A scheduler that scans one table from one node is a bottleneck and a single point of failure when thousands of jobs fall due in the same minute, and failed workers must not lose or duplicate jobs.",
+  "triggers": {
+    "traits": ["scheduled_jobs"]
+  },
+  "fragmentDsl": "N sched  scheduler.eventbridge\nN queue  queue.sqs dlq=on\nN worker worker.fargate\nN db     rdbms.postgres\nE sched->queue async w\nE queue->worker async w\nE worker->db sync rw",
+  "engineEffect": "No engine input of its own. Scheduled work appears in the workload as a peak or a batch window; the engine checks the queue backlog and worker capacity against it. Coordinator and segment behaviour is a design choice the Advisor explains.",
+  "companions": [
+    "scheduler-worker",
+    "leader-election-locks",
+    "competing-consumers",
+    "dlq-redrive",
+    "health-checks-failover"
+  ],
+  "tradeOffs": [
+    "Splitting jobs into segments lets several scheduler nodes work in parallel without duplicates, but needs a coordinator to assign and rebalance them."
+  ],
+  "antiPatterns": [
+    "One scheduler node with no standby.",
+    "Retrying a failed job immediately instead of after a growing delay."
+  ],
+  "facts": [
+    {
+      "factId": "am-js-scan",
+      "cardId": "distributed-job-scheduler",
+      "subject": "Due-job scan",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A scheduling service can scan the schedules table every minute for jobs due, and partitioning the table on the next run time makes retrieving a minute's jobs efficient.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-js-segments",
+      "cardId": "distributed-job-scheduler",
+      "subject": "Segments",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "A single scheduling node becomes both a bottleneck when many jobs fall due in the same minute and a single point of failure. Giving jobs a segment value and assigning segments to worker nodes lets several nodes schedule in parallel without handling the same job twice.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-js-rebalance",
+      "cardId": "distributed-job-scheduler",
+      "subject": "Rebalancing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "A coordinator assigns segments, tracks worker health with heartbeats and rebalances the assignments when a worker fails, a worker is added or traffic spikes.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-js-retry",
+      "cardId": "distributed-job-scheduler",
+      "subject": "Job retries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A failed job increments a retry count and is retried until a maximum, with a delay that grows on each attempt instead of an immediate retry, so a transient fault is not hammered; after the maximum the job is marked failed.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-js-worker-failure",
+      "cardId": "distributed-job-scheduler",
+      "subject": "Worker failure",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Worker failure is detected by several missed heartbeats in a row and by health checks on CPU, memory, disk and network, and jobs that were assigned but not started are re-queued for another worker.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-js-checkpoint",
+      "cardId": "distributed-job-scheduler",
+      "subject": "In-flight jobs",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Long-running jobs can save checkpoints to persistent storage so another worker restarts from the last checkpoint; a partly executed job without one is marked failed and re-queued, so jobs should tolerate being run again.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-js-coordinator-ha",
+      "cardId": "distributed-job-scheduler",
+      "subject": "Coordinator redundancy",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "The coordinator in the scheduling and execution services is itself a single point of failure, so several coordinator nodes run with leader election: one is active, the others stand by, and a new leader is elected if it fails.",
+      "sourceUrl": "https://blog.algomaster.io/p/design-a-distributed-job-scheduler",
+      "sourceTitle": "AlgoMaster Newsletter: Design a Distributed Job Scheduler",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

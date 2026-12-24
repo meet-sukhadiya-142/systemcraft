@@ -1,0 +1,104 @@
+{
+  "cardId": "rate-limiting-algorithms",
+  "kind": "pattern",
+  "title": "Rate limiting algorithms",
+  "aliases": [
+    "token bucket",
+    "leaky bucket",
+    "fixed window",
+    "sliding window log",
+    "sliding window counter",
+    "throttling algorithm",
+    "request quota"
+  ],
+  "problem": "A limiter must decide, for each request, whether the caller is still within its allowance. The algorithm sets how bursts are treated, how accurate the limit is at window edges and how much memory each caller costs, which matters when the limiter runs at the edge for millions of clients.",
+  "triggers": {
+    "traits": ["flash_sale", "multi_tenant", "noisy_neighbor"]
+  },
+  "fragmentDsl": "N client client.web\nN limit  limiter.rate\nN app    compute.fargate\nE client->limit sync rw\nE limit->app sync rw",
+  "engineEffect": "The engine treats a limiter as admission control: requests above its configured rate are shed before the first compute node, so downstream nodes see only the admitted rate and the shed rate is reported per regime. The choice of algorithm is not an engine input; it decides how bursts within that rate are let through, which the engine's per-regime averages do not resolve.",
+  "companions": ["admission-control", "per-tenant-rate-limits"],
+  "tradeOffs": [
+    "Allowing bursts up to a bucket size absorbs short spikes but lets more through at once; smoothing to a constant rate protects the backend but drops bursts.",
+    "Exact per-request logs give precise limits but cost memory per caller; counters are cheap but approximate."
+  ],
+  "antiPatterns": [
+    "Fixed one-minute windows on an API that must never exceed its rate, since twice the limit can pass around a window boundary.",
+    "Keeping a full timestamp log per client on a high-volume public API."
+  ],
+  "facts": [
+    {
+      "factId": "am-rl-token-bucket",
+      "cardId": "rate-limiting-algorithms",
+      "subject": "Token bucket",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "A token bucket refills at a fixed rate up to a maximum, and each request spends a token, so short bursts up to the bucket size pass while the long-run rate stays capped.",
+      "sourceUrl": "https://blog.algomaster.io/p/rate-limiting-algorithms-explained-with-code#%C2%A71-token-bucket",
+      "sourceTitle": "AlgoMaster Newsletter: Rate Limiting Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-rl-leaky-bucket",
+      "cardId": "rate-limiting-algorithms",
+      "subject": "Leaky bucket",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "A leaky bucket processes queued requests at a constant rate and drops new ones when it is full, giving a smooth output rate but handling bursts poorly.",
+      "sourceUrl": "https://blog.algomaster.io/p/rate-limiting-algorithms-explained-with-code#%C2%A72-leaky-bucket",
+      "sourceTitle": "AlgoMaster Newsletter: Rate Limiting Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-rl-fixed-window-edge",
+      "cardId": "rate-limiting-algorithms",
+      "subject": "Fixed window",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "A fixed window counter resets at each window boundary, so up to twice the limit can pass in a short span straddling two windows.",
+      "sourceUrl": "https://blog.algomaster.io/p/rate-limiting-algorithms-explained-with-code#%C2%A73-fixed-window-counter",
+      "sourceTitle": "AlgoMaster Newsletter: Rate Limiting Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-rl-sliding-log",
+      "cardId": "rate-limiting-algorithms",
+      "subject": "Sliding window log",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "A sliding window log keeps a timestamp per request and is precise at every instant, but its memory grows with request volume.",
+      "sourceUrl": "https://blog.algomaster.io/p/rate-limiting-algorithms-explained-with-code#%C2%A74-sliding-window-log",
+      "sourceTitle": "AlgoMaster Newsletter: Rate Limiting Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-rl-sliding-counter",
+      "cardId": "rate-limiting-algorithms",
+      "subject": "Sliding window counter",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "A sliding window counter weights the previous window's count by how much of it still overlaps the sliding window and adds the current count, approximating a sliding log with only two counters.",
+      "sourceUrl": "https://blog.algomaster.io/p/rate-limiting-algorithms-explained-with-code#%C2%A75-sliding-window-counter",
+      "sourceTitle": "AlgoMaster Newsletter: Rate Limiting Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["apigw-throttling", "apigw-usage-plans"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 4
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

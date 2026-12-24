@@ -1,0 +1,152 @@
+{
+  "cardId": "competing-consumers",
+  "kind": "pattern",
+  "title": "Competing consumers on a shared queue",
+  "aliases": [
+    "worker pool",
+    "queue workers",
+    "consumer scaling",
+    "parallel consumers",
+    "background workers",
+    "scale workers on queue depth",
+    "job workers"
+  ],
+  "problem": "A single consumer cannot keep up when the amount of queued work swings widely over the day, and one long task holds up everything behind it. Work needs to be spread across a pool of interchangeable workers that can grow and shrink with the backlog, without the producers knowing which worker does what.",
+  "triggers": {
+    "traits": ["bursty_traffic", "write_heavy", "batch_ingestion"]
+  },
+  "fragmentDsl": "N api    compute.fargate\nN jobq   queue.sqs dlq=on\nN worker worker.fargate\nN db     rdbms.postgres\nE api->jobq async w\nE jobq->worker async w\nE worker->db sync w",
+  "engineEffect": "The consumers are replicas of one worker node, so the queue drains at replicas × per-worker processing rate, with each message going to exactly one replica. The engine compares that drain rate with the arrival rate in each regime to give the backlog and its drain time, and the database behind the workers still carries every write, so adding replicas only helps until the store becomes the binding node. Worker replicas are priced per instance.",
+  "companions": ["queue-load-levelling", "dlq-redrive", "idempotency-keys"],
+  "tradeOffs": [
+    "More consumers drain the backlog faster, but their combined rate can overload a shared database or third-party API, so the pool size needs a ceiling set by the slowest downstream dependency.",
+    "Messages are processed in parallel and out of order, which rules this pattern out for work that must run strictly in sequence unless messages are grouped so one consumer handles each group."
+  ],
+  "antiPatterns": [
+    "Scaling workers on queue depth alone, with no cap tied to what the downstream store or API can take.",
+    "Consumers that are not idempotent, so a redelivered message after a crash or timeout repeats its side effect.",
+    "A visibility timeout shorter than the normal processing time, so a second worker picks up a message the first is still working on."
+  ],
+  "facts": [
+    {
+      "factId": "cc-one-consumer-per-message",
+      "cardId": "competing-consumers",
+      "subject": "Delivery model",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "In the competing consumers pattern several consumer instances read from one queue and each message is processed by only one of them, unlike publish-subscribe where every consumer gets every message.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers#solution",
+      "sourceTitle": "Azure Architecture Center: Competing Consumers pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cc-autoscale-with-volume",
+      "cardId": "competing-consumers",
+      "subject": "Scaling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Because consumers are interchangeable, autoscaling can add or remove consumer instances as the volume of queued messages rises and falls.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers#solution",
+      "sourceTitle": "Azure Architecture Center: Competing Consumers pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cc-failed-consumer-no-block",
+      "cardId": "competing-consumers",
+      "subject": "Fault tolerance",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A failed consumer instance does not block producers, because messages are not addressed to a particular instance and any healthy consumer can take the next one.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers#solution",
+      "sourceTitle": "Azure Architecture Center: Competing Consumers pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cc-order-not-guaranteed",
+      "cardId": "competing-consumers",
+      "subject": "Ordering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Consumers may receive messages in a different order from the one they were created in, so processing should be idempotent and free of ordering assumptions.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Competing Consumers pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cc-poison-messages",
+      "cardId": "competing-consumers",
+      "subject": "Poison messages",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "A malformed message must not return to the queue forever; after a set number of delivery attempts it should be moved aside, for example to a dead-letter queue, for analysis.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Competing Consumers pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cc-not-for-sequenced-tasks",
+      "cardId": "competing-consumers",
+      "subject": "Applicability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "The pattern is a poor fit when tasks depend heavily on each other, must run in a fixed sequence, or the caller has to wait for each task to finish.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers#when-to-use-this-pattern",
+      "sourceTitle": "Azure Architecture Center: Competing Consumers pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-mq-oldest-message-age",
+      "cardId": "competing-consumers",
+      "subject": "Backlog signal",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "The age of the oldest waiting message is often a better health signal than queue depth, since a short queue can still hide a message that has waited an hour.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/message-queues#4-absorbing-traffic-spikes",
+      "sourceTitle": "AlgoMaster: Message Queues",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-mq-prefetch",
+      "cardId": "competing-consumers",
+      "subject": "Prefetch",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Letting each consumer fetch many messages at once saves round trips but can leave some workers idle while one holds a large batch, so long tasks favour a small prefetch.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/message-queues#3-scaling-with-competing-consumers",
+      "sourceTitle": "AlgoMaster: Message Queues",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "worker": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [
+    "worker-fargate-backlog-scaling",
+    "worker-visibility-timeout",
+    "worker-limit-downstream",
+    "sqs-backlog-per-worker"
+  ],
+  "bookRefs": [
+    {
+      "volume": 2,
+      "chapter": 4
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

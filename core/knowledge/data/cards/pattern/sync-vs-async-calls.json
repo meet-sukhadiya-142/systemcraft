@@ -1,0 +1,139 @@
+{
+  "cardId": "sync-vs-async-calls",
+  "kind": "pattern",
+  "title": "Synchronous or asynchronous calls between services",
+  "aliases": [
+    "synchronous communication",
+    "asynchronous communication",
+    "blocking call",
+    "non-blocking",
+    "sync vs async",
+    "decoupling"
+  ],
+  "problem": "Every call between services is either awaited or handed off. Awaiting gives immediate answers but ties the caller to the slowest dependency; handing off buffers load and failures but adds delay, ordering and duplicate-handling problems.",
+  "triggers": {
+    "traits": ["requires_sync_confirmation", "bursty_traffic"]
+  },
+  "fragmentDsl": "N api    compute.fargate\nN queue  queue.sqs dlq=on\nN worker worker.fargate\nE api->queue async w\nE queue->worker async w",
+  "engineEffect": "No engine input of its own. The engine models the choice through edge mode: a synchronous edge sits on the user path, while an async edge through a queue does not but carries a backlog. This card supplies the reasons and the hybrid examples.",
+  "companions": [
+    "queue-load-levelling",
+    "async-request-reply",
+    "idempotency-keys",
+    "distributed-tracing",
+    "circuit-breaker"
+  ],
+  "tradeOffs": [
+    "Synchronous calls are simple, give immediate feedback and keep data easy to reason about, but couple the caller to the callee and block while waiting.",
+    "Asynchronous calls scale and survive downstream outages, but need retries, ordering, duplicate handling and tracing."
+  ],
+  "antiPatterns": [
+    "Making a user wait on work, such as report generation or logging, that does not affect the answer.",
+    "Using a queue for a result the user must see immediately, such as whether a password or payment was accepted."
+  ],
+  "facts": [
+    {
+      "factId": "am-sa-sync-slowest",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Synchronous performance",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "In synchronous communication the sender blocks until the reply arrives, so performance is tied to the slowest link: a 500 ms downstream response means a 500 ms wait for the client.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-sync-fit",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Where synchronous fits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "Synchronous calls suit work that must be answered immediately and is lightweight, such as validating a login, a simple query or fetching cached data, and they keep error detection and data ordering simple.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-sync-coupling",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Coupling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Tightly coupled synchronous systems feel a downstream failure or slowdown immediately, and retries must be managed carefully to avoid cascading failures.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-async-buffer",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Asynchronous buffering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "Queues and event buses let the sender move on and buffer requests while consumers process at their own pace, so spikes do not overwhelm one component and consumers can be added to scale out.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-async-resilience",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Asynchronous resilience",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Messages in a queue persist while a consumer is down and can be processed later, so asynchronous designs tolerate temporary failures better.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-async-cost",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Asynchronous complexity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Asynchronous designs add queues, retries, ordering and error handling, delay feedback, and are harder to debug because several services handle a message at different times, which makes distributed tracing important.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-async-payments",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Duplicates and ordering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "In an asynchronous payment flow, duplicate messages, idempotent handling and the correct order of transactions add significant complexity.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-sa-hybrid",
+      "cardId": "sync-vs-async-calls",
+      "subject": "Mixing both",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "Real systems mix them: confirm a checkout or an order with the restaurant synchronously, but process inventory updates, delivery tracking, log shipping and media processing asynchronously, notifying the user by email when a long task such as a report is done.",
+      "sourceUrl": "https://blog.algomaster.io/p/aec1cebf-6060-45a7-8e00-47364ca70761",
+      "sourceTitle": "AlgoMaster Newsletter: Synchronous vs Asynchronous Communication",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

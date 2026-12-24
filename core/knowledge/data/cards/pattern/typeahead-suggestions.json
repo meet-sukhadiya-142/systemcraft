@@ -1,0 +1,122 @@
+{
+  "cardId": "typeahead-suggestions",
+  "kind": "pattern",
+  "title": "Search autocomplete: precomputed prefix suggestions",
+  "aliases": [
+    "autocomplete",
+    "typeahead",
+    "search suggestions",
+    "trie",
+    "prefix search",
+    "top-k suggestions",
+    "query suggestions"
+  ],
+  "problem": "Every keystroke needs the best few suggestions for a prefix within about 100 ms. Sorting millions of matching queries per request cannot meet that, but the best suggestions change slowly and can be precomputed.",
+  "triggers": {
+    "traits": ["search", "low_latency"]
+  },
+  "fragmentDsl": "N client client.web\nN sugg   compute.fargate\nN store  objectStorage.s3\nE client->sugg sync r\nE sugg->store async r",
+  "engineEffect": "No engine input of its own. Suggestion servers answer from memory, so their cost and capacity come from the compute catalog. The hourly build is a batch job on the event log; the user states the staleness they accept as a requirement.",
+  "companions": ["search-index", "batch-ingestion", "cache-aside", "data-sharding"],
+  "tradeOffs": [
+    "Precomputing the top suggestions per prefix makes lookups depend only on prefix length, but uses more memory and makes updates rebuild-based.",
+    "A short score half-life shows trends quickly but makes suggestions less stable; a long one does the opposite."
+  ],
+  "antiPatterns": [
+    "Running an indexed prefix query and sorting all matches on every keystroke.",
+    "Ranking by all-time search counts, which keeps old popular queries on top."
+  ],
+  "facts": [
+    {
+      "factId": "am-ac-precompute",
+      "cardId": "typeahead-suggestions",
+      "subject": "Precomputed top lists",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A database index sorted alphabetically still has to find and sort every query matching a short prefix such as \"s\". Because the top suggestions change slowly and may be hours old, each prefix can store its top few suggestions in advance and lookups just read them.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#51-finding-the-top-five-suggestions-quickly",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ac-trie",
+      "cardId": "typeahead-suggestions",
+      "subject": "Trie lookup",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "In a trie each node is a character and a path from the root is a prefix, so finding a prefix takes steps equal to its length however many queries are stored. Storing the top five at every node, built bottom-up, avoids walking the whole subtree.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#51-finding-the-top-five-suggestions-quickly",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ac-ids",
+      "cardId": "typeahead-suggestions",
+      "subject": "Memory",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "To save memory, each query gets an ID and its text is stored once in a lookup table; the nodes' top lists hold IDs rather than copies of the strings.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#51-finding-the-top-five-suggestions-quickly",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ac-pipeline",
+      "cardId": "typeahead-suggestions",
+      "subject": "Hourly rebuild",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "Search events go to a stream, are written in batches to object storage by hour, and each hour a batch job counts queries, updates scores, filters unwanted ones and builds a new trie; suggestion servers load it in the background.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#52-keeping-suggestions-fresh",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ac-swap",
+      "cardId": "typeahead-suggestions",
+      "subject": "Atomic swap and rollback",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "While a new version loads, the server keeps serving the old trie, then switches with one pointer update so no request sees a half-updated version, and keeping a few earlier versions in object storage allows a quick rollback.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#52-keeping-suggestions-fresh",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ac-decay",
+      "cardId": "typeahead-suggestions",
+      "subject": "Time decay",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "All-time counts favour old queries, and a fixed window makes scores drop suddenly. Multiplying each score by a factor slightly below 1 every hour before adding the latest hour needs only one running score per query and lets recent popularity outrank old volume.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#52-keeping-suggestions-fresh",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-ac-filter",
+      "cardId": "typeahead-suggestions",
+      "subject": "Privacy and filtering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "Requiring a minimum number of distinct users per query keeps the trie small, removes one-off queries that may contain personal data and discourages abuse; offensive suggestions are also filtered before the trie is built.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-search-autocomplete-system#52-keeping-suggestions-fresh",
+      "sourceTitle": "AlgoMaster: Design a Search Autocomplete System",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

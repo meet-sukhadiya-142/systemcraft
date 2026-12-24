@@ -1,0 +1,149 @@
+{
+  "cardId": "microservice-boundaries-and-data",
+  "kind": "pattern",
+  "title": "Microservice boundaries, data ownership and supporting components",
+  "aliases": [
+    "microservices",
+    "bounded context",
+    "service data ownership",
+    "database per service",
+    "service boundaries",
+    "east-west traffic",
+    "monolith vs microservices"
+  ],
+  "problem": "Splitting by technical layer or sharing one database between services removes most benefits of microservices. Services need business-capability boundaries, their own data and the supporting platform (gateway, messaging, observability, orchestration) to be independently deployable and operable.",
+  "triggers": {},
+  "fragmentDsl": "N gw   apiGateway.http\nN svcA compute.fargate\nN svcB compute.fargate\nN dbA  rdbms.postgres\nN dbB  nosql.dynamodb\nE gw->svcA sync rw\nE gw->svcB sync rw\nE svcA->dbA sync rw\nE svcB->dbB sync rw",
+  "engineEffect": "No engine input of its own. Every service and every service-owned database is a separate node and every inter-service call an edge, so the engine sees extra hops, per-service capacity and per-database cost. Boundaries themselves are not engine inputs.",
+  "companions": [
+    "api-gateway-edge-concerns",
+    "service-discovery",
+    "distributed-tracing",
+    "outbox-saga"
+  ],
+  "tradeOffs": [
+    "Independent deployment and small teams speed releases and let each service pick the right store, at the price of network calls, distributed data consistency and a heavier platform to operate.",
+    "A monolith is simple to build and deploy but slows development and scaling as it grows; microservices scale and ship independently but add service management, data consistency and communication overhead."
+  ],
+  "antiPatterns": [
+    "Splitting one business capability across several services that must always change together.",
+    "Several services reading and writing the same tables."
+  ],
+  "facts": [
+    {
+      "factId": "msb-capability",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Service boundary",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Each microservice should be a small, autonomous service implementing a single business capability within a bounded context, an explicit boundary inside which one domain model applies, and small enough for one team to build, test and deploy.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices",
+      "sourceTitle": "Azure Architecture Center: Microservices architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "msb-own-data",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Own data",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Each service owns and persists its own data and schema rather than sharing a central data layer. This reduces cross-service dependencies, lets services evolve independently and allows each to choose the database type that suits it.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices",
+      "sourceTitle": "Azure Architecture Center: Microservices architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "msb-independent-deploy",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Independent deployment",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "changeRisk",
+      "statement": "Services deploy independently, so a bug fix or feature ships without rebuilding or redeploying the whole application, and an update can be rolled back on its own.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices",
+      "sourceTitle": "Azure Architecture Center: Microservices architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "msb-messaging",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Asynchronous messaging",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Messaging platforms such as Kafka and Service Bus enable asynchronous communication between services, promoting loose coupling and scalability and forming the foundation for event-driven designs.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices",
+      "sourceTitle": "Azure Architecture Center: Microservices architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "msb-observability",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Observability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Running many services needs centralised logging, real-time monitoring and distributed tracing, which follows a request across service boundaries to find bottlenecks.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices",
+      "sourceTitle": "Azure Architecture Center: Microservices architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "msb-orchestration",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Orchestration",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "A management or orchestration layer, typically a container orchestrator such as Kubernetes, schedules and deploys services across nodes, detects and recovers from failures and scales on demand.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices",
+      "sourceTitle": "Azure Architecture Center: Microservices architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-mono-simple",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Monolith",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "A monolith bundles all parts of an application into one unit, which gives simplicity and easy deployment for smaller applications and teams but can slow development and complicate scaling as the application grows.",
+      "sourceUrl": "https://blog.algomaster.io/p/system-design-top-15-trade-offs",
+      "sourceTitle": "AlgoMaster Newsletter: System Design Top 15 Trade-Offs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-micro-cost",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Microservices",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Microservices are independently deployable services that improve scalability and development velocity, but add complexity in service management and data consistency and increase communication overhead.",
+      "sourceUrl": "https://blog.algomaster.io/p/system-design-top-15-trade-offs",
+      "sourceTitle": "AlgoMaster Newsletter: System Design Top 15 Trade-Offs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-micro-evolve",
+      "cardId": "microservice-boundaries-and-data",
+      "subject": "Evolving",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "A small application can start as a monolith and later split into independently scalable services as it grows.",
+      "sourceUrl": "https://blog.algomaster.io/p/system-design-top-15-trade-offs",
+      "sourceTitle": "AlgoMaster Newsletter: System Design Top 15 Trade-Offs",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,97 @@
+{
+  "cardId": "bloom-filter-lookups",
+  "kind": "pattern",
+  "title": "Bloom filters to skip lookups for absent keys",
+  "aliases": [
+    "bloom filter",
+    "probabilistic membership",
+    "negative lookup cache",
+    "definitely not present",
+    "username availability",
+    "one-hit wonders"
+  ],
+  "problem": "Many lookups are for things that do not exist: a username that is free, a URL never crawled, a key absent from most storage files. Each one still costs a database or disk read. A compact in-memory filter can answer \"definitely not present\" for most of them, so only possible hits go to the store.",
+  "triggers": {
+    "traits": ["read_heavy", "low_latency"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN cache cache.redis\nN db    nosql.dynamodb\nE app->cache sync r\nE cache->db sync r(miss)\nE app->db sync w",
+  "engineEffect": "The engine has no Bloom filter component. Its effect enters through the read hit ratio of the node that holds the filter: lookups the filter rejects never reach the store, which lowers the store's read load just as cache hits do. Writes still go to the store and must also update the filter.",
+  "companions": ["cache-aside", "cache-eviction-and-stampede"],
+  "tradeOffs": [
+    "A filter saves store reads for absent keys in very little memory, but it sometimes says an item may exist when it does not, so a real check is still needed.",
+    "Standard filters cannot remove items and lose accuracy as they fill, so deletions and growth need counting filters or rebuilds."
+  ],
+  "antiPatterns": [
+    "Granting access or confirming existence on a filter's \"maybe\" without an exact check.",
+    "Using a filter when the whole set already fits comfortably in memory or most lookups are hits."
+  ],
+  "facts": [
+    {
+      "factId": "am-bloom-no-false-negatives",
+      "cardId": "bloom-filter-lookups",
+      "subject": "Guarantee",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A Bloom filter never reports an added item as absent, so a \"definitely not\" answer can skip the slower lookup safely, while a \"maybe\" still needs an exact check.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/bloom-filters#5-no-false-negatives",
+      "sourceTitle": "AlgoMaster: Bloom Filters",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bloom-storage-engines",
+      "cardId": "bloom-filter-lookups",
+      "subject": "Storage engines",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Storage engines that keep data in many files can hold a Bloom filter per file in memory and skip reading files that definitely lack the key.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/bloom-filters#13-bloom-filters-in-databases",
+      "sourceTitle": "AlgoMaster: Bloom Filters",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bloom-one-hit-wonders",
+      "cardId": "bloom-filter-lookups",
+      "subject": "Caching",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A cache can use a Bloom filter to admit an object only on its second request, keeping items requested once from pushing out popular ones.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/bloom-filters#14-bloom-filters-in-caching",
+      "sourceTitle": "AlgoMaster: Bloom Filters",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bloom-no-delete",
+      "cardId": "bloom-filter-lookups",
+      "subject": "Deletion",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A standard Bloom filter cannot remove an item, because clearing its bits could also clear bits shared with other items.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/bloom-filters#10-deleting-items",
+      "sourceTitle": "AlgoMaster: Bloom Filters",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bloom-when-not",
+      "cardId": "bloom-filter-lookups",
+      "subject": "Applicability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Bloom filters are a poor fit when a definite yes is required, when items must be listed or retrieved, or when deletions are frequent.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/bloom-filters#16-when-not-to-use-a-bloom-filter",
+      "sourceTitle": "AlgoMaster: Bloom Filters",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

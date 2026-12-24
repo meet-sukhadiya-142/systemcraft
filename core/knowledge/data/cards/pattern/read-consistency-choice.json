@@ -1,0 +1,152 @@
+{
+  "cardId": "read-consistency-choice",
+  "kind": "pattern",
+  "title": "Choosing strong or eventual consistency per read",
+  "aliases": [
+    "cap theorem",
+    "strong consistency",
+    "eventual consistency",
+    "read-after-write",
+    "stale reads",
+    "consistency trade-off",
+    "read your writes"
+  ],
+  "problem": "Replicated data cannot always be both current everywhere and instantly available. Some reads, such as a balance at checkout or stock before a reservation, must see the latest write; others, such as a product page or a feed, can tolerate slightly old data. Choosing per read path, instead of one setting for everything, keeps correctness where it matters and cost and latency low elsewhere.",
+  "triggers": {
+    "traits": ["strong_consistency", "read_heavy"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN cache cache.redis\nN table nosql.dynamodb readConsistency=strong\nE app->cache sync r\nE cache->table sync r(miss)\nE app->table sync w",
+  "engineEffect": "On DynamoDB the engine prices each strongly consistent read at a full read unit for every 4 KB block and each eventually consistent read at half that, so readConsistency=strong doubles the read units for the same traffic. Paths through caches, replicas and global secondary indexes stay eventually consistent; TR-16 forbids read replicas where strong_consistency is a confirmed trait.",
+  "companions": ["read-replicas", "conditional-writes", "cache-aside"],
+  "tradeOffs": [
+    "Strongly consistent reads return the latest committed data but cost more and are not available from global secondary indexes, streams, caches or replicas.",
+    "Eventually consistent reads are cheaper and scale further but may briefly miss a write that just completed, so a user may not see their own change at once."
+  ],
+  "antiPatterns": [
+    "Serving a value that decides money or stock, such as a final price or remaining seats, from a cache or replica.",
+    "Making every read strongly consistent when only a few paths need it."
+  ],
+  "facts": [
+    {
+      "factId": "rc-ddb-default-eventual",
+      "cardId": "read-consistency-choice",
+      "subject": "Default",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "DynamoDB reads are eventually consistent by default and may not reflect a write that has just completed, but a repeated read shortly afterwards should return the newer item.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html#HowItWorks.ReadConsistency.Eventual",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB read consistency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "rc-ddb-read-committed",
+      "cardId": "read-consistency-choice",
+      "subject": "Isolation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A DynamoDB write that returns HTTP 200 is durably persisted, and reads use read-committed isolation, so they never show the result of a write that did not succeed.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB read consistency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "rc-ddb-strong-opt-in",
+      "cardId": "read-consistency-choice",
+      "subject": "Strong reads",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Setting ConsistentRead to true on GetItem, Query or Scan returns data reflecting all prior successful writes, and this option exists only for tables and local secondary indexes.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html#HowItWorks.ReadConsistency.Strongly",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB read consistency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "rc-ddb-eventual-half-cost",
+      "cardId": "read-consistency-choice",
+      "subject": "Cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Eventually consistent reads cost half as much as strongly consistent reads in DynamoDB.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html#HowItWorks.ReadConsistency.Eventual",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: DynamoDB read consistency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "rc-shards-eventual",
+      "cardId": "read-consistency-choice",
+      "subject": "Distributed data",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Systems that spread data across partitions generally avoid distributed transactions and let each partition update independently, accepting temporary inconsistency that the application must handle.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Sharding pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cap-partition-choice",
+      "cardId": "read-consistency-choice",
+      "subject": "CAP",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "During a network partition a replica that cannot reach the others must either answer from its possibly stale copy, staying available, or refuse or wait, staying consistent.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/cap-theorem#2-the-two-choices",
+      "sourceTitle": "AlgoMaster: CAP Theorem",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pacelc",
+      "cardId": "read-consistency-choice",
+      "subject": "PACELC",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Even without a partition there is a trade-off between latency and consistency, because reading a nearby replica is faster but may be behind, while coordinating with a leader is slower but current.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/cap-theorem#10-pacelc-the-trade-off-when-the-network-is-healthy",
+      "sourceTitle": "AlgoMaster: CAP Theorem",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-read-after-write",
+      "cardId": "read-consistency-choice",
+      "subject": "Read-after-write",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Replication lag can make a user's own update seem lost, which is commonly fixed by sending that user's reads to the primary for a short time after they write.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-replication#8-read-after-write-consistency",
+      "sourceTitle": "AlgoMaster: Database Replication",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-read-your-writes",
+      "cardId": "read-consistency-choice",
+      "subject": "Client-centric models",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Read-your-writes consistency guarantees only that a client sees its own writes, while other clients may still see older data.",
+      "sourceUrl": "https://blog.algomaster.io/p/strong-vs-eventual-consistency#%C2%A7variations-and-client-centric-models",
+      "sourceTitle": "AlgoMaster Newsletter: Strong vs Eventual Consistency",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [
+    "ddb-eventual-default",
+    "ddb-strong-read-cost",
+    "ddb-gsi-eventual",
+    "cache-replica-reads-eventual",
+    "s3-strong-consistency"
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

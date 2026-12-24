@@ -1,0 +1,134 @@
+{
+  "cardId": "load-balancing-algorithms",
+  "kind": "pattern",
+  "title": "Load balancing algorithms",
+  "aliases": [
+    "round robin",
+    "least connections",
+    "least outstanding requests",
+    "weighted routing",
+    "load balancing algorithm",
+    "request distribution",
+    "ip hash"
+  ],
+  "problem": "A load balancer must decide which healthy instance gets each request. Spreading requests in turn works when requests and instances are alike, but when some requests are much heavier or some instances slower, turn-based spreading piles work onto the busy ones while others sit idle.",
+  "triggers": {
+    "traits": ["low_latency", "bursty_traffic"]
+  },
+  "fragmentDsl": "N lb  loadBalancer.alb\nN app compute.fargate\nE lb->app sync rw",
+  "engineEffect": "The engine splits traffic evenly across the replicas of the target node and assumes they are identical, which matches round robin or least outstanding requests on a uniform fleet. Uneven request sizes or mixed instance types are not modelled, so a fleet that relies on least outstanding requests to absorb skew needs headroom beyond the engine's even-split utilisation.",
+  "companions": ["health-checks-failover", "stateless-horizontal-scaling"],
+  "tradeOffs": [
+    "Round robin is simple and even when work is uniform; least outstanding requests adapts to slow targets but can overload a newly added one that starts with zero requests.",
+    "Sticky sessions override the algorithm after the first request, which can undo its balancing."
+  ],
+  "antiPatterns": [
+    "Using round robin for a mix of very cheap and very expensive requests on the same target group.",
+    "Expecting the algorithm to compensate for a fleet that is too small."
+  ],
+  "facts": [
+    {
+      "factId": "lb-alg-default-rr",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Default",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "An Application Load Balancer target group uses the round robin routing algorithm by default, and least outstanding requests and weighted random are also available, one active per target group.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm",
+      "sourceTitle": "Elastic Load Balancing User Guide: Edit target group attributes (routing algorithm)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "lb-alg-rr-when",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Round robin",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Round robin sends requests in turn across healthy targets and suits requests of similar complexity sent to targets of similar capability.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm",
+      "sourceTitle": "Elastic Load Balancing User Guide: Edit target group attributes (routing algorithm)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "lb-alg-lor-when",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Least outstanding requests",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Least outstanding requests sends each request to the target with the fewest in-progress requests, which suits requests of varying complexity or targets of varying capability.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm",
+      "sourceTitle": "Elastic Load Balancing User Guide: Edit target group attributes (routing algorithm)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "lb-alg-sticky-bypass",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Sticky sessions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "With sticky sessions the routing algorithm picks only the first target, and later requests from that client go to the same target regardless of the algorithm.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm",
+      "sourceTitle": "Elastic Load Balancing User Guide: Edit target group attributes (routing algorithm)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "lb-alg-no-slow-start",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Slow start",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Neither least outstanding requests nor weighted random can be combined with slow start mode.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-routing-algorithm",
+      "sourceTitle": "Elastic Load Balancing User Guide: Edit target group attributes (routing algorithm)",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-weighted-rr",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Weighted round robin",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Weighted round robin gives servers with more capacity a proportionally larger share of requests.",
+      "sourceUrl": "https://blog.algomaster.io/p/load-balancing-algorithms-explained-with-code#%C2%A7algorithm-2-weighted-round-robin",
+      "sourceTitle": "AlgoMaster Newsletter: Load Balancing Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-least-response",
+      "cardId": "load-balancing-algorithms",
+      "subject": "Least response time",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Least response time sends each request to the server currently responding fastest, which needs accurate, continuous latency measurement.",
+      "sourceUrl": "https://blog.algomaster.io/p/load-balancing-algorithms-explained-with-code#%C2%A7algorithm-4-least-response-time",
+      "sourceTitle": "AlgoMaster Newsletter: Load Balancing Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-ip-hash",
+      "cardId": "load-balancing-algorithms",
+      "subject": "IP hash",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "IP hash routes each client to a server chosen from a hash of its address, giving session persistence but uneven load when some addresses send far more traffic.",
+      "sourceUrl": "https://blog.algomaster.io/p/load-balancing-algorithms-explained-with-code#%C2%A7algorithm-5-ip-hash",
+      "sourceTitle": "AlgoMaster Newsletter: Load Balancing Algorithms Explained",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["lb-auto-scaling"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}
