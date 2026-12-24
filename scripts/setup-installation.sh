@@ -13,6 +13,10 @@ set -euo pipefail
 # Releases and the toolchain must stay readable by the service user even when the login umask is 027 or
 # 077; secrets, backups and dumps get 600/700 explicitly.
 umask 022
+# Ubuntu always has C.UTF-8; a login locale such as en_US.UTF-8 may not be generated, and PostgreSQL's
+# cluster tools (Perl) refuse to run with an invalid locale. sudo passes LC_ALL on.
+export LC_ALL=C.UTF-8 LANG=C.UTF-8
+unset LANGUAGE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UI_TOTAL=9
@@ -93,7 +97,7 @@ install_postgres() {
       die "Could not install postgresql-$PG_MAJOR."
   fi
   if ! pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v && $2 == "main"' | grep -q .; then
-    sudo pg_createcluster "$PG_MAJOR" main >/dev/null || die "Could not create the PostgreSQL $PG_MAJOR cluster."
+    sudo LC_ALL=C.UTF-8 pg_createcluster --locale C.UTF-8 "$PG_MAJOR" main >/dev/null || die "Could not create the PostgreSQL $PG_MAJOR cluster."
   fi
   PG_PORT="$(pg_lsclusters -h | awk -v v="$PG_MAJOR" '$1 == v && $2 == "main" {print $3}')"
   sudo systemctl enable --now "postgresql@$PG_MAJOR-main" >/dev/null 2>&1
