@@ -1,9 +1,12 @@
 import {
   AppError,
+  compareScenarioRequestSchema,
   idSchema,
+  scalingScenarioRequestSchema,
   type ScenarioRequest,
   scenarioSetSchema,
   surgeScenarioRequestSchema,
+  swapScenarioRequestSchema,
 } from '@systemcraft/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -32,6 +35,37 @@ export const scenarioRoutes: FastifyPluginAsyncZod<{
       const { projectId, basis, ...spec } = request.body;
       const set = await run(ctxOf(request), projectId, { kind: 'surge', basis, spec });
       return reply.code(201).send(set);
+    },
+  );
+
+  app.post(
+    '/api/scenarios/scaling',
+    { schema: { tags, body: scalingScenarioRequestSchema, response: { 201: scenarioSetSchema } } },
+    async (request, reply) => {
+      const { projectId, ...rest } = request.body;
+      return reply
+        .code(201)
+        .send(await run(ctxOf(request), projectId, { kind: 'scaling', ...rest }));
+    },
+  );
+
+  app.post(
+    '/api/scenarios/swap',
+    { schema: { tags, body: swapScenarioRequestSchema, response: { 201: scenarioSetSchema } } },
+    async (request, reply) => {
+      const { projectId, ...rest } = request.body;
+      return reply.code(201).send(await run(ctxOf(request), projectId, { kind: 'swap', ...rest }));
+    },
+  );
+
+  app.post(
+    '/api/scenarios/compare',
+    { schema: { tags, body: compareScenarioRequestSchema, response: { 201: scenarioSetSchema } } },
+    async (request, reply) => {
+      const { projectId, ...rest } = request.body;
+      return reply
+        .code(201)
+        .send(await run(ctxOf(request), projectId, { kind: 'compare', ...rest }));
     },
   );
 

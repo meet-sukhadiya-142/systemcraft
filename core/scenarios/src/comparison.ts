@@ -12,13 +12,13 @@ import type {
 import { eligibility } from '@systemcraft/knowledge';
 import { workloadHash } from './basis.js';
 import { finite, slowest, thresholdOf } from './facts.js';
+import { nextStep } from './nofit.js';
 import { totalOf, validResult } from './option.js';
 
 // The deterministic comparison (A§9.7): filter by requirements, then rank or explain why nothing fits.
 
 type Comparison = ScenarioComputation['comparison'];
 type Eligibility = Comparison['eligibility'][number];
-export type NoFit = NonNullable<Comparison['noFit']>;
 
 const order = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -169,14 +169,45 @@ export interface ComparisonFacts {
   /** The common load every compared option ran at. */
   basis: ScenarioBasis;
   options: readonly ComputedOption[];
+  /** Options shown beside the ranked ones but run at another load. */
+  reference?: readonly ComputedOption[];
   deltas: ComputedDelta[];
   policy: PolicyContext;
   bundles: Bundles;
-  noFitFor: (closest: ComputedOption) => NoFit;
   effort?: (option: ComputedOption) => number;
 }
 
-export function compareOptions(facts: ComparisonFacts): Comparison {
+export interface Compared {
+  /** Every option in display order, then the no-fit trial that helped, which is never ranked. */
+  options: ComputedOption[];
+  comparison: Comparison;
+}
+
+export function compareOptions(facts: ComparisonFacts): Compared {
+  const shown = [...(facts.reference ?? []), ...facts.options];
+  const comparison = verdictOf(facts);
+  if (comparison.outcome !== 'no_fit') return { options: shown, comparison };
+  const closest = shown.find((o) => o.optionKey === comparison.noFit?.closestOptionId);
+  if (!closest) return { options: shown, comparison };
+  // The trial's own deltas are appended, so an effect points at the figures of both runs.
+  const effects = READINGS.map((r) => r.metric);
+  const { noFit, option } = nextStep(
+    closest,
+    facts.policy,
+    facts.bundles,
+    (metric) => `/comparison/deltas/${facts.deltas.length + effects.indexOf(metric)}`,
+  );
+  return {
+    options: option ? [...shown, option] : shown,
+    comparison: {
+      ...comparison,
+      noFit,
+      deltas: option ? [...facts.deltas, ...deltasBetween(closest, option)] : facts.deltas,
+    },
+  };
+}
+
+function verdictOf(facts: ComparisonFacts): Comparison {
   const { basis, options, policy, bundles } = facts;
   const checked = options.map((option) => eligibilityOf(option, policy, bundles));
   const eligible = options.filter((_, i) => checked[i]?.eligible);
@@ -224,5 +255,15 @@ export function compareOptions(facts: ComparisonFacts): Comparison {
       sensitivity: { kind: 'none', reason: 'No verified break-even' },
     };
   const closest = closestFailed(eligible);
-  return closest ? { ...base, outcome: 'no_fit', noFit: facts.noFitFor(closest) } : base;
+  return closest
+    ? {
+        ...base,
+        outcome: 'no_fit',
+        noFit: {
+          closestOptionId: closest.optionKey,
+          action: { kind: 'run_architect' },
+          trials: [],
+        },
+      }
+    : base;
 }

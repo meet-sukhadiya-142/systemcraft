@@ -53,6 +53,7 @@ describe.skipIf(!testDatabaseUrl())('SCN-02 scenario routes', () => {
       ['A', 'baseline'],
       ['B', 'stressed'],
       ['C', 'survival'],
+      ['next', 'next_action'],
     ]);
     const loaded = await call('GET', `/api/scenarios/${set.scenarioSetId}`);
     expect(canonicalJson(loaded.json())).toBe(canonicalJson(response.json()));
@@ -74,7 +75,6 @@ describe.skipIf(!testDatabaseUrl())('SCN-02 scenario routes', () => {
     );
     const again = scenarioSetSchema.parse((await surge()).json());
     const one = scenarioSetSchema.parse((await surge({ multiplier: 1 })).json());
-    expect(one.options).toHaveLength(1);
     expect(one.options[0]).toMatchObject({
       runId: again.options[0]?.runId,
       inputHash: version?.inputHash,
@@ -82,7 +82,8 @@ describe.skipIf(!testDatabaseUrl())('SCN-02 scenario routes', () => {
     const runs = await t.asSystem((tx) =>
       tx.select().from(schema.engineRuns).where(eq(schema.engineRuns.projectId, projectId)),
     );
-    expect(runs).toHaveLength(3);
+    // As built, 3×, 3× resized, and the verified next step at each load.
+    expect(runs).toHaveLength(5);
   });
 
   it('refuses a missing version, a bad load, an invalid design and another workspace', async () => {
@@ -102,5 +103,113 @@ describe.skipIf(!testDatabaseUrl())('SCN-02 scenario routes', () => {
 
     const { cookie: other } = await signUp(t.app);
     expect((await surge({}, other)).statusCode).toBe(404);
+  });
+
+  const post = (kind: string, body: object, as = cookie) =>
+    call('POST', `/api/scenarios/${kind}`, { projectId, ...body }, as);
+  const at3 = () => ({ versionId, surge: { multiplier: 3, mode: 'sustained' } });
+  const stored = (r: Awaited<ReturnType<typeof post>>) => {
+    expect(r.statusCode, r.body).toBe(201);
+    return scenarioSetSchema.parse(r.json());
+  };
+
+  it('compares two scaling options, a swap and the version at one load after a reload', async () => {
+    const scale = stored(await post('scaling', { basis: at3(), nodeId: 'db' }));
+    const queue = stored(
+      await post('swap', { basis: at3(), target: { edgeId: 'app__db', target: 'queueWorker' } }),
+    );
+    const of = (scenarioSetId: string, optionId: string) => ({
+      kind: 'scenario_option',
+      scenarioSetId,
+      optionId,
+    });
+    const set = stored(
+      await post('compare', {
+        target: at3(),
+        options: [
+          { kind: 'version', versionId },
+          of(scale.scenarioSetId, 'vertical'),
+          of(scale.scenarioSetId, 'horizontal'),
+          of(queue.scenarioSetId, 'swapped_sized'),
+        ],
+      }),
+    );
+    const runOf = (from: typeof set, id: string) =>
+      from.options.find((o) => o.optionId === id)?.runId;
+    expect(['A', 'B', 'C', 'D'].map((id) => runOf(set, id))).toEqual([
+      runOf(scale, 'baseline'),
+      runOf(scale, 'vertical'),
+      runOf(scale, 'horizontal'),
+      runOf(queue, 'swapped_sized'),
+    ]);
+    expect(set.comparison).toMatchObject({
+      outcome: 'no_fit',
+      noFit: { action: { kind: 'try_move', nodeId: 'gw', moveId: 'apigw_to_alb' } },
+    });
+    const loaded = await call('GET', `/api/scenarios/${set.scenarioSetId}`);
+    expect(canonicalJson(loaded.json())).toBe(canonicalJson(set));
+
+    // The verified next step replays to the same run when it is compared in turn.
+    const again = stored(
+      await post('compare', {
+        target: at3(),
+        options: [{ kind: 'version', versionId }, of(set.scenarioSetId, 'next')],
+      }),
+    );
+    expect(runOf(again, 'B')).toBe(runOf(set, 'next'));
+  });
+
+  it('stores a blocked swap without a run, and compares it without evaluating it', async () => {
+    const b4 = createProjectResponseSchema.parse(
+      (await call('POST', '/api/projects', { name: 'Store', sample: 'B4' })).json(),
+    );
+    const ids = { projectId: b4.project.projectId, versionId: b4.version.versionId };
+    const basis = { versionId: ids.versionId };
+    const swapped = stored(
+      await post('swap', {
+        projectId: ids.projectId,
+        basis,
+        target: { nodeId: 'gw', target: 'loadBalancer.alb' },
+      }),
+    );
+    expect(swapped.options.find((o) => o.optionId === 'swapped')).toMatchObject({
+      patch: null,
+      runId: null,
+      blocked: { ruleId: 'apigw_to_alb' },
+    });
+    const set = stored(
+      await post('compare', {
+        projectId: ids.projectId,
+        target: basis,
+        options: [
+          { kind: 'version', versionId: ids.versionId },
+          { kind: 'scenario_option', scenarioSetId: swapped.scenarioSetId, optionId: 'swapped' },
+        ],
+      }),
+    );
+    expect(set.options[1]).toMatchObject({ runId: null, blocked: { stale: false } });
+    // A set of one project cannot be compared in another.
+    const crossed = await post('compare', {
+      target: { versionId },
+      options: [
+        { kind: 'version', versionId },
+        { kind: 'scenario_option', scenarioSetId: swapped.scenarioSetId, optionId: 'baseline' },
+      ],
+    });
+    expect([crossed.statusCode, code(crossed)]).toEqual([404, 'E_NOT_FOUND']);
+  });
+
+  it('refuses unknown targets with 404 and targets without options with 422', async () => {
+    const basis = { versionId };
+    for (const [kind, body, status] of [
+      ['scaling', { basis, nodeId: 'gone' }, 404],
+      ['scaling', { basis, nodeId: 'gw' }, 422],
+      ['swap', { basis, target: { nodeId: 'gone', target: 'nosql.dynamodb' } }, 404],
+      ['swap', { basis, target: { edgeId: 'gone', target: 'queueWorker' } }, 404],
+      ['swap', { basis, target: { nodeId: 'db', target: 'rdbms.aurora' } }, 422],
+      ['swap', { basis, target: { edgeId: 'client__gw', target: 'queueWorker' } }, 422],
+      ['compare', { target: basis, options: [{ kind: 'version', versionId }] }, 422],
+    ] as const)
+      expect((await post(kind, body)).statusCode, JSON.stringify(body)).toBe(status);
   });
 });

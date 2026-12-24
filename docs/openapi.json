@@ -38855,6 +38855,93 @@
         }
       }
     },
+    "/api/scenarios/scaling": {
+      "post": {
+        "tags": [
+          "scenarios"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScalingScenarioRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioSet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scenarios/swap": {
+      "post": {
+        "tags": [
+          "scenarios"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwapScenarioRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioSet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scenarios/compare": {
+      "post": {
+        "tags": [
+          "scenarios"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareScenarioRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioSet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/scenarios/{id}": {
       "get": {
         "tags": [

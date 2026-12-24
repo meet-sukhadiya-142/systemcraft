@@ -221,6 +221,9 @@ export type OptionInput = {
   kind: OptionKind;
   label: string;
   ref: OptionRef;
+  /** The saved version `patch` builds on, and the changes that turn it into `doc`. */
+  versionId?: string;
+  patch?: OptionPatch | null;
 } & ({ doc: ArchitectureDoc; blocked?: undefined } | { doc: null; blocked: BlockedOption });
 
 export const nextActionSchema = z.discriminatedUnion('kind', [

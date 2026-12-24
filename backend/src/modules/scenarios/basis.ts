@@ -39,13 +39,23 @@ export async function versionDoc(
   projectId: string,
   versionId: string,
   field: string,
-): Promise<{ doc: ArchitectureDoc; docHash: string }> {
+): Promise<{ doc: ArchitectureDoc; docHash: string; label: string }> {
   const [version] = await tx
-    .select({ doc: graphVersions.doc, docHash: graphVersions.docHash })
+    .select({
+      doc: graphVersions.doc,
+      docHash: graphVersions.docHash,
+      changeSummary: graphVersions.changeSummary,
+      createdAt: graphVersions.createdAt,
+    })
     .from(graphVersions)
     .where(and(eq(graphVersions.id, versionId), eq(graphVersions.projectId, projectId)));
   if (!version) throw new AppError('E_NOT_FOUND', 'No such version.', { details: [{ field }] });
-  return { doc: architectureDocSchema.parse(version.doc), docHash: version.docHash };
+  const saved = version.createdAt.toISOString().slice(0, 16).replace('T', ' ');
+  return {
+    doc: architectureDocSchema.parse(version.doc),
+    docHash: version.docHash,
+    label: version.changeSummary ?? `Saved ${saved} UTC`,
+  };
 }
 
 export async function resolveBasis(

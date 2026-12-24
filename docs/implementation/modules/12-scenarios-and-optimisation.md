@@ -2,7 +2,7 @@
 
 > **In one line:** one-click what-ifs and the deterministic search behind the AI Architect. It covers traffic surge (1×, 3×, 5×), vertical and horizontal scaling, component swaps, compare and rank, five failure tests and an N+1 sweep, the sizer, the enumerator with its proof certificates (G9) and cheaper-design check (G10), and the screens that show them: the scenario bar, the bottleneck banner with "Breaks at", the scale and swap dialogs, the compare view and the failure controls.
 >
-> **Status:** SCN-01 to SCN-04 are built (sizer, surge, routes, scenario bar and bottleneck banner); the other slices are not. See [build status](#build-status).
+> **Status:** SCN-01 to SCN-06 are built (sizer, surge, routes, scenario bar and bottleneck banner, scaling, swaps and compare); the other slices are not. See [build status](#build-status).
 >
 > Area: Modelling · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -601,7 +601,7 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 
 ### 3.5 Build status and recorded deviations
 
-**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets (the surge kind and `GET /api/scenarios/{id}`; the other kinds arrive with their slices) and [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary. The Playwright journey `tests/e2e/surge.spec.ts` runs S-I1 in Chromium against the built server.
+**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, and [SCN-06](#scn-06) compare, ranking and no-fit action. The Playwright journey `tests/e2e/surge.spec.ts` runs S-I1 in Chromium against the built server.
 
 | # | Deviation | Why |
 |---|---|---|
@@ -609,6 +609,10 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 | D2 | The bar shows the load ("At 3× sustained") without a version number. | Versions have no number |
 | D3 | The banner's "Fix…" menu waits for [SCN-11](#scn-11) and module 13; a banner entry selects the component on the canvas for now. | Its three actions do not exist yet |
 | D4 | The PDF export is refused above 1×, and an image export states the load. | A report must show the saved workload |
+| D5 | A verified no-fit move is stored as one more option, `next` (kind `next_action`). It is never eligible, ranked or recommended. `effectPointer` is `/comparison/deltas/<index>`, the change against the closest option. | The effect must link two stored runs, and a set can only link the runs of its options |
+| D6 | `requiresMultiRowTransactions` cannot block a swap: no design or requirement records it, so the DynamoDB option carries a note instead. | A block needs evidence |
+| D7 | `swapped_sized` resizes only new, changed or overloaded components. It frees the rest only when a throughput or latency check still fails, and a note lists what else changed. | Like-for-like sizing must not credit the swap with savings from unrelated components |
+| D8 | The policy fixture is `core/domain/fixtures/api/scenario-set.compare-policy.json`, computed by the engine rather than by the oracle. | Fixtures are found by their schema name; its winner follows from the high-availability rule alone |
 
 ## 4. Testing
 

@@ -268,11 +268,50 @@
         "failed": []
       },
       "notes": ["budget still exceeded"]
+    },
+    {
+      "optionId": "next",
+      "kind": "next_action",
+      "label": "3× resized, then apigw_to_alb",
+      "patch": {
+        "moves": [
+          {
+            "moveId": "apigw_to_alb",
+            "targetIds": ["gw"],
+            "params": {}
+          }
+        ],
+        "sizing": [
+          {
+            "nodeId": "app",
+            "tier": "compute.small",
+            "replicas": 13
+          },
+          {
+            "nodeId": "cache",
+            "tier": "cache.small",
+            "shards": 1
+          },
+          {
+            "nodeId": "db",
+            "tier": "sql.medium",
+            "replicas": 0
+          }
+        ]
+      },
+      "runId": "run_dddddddddddddddd",
+      "inputHash": "0494b7b89faddb623104f154b77233430b82fc5ebc92dc2b80aa7606e53703b5",
+      "resultHash": "d67d3f51d8da5a1bb0c9d719e63a1d33d0ea901248194d36ab76c32ef27f040e",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 1805762490,
+      "systemMaxRps": 3250,
+      "e2eMs": 77.4266203703704,
+      "notes": []
     }
   ],
   "comparison": {
     "basis": {
-      "basisId": "bas_4x6jagq7ko5cgrreignhhieaimjzln4xh4dntsln5gczivql75ia",
+      "basisId": "bas_tztrd5nptcpgxzbkotdcyxhec2my6mtiiwsdfgzbght2dau4aahq",
       "regimes": ["baseline"],
       "snapshotId": "org-chart-2026-12-18",
       "constraints": {
@@ -300,9 +339,19 @@
     "noFit": {
       "closestOptionId": "C",
       "action": {
-        "kind": "run_architect"
+        "kind": "try_move",
+        "nodeId": "gw",
+        "moveId": "apigw_to_alb",
+        "effectPointer": "/comparison/deltas/6"
       },
-      "trials": []
+      "trials": [
+        {
+          "moveId": "apigw_to_alb",
+          "status": "evaluated",
+          "reason": "budget misses its target by 495.4% before and by 20.4% after",
+          "effectPointer": "/comparison/deltas/6"
+        }
+      ]
     },
     "withheld": null,
     "sensitivity": null,
@@ -417,6 +466,63 @@
           },
           {
             "runId": "run_cccccccccccccccc",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      },
+      {
+        "deltaId": "C-next-monthlyCost",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "C",
+        "toOptionId": "next",
+        "value": -7125600000,
+        "formula": "next − C",
+        "operands": [
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "runId": "run_dddddddddddddddd",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "C-next-systemMaxRps",
+        "metric": "systemMaxRps",
+        "unit": "rps",
+        "fromOptionId": "C",
+        "toOptionId": "next",
+        "value": 0,
+        "formula": "next − C",
+        "operands": [
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/ceilings/systemMaxRps"
+          },
+          {
+            "runId": "run_dddddddddddddddd",
+            "pointer": "/ceilings/systemMaxRps"
+          }
+        ]
+      },
+      {
+        "deltaId": "C-next-e2eMs",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "C",
+        "toOptionId": "next",
+        "value": -5,
+        "formula": "next − C",
+        "operands": [
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "runId": "run_dddddddddddddddd",
             "pointer": "/regimes/baseline/latency/e2eMs"
           }
         ]

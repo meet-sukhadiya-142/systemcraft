@@ -425,7 +425,9 @@ type BlockedOption = { ruleId: string; message: string; factIds: string[];
 // was blocked has no patch and travels as a blocked input: compare never evaluates, ranks or recommends it, never picks it
 // as noFit.closestOptionId and never turns it into a copy of the baseline. Under another requirement revision it is shown
 // as `stale` ("blocked under rev 3; re-run the swap to recheck under rev 5"), still without a run.
-type OptionInput = { optionKey: string; kind: OptionKind; label: string; ref: OptionRef } & (
+// `patch` and `versionId` say how `doc` was built, so an option found by compare can still be applied.
+type OptionInput = { optionKey: string; kind: OptionKind; label: string; ref: OptionRef;
+                     versionId?: string; patch?: OptionPatch | null } & (
   | { doc: ArchitectureDoc; blocked?: never }
   | { doc: null; blocked: BlockedOption });
 

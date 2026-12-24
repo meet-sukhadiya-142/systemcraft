@@ -38,7 +38,8 @@ describe('SCN-04 S-I1 1× → 3× → 5× → 1×', () => {
 
   it('returns to the original run at 1×', () => {
     const one = at(1);
-    expect(one.options).toHaveLength(1);
+    // The verified next step is listed too: I1 misses its budget at 1× as well.
+    expect(one.options.map((o) => o.kind)).toEqual(['baseline', 'next_action']);
     expect(one.options[0]?.inputHash).toBe(at(3).options[0]?.inputHash);
     expect(one.surge).toMatchObject({
       newBottlenecks: [],

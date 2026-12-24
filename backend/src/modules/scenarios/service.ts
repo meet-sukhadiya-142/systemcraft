@@ -3,6 +3,8 @@ import {
   AppError,
   type ComputedOption,
   type EngineInput,
+  type OptionInput,
+  type OptionRef,
   type PolicyContext,
   type ScenarioComputation,
   type ScenarioOption,
@@ -11,6 +13,7 @@ import {
   scenarioSetSchema,
   surgeSpecSchema,
 } from '@systemcraft/domain';
+import { patchedDoc, swapProblem } from '@systemcraft/scenarios';
 import { eq } from 'drizzle-orm';
 import {
   computeScenario,
@@ -22,7 +25,7 @@ import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
 import type { Checks } from '#modules/knowledge/index.js';
-import { currentPolicy, resolveBasis } from './basis.js';
+import { currentPolicy, resolveBasis, versionDoc } from './basis.js';
 
 const { scenarioSets } = schema;
 
@@ -37,6 +40,60 @@ export function createScenarioService(ctx: ModuleContext, runs: RunService, chec
   const bundles = ctx.bundles.catalog.bundles;
   const facts = { bundles, knowledgeVersion: ctx.bundles.knowledge.knowledge.version };
 
+  const missing = (what: string, field: string) =>
+    new AppError('E_NOT_FOUND', `No such ${what}.`, { details: [{ field }] });
+
+  /** A stored set visible in the caller's tenant transaction. */
+  async function get(tx: Executor, scenarioSetId: string): Promise<ScenarioSet> {
+    const [row] = await tx.select().from(scenarioSets).where(eq(scenarioSets.id, scenarioSetId));
+    if (!row) throw new AppError('E_NOT_FOUND', 'No such scenario set.');
+    return scenarioSetSchema.parse({
+      scenarioSetId: row.id,
+      projectId: row.projectId,
+      versionId: row.versionId,
+      basis: row.basis,
+      kind: row.kind,
+      spec: row.spec,
+      options: row.options,
+      comparison: row.comparison,
+      ...(row.surge ? { surge: row.surge } : {}),
+      createdAt: row.createdAt.toISOString(),
+    });
+  }
+
+  /** A reference to compare: a saved version's design, or a stored option rebuilt from its patch. */
+  async function optionInput(
+    tx: Executor,
+    projectId: string,
+    ref: OptionRef,
+    index: number,
+  ): Promise<OptionInput> {
+    const optionKey = 'ABCD'.charAt(index);
+    const field = `/options/${index}`;
+    if (ref.kind === 'version') {
+      const { versionId } = ref;
+      const { doc, label } = await versionDoc(tx, projectId, versionId, `${field}/versionId`);
+      return { optionKey, kind: 'saved_version', label, ref, versionId, doc };
+    }
+    const set = await get(tx, ref.scenarioSetId).catch((error: unknown) => {
+      throw error instanceof AppError ? missing('scenario set', `${field}/scenarioSetId`) : error;
+    });
+    if (set.projectId !== projectId) throw missing('scenario set', `${field}/scenarioSetId`);
+    const option = set.options.find((o) => o.optionId === ref.optionId);
+    if (!option) throw missing('option', `${field}/optionId`);
+    const { kind, label, patch, blocked } = option;
+    const versionId = option.versionId ?? set.versionId;
+    const base = { optionKey, kind, label, ref, versionId };
+    if (blocked) return { ...base, doc: null, blocked };
+    const { doc } = await versionDoc(tx, projectId, versionId, field);
+    const rebuilt = patchedDoc(doc, patch, bundles);
+    if (!rebuilt)
+      throw new AppError('E_VALIDATION', 'This option can no longer be rebuilt. Run it again.', {
+        details: [{ field }],
+      });
+    return { ...base, patch, doc: rebuilt };
+  }
+
   async function prepare(
     tx: Executor,
     projectId: string,
@@ -44,8 +101,38 @@ export function createScenarioService(ctx: ModuleContext, runs: RunService, chec
     pinned: PolicyContext | undefined,
   ): Promise<Prepared> {
     const policy = pinned ?? (await currentPolicy(tx, projectId, checks));
-    if (request.kind !== 'surge')
-      throw new AppError('E_UNAVAILABLE', `The ${request.kind} scenario is not available yet.`);
+    if (request.kind === 'compare') {
+      const { target, options } = request;
+      const basis = await resolveBasis(tx, projectId, target, policy, facts, '/target/versionId');
+      const inputs: OptionInput[] = [];
+      for (const [i, ref] of options.entries())
+        inputs.push(await optionInput(tx, projectId, ref, i));
+      return {
+        kind: 'compare',
+        basis,
+        options: inputs,
+        policy,
+        setSpec: { optionRefs: options },
+      };
+    }
+    if (request.kind !== 'surge') {
+      const basis = await resolveBasis(tx, projectId, request.basis, policy, facts);
+      const { doc } = basis.input;
+      if (request.kind === 'scaling') {
+        const { nodeId } = request;
+        if (!doc.nodes.some((n) => n.id === nodeId)) throw missing('component', '/nodeId');
+        return { kind: 'scaling', basis, nodeId, policy, setSpec: { kind: 'scaling', nodeId } };
+      }
+      const { target } = request;
+      if ('nodeId' in target && !doc.nodes.some((n) => n.id === target.nodeId))
+        throw missing('component', '/target/nodeId');
+      if ('edgeId' in target && !doc.edges.some((e) => e.id === target.edgeId))
+        throw missing('connection', '/target/edgeId');
+      const problem = swapProblem(doc, target);
+      if (problem)
+        throw new AppError('E_VALIDATION', problem, { details: [{ field: '/target/target' }] });
+      return { kind: 'swap', basis, target, policy, setSpec: { kind: 'swap', ...target } };
+    }
     const spec = surgeSpecSchema.safeParse({ kind: 'surge', ...request.spec });
     if (!spec.success || request.basis.surge)
       throw new AppError('E_VALIDATION', 'A surge needs a 1× basis and a multiplier of 1 to 20.', {
@@ -186,26 +273,14 @@ export function createScenarioService(ctx: ModuleContext, runs: RunService, chec
       const call = await tenant((tx) => prepare(tx, projectId, request, pinned));
       requireValid(call.basis.input);
       const { computation, durationMs } = await compute(call);
+      if (!computation)
+        throw new AppError('E_VALIDATION', 'This component has no size or count to change.', {
+          details: [{ field: '/nodeId' }],
+        });
       return tenant((tx) => persist(tx, projectId, call, computation, durationMs));
     },
 
-    /** A stored set visible in the caller's tenant transaction. */
-    async get(tx: Executor, scenarioSetId: string): Promise<ScenarioSet> {
-      const [row] = await tx.select().from(scenarioSets).where(eq(scenarioSets.id, scenarioSetId));
-      if (!row) throw new AppError('E_NOT_FOUND', 'No such scenario set.');
-      return scenarioSetSchema.parse({
-        scenarioSetId: row.id,
-        projectId: row.projectId,
-        versionId: row.versionId,
-        basis: row.basis,
-        kind: row.kind,
-        spec: row.spec,
-        options: row.options,
-        comparison: row.comparison,
-        ...(row.surge ? { surge: row.surge } : {}),
-        createdAt: row.createdAt.toISOString(),
-      });
-    },
+    get,
   };
 }
 

@@ -12,7 +12,7 @@ import type {
 import { evaluate } from '@systemcraft/engine';
 import { sizeAll, sizingDiff } from '@systemcraft/optimizer';
 import { atSurge } from './basis.js';
-import { compareOptions, deltasBetween, type NoFit } from './comparison.js';
+import { compareOptions, deltasBetween } from './comparison.js';
 import { finite, worse, writeBoundNotes } from './facts.js';
 import { evaluateOption, overBudget, totalOf, validResult } from './option.js';
 
@@ -65,12 +65,6 @@ const SURVIVAL: Record<SizingResult['status'], SurgeOutcome['survival']['status'
   INCOMPLETE: 'not_found',
   UNPRICED: 'unavailable',
 };
-
-const runArchitect = (closest: ComputedOption): NoFit => ({
-  closestOptionId: closest.optionKey,
-  action: { kind: 'run_architect' },
-  trials: [],
-});
 
 function survivalOption(
   basis: ScenarioBasis,
@@ -190,15 +184,14 @@ export function surge(
   return {
     kind: 'surge',
     basisHash: original.inputHash ?? '',
-    options,
-    // The 1× design is shown but not ranked: different loads never compete (A§9.7 step 2).
-    comparison: compareOptions({
+    ...compareOptions({
       basis: stressed,
-      options: calm ? options : options.filter((o) => o.kind !== 'baseline'),
+      // The 1× design is shown but not ranked: different loads never compete (A§9.7 step 2).
+      reference: calm ? [] : [original],
+      options: calm ? options : options.slice(1),
       deltas: options.slice(1).flatMap((option) => deltasBetween(original, option)),
       policy,
       bundles,
-      noFitFor: runArchitect,
     }),
     surge: { newBottlenecks: bottlenecks, survival },
   };

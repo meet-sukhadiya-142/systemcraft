@@ -88,7 +88,7 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
 describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)', () => {
   let t: Awaited<ReturnType<typeof dbTestApp>>;
   let app: FastifyInstance;
-  const a = { cookie: '', workspaceId: '', projectId: '' };
+  const a = { cookie: '', workspaceId: '', projectId: '', versionId: '' };
   const b = {
     cookie: '',
     userId: '',
@@ -120,6 +120,16 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     mode: 'sustained',
   });
 
+  /** B's stored set, compared from A's own project or from B's. */
+  const compareWithB = (from: { projectId: string; versionId: string }) => ({
+    projectId: from.projectId,
+    target: { versionId: from.versionId },
+    options: [
+      { kind: 'version', versionId: from.versionId },
+      { kind: 'scenario_option', scenarioSetId: b.scenarioSetId, optionId: 'C' },
+    ],
+  });
+
   const settle = async (jobId: string, cookie: string): Promise<Job> => {
     for (let i = 0; i < 200; i++) {
       const job = (await call(cookie, 'GET', `/api/jobs/${jobId}`)).json<Job>();
@@ -143,9 +153,11 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     const userA = await signUp(app);
     a.cookie = userA.cookie;
     a.workspaceId = userA.me.activeWorkspace.workspaceId;
-    a.projectId = createProjectResponseSchema.parse(
+    const createdA = createProjectResponseSchema.parse(
       (await call(a.cookie, 'POST', '/api/projects', { name: 'A', sample: 'I1' })).json(),
-    ).project.projectId;
+    );
+    a.projectId = createdA.project.projectId;
+    a.versionId = createdA.version.versionId;
 
     const userB = await signUp(app);
     b.cookie = userB.cookie;
@@ -332,6 +344,32 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
       [
         'POST /api/scenarios/surge (B project)',
         () => call(a.cookie, 'POST', '/api/scenarios/surge', surgeOnB()),
+      ],
+      [
+        'POST /api/scenarios/scaling (B project)',
+        () =>
+          call(a.cookie, 'POST', '/api/scenarios/scaling', {
+            projectId: b.projectId,
+            basis: { versionId: b.versionId },
+            nodeId: 'db',
+          }),
+      ],
+      [
+        'POST /api/scenarios/swap (B project)',
+        () =>
+          call(a.cookie, 'POST', '/api/scenarios/swap', {
+            projectId: b.projectId,
+            basis: { versionId: b.versionId },
+            target: { nodeId: 'gw', target: 'loadBalancer.alb' },
+          }),
+      ],
+      [
+        'POST /api/scenarios/compare (B project)',
+        () => call(a.cookie, 'POST', '/api/scenarios/compare', compareWithB(b)),
+      ],
+      [
+        'POST /api/scenarios/compare (B scenario set in A project)',
+        () => call(a.cookie, 'POST', '/api/scenarios/compare', compareWithB(a)),
       ],
       [
         'POST /api/scenarios/surge (B version in A project)',
