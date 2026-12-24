@@ -7,6 +7,7 @@ import {
   hashCanonical,
   type InputOrigins,
   type Issue,
+  type PreviewSpans,
   type RequirementSpec,
   type SavedVersion,
   type TraitId,
@@ -16,6 +17,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import type { RequestContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
+import { storePreviewSpans } from './previewSpans.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
 
@@ -268,7 +270,10 @@ export function createVersionService(runs: RunService, checks?: VersionChecks) {
         doc: ArchitectureDoc;
         inputOrigins: InputOrigins;
         changeSummary?: string;
+        previewSpans?: PreviewSpans;
       },
+      /** Called with the count of preview–canonical hash mismatches in the batch (target: zero). */
+      onPreviewMismatch?: (mismatches: number) => void,
     ): Promise<SavedVersion> {
       const evaluated = await evaluateDoc(tenant, projectId, body.doc);
       const saved = await tenant(async (tx) => {
@@ -287,13 +292,32 @@ export function createVersionService(runs: RunService, checks?: VersionChecks) {
             },
           );
         }
-        return insertVersion(tx, projectId, body.parentId, body.doc, body.inputOrigins, evaluated, {
-          origin: 'user',
-          changeSummary: body.changeSummary,
-          clientRev: body.clientRev,
-          now: new Date(),
-          requirementRev: project.requirementRev,
-        });
+        const now = new Date();
+        const version = await insertVersion(
+          tx,
+          projectId,
+          body.parentId,
+          body.doc,
+          body.inputOrigins,
+          evaluated,
+          {
+            origin: 'user',
+            changeSummary: body.changeSummary,
+            clientRev: body.clientRev,
+            now,
+            requirementRev: project.requirementRev,
+          },
+        );
+        // Durable before acknowledged: the spans commit with the version (CONTRACTS §5.5).
+        if (body.previewSpans) {
+          const canonical =
+            version.state === 'verified'
+              ? { inputHash: version.inputHash, resultHash: version.resultHash }
+              : null;
+          const stored = await storePreviewSpans(tx, projectId, body.previewSpans, canonical, now);
+          if (stored.mismatches > 0) onPreviewMismatch?.(stored.mismatches);
+        }
+        return version;
       });
       return checked(tenant, projectId, saved);
     },

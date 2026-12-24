@@ -21,6 +21,7 @@ export {
   selectPreviewBlocked,
   setPreviewConnector,
   setPreviewPolicy,
+  setPreviewTypingDebounce,
   surgePreview,
   usePreview,
   usePreviewBlocked,
@@ -28,6 +29,7 @@ export {
   type PreviewState,
   type PreviewStatus,
 } from './preview';
+export { acknowledgePreviewSpans, takePreviewSpans } from '@/workers/previewSpans';
 export { ResultsDock, RunInspector, preloadResultsPanels } from './LazyResultsDock';
 export { PreviewAlerts } from './PreviewAlerts';
 export type { DockTab, ResultsDockProps } from './ResultsDock';

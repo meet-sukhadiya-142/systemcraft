@@ -1221,8 +1221,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
   "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" },
-  "signup": { "accessCodeRequired": true }, "judgeAccess": false }
+  "signup": { "accessCodeRequired": false, "invitationRequired": false }, "judgeAccess": false,
+  "editor": { "autosaveIdleMs": 2000, "recentProjects": 8, "typingDebounceMs": 50 } }
 ```
+
+- **`editor`** carries the platform's browser settings (module 04 P-6, adopted 2026-12-24): `editor.autosaveIdleMs` (500–10,000), `editor.recentProjects` (3–20) and `preview.typingDebounceMs` (0–250), resolved from the settings registry (module 07) like every other platform value.
 
 `aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
 
@@ -1320,11 +1323,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 - **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision ([Editor: state and data flow](./modules/04-canvas-editor-and-projects.md#state-and-data-flow)).
 - **`inputOrigins`** are stored with the version (`graph_versions.input_origins`). They are excluded from the engine hash.
-- **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4).
+- **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4). Schema `PreviewSpans`: `editorSessionId` (UUID), `fromSeq`, `spans[]` (`seq`, `inputHash`, `resultHash` or `null` for an invalid preview, `durationMs`, `startedAt`) and `dropped`; anything else is `422 E_VALIDATION`. A dropped evaluation takes no `seq`.
   - **Durable before acknowledged** (finding 24). The spans are inserted as `trace_spans` (kind `engine`, `attrs.site = "browser"`) **in the same transaction** as the version, so a `201` always means they are stored. A crash before the commit loses the whole save, and the client resends it.
   - **Sequence per editor session.** `editorSessionId` is a random ID per page load, and `seq` counts within it. A span already stored for `(project, editorSessionId, seq)` is skipped, so a retried batch is never duplicated.
   - **Gaps.** `dropped > 0`, or a `fromSeq` that does not follow the last stored `seq` of that editor session, is stored in the same transaction as a "preview evaluations not recorded" span, never silently.
-  - A preview–canonical mismatch is counted when a span's `inputHash` equals the canonical run's but its `resultHash` differs (target: zero).
+  - A preview–canonical mismatch is counted when a span's `inputHash` equals the canonical run's but its `resultHash` differs (target: zero). The span carries `attrs.mismatch: true` and the server logs `metric: preview_canonical_mismatch` with the count.
   - The client clears a batch only after the `201`.
 
 ```json

@@ -894,6 +894,7 @@ Model names in F4–F7 describe **live** execution. In local and public preview,
 | State and undo | Zustand + Immer + zundo | Simple; grouped undo for AI changes | Redux Toolkit |
 | Server state | TanStack Query | Caching, retries | SWR |
 | UI kit | Tailwind CSS + shadcn/ui (Radix) | Speed, accessible primitives | MUI |
+| Resizable panels | shadcn Resizable (`react-resizable-panels`) | The editor's palette, inspector and results dock can be resized by drag or keyboard, with sizes kept per browser (2026-12-24) | Fixed widths |
 | Charts | Recharts | Compare and cost charts | ECharts |
 | Worker RPC | Comlink | Typed calls into the Web Worker | `postMessage` |
 | Schemas | Zod + zod-to-json-schema | One schema for runtime validation, types and LLM structured output | TypeBox |

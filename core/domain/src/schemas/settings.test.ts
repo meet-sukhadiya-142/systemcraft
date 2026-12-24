@@ -151,6 +151,19 @@ describe('resolveSettings (ADM-02)', () => {
   });
 });
 
+describe('module 04 P-6 browser settings', () => {
+  it('defaults the autosave idle time, recent projects and typing delay, within their bounds', () => {
+    const { values, bounds } = resolveSettings({ platform: {} }, preview);
+    expect(values['editor.autosaveIdleMs']).toBe(2000);
+    expect(values['editor.recentProjects']).toBe(8);
+    expect(values['preview.typingDebounceMs']).toBe(50);
+    expect(bounds['editor.autosaveIdleMs']).toEqual({ min: 500, max: 10_000 });
+    expect(validateSettingsPatch('platform', { 'preview.typingDebounceMs': 300 }, preview).ok).toBe(
+      false,
+    );
+  });
+});
+
 describe('validateSettingsPatch (ADM-FR-04)', () => {
   it('rejects an out-of-bounds value and an unknown key, naming the key and bounds (CFG-04)', () => {
     const result = validateSettingsPatch(

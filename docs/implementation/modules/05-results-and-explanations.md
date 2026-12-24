@@ -61,7 +61,7 @@ The brief requires that bottlenecks are obvious, that every cost links to its of
 
 | Setting | Kind | Default | Bounds | Effect |
 |---|---|---|---|---|
-| `preview.typingDebounceMs` | Platform setting (code default until [07 Settings and administration](./07-settings-and-administration.md) exists; delivered as in [04 proposal P-6](./04-canvas-editor-and-projects.md#proposals-for-review)) | 50 ms | 0–250 ms | Delay before a typed value is sent to the worker; a commit flushes it |
+| `preview.typingDebounceMs` | Platform setting ([07 Settings and administration](./07-settings-and-administration.md)), delivered through `GET /api/meta` as [04 proposal P-6](./04-canvas-editor-and-projects.md#proposals-for-review) (adopted) | 50 ms | 0–250 ms | Delay before a typed value is sent to the worker; a commit flushes it |
 | Requests in flight / pending | Code constant | 1 / 1 | — | Back-pressure of the preview client |
 | Health bands | Code constant (fixed by the brief) | Healthy < 70%, Warning 70–95% inclusive, Critical > 95% | — | Badge, ring colour and legend |
 | Edge thickness scale | Code constant | log₁₀(1 + RPS), clamped to bounds | See [P-5](#proposals-for-review) | Edge width |

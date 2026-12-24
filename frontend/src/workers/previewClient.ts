@@ -1,3 +1,4 @@
+import { recordPreviewSpan } from './previewSpans';
 import type {
   ArchitectureDoc,
   ComputedFinding,
@@ -154,8 +155,10 @@ export type PreviewClient = ReturnType<typeof createPreviewClient>;
 export function createPreviewClient({
   store,
   connect,
-  debounceMs = TYPING_DEBOUNCE_MS,
+  debounceMs: initialDebounceMs = TYPING_DEBOUNCE_MS,
 }: PreviewClientOptions) {
+  /** `preview.typingDebounceMs` from `/api/meta` (module 04 P-6); the code default until it loads. */
+  let debounceMs = initialDebounceMs;
   let api: PreviewWorkerApi | null = null;
   let ready: Promise<void> | null = null;
   let initialised = false;
@@ -239,6 +242,7 @@ export function createPreviewClient({
     inFlight = job;
     store.setState({ status: 'running' });
     mark(`preview:submit:${job.seq}`);
+    const startedAt = new Date().toISOString();
     let reply: Awaited<ReturnType<PreviewWorkerApi['evaluate']>>;
     try {
       await ready;
@@ -256,6 +260,13 @@ export function createPreviewClient({
     }
     inFlight = null;
     mark(`preview:reply:${job.seq}`);
+    // Every evaluation the worker answered is a browser engine span, sent with the next save.
+    recordPreviewSpan({
+      inputHash: reply.inputHash,
+      resultHash: reply.result.valid ? reply.result.resultHash : null,
+      durationMs: reply.durationMs,
+      startedAt,
+    });
     if (reply.seq === job.seq && job.seq === latestSeq && job.generation === generation) {
       apply(job, reply);
     } else {
@@ -406,6 +417,11 @@ export function createPreviewClient({
       }
       cancelTyping();
       submit(doc);
+    },
+
+    /** Applies the platform's `preview.typingDebounceMs` (0–250 ms) to the next keystroke. */
+    setTypingDebounce(ms: number) {
+      debounceMs = Math.min(250, Math.max(0, ms));
     },
 
     /** Sends a debounced edit now (a commit, blur or Enter). */

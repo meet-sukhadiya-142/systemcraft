@@ -11,12 +11,37 @@ import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { relativeTime } from '@/shared/format';
 import { Spinner, Tooltip, cn } from '@/shared/ui';
+import { usePreview } from '@/features/results';
 import { useEditor } from '../model/store';
 import { flush, verifyHead } from '../sync/autosave';
 
+/**
+ * EDT-07 (D6 closed): a verified head shows "Verified" only when the browser's preview gave the same
+ * `resultHash` for the same `inputHash` as the canonical server run. `waiting` while the preview of
+ * that input is still computing; `unknown` when the server sent no hashes (an older answer).
+ */
+export function hashMatch(
+  server: { inputHash: string; resultHash: string } | null,
+  preview: { inputHash: string | null; resultHash: string | null },
+): 'match' | 'differs' | 'waiting' | 'unknown' {
+  if (!server) return 'unknown';
+  if (preview.inputHash !== server.inputHash || preview.resultHash === null) return 'waiting';
+  return preview.resultHash === server.resultHash ? 'match' : 'differs';
+}
+
 /** One honest save indicator: what the server holds for this draft, and whether it is verified. */
 export function SaveStatus({ className }: { className?: string }) {
-  const { readOnly, rev, savedRev, saving, saveError, verifying, serverState, savedAt } = useEditor(
+  const {
+    readOnly,
+    rev,
+    savedRev,
+    saving,
+    saveError,
+    verifying,
+    serverState,
+    serverHashes,
+    savedAt,
+  } = useEditor(
     useShallow((s) => ({
       readOnly: s.readOnly,
       rev: s.rev,
@@ -25,9 +50,17 @@ export function SaveStatus({ className }: { className?: string }) {
       saveError: s.saveError,
       verifying: s.verifying,
       serverState: s.serverState,
+      serverHashes: s.serverHashes,
       savedAt: s.savedAt,
     })),
   );
+  const preview = usePreview(
+    useShallow((s) => ({
+      inputHash: s.inputHash,
+      resultHash: s.result?.valid ? s.result.resultHash : null,
+    })),
+  );
+  const match = hashMatch(serverHashes, preview);
   useTick(30_000);
   if (readOnly) {
     return (
@@ -66,9 +99,19 @@ export function SaveStatus({ className }: { className?: string }) {
     icon = <CloudUpload className="h-3.5 w-3.5 text-muted" />;
     text = 'Unsaved';
     hint = 'Changes save automatically two seconds after you stop editing.';
+  } else if (serverState === 'verified' && match === 'differs') {
+    icon = <CircleAlert className="h-3.5 w-3.5 text-warning" />;
+    text = 'Unverified · preview differs';
+    hint =
+      'Saved, but the result in your browser differs from the server engine for the same input. The server result is the one stored; the difference has been reported.';
+    tone = 'text-warning';
+  } else if (serverState === 'verified' && match === 'waiting') {
+    icon = <Spinner className="h-3.5 w-3.5" />;
+    text = 'Verifying…';
+    hint = 'Comparing the server result with the one in your browser.';
   } else if (serverState === 'verified') {
     text = 'Verified';
-    hint = `Saved and verified by the server engine${savedAt ? ` · ${relativeTime(savedAt)}` : ''}`;
+    hint = `Saved, and the server engine gave the same result as your browser${savedAt ? ` · ${relativeTime(savedAt)}` : ''}`;
   } else if (verifying) {
     icon = <Spinner className="h-3.5 w-3.5" />;
     text = 'Verifying…';

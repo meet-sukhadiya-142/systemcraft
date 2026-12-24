@@ -147,6 +147,19 @@ export const SETTINGS = {
     description: 'AI jobs per workspace per 10 minutes',
     readBy: '06 Accounts',
   }),
+  // Browser values, sent to the web app through `GET /api/meta` (module 04 P-6, adopted).
+  'editor.autosaveIdleMs': intDef('platform', 2000, 500, 10_000, {
+    description: 'Idle time after the last edit before the editor saves',
+    readBy: '04 Editor',
+  }),
+  'editor.recentProjects': intDef('platform', 8, 3, 20, {
+    description: 'Recent projects listed in the project menu',
+    readBy: '04 Editor',
+  }),
+  'preview.typingDebounceMs': intDef('platform', 50, 0, 250, {
+    description: 'Delay before a typed value is sent to the preview engine; a commit flushes it',
+    readBy: '05 Results',
+  }),
   'jobs.draft.maxDurationSec': jobDuration(60),
   'jobs.architect.maxDurationSec': jobDuration(60),
   'jobs.review.maxDurationSec': jobDuration(45),

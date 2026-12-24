@@ -42,12 +42,21 @@ export const metaSchema = z
     }),
     digests: z.record(z.string(), z.string()),
     /**
-     * The effective `auth.signup` gate: open on local; elsewhere an invitation or the team access code
-     * (`accessCodeRequired`), or an invitation only (`invitationRequired`).
+     * The effective `auth.signup` gate: open by default (D-46); an administrator may require an
+     * invitation or the team access code (`accessCodeRequired`), or an invitation only
+     * (`invitationRequired`).
      */
     signup: z.object({ accessCodeRequired: z.boolean(), invitationRequired: z.boolean() }).strict(),
     /** True when the judges' guest path is open (crest with JUDGE_ACCESS_CODE set). */
     judgeAccess: z.boolean(),
+    /** Browser settings (module 04 P-6): the platform's effective values, resolved per request. */
+    editor: z
+      .object({
+        autosaveIdleMs: z.number().int().min(500).max(10_000),
+        recentProjects: z.number().int().min(3).max(20),
+        typingDebounceMs: z.number().int().min(0).max(250),
+      })
+      .strict(),
   })
   .strict()
   .meta({ id: 'Meta' });

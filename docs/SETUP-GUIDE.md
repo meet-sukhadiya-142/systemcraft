@@ -389,7 +389,7 @@ To undo a deploy whose migration changed the schema, run `systemcraft rollback`,
 | `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
 | The catalog and pricing data, `pnpm pricing:build` / `pricing:verify`, `pnpm bundles:manifest`, `pnpm data:check` and the catalog routes | [02 Catalog](./implementation/modules/02-component-catalog-and-pricing.md#build-status) |
 | The calculation engine 0.3.0 (health, latency, cost, ceilings, verdict, queues and streams, batch, functions and stores) for all 43 delivered components, in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
-| The editor: projects, the canvas, palette and ⌘K command palette, inspector, workload bar, autosave with verification, history and restore, the samples (I1 and B.3–B.6), JSON export and import (`POST /api/import`) and Duplicate project | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
+| The editor: projects, the canvas, palette and ⌘K command palette, inspector, workload bar, autosave with verification, history and restore, the samples (I1 and B.3–B.6), resizable panels, PNG, SVG, PDF and JSON export, import with a preview of the file (`POST /api/import`) and Duplicate project | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
 | Accounts and workspaces: sign-up, sign-in and sign-out; your own workspace, creating and switching workspaces; members with roles (owner, admin, editor, viewer); invitation links; the activity list and your sessions on **Workspace settings**; row-level security with the T-25 isolation suite; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |
 | Settings: the registry and resolver (limits, session hours, sign-up gate, job deadlines, model routes) and the workspace's default invitation role | [07 Settings](./implementation/modules/07-settings-and-administration.md#build-status) |
 | Results: the preview worker, health rings and path overlays, the results dock (cost, latency, messages), "Explain this number" (the run inspector), the peak timeline and `/reference` | [05 Results](./implementation/modules/05-results-and-explanations.md#build-status) |
@@ -406,7 +406,7 @@ To undo a deploy whose migration changed the schema, run `systemcraft rollback`,
 
 | Arrives with | |
 |---|---|
-| `samples:load`, PNG, SVG and PDF export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
+| `samples:load`, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
 | AI pipelines (drafts, Advisor, reports, reviews, the Architect), their prompts and further fixtures, the doctor's gateway check; the probe's live run and route decision | [11](./implementation/modules/11-ai-draft-and-advisor.md), [13](./implementation/modules/13-ai-decisions-and-approaches.md), [09 LLM-04 to LLM-08](./implementation/modules/09-ai-gateway-and-providers.md#build-status) |
 | The other tests and generators in sections 4 and 5 | The slices that add them |
 

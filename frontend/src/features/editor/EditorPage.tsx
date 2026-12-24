@@ -16,6 +16,7 @@ import {
   requestPreview,
   resetPreview,
   setPreviewPolicy,
+  setPreviewTypingDebounce,
   useInspectorDeepLink,
   usePreview,
 } from '@/features/results';
@@ -33,8 +34,7 @@ import {
 } from '@/shared/api/queries';
 import { blockingError, refreshError } from '@/shared/api/refresh';
 import { Tour } from '@/shared/tour';
-import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
-import { Canvas } from './canvas/Canvas';
+import { Button, EmptyState, Spinner, Tooltip } from '@/shared/ui';
 import { viewport } from './canvas/viewport';
 import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
 import { CommandPalette } from './chrome/CommandPalette';
@@ -43,13 +43,12 @@ import { HistoryPanel } from './chrome/HistoryPanel';
 import { StatusBar } from './chrome/StatusBar';
 import { EditorKeys } from './EditorKeys';
 import { EditorSkeleton } from './EditorSkeleton';
-import { Inspector } from './inspector/Inspector';
 import { indexCatalog } from './model/catalog';
 import { CatalogContext } from './model/context';
 import { useEditor } from './model/store';
 import { useView } from './model/view';
-import { Palette } from './palette/Palette';
-import { schedule } from './sync/autosave';
+import { EditorPanels } from './EditorPanels';
+import { schedule, setAutosaveIdleMs } from './sync/autosave';
 import { useAutosave } from './sync/useAutosave';
 import { EDITOR_TOUR, VIEWER_TOUR } from './tour';
 import { useNarrow } from './useNarrow';
@@ -90,7 +89,11 @@ export function EditorPage() {
     if (bundle.data) void initPreview(bundle.data);
   }, [bundle.data]);
   useEffect(() => {
-    if (meta.data) checkPreviewDigests(meta.data.digests);
+    if (!meta.data) return;
+    checkPreviewDigests(meta.data.digests);
+    // Module 04 P-6: the platform's browser settings.
+    setAutosaveIdleMs(meta.data.editor.autosaveIdleMs);
+    setPreviewTypingDebounce(meta.data.editor.typingDebounceMs);
   }, [meta.data]);
 
   // RES-FR-04: a requirement or trait change refreshes G4 and G5 only; the engine result stays.
@@ -127,6 +130,10 @@ export function EditorPage() {
       doc: version.data.doc,
       inputOrigins: version.data.inputOrigins,
       state: version.data.state,
+      hashes:
+        version.data.inputHash && version.data.resultHash
+          ? { inputHash: version.data.inputHash, resultHash: version.data.resultHash }
+          : null,
       at: version.data.createdAt,
     });
     setLoadedFor(projectId);
@@ -339,52 +346,32 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
         }
       />
       <PreviewAlerts />
-      <div className="relative flex min-h-0 flex-1">
-        {view.paletteOpen && !readOnly && (
-          <div
-            data-tour="palette"
-            className={cn(
-              'flex w-64 shrink-0 flex-col border-r border-line bg-surface',
-              narrow &&
-                'absolute inset-y-0 left-0 z-20 w-72 shadow-panel motion-safe:animate-[fade-up_150ms_ease-out]',
-            )}
-          >
-            <Palette />
-          </div>
+      <EditorPanels
+        narrow={narrow}
+        showPalette={view.paletteOpen && !readOnly}
+        showInspector={view.inspectorOpen}
+        dockOpen={view.dockOpen}
+        dock={(fill) => (
+          <ResultsDock
+            fill={fill}
+            regime={view.regime}
+            open={view.dockOpen}
+            onOpenChange={(dockOpen) => view.set({ dockOpen })}
+            tab={view.dockTab}
+            onTab={(dockTab) => view.set({ dockTab })}
+            labelOf={labelOf}
+            onSelectNode={focusNode}
+            onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
+            highlightedPath={view.highlightedPath}
+            onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
+            savedFindings={savedFindings.data?.findings}
+          />
         )}
-        <main className="relative min-w-0 flex-1" aria-label="Design canvas">
-          <Canvas />
-        </main>
-        {view.inspectorOpen && (
-          <div
-            data-tour="inspector"
-            className={cn(
-              'flex w-80 shrink-0 flex-col border-l border-line bg-surface',
-              narrow &&
-                'absolute inset-y-0 right-0 z-20 w-[min(88vw,340px)] shadow-panel motion-safe:animate-[fade-up_150ms_ease-out]',
-            )}
-          >
-            <Inspector />
-          </div>
-        )}
-      </div>
-      <ResultsDock
-        regime={view.regime}
-        open={view.dockOpen}
-        onOpenChange={(dockOpen) => view.set({ dockOpen })}
-        tab={view.dockTab}
-        onTab={(dockTab) => view.set({ dockTab })}
-        labelOf={labelOf}
-        onSelectNode={focusNode}
-        onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
-        highlightedPath={view.highlightedPath}
-        onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
-        savedFindings={savedFindings.data?.findings}
       />
       <StatusBar />
       <EditorKeys />
       <ShortcutsDialog />
-      <CommandPalette name={name} />
+      <CommandPalette projectId={projectId} name={name} />
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />

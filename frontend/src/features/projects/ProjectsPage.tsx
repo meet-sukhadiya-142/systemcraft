@@ -18,7 +18,13 @@ import { type ChangeEvent, type FormEvent, type ReactNode, useMemo, useRef, useS
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ROLE_LABEL, WorkspaceSwitcher } from '@/features/identity';
-import { useCreateProject, useImportProject, useMe, useProjects } from '@/shared/api/queries';
+import {
+  useCreateProject,
+  useImportProject,
+  useMe,
+  useMeta,
+  useProjects,
+} from '@/shared/api/queries';
 import { copyName, parseImport } from '@/shared/exportFile';
 import { relativeTime } from '@/shared/format';
 import { Tour } from '@/shared/tour';
@@ -35,6 +41,7 @@ import {
   Spinner,
   UserMenu,
 } from '@/shared/ui';
+import { ImportError, ImportSummary, bundleMismatches } from './ImportSummary';
 import { HOME_TOUR } from './tour';
 
 /** The Appendix B samples (EDT-08): seeded documents with their own workloads and budgets. */
@@ -74,6 +81,8 @@ export function ProjectsPage() {
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<null | 'blank' | 'import' | SampleId>(null);
   const [imported, setImported] = useState<ArchitectureExport | null>(null);
+  const [importError, setImportError] = useState<unknown>(null);
+  const meta = useMeta();
   const fileInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [filter, setFilter] = useState('');
@@ -97,6 +106,7 @@ export function ProjectsPage() {
       return;
     }
     setImported(parsed.file);
+    setImportError(null);
     setName(copyName(parsed.file.doc.name, '(imported)'));
     setDialog('import');
   };
@@ -109,6 +119,7 @@ export function ProjectsPage() {
     if (!trimmed || !dialog) return;
     if (dialog === 'import') {
       if (!imported) return;
+      setImportError(null);
       importer.mutate(
         { name: trimmed, file: imported },
         {
@@ -116,8 +127,8 @@ export function ProjectsPage() {
             setDialog(null);
             void navigate(`/p/${projectId}`);
           },
-          onError: (error) =>
-            toast.error('Could not import the file', { description: error.message }),
+          // Shown in the dialog with the server's reasons, so the user can see what to fix.
+          onError: (error) => setImportError(error),
         },
       );
       return;
@@ -271,6 +282,8 @@ export function ProjectsPage() {
         description="You can rename it later."
       >
         <form onSubmit={submit}>
+          {dialog === 'import' && imported && <ImportSummary file={imported} meta={meta.data} />}
+          {dialog === 'import' && importError !== null && <ImportError error={importError} />}
           <label htmlFor="project-name" className="mb-1.5 block text-xs font-medium text-muted">
             Project name
           </label>
@@ -287,7 +300,17 @@ export function ProjectsPage() {
             <Button variant="ghost" onClick={() => setDialog(null)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={!sanitiseLabel(name) || pending}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={
+                !sanitiseLabel(name) ||
+                pending ||
+                (dialog === 'import' &&
+                  imported !== null &&
+                  bundleMismatches(imported, meta.data).length > 0)
+              }
+            >
               {pending ? <Spinner /> : dialog === 'import' ? 'Import' : 'Create'}
             </Button>
           </div>

@@ -26,5 +26,10 @@
     "accessCodeRequired": false,
     "invitationRequired": false
   },
-  "judgeAccess": false
+  "judgeAccess": false,
+  "editor": {
+    "autosaveIdleMs": 2000,
+    "recentProjects": 8,
+    "typingDebounceMs": 50
+  }
 }

@@ -28,7 +28,9 @@ export const initPreview = (bundle: PreviewBundle) => client.init(bundle);
 /** Compares the worker's bundle digests with GET /api/meta. */
 export const checkPreviewDigests = (digests: Record<string, string>) =>
   client.checkDigests(digests);
-/** A committed edit goes out at once; `{ typing: true }` waits for a 50 ms pause. */
+/** `preview.typingDebounceMs` from `/api/meta` (module 04 P-6). */
+export const setPreviewTypingDebounce = (ms: number) => client.setTypingDebounce(ms);
+/** A committed edit goes out at once; `{ typing: true }` waits for a short pause (50 ms default). */
 export const requestPreview = (doc: ArchitectureDoc, options?: { typing?: boolean }) =>
   client.request(doc, options);
 export const flushPreview = () => client.flush();
