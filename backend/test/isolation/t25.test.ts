@@ -99,6 +99,7 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     jobId: '',
     reportId: '',
     threadId: '',
+    scenarioSetId: '',
     spanId: '',
     recordingId: '',
     invitationId: '',
@@ -111,6 +112,13 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     url: string,
     payload?: unknown,
   ) => app.inject({ method, url, payload: payload as never, headers: { cookie } });
+
+  const surgeOnB = () => ({
+    projectId: b.projectId,
+    basis: { versionId: b.versionId },
+    multiplier: 3,
+    mode: 'sustained',
+  });
 
   const settle = async (jobId: string, cookie: string): Promise<Job> => {
     for (let i = 0; i < 200; i++) {
@@ -156,6 +164,9 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         })
       ).json(),
     ).runId;
+    b.scenarioSetId = (await call(b.cookie, 'POST', '/api/scenarios/surge', surgeOnB())).json<{
+      scenarioSetId: string;
+    }>().scenarioSetId;
     await call(b.cookie, 'PUT', `/api/projects/${b.projectId}/requirement`, {
       expectedRev: null,
       spec: requirement.spec,
@@ -229,6 +240,7 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     if (path.startsWith('/api/reports/')) return b.reportId;
     if (path.startsWith('/api/advisor/threads/')) return b.threadId;
     if (path.startsWith('/api/recordings/')) return b.recordingId;
+    if (path.startsWith('/api/scenarios/')) return b.scenarioSetId;
     return `unknown-${name}`;
   };
 
@@ -297,6 +309,7 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         'GET /api/traces/{traceId}',
         'GET /api/traces/{traceId}/spans/{spanId}/prompt',
         'GET /api/reports/{id}',
+        'GET /api/scenarios/{id}',
         'GET /api/advisor/threads/{id}',
         'POST /api/recordings/{id}/publish',
         'GET /api/workspaces/{id}/members',
@@ -314,6 +327,18 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
           call(a.cookie, 'POST', '/api/engine/runs', {
             projectId: b.projectId,
             versionId: b.versionId,
+          }),
+      ],
+      [
+        'POST /api/scenarios/surge (B project)',
+        () => call(a.cookie, 'POST', '/api/scenarios/surge', surgeOnB()),
+      ],
+      [
+        'POST /api/scenarios/surge (B version in A project)',
+        () =>
+          call(a.cookie, 'POST', '/api/scenarios/surge', {
+            ...surgeOnB(),
+            projectId: a.projectId,
           }),
       ],
       [

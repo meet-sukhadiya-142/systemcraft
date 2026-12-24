@@ -8,6 +8,7 @@ import { providerConfig } from '#core/config/env.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { VersionService } from '#modules/editor/index.js';
 import type { Checks } from '#modules/knowledge/index.js';
+import type { ScenarioService } from '#modules/scenarios/index.js';
 import { createMemoryBus, type EventBus } from './events/bus.js';
 import { createEvents, type Events } from './events.js';
 import { fileFixtures, fixtureTransport, type LlmTransport, liveTransport } from '@systemcraft/llm';
@@ -38,6 +39,8 @@ export interface JobsCore {
   versions: VersionService;
   /** Module 10's policy context, coverage and findings. */
   checks: Checks;
+  /** Module 12's scenario service, shared with its routes. */
+  scenarios: ScenarioService;
   timings: JobTimings;
   /** `hostId:bootId`, the lease owner of this process (boot reclaim reads the host part). */
   owner: string;
@@ -54,6 +57,7 @@ export function createJobsCore(
     runs: RunService;
     versions: VersionService;
     checks: Checks;
+    scenarios: ScenarioService;
     log: () => FastifyBaseLogger;
   },
 ): JobsCore {
@@ -112,6 +116,7 @@ export function createJobsCore(
     runs: services.runs,
     versions: services.versions,
     checks: services.checks,
+    scenarios: services.scenarios,
     timings,
     hostId: env.hostId,
     owner: `${env.hostId}:${randomBytes(6).toString('hex')}`,

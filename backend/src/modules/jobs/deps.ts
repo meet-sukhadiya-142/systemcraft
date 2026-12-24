@@ -22,6 +22,7 @@ import { and, eq } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
+import type { ScenarioService } from '#modules/scenarios/index.js';
 import { createCheckpointStore } from './checkpoint.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
 import { knowledgePort, storedPolicyDigest } from './policy.js';
@@ -41,8 +42,8 @@ const {
 
 // Module 08 §2.3 "PipelineDeps adapter" (CONTRACTS §8, findings N3 and 13): the ports are built per job and
 // every write they make is fenced to the attempt that owns it. The knowledge port (module 10) reads the approved
-// bundle with predicates bound to the job's policy. The optimiser and scenario ports belong to module 12; until it
-// exists they refuse with E_UNAVAILABLE, and no job kind that needs them is accepted (submit.ts).
+// bundle with predicates bound to the job's policy, and the scenario port is the service behind the §5.7 routes. The
+// optimiser port refuses with E_UNAVAILABLE until module 12's search exists.
 
 export interface JobFacts {
   jobId: string;
@@ -68,6 +69,7 @@ export interface JobFacts {
 
 export interface DepsServices extends Omit<JobLlmDeps, 'own' | 'job' | 'signal'> {
   runs: RunService;
+  scenarios: ScenarioService;
   bundles: Bundles;
   /** The approved knowledge bundle (module 10). */
   knowledge: Knowledge;
@@ -83,11 +85,6 @@ const optimizerUnavailable: OptimizerPort = {
   applyMove: () => unavailable('Moves (module 12)'),
   declareScope: async () => unavailable('Search scopes (module 12)'),
   search: () => unavailable('The search (module 12)'),
-};
-
-const scenariosUnavailable: ScenarioPort = {
-  run: async () => unavailable('Scenarios (module 12)'),
-  get: async () => unavailable('Scenarios (module 12)'),
 };
 
 export function buildDeps(
@@ -198,6 +195,33 @@ export function buildDeps(
       const run = await read((tx) => runs.get(tx, runId));
       if (run.projectId !== job.projectId) throw new AppError('E_NOT_FOUND', 'No such run.');
       return { runId: run.runId, input: run.input, result: run.result, durationMs: run.durationMs };
+    },
+  };
+
+  const scenarios: ScenarioPort = {
+    async run(request) {
+      const startedAt = new Date();
+      const name = `scenario ${request.kind}`;
+      try {
+        const set = await services.scenarios.run(ownedTx, job.projectId, request, job.policy);
+        engineSpan(name, startedAt, 'ok', {
+          scenarioSetId: set.scenarioSetId,
+          options: set.options.length,
+        });
+        return set;
+      } catch (error) {
+        engineSpan(name, startedAt, 'error', {
+          code: error instanceof AppError ? error.code : 'E_INTERNAL',
+        });
+        throw error;
+      }
+    },
+    async get(scenarioSetId) {
+      const set = await read((tx) => services.scenarios.get(tx, scenarioSetId));
+      if (set.projectId !== job.projectId) {
+        throw new AppError('E_NOT_FOUND', 'No such scenario set.');
+      }
+      return set;
     },
   };
 
@@ -369,7 +393,7 @@ export function buildDeps(
     llm: createJobLlm({ ...services, own, job, signal }),
     engine,
     optimizer: optimizerUnavailable,
-    scenarios: scenariosUnavailable,
+    scenarios,
     knowledge: knowledgePort(services.knowledge, job.policy, services.bundles),
     bundles: services.bundles,
     store,

@@ -3,6 +3,7 @@ import type { ModuleContext } from '#core/http/context.js';
 import type { VersionService } from '#modules/editor/index.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { Checks } from '#modules/knowledge/index.js';
+import type { ScenarioService } from '#modules/scenarios/index.js';
 import { createJobsCore, type JobsCore } from './core.js';
 import { pgBossQueue } from './queue.js';
 import { createReadModels } from './readmodels.js';
@@ -28,7 +29,12 @@ export const jobsOf = (app: FastifyInstance) => handles.get(app);
 export async function jobs(
   app: FastifyInstance,
   ctx: ModuleContext,
-  services: { runs: RunService; versions: VersionService; checks: Checks },
+  services: {
+    runs: RunService;
+    versions: VersionService;
+    checks: Checks;
+    scenarios: ScenarioService;
+  },
 ): Promise<{ core: JobsCore; worker: Worker | null }> {
   const core = createJobsCore(ctx, { ...services, log: () => app.log });
   const reads = createReadModels(core);

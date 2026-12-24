@@ -5,6 +5,7 @@ import {
   scenarioBasisSchema,
   scenarioComputationSchema,
 } from '@systemcraft/domain';
+import setFixture from '@systemcraft/domain/fixtures/api/scenario-set.surge-3x.json' with { type: 'json' };
 import { applySizing } from '@systemcraft/optimizer';
 import { describe, expect, it } from 'vitest';
 import { surge } from '../src/index.js';
@@ -65,6 +66,14 @@ describe('SCN-04 S-I1 1× → 3× → 5× → 1×', () => {
     // The patch reproduces the option, with the surge applied once.
     const patched = applySizing(a!.input!.doc, c!.patch!.sizing, bundles);
     expect(canonicalJson({ ...b!.input, doc: patched })).toBe(canonicalJson(c!.input));
+  });
+
+  it('still computes the committed scenario-set fixture', () => {
+    const three = at(3);
+    expect(three.surge).toEqual(setFixture.surge);
+    expect(
+      three.options.map((o) => [o.inputHash, o.result?.valid ? o.result.resultHash : null]),
+    ).toEqual(setFixture.options.map((o) => [o.inputHash, o.resultHash]));
   });
 
   it('is pure: identical bytes on repeat, no server IDs', () => {
