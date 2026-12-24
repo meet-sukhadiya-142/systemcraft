@@ -52,7 +52,7 @@ const draft = (scenario: string, repairs = 2, examples = context.examples) => {
     new RepairBudget(repairs),
     { summary: 'A web app', unmapped: [] },
     policy,
-    { ...withComponentFacts(context, k.cards, bundles.catalog), examples },
+    { ...withComponentFacts(context, k, bundles.catalog), examples },
     {
       base: { id: i1.id, name: i1.name, settings: i1.settings },
       workload: { rps: 700, readShare: 0.6, payloadKB: 2 },

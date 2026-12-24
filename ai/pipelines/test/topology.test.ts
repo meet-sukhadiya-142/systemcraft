@@ -83,7 +83,7 @@ const contextOf = (id: SystemId, resolved = GIVEN[id]): MapContext => {
     capabilities: requirement?.spec.capabilities.map((c) => c.id) ?? [],
     catalog: bundles.catalog,
     // Exactly what a call supplies, so an answer citing anything else fails here as it would in a job.
-    retrieved: withComponentFacts(context, k.cards, bundles.catalog),
+    retrieved: withComponentFacts(context, k, bundles.catalog),
   };
 };
 
@@ -117,6 +117,29 @@ const structure = (edges: readonly EdgeSpec[]) =>
       classMap,
     }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+
+it('a component without a card gets the facts of the pattern its rules use, not of one that mentions it', () => {
+  const nothing = {
+    task: 'topology' as const,
+    traits: [],
+    capabilities: [],
+    domain: 'generic' as const,
+    scaleBand: 'M' as const,
+    variants: [],
+    dimensions: [],
+    cardIds: [],
+  };
+  const factsOf = (id: string) => {
+    const variants = bundles.catalog.variants.filter((v) => v.id === id);
+    const { facts } = withComponentFacts(retrieve(nothing, k), k, { variants });
+    return new Set(facts.map((f) => f.cardId));
+  };
+  // Change data capture and a home-made job scheduler name these parts too, and come first by name.
+  expect(factsOf('search.opensearch')).toEqual(new Set(['search-index']));
+  expect(factsOf('scheduler.eventbridge')).toEqual(new Set(['scheduler-worker']));
+  // Any card is better than none.
+  expect(factsOf('pubsub.sns')).toEqual(new Set(['pubsub-fanout']));
+});
 
 describe('AIA-03 proposal mapping', () => {
   it.each(['i1', 'b3', 'b4', 'b5', 'b6'] as const)(

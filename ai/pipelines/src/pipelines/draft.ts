@@ -183,7 +183,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
         dimensions: [],
         cardIds: [],
       }),
-      k.cards,
+      k,
       bundles.catalog,
     );
 

@@ -21,13 +21,18 @@ const delivered = (catalog: Pick<CatalogBundle, 'variants'>) =>
 /**
  * Retrieval follows rules and patterns, so it may return nothing about a plain component such as a load balancer. The
  * model has to cite evidence for every component it picks, so each variant's first facts are always supplied too: its
- * family card's, or, for a family without a card, the pattern facts that name it.
+ * family card's, or, for a family without a card, the pattern facts that name it. Patterns a rule or capability points to
+ * come first: a card that only uses the component in passing says little about it.
  */
 export function withComponentFacts(
   retrieved: KnowledgeContext,
-  cards: Knowledge['cards'],
+  { cards: all, rules, capabilities }: Pick<Knowledge, 'cards' | 'rules' | 'capabilities'>,
   catalog: Pick<CatalogBundle, 'variants'>,
 ): KnowledgeContext {
+  const linked = new Set([...rules, ...capabilities].flatMap((x) => x.patternIds));
+  const cards = [...all].sort(
+    (a, b) => Number(linked.has(b.cardId)) - Number(linked.has(a.cardId)),
+  );
   const facts = new Map(retrieved.facts.map((f) => [f.factId, f]));
   for (const { id, family } of delivered(catalog)) {
     const own = cards.find((c) => c.kind === 'component' && c.family === family);
@@ -44,11 +49,11 @@ export function withComponentFacts(
         );
     for (const fact of about.slice(0, VARIANT_FACTS)) facts.set(fact.factId, fact);
   }
-  const all = [...facts.values()].sort((a, b) => (a.factId < b.factId ? -1 : 1));
+  const chosen = [...facts.values()].sort((a, b) => (a.factId < b.factId ? -1 : 1));
   return {
     ...retrieved,
-    facts: all,
-    manifest: { ...retrieved.manifest, factIds: all.map((f) => f.factId) },
+    facts: chosen,
+    manifest: { ...retrieved.manifest, factIds: chosen.map((f) => f.factId) },
   };
 }
 
