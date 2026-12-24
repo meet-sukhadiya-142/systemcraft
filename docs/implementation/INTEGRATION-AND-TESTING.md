@@ -184,7 +184,7 @@ These are planned checks, **not test results**. Cases 51–53 cover the new iden
 <a id="43-end-to-end-judge-path-e2-playwright-the-days-subset-on-the-preview-before-each-deploy-complete-from-d5a-on-t1-at-d5-pm"></a>
 ### 4.3 End-to-end judge path (18 Evaluation, Playwright; the stage's subset on the preview before each deploy, complete from Stage 5, on T1 in Stage 6)
 
-1. Sign in: an account on the preview (signed up with the team code), the judge code on T1; the "Simulated AI" label is shown on the preview only.
+1. Sign in: an account on the preview (signed up with email and password, D-46), the judge code on T1; the "Simulated AI" label is shown on the preview only.
 2. Blank project: drag all eight brief components from the palette, wire sync and async edges (slug edge IDs), set a tier on one node.
 3. Switch and return: create a second project from the project menu within 2 s of an edit, then reopen the first; its last edit is at the head. Rename the first project.
 4. Edit each of the five workload controls; each changes at least one displayed output. Confirm an "Assumed" value without changing the hash.

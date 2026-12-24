@@ -94,7 +94,7 @@ No secret, URL or host mapping is read by this module.
 
 ### 1.6 Acceptance criteria
 
-1. Logging in with the team code reaches the start screen, and the "Simulated AI" banner is visible on the preview environment (EDT-FR-02, EDT-FR-04).
+1. Signing up or in with email and password reaches the start screen (no team code, D-46), and the "Simulated AI" banner is visible on the preview environment (EDT-FR-02, EDT-FR-04).
 2. Dragging four components, connecting them and deleting one gives the right node count, edges and slug edge IDs (for example `client__gw`, then `client__gw_2`); undo restores the exact previous document (EDT-FR-05, EDT-FR-06, EDT-FR-09).
 3. Undo restores the exact previous `doc` (deep equal after `toDoc()`) for add, connect, configure, delete and AI apply; a new edit clears redo (EDT-FR-06, EDT-FR-07).
 4. From requirement revision 3, apply a draft (revision 4), undo (pointer back to 3), then edit the requirement: the new revision is **5**, and revision 4 stays readable (EDT-FR-07, EDT-FR-27).
@@ -361,7 +361,7 @@ The server side of the save, head, explicit-run, apply and requirement routes ([
   - `aiMode === 'simulated'` shows a persistent banner on every page: "Simulated AI — responses are synthetic and are not evidence of model quality".
   - `appEnv` and versions are shown in the footer.
 - **Edge cases.** A `429` on login shows the retry delay. A session that expires mid-work redirects to login and keeps the unsaved document in memory.
-- **Tests.** Playwright: login with the team code reaches the start screen; the banner is visible on the preview.
+- **Tests.** Playwright: sign-up and sign-in with email and password reach the start screen; the banner is visible on the preview.
 - **Done when.** Both tests pass.
 
 <a id="edt-02"></a>

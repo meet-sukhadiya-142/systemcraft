@@ -551,7 +551,7 @@ Every statement in the brief became a requirement with an ID, a design response,
 | NFR-5 | Extensibility | A new component is catalog data; a new cloud is a snapshot plus registries |
 | NFR-6 | Traceability | Every engine run and LLM call recorded |
 | NFR-7 | LLM cost safety | Total spend ≤ $10 with ≥ $1.50 kept for the demo |
-| NFR-8 | Security | Gateway key server-side only; access code; validation at every boundary; injection-resistant prompts |
+| NFR-8 | Security | Gateway key server-side only; accounts and sessions (D-31, open sign-up D-46); validation at every boundary; injection-resistant prompts |
 | NFR-9 | Demo resilience | Engine, scenarios and exports work without the LLM; cached replay; backup host |
 | NFR-10 | Robustness | No crash, NaN or unflagged infinity on any input; structured errors |
 | NFR-11 | AI reproducibility | Cached replay identical |
@@ -850,7 +850,7 @@ Model names in F4–F7 describe **live** execution. In local and public preview,
 | Phase | Runtime and data | AI boundary | Exit gate |
 |---|---|---|---|
 | Local development | Docker Compose, local PostgreSQL, synthetic projects | `APP_ENV=local`, `LLM_TRANSPORT=fixture` | Contract, engine and UI tests without VPN |
-| Protected public preview | HTTPS, team access only, separate database, access code and sessions; synthetic data only | `APP_ENV=preview`, `LLM_TRANSPORT=fixture`; persistent "Simulated AI" label | Day 5 morning: deterministic gates and interaction tests; **not** evidence of model quality |
+| Protected public preview | HTTPS, team access only, separate database, accounts and sessions (open sign-up, D-46); synthetic data only | `APP_ENV=preview`, `LLM_TRANSPORT=fixture`; persistent "Simulated AI" label | Day 5 morning: deterministic gates and interaction tests; **not** evidence of model quality |
 | Isolated O-2/O-8 probe (parallel) | First approved Crest VPN machine, synthetic cases, no public listener or preview connection | `APP_ENV=spike`, `LLM_TRANSPORT=direct`; only the bounded test runner (§10.2) | Record compatibility, failures, latency and spend. This does **not** satisfy T-24 or populate the demo cache |
 | Final T1 | Start by **Day 5 afternoon** on the organiser's VM or approved Crest host. Use the tested image digest and bundles, private PostgreSQL and approved TLS ingress | `APP_ENV=crest`, `LLM_TRANSPORT=direct`; server-side gateway over trusted TLS | Verify parity and uncached T-24 on the release build, then warm replay and rehearse |
 
@@ -3006,7 +3006,7 @@ These contracts are planned with D-31–D-33 and move into §11.1–§11.4 as th
 | Threat | Control |
 |---|---|
 | Gateway key leakage | Only the approved Crest probe and T1 server receive the key at runtime. Never send it to the browser, preview or build, or commit it. Redact logs and traces |
-| LLM budget abuse | Accounts and roles (D-31), plus two access codes held server-side and rotated before the demo: the team code gates sign-up on the preview and T1, and the judge code opens a guest session in the Judges workspace; HttpOnly, Secure, SameSite=Strict session cookie; AI jobs rate-limited per user and per IP [A: 10 per 10 minutes], with 30 per 10 minutes per workspace and a per-workspace budget share; at most 2 concurrent AI jobs; idempotency keys; budget guard (warn at 60%, block non-demo calls at 85%) |
+| LLM budget abuse | Accounts and roles (D-31), plus two access codes held server-side and rotated before the demo: the team code can gate sign-up when an administrator chooses (open by default, D-46), and the judge code opens a guest session in the Judges workspace; HttpOnly, Secure, SameSite=Strict session cookie; AI jobs rate-limited per user and per IP [A: 10 per 10 minutes], with 30 per 10 minutes per workspace and a per-workspace budget share; at most 2 concurrent AI jobs; idempotency keys; budget guard (warn at 60%, block non-demo calls at 85%) |
 | Cross-tenant access (D-31) | A request context resolved server-side before validation; `requireProject` on every project-scoped route, with 404 for another workspace's IDs; PostgreSQL row-level security on tenant and project tables (the application role owns no table and has no `BYPASSRLS`); the T-25 isolation suite covers every route, stream, live document, job result, cache hit and replay |
 | Account takeover | scrypt password hashes compared in constant time, with one hash run for unknown emails; one generic error for a wrong email or password; sign-in limits per IP and per email; the session ID rotates at sign-in; sessions are revoked at sign-out, removal or a role change |
 | Cross-site requests | SameSite=Strict session cookie, an Origin check on every state-changing request and on the WebSocket upgrade, and JSON-only bodies |
