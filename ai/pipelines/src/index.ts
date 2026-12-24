@@ -2,3 +2,7 @@
 export { type DslBase, type DslParse, parseDsl, printDsl } from './context/dsl.js';
 export { extractData } from './context/extract.js';
 export { loadPrompts, type PromptLibrary, type PromptMessages } from './prompts.js';
+export { bindConceptFacts, bindFacts } from './claims/bindings.js';
+export { CLAIM_CATALOG_MAX, claimCatalog } from './claims/catalog.js';
+export { type ClaimRun, issueClaims } from './claims/issue.js';
+export { renderAnswer, renderCited, type RenderInput, renderPrice } from './claims/render.js';

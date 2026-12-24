@@ -2,6 +2,8 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
+> **Status:** the pure parts AIA-01, AIA-02 and AIA-06 are built; no pipeline, route or screen uses them yet. See [build status](#build-status).
+>
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
 ## 1. Requirements
@@ -546,6 +548,30 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
   - **Apply guards:** changing only the surge chip after starting an Architect job, or only the requirement, shows the drift dialog instead of applying; typing during the apply call keeps the typed edits pending on top of the applied version.
   - Apply a draft, reload, export and re-import: an assumed 2 KB and a confirmed 2 KB keep different origins.
 - **Done when.** All tests pass.
+
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built:** AIA-01, AIA-02 and AIA-06, as pure code tested without a model. No pipeline, route or screen uses them yet; AIA-03 to AIA-05 and AIA-07 to AIA-09 are not built.
+
+- **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
+- **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
+- **AIA-02**: `ai/pipelines/src/context/dsl.ts` (`printDsl`, `parseDsl`).
+- **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
+
+**Deviations and decisions**
+
+1. `G0Report` gained `assumed`, `resolved[].origin`, `resolved[].subject` and a nullable `resolved[].span`; `ParsedSpan` gained `percentile` and `use_span` an optional `field`. §2.5 already required all of them.
+2. A quantity whose words match no input ("hold each seat for 10 minutes") is explicitly rejected in the report, not asked about: a question with no useful answer would block every such draft.
+3. Values read from the requirement text have origin `draft`; only answers have origin `user`.
+4. Traffic given for the peak itself ("peaks at 20,000 RPS") becomes a peak multiplier once the normal traffic is known; without it, code asks.
+5. A month counts as 4 weeks and 30 days, because V8 needs whole peaks per month.
+6. Clarification item IDs name the question (`conflict:budgetUsd`), so an answer can never land on another one. Answers belong to one clarification: if a second round raises new questions, the first round's answers must be sent again with it (AIA-07 decides how).
+7. Input IDs are `in-1`, `in-2`, …; the older fixtures used `q1` and were renamed.
+8. The DSL prints every setting, so a design round-trips; the document's ID, name, settings, groups and layout come from the caller.
+9. G6 also withholds direction words about a metric ("cheaper", "lower latency") when they agree with the delta, because the renderer writes them (A§2.6). When they contradict it, the code is `reversed_direction`.
+10. `ground()` fills `g8` with which sides of the trade-off each option has; the consequences are AID-01's.
+11. The prompt files are read from a directory the caller names. AIA-07 must copy `ai/pipelines/prompts` into the image.
 
 ## 4. Testing
 
