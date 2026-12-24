@@ -1,0 +1,143 @@
+{
+  "cardId": "circuit-breaker",
+  "kind": "pattern",
+  "title": "Circuit breaker with timeouts and retries",
+  "aliases": [
+    "timeouts and retries",
+    "retry with backoff",
+    "exponential backoff",
+    "jitter",
+    "fail fast",
+    "retry storm",
+    "dependency protection"
+  ],
+  "problem": "A slow or failing third-party dependency holds its callers' threads and connections, and uncontrolled retries turn its trouble into an outage of the caller.",
+  "triggers": { "traits": ["third_party_dependency", "payments"] },
+  "fragmentDsl": "N caller   compute.fargate\nN provider external.api\nE caller->provider sync rw",
+  "engineEffect": "The policy gives the caller a timeout, bounded retries with backoff and a circuit breaker, which TR-05 and the checklist read; none of them adds capacity. The engine only sees retries once caller->provider carries a retry setting with a failure rate (for example from idempotency-keys), which multiplies the expected calls and the path latency (§8.3, §8.8).",
+  "companions": ["idempotency-keys"],
+  "tradeOffs": [
+    "A timeout set too short fails calls that would have succeeded, and one set too long holds resources while the dependency is slow.",
+    "An open circuit fails requests on purpose, so the caller needs a fallback or a clear error for that period."
+  ],
+  "antiPatterns": [
+    "Retrying at every layer of the stack, or retrying calls that are not idempotent, which multiplies load and can duplicate payments."
+  ],
+  "facts": [
+    {
+      "factId": "cb-stop-calling",
+      "cardId": "circuit-breaker",
+      "subject": "Open circuit",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Once timeouts or failures from a dependency pass a set threshold, the circuit breaker opens and fails further calls at once instead of sending them to the dependency.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/circuit-breaker.html#high-level-architecture.1c4341c8-9432-5f3c-97c2-baefdbfa9b14",
+      "sourceTitle": "AWS Prescriptive Guidance: Circuit breaker pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cb-probe-recovery",
+      "cardId": "circuit-breaker",
+      "subject": "Recovery check",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "An open breaker sends an occasional trial call; when one goes through, it closes again and traffic to the dependency resumes.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/circuit-breaker.html#high-level-architecture.1c4341c8-9432-5f3c-97c2-baefdbfa9b14",
+      "sourceTitle": "AWS Prescriptive Guidance: Circuit breaker pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "retry-backoff-jitter",
+      "cardId": "circuit-breaker",
+      "subject": "Retry spacing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Growing the wait after each failed attempt and adding a random offset to it eases the load on a struggling dependency and keeps clients from all retrying at the same moment.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp03.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP03 Control and limit retry calls",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cb-retry-cap",
+      "cardId": "circuit-breaker",
+      "subject": "Retry limit",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A ceiling on retry attempts or retry duration limits how much extra traffic a single request can cause, so a system is not left stuck in overload after the fault that started it has cleared.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp03.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP03 Control and limit retry calls",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cb-single-retry-layer",
+      "cardId": "circuit-breaker",
+      "subject": "Retry layers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Retry logic stacked in the client, its SDK and the services below compounds into many calls per request, which is why only one layer should retry.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp03.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP03 Control and limit retry calls",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cb-retry-idempotent",
+      "cardId": "circuit-breaker",
+      "subject": "Retry safety",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Repeating a call that is not safe to repeat can, for example, charge a customer twice or create a duplicate record.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp03.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP03 Control and limit retry calls",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "timeout-bound-wait",
+      "cardId": "circuit-breaker",
+      "subject": "Client timeouts",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Giving every remote call a time limit stops a slow dependency from holding the caller's resources indefinitely; when the limit is reached, the caller gets them back.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp05.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP05 Set client timeouts",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "cb-timeout-too-short",
+      "cardId": "circuit-breaker",
+      "subject": "Timeout too short",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Cutting calls off before they would normally finish creates failures that did not need to happen, and retrying those calls then piles extra work on the backend and extra delay on the caller.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp05.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP05 Set client timeouts",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "caller": {
+        "timeoutMs": 1000,
+        "retries": { "max": 2, "backoff": true },
+        "circuitBreaker": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "bookRefs": [
+    { "volume": 1, "chapter": 10 },
+    { "volume": 2, "chapter": 11 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

@@ -1,0 +1,128 @@
+{
+  "cardId": "metering-pipeline",
+  "kind": "pattern",
+  "title": "Usage metering pipeline",
+  "aliases": [
+    "usage metering",
+    "usage-based billing",
+    "consumption metering",
+    "pay-as-you-go billing",
+    "tenant consumption",
+    "usage events",
+    "billing pipeline"
+  ],
+  "problem": "A multi-tenant product that bills by usage must count each tenant's consumption accurately, although shared resources do not report usage per tenant, and every lost or doubled usage event becomes a billing error.",
+  "triggers": { "traits": ["usage_billing", "multi_tenant"] },
+  "fragmentDsl": "N app     compute.fargate\nN usage   stream.kinesis\nN meter   worker.lambda\nN usagedb nosql.dynamodb\nE app->usage async rw\nE usage->meter async w\nE meter->usagedb sync w",
+  "engineEffect": "Every request the app serves, read or write, becomes one write to the usage stream (rw_to_w), so the stream's shards, the metering worker and the usage table are sized for total request volume rather than writes alone. Metering is asynchronous, so it adds no latency to user requests.",
+  "companions": ["stream-ingestion", "idempotency-keys"],
+  "tradeOffs": [
+    "Counting requests is simple to build, but it assumes every request costs the same, which is rarely true.",
+    "An event for every request adds a stream write per request, which becomes a real cost at high volume.",
+    "Reported usage may not be correctable later, so totals need checking before submission and billing waits until the period has closed."
+  ],
+  "antiPatterns": [
+    "Billing from sampled monitoring telemetry, which drops records by design.",
+    "Usage events without a unique ID, so a retried event is counted, and billed, twice."
+  ],
+  "facts": [
+    {
+      "factId": "metering-events-stream",
+      "cardId": "metering-pipeline",
+      "subject": "Consumption events",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "For fine-grained metering, each service can emit tenant consumption events into an ingestion pipeline, where they are aggregated to split consumption across tenants.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/expenditure-awareness.html",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Expenditure awareness",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "metering-reconcile",
+      "cardId": "metering-pipeline",
+      "subject": "Verifying metering records",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A seller that bills through AWS Marketplace must make sure its usage records actually arrive, and can audit the records it sent, for example with CloudTrail, to confirm they are accurate.",
+      "sourceUrl": "https://docs.aws.amazon.com/marketplace/latest/userguide/metering-for-usage.html#metering-hourly",
+      "sourceTitle": "AWS Marketplace Seller Guide: Configuring metering for usage with SaaS subscriptions",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "metering-reliable-store",
+      "cardId": "metering-pipeline",
+      "subject": "Where usage is recorded",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Request counts used for billing need a store built for accurate, complete records, because monitoring telemetry that samples requests discards part of the data.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/measure-consumption#per-request-metrics",
+      "sourceTitle": "Azure Architecture Center: Measure consumption",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "metering-dedup-hourly",
+      "cardId": "metering-pipeline",
+      "subject": "Duplicate records",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "AWS Marketplace treats repeated metering requests for the same product, customer, dimension and hour as duplicates, so resending a record is safe.",
+      "sourceUrl": "https://docs.aws.amazon.com/marketplace/latest/userguide/metering-for-usage.html#configure-application-for-meter-usage",
+      "sourceTitle": "AWS Marketplace Seller Guide: Configuring metering for usage with SaaS subscriptions",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "metering-no-amend",
+      "cardId": "metering-pipeline",
+      "subject": "Late corrections",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Usage reported to AWS Marketplace for a dimension cannot be corrected afterwards, which is why usage is best reported for the hour that has already ended.",
+      "sourceUrl": "https://docs.aws.amazon.com/marketplace/latest/userguide/metering-for-usage.html#metering-hourly",
+      "sourceTitle": "AWS Marketplace Seller Guide: Configuring metering for usage with SaaS subscriptions",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "metering-pool-attribution",
+      "cardId": "metering-pipeline",
+      "subject": "Attributing pooled usage",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Pooled resources make consumption harder to attribute to individual tenants, so the system needs instrumentation that links usage to each tenant.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/pool-isolation.html#cons-1",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Pool isolation",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "metering-call-count-approx",
+      "cardId": "metering-pipeline",
+      "subject": "Approximate metering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Recording each tenant's API calls, for instance from an API Gateway Lambda authorizer, is a minimally invasive way to estimate consumption, though call counts may not track the resources actually used.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/expenditure-awareness.html",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Expenditure awareness",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {
+    "edgeClassMap": { "app->usage": "rw_to_w" },
+    "policies": { "meter": { "idempotent": true } }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "bookRefs": [
+    { "volume": 2, "chapter": 6 },
+    { "volume": 2, "chapter": 5 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

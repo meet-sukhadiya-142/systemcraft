@@ -45,6 +45,7 @@ describe('RES-01 preview worker API (CONTRACTS §7)', () => {
       catalog: previewBundle.bundles.catalog.digest,
       pricingSnapshot: previewBundle.bundles.pricing.digest,
       assumptions: previewBundle.bundles.assumptions.digest,
+      knowledge: previewBundle.knowledge.digest,
     });
     const { result, inputHash } = await api.evaluate({ seq: 1, input: { doc: i1() } });
     // Same bits as the engine on the main thread and on the server.
@@ -73,6 +74,35 @@ describe('RES-01 preview worker API (CONTRACTS §7)', () => {
     expect(again.inputHash).toBe(first.inputHash);
     expect(valid(again.result).resultHash).toBe(result.resultHash);
     expect(again.coverage?.status).toBe('pass');
+  });
+
+  it("KNW-09 · module 10's checks run in the worker: G4 for the edited requirement, G5 on confirmed traits", async () => {
+    const api = createPreviewApi();
+    await api.init(previewBundle);
+    const available = {
+      ...requirement,
+      spec: {
+        ...requirement.spec,
+        capabilities: [{ id: 'availability.high', level: 'must' as const }],
+      },
+      traits: ['high_availability'],
+    };
+    await api.setPolicy({ requirement: available, traits: available.traits });
+    const confirmed = await api.evaluate({ seq: 1, input: { doc: i1() } });
+    // I1's database is single-AZ: high_availability escalates REL-01 to an error and leaves a coverage gap.
+    expect(confirmed.findings.find((f) => f.item === 'REL-01')).toMatchObject({
+      severity: 'error',
+      nodeIds: ['db'],
+    });
+    expect(confirmed.coverage).toMatchObject({ status: 'gaps' });
+
+    await api.setPolicy({
+      requirement: { ...available, confirmed: false },
+      traits: available.traits,
+    });
+    const draft = await api.recheckPolicy({ seq: 2, result: valid(confirmed.result), doc: i1() });
+    expect(draft.findings.find((f) => f.item === 'REL-01')).toMatchObject({ severity: 'warn' });
+    expect(draft.coverage).toMatchObject({ status: 'gaps' });
   });
 
   it('skips a duplicate input hash: a label-only edit never re-runs the engine', async () => {

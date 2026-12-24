@@ -1,0 +1,122 @@
+{
+  "cardId": "conditional-writes",
+  "kind": "pattern",
+  "title": "Conditional writes for reservations",
+  "aliases": [
+    "optimistic locking",
+    "optimistic concurrency",
+    "conditional update",
+    "compare and set",
+    "inventory reservation",
+    "oversell prevention",
+    "stock decrement"
+  ],
+  "problem": "When many buyers reserve the same scarce item at once, a plain read followed by an unconditional write lets two requests both see stock and both succeed, so inventory is oversold or one booking silently overwrites another.",
+  "triggers": { "traits": ["inventory_contention", "flash_sale", "strong_consistency"] },
+  "fragmentDsl": "N app   compute.fargate\nN stock nosql.dynamodb readConsistency=strong\nE app->stock sync w",
+  "engineEffect": "Each reservation is one synchronous write to the stock table, so the engine sizes write capacity and checks the hot partition when one item takes a large share of writes (hotKeyShare). Rejected conditions and the retries they cause are not modelled separately, although a failed condition still consumes write capacity.",
+  "companions": ["idempotency-keys", "hot-key-sharding"],
+  "tradeOffs": [
+    "A condition on one item serialises every buyer of that item, so the hottest item's partition limits the sale's reservation rate.",
+    "A request that loses the race gets an error and must read again before retrying, which adds round trips under heavy contention.",
+    "A transaction that updates stock and order together keeps them consistent, but it uses more capacity and is cancelled when it collides with another transaction."
+  ],
+  "antiPatterns": [
+    "Reading the stock level and then writing the new value without a condition, which lets concurrent buyers both succeed.",
+    "Keeping stock in an atomic counter and retrying the decrement blindly after a timeout, which can take the same unit twice."
+  ],
+  "facts": [
+    {
+      "factId": "condwrite-prevent-oversell",
+      "cardId": "conditional-writes",
+      "subject": "Competing updates",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "When several clients change the same item, a condition on the value each client expects makes a later, conflicting update fail instead of silently overwriting an earlier one.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html#WorkingWithItems.ConditionalUpdate",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Working with items and attributes in DynamoDB",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "condwrite-latest-version",
+      "cardId": "conditional-writes",
+      "subject": "What the condition sees",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A DynamoDB conditional write is evaluated against the newest version of the item at the moment of the write.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html#WorkingWithItems.ConditionalUpdate",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Working with items and attributes in DynamoDB",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "condwrite-idempotent-retry",
+      "cardId": "conditional-writes",
+      "subject": "Safe retries",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "A conditional write that tests the same attribute it changes is idempotent: after an unknown outcome it can be retried, and it takes effect only if the attribute still holds the expected value.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html#WorkingWithItems.ConditionalWrites.Idempotence",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Working with items and attributes in DynamoDB",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "condwrite-counter-not-idempotent",
+      "cardId": "conditional-writes",
+      "subject": "Atomic counters",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Retrying an unconditional atomic counter update can apply it a second time, because such an update is not idempotent.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html#WorkingWithItems.AtomicCounters",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Working with items and attributes in DynamoDB",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "condwrite-failed-consumes",
+      "cardId": "conditional-writes",
+      "subject": "Capacity of failed conditions",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "DynamoDB deducts write capacity for a conditional write even when the condition fails and nothing is written.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html#WorkingWithItems.ConditionalWrites.ReturnConsumedCapacity",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Working with items and attributes in DynamoDB",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "condwrite-transaction",
+      "cardId": "conditional-writes",
+      "subject": "Multi-item reservations",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "TransactWriteItems groups up to 100 writes, each of which may carry a condition, and applies them atomically so that all take effect or none does.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-apis-txwriteitems",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Amazon DynamoDB Transactions: How it works",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "condwrite-transaction-conflict",
+      "cardId": "conditional-writes",
+      "subject": "Transaction conflicts",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "A write transaction fails with TransactionCanceledException when another write transaction is still in progress on any of the same items.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-apis-txwriteitems-errors",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Amazon DynamoDB Transactions: How it works",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["nosql-conditional-update"],
+  "bookRefs": [{ "volume": 2, "chapter": 7 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

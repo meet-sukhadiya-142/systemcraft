@@ -1,0 +1,122 @@
+{
+  "cardId": "tenant-isolation",
+  "kind": "pattern",
+  "title": "Tenant isolation models (silo, pool, bridge)",
+  "aliases": [
+    "silo model",
+    "pool model",
+    "bridge model",
+    "multi-tenant isolation",
+    "tenant data isolation",
+    "row-level security",
+    "cross-tenant access"
+  ],
+  "problem": "A multi-tenant system must stop any tenant from reaching another tenant's data, and it must decide how much infrastructure tenants share, trading cost and agility against isolation strength, noisy-neighbour risk and blast radius.",
+  "triggers": { "traits": ["multi_tenant", "tenant_isolation_strict", "noisy_neighbor"] },
+  "fragmentDsl": "N app      compute.fargate\nN tenantdb rdbms.aurora\nE app->tenantdb sync rw",
+  "engineEffect": "Isolation is a policy property, so the fragment adds no capacity, latency or cost of its own. The engine prices what is drawn: a silo is a separate store node per isolated tenant group, each with its own tier and cost, while a pool shares one store's capacity among all tenants. TEN-02 flags a pooled store without a tenant key or row-level security.",
+  "companions": ["per-tenant-rate-limits"],
+  "tradeOffs": [
+    "Pooling gives the lowest cost and one place to operate every tenant, but raises noisy-neighbour risk and lets one outage reach all tenants.",
+    "Silos make isolation simpler to enforce and costs easy to attribute, but give up economies of scale and make onboarding heavier.",
+    "A bridge model can silo only the tenants or services that need it, at the price of running two models side by side."
+  ],
+  "antiPatterns": [
+    "Relaxing isolation for pooled tenants because shared resources make it harder to enforce.",
+    "Relying on each developer to add a tenant filter to every query, with nothing in the data store or the credentials to catch a missed one.",
+    "Creating a table per tenant inside one shared database, which stops scaling as the number of tenants grows."
+  ],
+  "facts": [
+    {
+      "factId": "tenant-isolation-models",
+      "cardId": "tenant-isolation",
+      "subject": "Isolation models",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A SaaS system can give each tenant dedicated resources (silo), have all tenants share resources (pool), or combine the two, for example siloing some services and pooling others (bridge).",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/silo-pool-and-bridge-models.html",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Silo, pool, and bridge models",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-context-every-query",
+      "cardId": "tenant-isolation",
+      "subject": "Tenant context in queries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "Row-level security in a shared database works only if the application carries both the user's and the tenant's identity through to the data store on every query.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/storage-data#databases",
+      "sourceTitle": "Azure Architecture Center: Architectural approaches for storage and data in multitenant solutions",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-scoped-credentials",
+      "cardId": "tenant-isolation",
+      "subject": "Runtime tenant scoping",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "Pooled serverless functions can read the tenant from the caller's token, obtain tenant-scoped credentials from AWS STS, and use those credentials when they access storage.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/preventing-cross-tenant-access.html",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Preventing cross tenant access",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-pool-noisy",
+      "cardId": "tenant-isolation",
+      "subject": "Noisy neighbours",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The degree of sharing sets the noisy-neighbour risk: as tenants share more resources, a single heavy tenant becomes more likely to degrade the others.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/pool-isolation.html#cons-1",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Pool isolation",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-pool-blast-radius",
+      "cardId": "tenant-isolation",
+      "subject": "Scope of failures",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "Within a pool an outage will probably reach every tenant, whereas a silo usually confines a failure to one tenant's environment.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/pool-isolation.html#cons-1",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Pool isolation",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-silo-cost",
+      "cardId": "tenant-isolation",
+      "subject": "Cost of silos",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "A dedicated environment per tenant forgoes much of the cost efficiency of sharing, partly because each environment has idle capacity at some times of day.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/silo-isolation.html#cons",
+      "sourceTitle": "AWS Well-Architected SaaS Lens: Silo isolation",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-rls-complexity",
+      "cardId": "tenant-isolation",
+      "subject": "Effort of row-level security",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Row-level security is costly in engineering effort across design, testing and upkeep, which leads many multitenant solutions to do without it.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/storage-data#databases",
+      "sourceTitle": "Azure Architecture Center: Architectural approaches for storage and data in multitenant solutions",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

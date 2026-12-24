@@ -3,6 +3,8 @@
 > **In one line:** the reviewed, cited knowledge the AI is allowed to use, and the deterministic policy checks built on it. It holds traits, rules, capabilities and their predicates, the per-request policy (`PolicyContext`), retrieval, must-capability coverage (G4), the design checklist (G5), component and pattern cards, and the reference systems and seeded samples.
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
+>
+> **Status:** the code of KNW-01 to KNW-11 is built: the loader with its review gate, traits, retrieval, predicates, `PolicyContext`, G4 and G5, findings storage and route, coverage on the project view and the checks in the preview worker. All 39 cards (15 component, 24 pattern; 583 facts) are **approved**, with Meet Sukhadiya as author and Jeet Savsani as second reviewer; the B8 labels and the B6 set are still AI drafts. See [build status](#build-status).
 
 ## 1. Requirements
 
@@ -140,16 +142,19 @@ This module reads no runtime configuration (env vars or settings). Everything be
 
 ```text
 core/knowledge/src/       load.ts, digest.ts, traits.ts (deriveTraits), retrieve.ts, policy.ts (PolicyContext),
-                          predicates/<predicateId>.ts + evaluate-predicate.ts
-                          (predicates/apigw-to-alb.ts is written by Scenarios)
-core/knowledge/data/      traits.json, rules.json, capabilities.json, profiles.json, checklist.json, judgement.json,
-                          reference/<id>.dsl + <id>.json, cards/component/*.json, cards/pattern/*.json, dimension-sets.json
+                          graph.ts (structural classification), predicates/ + evaluate-predicate.ts, dimensions.ts,
+                          raw.ts (static imports of data/)
+                          (predicates/apigw-to-alb.ts: logic owned by Scenarios, P-3)
+core/knowledge/data/      bundle.json, traits.json, rules.json, capabilities.json, profiles.json, checklist.json,
+                          judgement.json, dimension-sets.json, samples.json, reference/<id>.json (DSL embedded),
+                          cards/component/*.json, cards/pattern/*.json
 core/quality/src/g4/      coverage.ts (a report over evaluatePredicate)
-core/quality/src/g5/      evaluate.ts (rule predicates; data from knowledge; COST-04/06 read caller-supplied counterfactuals)
-                          — G1/G2 live in engine/validate and G9/G10 in optimizer (A§4.4)
-backend/src/modules/knowledge/   the findings route and findings storage
+core/quality/src/g5/      rules.ts + evaluate.ts (rule predicates; data from knowledge; COST-04/06 read caller-supplied
+                          counterfactuals) — G1/G2 live in engine/validate and G9/G10 in optimizer (A§4.4)
+backend/src/modules/knowledge/   service.ts (policy, counterfactuals, findings storage), routes.ts (findings, cards)
 database/src/schema/knowledge.ts findings table
-database/seed/            index.json (fixed sample IDs), sized sample documents
+tools/eval/b8/, tools/eval/b6/   B8 labels and the B6 adversarial set (run by module 18's harness)
+database/seed/            index.json (fixed sample IDs), sized sample documents (not built yet, D12)
 ```
 
 <a id="knowledge-artefacts"></a>
@@ -510,6 +515,38 @@ Seeded samples (KNW-FR-10) are produced by [KNW-04](#knw-04) data with `samples:
 - **Build.** The remaining pattern cards, second-reviewed. No cards beyond the minimum are planned for the core release.
 - **Done when.** Every capability and trait rule has its patterns and knowledge CI passes.
 
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built:** the code and data of [KNW-01](#knw-01) to [KNW-11](#knw-11). **Signed off:** the 39 cards, drafted with AI help from official pages, have Meet Sukhadiya as author and Jeet Savsani as second reviewer, so the approved bundle holds all of them. **Not signed off:** the B8 labels and the B6 set are still AI drafts with no author (D1). **Not built:** the seeded sample projects and `samples:build` (KNW-FR-10, with [ONB-03](./15-onboarding-and-templates.md#onb-03) and [SCN-01](./12-scenarios-and-optimisation.md#scn-01)), the COST-04 counterfactual (needs module 12's swap mapping), the two KNW-07 tests that need compare, search and the Architect (modules 12 and 13), the P1 rules (KNW-FR-22) and the `/reference` gap list ([P-4](#proposals-for-review)).
+
+- **Contracts** (`core/domain`): `schemas/knowledge.ts` (CONTRACTS §3.6 knowledge types, §3.5 `PolicyContext`, `SearchLock`, `PredicateOutcome`, §3.7 `Counterfactual`, retrieval types), the findings and card routes in `schemas/routes.ts`, the typed `KnowledgePort` in `pipeline.ts`, and the fixtures `knowledge-card.*`, `policy-context.b4`, `retrieval-manifest.topology` and `findings.*`.
+- **Knowledge** (`core/knowledge`): `load.ts` (validation and the review gate), `digest.ts`, `traits.ts`, `retrieve.ts` (`retrieve`, `conceptCatalog`, `knowledgeSubset`), `policy.ts` (`policyFor`, `proposedPolicy`, `policyDigest`, `eligibility`), `graph.ts` (structural classification from catalog roles, never names), `predicates/` (19 capability and 14 rule predicates, `apigw-to-alb.ts`), `evaluate-predicate.ts`, `dimensions.ts` and `raw.ts` (static imports of `data/`). Data: `bundle.json` (version `kn-2026-12-23` and the source allow-list), `traits.json`, `rules.json`, `capabilities.json`, `profiles.json`, `checklist.json`, `judgement.json`, `dimension-sets.json`, `reference/{i1,b3,b4,b5,b6}.json`, `samples.json` and `cards/component/*.json` (15) and `cards/pattern/*.json` (24).
+- **Checks** (`core/quality`): `g4/coverage.ts` and `g5/rules.ts` with `g5/evaluate.ts` (every P0 rule; thresholds quoted in each message; severity escalations).
+- **Server** (`backend/src/modules/knowledge`): `service.ts` (policy per request, COST-06 counterfactual runs, the refresh that stores G5 and returns G4) and `routes.ts` (`GET /api/findings`, `GET /api/knowledge/cards/:id`, approved cards only). Every verified save, import, new project and applied proposal stores its findings after the commit; `PUT /api/projects/:id/requirement` checks capability and trait IDs and returns G4 and G5 for the head; `GET /api/projects/:id` returns G4; the job runner builds `policyFor` per job, a proposal stores `policyDigest`, and `PipelineDeps.knowledge` is the real port. The bundle manifest pins the knowledge version and digest, and `--check-config` prints the approved and awaiting card counts.
+- **Web:** the preview worker runs the same G4 and G5 (`knowledgeChecks` in `frontend/src/workers/previewApi.ts`); the Messages panel shows the G4 summary ("No confirmed requirements…" or each gap and violated rule) and the stored findings the preview cannot compute (COST-04, COST-06, reviewer), marked "saved version".
+- **Evaluation data:** `tools/eval/b8/questions.json` and `tools/eval/b6/prompts.json`, checked by `tools/eval/test/b8-b6.test.ts`.
+- **Command:** `pnpm knowledge:check` loads the bundle and lists every excluded card and anchor warning.
+- **Tests:** `core/knowledge/test` (loader rejection cases, retrieval on an empty canvas, concept by card ID, wrong mode and absent component, predicate positive and negative controls, policy, and the [knowledge CI checks](#knowledge-ci-checks)); `core/quality/test` (one firing and one quiet fixture per P0 rule, escalations, contract check 8); `backend/src/modules/knowledge/policy.test.ts` (KNW-07 seeds and negative controls and KNW-08 rules on real engine results); `backend/src/modules/knowledge/knowledge.test.ts` (KNW-09 against PostgreSQL); the T-25 suite covers the findings route; `frontend` worker and dock tests.
+
+**Signing off a card** (D-25, D-27, A§10.4.3). A team member opens every fact's `sourceUrl`, checks the statement against the page and rewrites it in their own words where needed, confirms or adds section anchors, and replaces `"author": "ai-draft"` with their name. On a pattern card they also check each `bookRefs` chapter in the team's copy of the book: the drafts took the chapters from the book-to-card table in A§10.4.3 without opening the books (D-25 rule 3), so keep a chapter only if it informed the card's trade-offs and anti-patterns, and reword anything that follows the book closely (RK-15). A second person, never the author, reopens every URL and sets `"reviewer"`. Then run `pnpm knowledge:check` (the card now counts as approved) and `pnpm bundles:manifest`, and commit the card with the regenerated manifest and preview-bundle fixture: approving a card changes the knowledge digest. Freezing B8 follows the same rule: a person takes authorship, a second person reviews every label, `status` becomes `frozen`, and the file's SHA-256 is committed as `tools/eval/b8/questions.sha256` and recorded in `evidence/release/ACCESS.md`.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **Review gate instead of rejection.** An AI-drafted card carries `author: "ai-draft"` and an empty `reviewer`; `load.ts` keeps it out of the approved bundle and reports it, and rejects a card whose reviewer is its author or that is reviewed while still an AI draft. Traits, rules, capabilities, profiles, the checklist, J1–J8 and the dimension sets are transcribed from ARCHITECTURE §10.4 and load without a card review. | §3.1: a card not approved is excluded and reported, never shipped unreviewed; its facts stay out of retrieval and the concept catalog until it is signed off |
+| D2 | **33 traits:** the 32 of A§10.4.2 plus `low_baseline_spiky`, derived by `deriveTraits` for TR-17. Traits carry their detection `hints` (additive). | TR-17 needs a trait that code can derive |
+| D3 | **Reference systems** are `reference/<id>.json` with the Appendix B DSL embedded as a string, not `.dsl` and `.json` pairs. | One file per system; the DSL parser arrives with [AIA-02](./11-ai-draft-and-advisor.md#aia-02) |
+| D4 | **Tenant isolation fields in the catalog.** Tenant-data variants (relational, DynamoDB, caches, search, S3) gain the qualitative config fields `isolation` (silo, pool, bridge) and `tenantKey`, and compute, Fargate workers and Lambda gain `isolation`; none is an engine input. The catalog digest changed; its version did not. | TR-11, TEN-01 and TEN-02 must be checked structurally, and the catalog refuses unknown settings. Needs module 02's review |
+| D5 | **Seed policies.** The B3–B6 seed documents gain non-numeric node policies (retries with backoff, circuit breakers, idempotent consumers) and B6's isolation and tenant keys, the Appendix B "fixture assumptions [A]". No engine number changes; the input hashes do. | Without them the seeds cannot cover their musts |
+| D6 | **`apigw_to_alb`** is written here as the shared eligibility predicate ([P-3](#proposals-for-review)): usage plans, API keys, request validation, an authoriser or a cache block it, as do a confirmed `tenancy.rate_limiting`, a variant lock and a route that is not a pass-through. COST-08 uses it. | COST-08 needs it before [SCN-05](./12-scenarios-and-optimisation.md#scn-05) |
+| D7 | **COST-06 counterfactuals.** For each on-demand DynamoDB table under steady load (the design's own peak multiplier below 1.5), the server prices a copy with provisioned capacity; the run is stored as an ordinary run and cited in the finding. Steady load is read from the design, so a requirement-only edit never makes a run. COST-04 has no counterfactual yet and stays quiet. | KNW-FR-17 and KNW-NFR-07; COST-04 needs module 12's swap mapping |
+| D8 | **Which requirement each check reads.** G5 uses the confirmed requirement's traits only; G4 reports on the requirement as it stands (`source: proposed` while unconfirmed). The worker does the same. | §2.8 "with the confirmed traits"; coverage stays visible while a draft requirement is edited |
+| D9 | **Storage and refresh.** A refresh replaces the version's checklist findings; if the requirement pointer moved meanwhile it writes nothing, because the later refresh owns the head. A read of a verified version with no stored checklist computes it and stores it only when there are findings (a version verified after its save). | No lost or stale write under concurrent edits; no write on every read of a clean version |
+| D10 | **Requirement vocabulary.** `PUT /api/projects/:id/requirement` answers `422 E_VALIDATION` for a capability or trait ID the bundle does not know, naming each field; free text belongs in `spec.unmapped`. The shared fixture `requirement.json` now names `payments.checkout`. | A policy can only be built from known IDs |
+| D11 | **Contract additions** (CONTRACTS updated): `CoverageReport` gains an optional `reason` per capability and an optional `rules` list (MUST and MUST NOT status); capability IDs may contain dots (`payments.checkout`); `PreviewBundle.knowledge` is the `KnowledgeSubset`; [P-2](#proposals-for-review) is adopted. | A violated rule is a hard block like a gap (KNW-FR-14), so it is reported beside them |
+| D12 | **Samples carry their requirement on copy.** A project created from B3–B6 gets revision 1 (`source: sample`, confirmed) from `data/samples.json`; I1 has none. | There is no seeding yet (module 15); the musts must hold on the copies users open |
+| D13 | **Source drift reported by the card authors** (engine data unchanged, for modules 02 and 03 to review): S3 now documents 11,000 GET/s per prefix (catalog 5,500); SQS allows 1 MiB messages (catalog `maxPayloadKB` 256); Fargate tasks reach 32 vCPU and 244 GB; Aurora volumes reach 256 TiB; the authors also reported a 30-minute Lambda maximum timeout (catalog 900,000 ms), to verify. The Builders' Library pages redirect to `builder.aws.com`, which is not allow-listed. The B.3 seed's `pay.rateLimitRps` is 5,000 and B.4's is 1,000, against 6,000 and 200 in the [§2.9 table](#seeded-samples). | Cards state what the pages say today; engine data changes only through its owner |
+
 ## 4. Testing
 
 - **Shares:** T-11 (must-capability coverage ≥ 90% mean on B1, gaps listed; with [11 AI draft and Advisor](./11-ai-draft-and-advisor.md)), T-22 (retrieval: all available mandatory facts supplied, zero unsupported answers on no-evidence controls; the labels are owned here).
@@ -539,6 +576,6 @@ These are **not decisions**. Each needs approval and, if accepted, a change to t
 | ID | Proposal | Why | Cost |
 |---|---|---|---|
 | **P-1** | **Settle the component card count.** The artefact table in the old guide said "11 [GD-13]" P0-lite component cards, while the batch slices add up to 13 family cards (5 + 4 + 4) and KNW-10 says "this completes the 13 P0 family cards". Confirm 13 and update GD-13 if needed. | A conflict in the source; the selectable check needs one card per palette family. | Small |
-| **P-2** | **Name the findings-route error.** State that sending both or neither of `versionId` and `proposalId` returns `422 E_VALIDATION`, and add it to the route's contract tests. | The rule "exactly one" has no stated failure response. | Small |
+| **P-2** | **Adopted** ([D11](#build-status)). **Name the findings-route error.** State that sending both or neither of `versionId` and `proposalId` returns `422 E_VALIDATION`, and add it to the route's contract tests. | The rule "exactly one" has no stated failure response. | Small |
 | **P-3** | **Clarify ownership of `apigw-to-alb.ts`.** The file sits under `core/knowledge` paths but is written by Scenarios. Record in the ownership table that Scenarios owns this one file's logic and Knowledge reviews it. | Avoids two modules editing it without review. | Small |
 | **P-4** | **Show knowledge gaps on `/reference`.** List cards excluded because they were not approved by the release candidate, and capabilities whose predicates return `not_applicable` everywhere. | Judges see the knowledge layer's coverage honestly; it supports the traceability good-to-have. | Small |

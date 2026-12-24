@@ -1,0 +1,660 @@
+{
+  "cardId": "loadBalancer",
+  "kind": "component",
+  "family": "loadBalancer",
+  "variants": ["loadBalancer.alb", "loadBalancer.nlb", "loadBalancer.dns"],
+  "title": "Load balancers (ALB, NLB)",
+  "aliases": [
+    "load balancer",
+    "elastic load balancing",
+    "elb",
+    "application load balancer",
+    "network load balancer",
+    "alb",
+    "nlb",
+    "dns round robin"
+  ],
+  "profile": "An ALB works at layer 7: it accepts HTTP and HTTPS, routes each request by host, path, header, method, query string or source IP, and can sign users in, validate JWTs and carry an AWS WAF web ACL. An NLB works at layer 4: it forwards TCP, UDP, TLS and QUIC connections by flow hash, with a static address per Availability Zone and very little added latency, but it has no content-based routing and no WAF. Both scale automatically, though a sudden, unusual spike may call for reserved capacity; an ALB bills per hour plus LCUs (connections, bytes and rule evaluations), an NLB per hour plus NLCUs, and every public IPv4 address is charged on top. Route 53 multivalue answers spread clients across up to eight healthy addresses but do not do the job of a load balancer.",
+  "facts": [
+    {
+      "factId": "alb-layer7-routing",
+      "cardId": "loadBalancer",
+      "subject": "Layer 7 request routing",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "An ALB works at layer 7, checking each request against its listener rules in priority order and handing it to a target in the group named by the rule that applies.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html#application-load-balancer-overview",
+      "sourceTitle": "User Guide for Application Load Balancers: What is an Application Load Balancer? (overview)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-rule-conditions",
+      "cardId": "loadBalancer",
+      "subject": "Rule conditions",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "ALB listener rules can match requests on host name, HTTP headers, request method, URL path pattern, query string and source IP address.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html#rule-condition-types",
+      "sourceTitle": "User Guide for Application Load Balancers: Condition types for listener rules",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-default-rule",
+      "cardId": "loadBalancer",
+      "subject": "Default rule",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "Every ALB listener has a default rule that cannot be deleted and is evaluated after all other rules.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html#default-action",
+      "sourceTitle": "User Guide for Application Load Balancers: Listeners (default action)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-path-patterns",
+      "cardId": "loadBalancer",
+      "subject": "Path pattern matching",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "An ALB path condition compares only the URL path, not the query string, and its pattern may use * and ? wildcards.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html#path-conditions",
+      "sourceTitle": "User Guide for Application Load Balancers: Condition types for listener rules (path conditions)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-url-rewrite",
+      "cardId": "loadBalancer",
+      "subject": "Request rewrites",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "routeEquivalence",
+      "statement": "ALB rule transforms can rewrite the host header, or the URL path and query string, with a regular expression before the request reaches a target.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-transforms.html#rule-transforms",
+      "sourceTitle": "User Guide for Application Load Balancers: Transforms for listener rules",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-rules-quota",
+      "cardId": "loadBalancer",
+      "subject": "Rules per load balancer",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "An ALB is allowed 100 listener rules by default, not counting default rules, and the quota can be raised.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-limits.html#rules-quotas",
+      "sourceTitle": "User Guide for Application Load Balancers: Quotas for your Application Load Balancers (rules)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-no-request-rate-quota",
+      "cardId": "loadBalancer",
+      "subject": "Kinds of ALB quota",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "quotaRemoval",
+      "statement": "The published ALB quotas limit counts such as load balancers per Region, listeners, rules, target groups and targets; none of them is a requests-per-second limit.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-limits.html#load-balancer-limits",
+      "sourceTitle": "User Guide for Application Load Balancers: Quotas for your Application Load Balancers",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-rule-actions",
+      "cardId": "loadBalancer",
+      "subject": "Rule actions",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "gatewayCapabilities",
+      "statement": "The actions an ALB rule can take are limited to authenticating users with Cognito or OIDC, validating a JWT, forwarding, redirecting and returning a fixed response.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-action-types.html#rule-action-types",
+      "sourceTitle": "User Guide for Application Load Balancers: Action types for listener rules",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-jwt-validation",
+      "cardId": "loadBalancer",
+      "subject": "JWT verification",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "An ALB can verify client-supplied JWTs, checking the signature plus the issuer and expiry claims, and forwards the request only when the token is valid.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-verify-jwt.html#listener-verify-jwt",
+      "sourceTitle": "User Guide for Application Load Balancers: Verify JWTs using an Application Load Balancer",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-waf-rate-limit",
+      "cardId": "loadBalancer",
+      "subject": "Rate limiting through AWS WAF",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "An AWS WAF rate-based rule counts incoming requests in groups defined by its aggregation criteria and rate-limits any group that arrives too fast.",
+      "sourceUrl": "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html#waf-rule-statement-type-rate-based",
+      "sourceTitle": "AWS WAF Developer Guide: Using rate-based rule statements",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-oidc-auth",
+      "cardId": "loadBalancer",
+      "subject": "User authentication",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "wafAuth",
+      "statement": "An ALB can sign users in through an OIDC-compliant identity provider or through Amazon Cognito user pools before routing their requests, taking that work off the application.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html#listener-authenticate-users",
+      "sourceTitle": "User Guide for Application Load Balancers: Authenticate users using an Application Load Balancer",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-waf",
+      "cardId": "loadBalancer",
+      "subject": "AWS WAF integration",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "wafAuth",
+      "statement": "An AWS WAF web ACL can be attached to an ALB to allow or block requests according to its rules.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-integrations.html#load-balancer-waf",
+      "sourceTitle": "User Guide for Application Load Balancers: Integrations (AWS WAF)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-waf-fail-closed",
+      "cardId": "loadBalancer",
+      "subject": "AWS WAF unavailability",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "If an ALB cannot get an answer from AWS WAF, it returns HTTP 500 and does not forward the request, unless WAF fail open has been enabled.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-integrations.html#load-balancer-waf",
+      "sourceTitle": "User Guide for Application Load Balancers: Integrations (AWS WAF)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-websocket-bypass",
+      "cardId": "loadBalancer",
+      "subject": "WebSocket upgrades",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "wafAuth",
+      "statement": "An ALB can upgrade a connection to WebSockets, but once upgraded the connection is no longer subject to listener routing rules or AWS WAF.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#http-connections",
+      "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (HTTP connections)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-protocols",
+      "cardId": "loadBalancer",
+      "subject": "Listener protocols",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "An ALB listener can use only the HTTP or HTTPS protocol.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html#listener-configuration",
+      "sourceTitle": "User Guide for Application Load Balancers: Listeners (listener configuration)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-connection-multiplexing",
+      "cardId": "loadBalancer",
+      "subject": "Connection multiplexing",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "An ALB multiplexes requests from many client connections over shared backend connections to a target, which AWS says improves latency and lowers load on the application.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#http-connections",
+      "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (HTTP connections)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-lcu-dimensions",
+      "cardId": "loadBalancer",
+      "subject": "LCU billing dimensions",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "billingUnit",
+      "statement": "ALB capacity is billed in LCUs measured on new connections, active connections, processed bytes and rule evaluations, and each hour is charged on whichever of the four is highest.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (Application Load Balancer LCU details)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-lcu-size",
+      "cardId": "loadBalancer",
+      "subject": "What one LCU covers",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "billingUnit",
+      "statement": "One ALB LCU covers 25 new connections per second, 3,000 active connections per minute, 1 GB per hour of processed bytes for EC2, container or IP targets, and 1,000 rule evaluations per second.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (Application Load Balancer LCU details)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-hourly-charge",
+      "cardId": "loadBalancer",
+      "subject": "Hourly charge",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "lcuAndIpCost",
+      "statement": "An ALB is charged for each hour or partial hour it runs, in addition to the LCUs it uses.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (Application Load Balancer)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-public-ipv4-charge",
+      "cardId": "loadBalancer",
+      "subject": "Public IPv4 addresses",
+      "variants": ["loadBalancer.alb", "loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "lcuAndIpCost",
+      "statement": "Every public IPv4 address a load balancer uses incurs the standard public IPv4 address charge on top of the load balancer's own fees.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (public IPv4 address charge)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-public-ipv4-rate",
+      "cardId": "loadBalancer",
+      "subject": "Public IPv4 hourly rate",
+      "variants": ["loadBalancer.alb", "loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "lcuAndIpCost",
+      "statement": "AWS charges $0.005 per hour for each public IPv4 address in use.",
+      "sourceUrl": "https://aws.amazon.com/vpc/pricing/",
+      "sourceTitle": "Amazon VPC pricing (public IPv4 address)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-capacity-reservation",
+      "cardId": "loadBalancer",
+      "subject": "Reserved capacity for spikes",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "AWS suggests reserving a minimum ALB capacity before a sudden, unusual traffic spike instead of waiting for automatic scaling to catch up.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/capacity-unit-reservation.html#capacity-unit-reservation",
+      "sourceTitle": "User Guide for Application Load Balancers: Capacity reservations for your Application Load Balancer",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-auto-scaling",
+      "cardId": "loadBalancer",
+      "subject": "Automatic scaling",
+      "variants": ["loadBalancer.alb", "loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Elastic Load Balancing resizes a load balancer automatically as its traffic changes, which AWS says is enough for most workloads.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html#introduction",
+      "sourceTitle": "User Guide for Application Load Balancers: What is an Application Load Balancer?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-dns-ttl",
+      "cardId": "loadBalancer",
+      "subject": "DNS updates while scaling",
+      "variants": ["loadBalancer.alb", "loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "As a load balancer scales, Elastic Load Balancing updates its DNS record, which carries a 60-second TTL so that node addresses can be remapped quickly.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#request-routing",
+      "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (request routing)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-two-azs",
+      "cardId": "loadBalancer",
+      "subject": "Availability Zones",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "An ALB must have at least two Availability Zones enabled, so it can keep routing to healthy targets when one zone fails.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#availability-zones",
+      "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (Availability Zones)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "alb-cross-zone",
+      "cardId": "loadBalancer",
+      "subject": "Cross-zone load balancing",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Cross-zone load balancing is always on at the ALB level and can be switched off only per target group.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#cross-zone-load-balancing",
+      "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (cross-zone load balancing)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-flow-hash",
+      "cardId": "loadBalancer",
+      "subject": "Layer 4 flow hashing",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "An NLB works at layer 4 and chooses a target for TCP traffic by hashing the protocol, source and destination addresses and ports and the sequence number, keeping each connection on one target for its lifetime.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html#network-load-balancer-overview",
+      "sourceTitle": "User Guide for Network Load Balancers: What is a Network Load Balancer? (overview)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-source-ip-rules",
+      "cardId": "loadBalancer",
+      "subject": "Listener rules",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "NLB listener rules can route only on the source IP address type (IPv4 or IPv6), and they exist only on dual-stack load balancers.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html#listener-rules",
+      "sourceTitle": "User Guide for Network Load Balancers: Listeners (listener rules)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-static-ip",
+      "cardId": "loadBalancer",
+      "subject": "Static addresses",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Each NLB node gets a static IP address in its Availability Zone, and an internet-facing NLB can optionally take one Elastic IP address per subnet.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html#network-load-balancer-overview",
+      "sourceTitle": "User Guide for Network Load Balancers: What is a Network Load Balancer? (overview)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-protocols",
+      "cardId": "loadBalancer",
+      "subject": "Listener protocols",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "NLB listeners support the TCP, TLS, UDP, TCP_UDP, QUIC and TCP_QUIC protocols.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html#listener-configuration",
+      "sourceTitle": "User Guide for Network Load Balancers: Listeners (listener configuration)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-tls-options",
+      "cardId": "loadBalancer",
+      "subject": "TLS termination or pass-through",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "An NLB can decrypt traffic on a TLS listener, or pass encrypted traffic straight to the targets on a TCP listener when the targets must do the decryption.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html#listener-configuration",
+      "sourceTitle": "User Guide for Network Load Balancers: Listeners (listener configuration)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-millions-rps",
+      "cardId": "loadBalancer",
+      "subject": "Throughput ceiling",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "scalingCeiling",
+      "statement": "A single NLB can handle millions of requests per second.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html#network-load-balancer-overview",
+      "sourceTitle": "User Guide for Network Load Balancers: What is a Network Load Balancer? (overview)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-volatile-workloads",
+      "cardId": "loadBalancer",
+      "subject": "Volatile traffic",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "An NLB is able to handle volatile workloads whose traffic changes abruptly.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html#network-load-balancer-benefits",
+      "sourceTitle": "User Guide for Network Load Balancers: What is a Network Load Balancer? (benefits)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-low-latency",
+      "cardId": "loadBalancer",
+      "subject": "Added latency",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "AWS positions NLB for latency-sensitive applications, describing it as keeping added latency very low even at millions of requests per second.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/network-load-balancer/",
+      "sourceTitle": "Elastic Load Balancing: Network Load Balancer product page",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-mtls",
+      "cardId": "loadBalancer",
+      "subject": "Mutual TLS",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "wafAuth",
+      "statement": "On TLS listeners an NLB can require mutual TLS, checking each client certificate before it admits the connection.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html#network-load-balancer-benefits",
+      "sourceTitle": "User Guide for Network Load Balancers: What is a Network Load Balancer? (benefits)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-no-waf",
+      "cardId": "loadBalancer",
+      "subject": "AWS WAF support",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "wafAuth",
+      "statement": "The regional resource types that an AWS WAF web ACL can protect include the ALB but not the NLB.",
+      "sourceUrl": "https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html#how-aws-waf-works-resources",
+      "sourceTitle": "AWS WAF Developer Guide: Resources that you can protect with AWS WAF",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-nlcu-dimensions",
+      "cardId": "loadBalancer",
+      "subject": "NLCU billing dimensions",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "billingUnit",
+      "statement": "NLB capacity is billed in NLCUs measured on new connections or flows, active connections or flows and processed bytes, and each hour is charged on the highest of the three.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (Network Load Balancer LCU details)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-nlcu-size",
+      "cardId": "loadBalancer",
+      "subject": "What one NLCU covers",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "billingUnit",
+      "statement": "For TCP traffic, one NLCU covers 800 new connections per second, 100,000 active connections and 1 GB per hour of processed bytes.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (Network Load Balancer LCU details)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-hourly-charge",
+      "cardId": "loadBalancer",
+      "subject": "Hourly charge",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "billingUnit",
+      "statement": "An NLB is charged for each hour or partial hour it runs, in addition to the NLCUs it uses.",
+      "sourceUrl": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "sourceTitle": "Elastic Load Balancing pricing (Network Load Balancer)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-capacity-reservation",
+      "cardId": "loadBalancer",
+      "subject": "Reserved capacity for spikes",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "An NLB can be given a reserved minimum capacity ahead of a sudden, unusual traffic spike rather than relying on automatic scaling alone.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/capacity-unit-reservation.html#capacity-unit-reservation",
+      "sourceTitle": "User Guide for Network Load Balancers: Capacity reservations for your Network Load Balancer",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "nlb-cross-zone-off",
+      "cardId": "loadBalancer",
+      "subject": "Cross-zone load balancing",
+      "variants": ["loadBalancer.nlb"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Cross-zone load balancing is off by default on an NLB, so each node spreads traffic only across targets in its own Availability Zone until it is enabled.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#cross-zone-load-balancing",
+      "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (cross-zone load balancing)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-dns-multivalue",
+      "cardId": "loadBalancer",
+      "subject": "Multivalue DNS answers",
+      "variants": ["loadBalancer.dns"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "With multivalue answer routing, Route 53 answers each DNS query with up to eight healthy records, spreading clients roughly at random across the resources.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-dns-not-a-load-balancer",
+      "cardId": "loadBalancer",
+      "subject": "DNS is not a load balancer",
+      "variants": ["loadBalancer.dns"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "AWS cautions that DNS multivalue answers, while helpful for uptime and spreading load, do not do the job of a real load balancer.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dns-health-check-filtering",
+      "cardId": "loadBalancer",
+      "subject": "Health-checked answers",
+      "variants": ["loadBalancer.dns"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "When a Route 53 health check is attached to a multivalue answer record, Route 53 includes that record's IP address in its answers only while the check reports the endpoint healthy.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dns-ttl-cache-delay",
+      "cardId": "loadBalancer",
+      "subject": "TTL and change propagation",
+      "variants": ["loadBalancer.dns"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Recursive resolvers keep serving a record from their cache until its TTL runs out, so a longer TTL delays when a change such as a new IP address starts being used.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-shared.html#rrsets-values-common-ttl",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Values that are common for all routing policies (TTL)",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "loadBalancer.alb": {
+      "effort": {
+        "score": 2,
+        "justification": "AWS runs and scales the load balancer, leaving the team to manage listeners, rules, certificates and target groups.",
+        "factIds": ["lb-auto-scaling", "alb-layer7-routing"]
+      },
+      "consistency": {
+        "score": 5,
+        "justification": "It stores no application data and forwards every request to a registered target, so it introduces no stale reads of its own.",
+        "factIds": ["alb-layer7-routing"]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "It scales automatically, but AWS suggests reserving capacity before a sudden, unusual spike rather than waiting for scaling to catch up.",
+        "factIds": ["alb-capacity-reservation", "lb-auto-scaling"]
+      },
+      "schemaRigidity": {
+        "score": 1,
+        "justification": "It routes on request metadata such as host, path and headers and never validates payload structure.",
+        "factIds": ["alb-rule-conditions"]
+      },
+      "accessPatternRigidity": {
+        "score": 2,
+        "justification": "Routing rules have to be defined in advance, within a default quota of 100, but a default rule always handles whatever they leave.",
+        "factIds": ["alb-default-rule", "alb-rules-quota"]
+      },
+      "elasticity": {
+        "score": 4,
+        "justification": "It grows and shrinks with traffic and remaps node addresses through a 60-second DNS TTL, though extreme surges may need reserved capacity.",
+        "factIds": ["lb-auto-scaling", "lb-dns-ttl", "alb-capacity-reservation"]
+      },
+      "scalingCeiling": {
+        "score": 4,
+        "justification": "It has no requests-per-second quota and scales for most workloads; its limits are counts such as rules and targets.",
+        "factIds": ["alb-no-request-rate-quota", "lb-auto-scaling"]
+      },
+      "lockIn": {
+        "score": 3,
+        "justification": "Plain HTTP routing is portable, but rule transforms, Cognito or OIDC actions and WAF attachments are AWS-specific configuration.",
+        "factIds": ["alb-rule-actions", "alb-url-rewrite", "alb-waf"]
+      },
+      "migrationEffort": {
+        "score": 3,
+        "justification": "Moving away means recreating listener rules, rewrites and authentication actions on another proxy.",
+        "factIds": ["alb-rule-conditions", "alb-url-rewrite", "alb-oidc-auth"]
+      }
+    },
+    "loadBalancer.nlb": {
+      "effort": {
+        "score": 2,
+        "justification": "AWS runs and scales the load balancer; the team manages listeners, TLS certificates and target groups.",
+        "factIds": ["lb-auto-scaling", "nlb-tls-options"]
+      },
+      "consistency": {
+        "score": 5,
+        "justification": "It holds no data and keeps each TCP connection on one target, so it adds no staleness of its own.",
+        "factIds": ["nlb-flow-hash"]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "It scales automatically, but a minimum capacity can be reserved ahead of a sudden, unusual spike.",
+        "factIds": ["nlb-capacity-reservation", "lb-auto-scaling"]
+      },
+      "schemaRigidity": {
+        "score": 1,
+        "justification": "It forwards connections at layer 4 without looking at payloads, so it imposes no schema at all.",
+        "factIds": ["nlb-flow-hash"]
+      },
+      "accessPatternRigidity": {
+        "score": 1,
+        "justification": "There is no per-request routing to design: listeners forward by port and protocol, and rules only separate IPv4 from IPv6 sources.",
+        "factIds": ["nlb-flow-hash", "nlb-source-ip-rules"]
+      },
+      "elasticity": {
+        "score": 5,
+        "justification": "It is built for volatile workloads and scales automatically with traffic.",
+        "factIds": ["nlb-volatile-workloads", "lb-auto-scaling"]
+      },
+      "scalingCeiling": {
+        "score": 5,
+        "justification": "A single NLB can handle millions of requests per second.",
+        "factIds": ["nlb-millions-rps"]
+      },
+      "lockIn": {
+        "score": 2,
+        "justification": "It forwards standard TCP, UDP, TLS and QUIC traffic, so any layer 4 balancer can take its place.",
+        "factIds": ["nlb-protocols"]
+      },
+      "migrationEffort": {
+        "score": 2,
+        "justification": "With no content rules to port, replacing it mostly means recreating listeners and target groups.",
+        "factIds": ["nlb-protocols", "nlb-source-ip-rules"]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

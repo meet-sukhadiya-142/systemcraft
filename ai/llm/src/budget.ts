@@ -12,6 +12,8 @@ export interface Budget {
   reserve(amountMicroUsd: number): string | null;
   /** Replaces the reservation with the known cost; `null` (unknown) keeps the full reservation. */
   settle(id: string, actualMicroUsd: number | null): void;
+  /** Drops a reservation whose attempt was never charged. */
+  release(id: string): void;
   summary(): BudgetSummary;
 }
 
@@ -36,6 +38,9 @@ export function createMemoryBudget(capUsd: number): Budget {
       if (reserved === undefined) return;
       open.delete(id);
       settled += actual ?? reserved;
+    },
+    release(id) {
+      open.delete(id);
     },
     summary: () => ({ capMicroUsd, committedMicroUsd: committed(), openReservations: open.size }),
   };

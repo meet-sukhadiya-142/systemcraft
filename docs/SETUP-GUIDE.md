@@ -76,7 +76,9 @@ What it never does: install anything globally, ask for admin rights, edit your s
 **Behind a proxy that re-signs HTTPS** (for example Zscaler): step 2 fails with a certificate error. Export your company root certificate as a PEM file and run the setup with it once; it is copied to `.toolchain/certs/extra-ca.pem` and **added** to Node's trusted roots:
 
 ```sh
-SYSTEMCRAFT_EXTRA_CA=/path/to/company-root.pem ./scripts/setup.sh
+# macOS with Zscaler: export the root from the System keychain
+security find-certificate -c "Zscaler Root CA" -p /Library/Keychains/System.keychain > ~/zscaler-root.pem
+SYSTEMCRAFT_EXTRA_CA=~/zscaler-root.pem ./scripts/setup.sh
 ```
 
 ```powershell
@@ -145,11 +147,13 @@ The app talks to **any OpenAI-compatible endpoint** through the `openai` SDK ([`
 | `LLM_BASE_URL` | The origin, without `/v1` (the SDK adds it). Required for `crest` (private, from the invitation); optional for `openai` |
 | `LLM_CA_BUNDLE` | Comma-separated PEM files, **added** to the normal trusted roots: the Crest `CDSYS-CA-bundle.crt`, or your company root behind Zscaler. Never set `NODE_TLS_REJECT_UNAUTHORIZED=0` (refused) |
 | `LLM_BUDGET_USD` | Hard spending cap, exactly `10`. Required on `crest`; the `llm:try` command defaults to 10 |
-| `LLM_MODEL_ROUTES` | Optional JSON override per task profile (`fast`, `design`, `explain`, `critic`), merged over the preset, for example `{"fast":{"primary":"gpt-4.1-mini","fallback":null}}` |
+| `LLM_MODEL_ROUTES` | Optional JSON override per task profile (`fast`, `design`, `explain`, `critic`), merged over the preset, for example `{"fast":{"primary":"gpt-4.1-mini","fallback":null}}`. A route may also set `"output"`: `json_object` (default), `json_schema` (strict, where the probe shows support) or `text` |
 | `LLM_TOKEN_PARAM` | Optional override of the preset's `max_tokens` / `max_completion_tokens` |
 | `LLM_CHECK_TIMEOUT_SEC`, `LLM_DISCOVERY_RETRY_SEC` | Connection-check timeout (default 10) and model-discovery retry period (default 60) |
 
-**Simulated AI (default).** `LLM_TRANSPORT=fixture`. AI answers come from labelled fixtures, nothing is charged, and the "Simulated AI" banner stays visible. This is all you need for most work.
+**Simulated AI (default).** `LLM_TRANSPORT=fixture`. AI answers come from the synthetic fixture library in `ai/fixtures` (`<task>/<scenario>/<attempt>.json`, chosen by the text keys in `ai/fixtures/index.json`), nothing is charged, and the "Simulated AI" banner stays visible. A request no fixture answers fails with `E_FIXTURE_MISSING`; it never goes live. Add one with `pnpm fixtures:new <task> <scenarioId> --text "<requirement or question>"`. This is all you need for most work.
+
+**When a paid call may be sent.** Every routed model needs a sourced rate in `ai/llm/config/rates.json` **and** an accepted bound source: an organiser-confirmed billing bound, organiser hard caps, or the app-side cap. The app-side cap is accepted on `local` (your own key) and wherever `rates.json` records the team's decision on [proposal P-1](./implementation/modules/09-ai-gateway-and-providers.md#proposals-for-review) (`appCap`, empty today). Until then the Crest deployment holds every paid call with `E_RATES_UNCONFIRMED`, and `GET /api/budget` shows `ratesConfirmed: false` ([09 build status, D1](./implementation/modules/09-ai-gateway-and-providers.md#build-status)).
 
 **Your own OpenAI key for development** (your money, never the team's key). Edit `.env` by hand (the setup script does not ask for keys):
 
@@ -172,12 +176,13 @@ LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem    # on the VM: the mounted CDSYS-CA-b
 LLM_BUDGET_USD=10
 ```
 
-**Check before you spend.** Both commands read `.env`; variables set inline win, so you can try another provider without editing it (`LLM_PRESET=openai LLM_API_KEY=… pnpm llm:check`). Neither prints the key, and the private gateway origin is never shown.
+**Check before you spend.** Both commands read `.env`; variables set inline win, so you can try another provider without editing it: `LLM_TRANSPORT=direct LLM_PRESET=openai LLM_API_KEY=… pnpm llm:check`, adding `LLM_CA_BUNDLE=.toolchain/certs/extra-ca.pem` behind Zscaler (without it the check fails with reason `tls`). While `.env` keeps `LLM_TRANSPORT=fixture`, leave `LLM_API_KEY` and `LLM_CA_BUNDLE` out of it: the server refuses to start with them (`fixture-no-provider`). Neither command prints the key, and the private gateway origin is never shown.
 
 | Command | Cost | What it does |
 |---|---|---|
 | `pnpm llm:check` | free | `GET /v1/models`, then lists each routed model as present or missing. Exit 0 = routes verified, 2 = a model is missing, 1 = cannot connect (reason `tls`, `connect`, `timeout`, `auth`, `rate_limited`, `http` or `config`, with the next step) |
-| `pnpm llm:try "Reply with exactly: pong"` | about $0.00001 | One completion through the full client (route, input guard, budget reservation, settlement). Options: `--task <task>`, `--max-tokens <n>`, `--system "<text>"`. Prints model, finish reason, tokens, cost and latency |
+| `pnpm llm:try "Reply with exactly: pong"` | about $0.00001 | One plain-text completion through the same live transport as every job (route, input guard, bound-source gate, budget reservation, settlement). Options: `--task <task>`, `--max-tokens <n>`, `--system "<text>"`. Prints model, tokens, cost and latency. On `crest` it is held with `E_RATES_UNCONFIRMED` until a bound source exists |
+| `APP_ENV=spike pnpm probe --dry-run` | free | The route-qualification probe against a local double: no network, no key. A live run (`APP_ENV=spike pnpm probe`) spends up to $1.00 of the shared budget and needs the team's explicit go-ahead ([LLM-04](./implementation/modules/09-ai-gateway-and-providers.md#llm-04)) |
 
 With `direct`, the server runs the same free check in the background after it starts (retrying every `LLM_DISCOVERY_RETRY_SEC`) and `GET /api/meta` reports `routesVerified`. The server refuses `direct` on `local` when `LLM_CA_BUNDLE` is the VM's mounted gateway CA path.
 
@@ -201,7 +206,9 @@ Run these inside `./scripts/dev.sh --run …` (Windows: `.\scripts\dev.ps1 -Run 
 | Rebuild or check the pricing snapshot | `pnpm pricing:build` / `pnpm pricing:verify` |
 | Check the catalog data (prices, capacity, latency, delivered variants) | `pnpm data:check` |
 | Regenerate other committed files | `pnpm samples:build && pnpm docs:gen` *(planned)* |
-| New AI fixture skeleton | `pnpm fixtures:new <task> <scenarioId>` *(planned)* |
+| New AI fixture skeleton | `pnpm fixtures:new <task> <scenarioId> [--text "<requirement or question>"]` (writes the next attempt file, already valid, and maps the text in `ai/fixtures/index.json`) |
+| Check the knowledge cards (approved, awaiting review, source anchors) | `pnpm knowledge:check` |
+| Approve a knowledge card | A person checks every fact against its page and sets `author`; a second person sets `reviewer`; then `pnpm knowledge:check` and `pnpm bundles:manifest`, committed together ([10 build status](./implementation/modules/10-knowledge-and-policy-checks.md#build-status)) |
 | Preview the documentation site | `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`, then open http://127.0.0.1:8080/ |
 | Production build without Docker | `pnpm build && pnpm start`: the built server on http://localhost:3000 serves the web app too; the embedded database is started and stopped with it |
 | PostgreSQL only, in Docker | `pnpm db:up` / `pnpm db:down` ([2.4](#24-use-your-own-postgresql-or-docker-instead)) |
@@ -222,7 +229,7 @@ pnpm ci:checks && pnpm build     # lint, typecheck, lint:layers, test, data:chec
 | `pnpm test:golden` *(planned)* | The engine's golden cases (T-01) |
 | `pnpm test:property` *(planned)* | Property tests (T-03, T-07, T-26) |
 | `pnpm test:e2e` *(planned)* | Playwright journeys against a built server with simulated AI. First time: `pnpm exec playwright install chromium` (browsers go to `.toolchain/ms-playwright`); run `pnpm build` first and stop `pnpm dev` |
-| `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) built so far: check 13, the migrations against the §9 DDL. The others arrive with their sections |
+| `pnpm contracts` | The contract checks of [CONTRACTS §10](./implementation/CONTRACTS.md) built so far: check 1 over `ai/fixtures`, check 9 (LLM schemas carry no number, verdict, ranking or URL) and check 13 (the migrations against the §9 DDL). The others arrive with their sections |
 | `pnpm data:check` | T-04 and T-05 over the catalog data, plus the selectable check for each delivered variant |
 | `pnpm ci:generated` | Fails when the pricing snapshot, `backend/bundles.manifest.json`, `docs/openapi.json` or the migrations are stale |
 | `pnpm ci:audit` | `pnpm audit --prod --audit-level high` |
@@ -408,7 +415,8 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 | Settings: the registry and resolver (limits, session hours, sign-up gate, job deadlines, model routes) and the workspace's default invitation role | [07 Settings](./implementation/modules/07-settings-and-administration.md#build-status) |
 | Results: the preview worker, health rings and path overlays, the results dock (cost, latency, messages), "Explain this number" (the run inspector), the peak timeline and `/reference` | [05 Results](./implementation/modules/05-results-and-explanations.md#build-status) |
 | Jobs: the job runner (outbox, leases, sweeper, boot reclaim, cancel, apply), live progress over server-sent events, traces, prompt records, the budget ledger with `GET /api/budget` and `ledger-opening`, replay recordings; in the editor, **AI runs** (trace list and timeline, prompt inspector, replays and the budget) | [08 Jobs](./implementation/modules/08-jobs-events-and-tracing.md#build-status) |
-| The AI provider layer: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta` | [LLM-02](./implementation/modules/09-ai-gateway-and-providers.md#llm-02) |
+| The AI client: `LLM_PRESET` switch (Crest gateway or your own OpenAI key), `pnpm llm:check`, `pnpm llm:try`, model discovery and `routesVerified` in `/api/meta`; the call chain with retries, fallback, cache key and the bound-source gate; the fixture library and `pnpm fixtures:new`; the probe's dry run (`pnpm probe --dry-run`) | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md#build-status) |
+| Knowledge and policy checks: the knowledge bundle (`pnpm knowledge:check`), requirement coverage (G4) on the project and in the results dock, the design checklist (G5) on every edit and stored per saved version (`GET /api/findings`), sample copies with their confirmed requirement. All 39 cards are approved (an author and a second reviewer each) | [10 Knowledge](./implementation/modules/10-knowledge-and-policy-checks.md#build-status) |
 
 | Written, not yet run | Status |
 |---|---|
@@ -419,7 +427,7 @@ The full runbook (host layout, the manual Compose commands, troubleshooting) is 
 | Arrives with | |
 |---|---|
 | `samples:load`, PNG, SVG and PDF export, scenarios | Their modules ([roadmap](./implementation/ROADMAP.md)) |
-| AI pipelines (drafts, Advisor, reports, reviews, the Architect), their fixtures and prompts, the doctor's gateway check | [09 AI gateway](./implementation/modules/09-ai-gateway-and-providers.md), [11](./implementation/modules/11-ai-draft-and-advisor.md), [13](./implementation/modules/13-ai-decisions-and-approaches.md) |
+| AI pipelines (drafts, Advisor, reports, reviews, the Architect), their prompts and further fixtures, the doctor's gateway check; the probe's live run and route decision | [11](./implementation/modules/11-ai-draft-and-advisor.md), [13](./implementation/modules/13-ai-decisions-and-approaches.md), [09 LLM-04 to LLM-08](./implementation/modules/09-ai-gateway-and-providers.md#build-status) |
 | The other tests and generators in sections 4 and 5 | The slices that add them |
 
 The macOS laptop path is verified end to end. Report the first Windows, Docker and VM runs in the pull request. If a command in this guide is missing from `package.json`, it has not been built yet: report the check as not run, never as passing.

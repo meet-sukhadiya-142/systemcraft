@@ -1,0 +1,94 @@
+{
+  "cardId": "read-replicas",
+  "kind": "pattern",
+  "title": "Read replicas",
+  "aliases": [
+    "replica reads",
+    "read scaling",
+    "replica lag",
+    "database replicas",
+    "scaling out reads"
+  ],
+  "problem": "Read traffic outgrows a single relational primary while writes still fit on it.",
+  "triggers": { "traits": ["read_heavy"] },
+  "fragmentDsl": "N app compute.fargate\nN db  rdbms.postgres\nE app->db sync rw",
+  "engineEffect": "The fragment leaves the replica count to the sizer: once readReplicas is above zero on the rdbms node, the engine routes reads to the replicas, each carrying its share of reads plus an assumed replay cost for the primary's writes, while writes stay on the primary (§5.6). Each replica adds a replica cost line, and the engine does not model replica lag, so read-after-write needs remain a design check.",
+  "companions": ["cache-aside"],
+  "tradeOffs": [
+    "Replicas lag the primary, so reads that must see the latest write still have to go to the primary.",
+    "Replicas add read capacity only: writes, and the replay of every write on each replica, still bound the design."
+  ],
+  "antiPatterns": [
+    "Adding replicas to rescue a primary that is saturated by writes, which they cannot relieve."
+  ],
+  "facts": [
+    {
+      "factId": "replica-offload-reads",
+      "cardId": "read-replicas",
+      "subject": "Read scaling",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Pointing read traffic at replicas adds read capacity beyond what one database instance's compute and I/O can provide.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.use-cases",
+      "sourceTitle": "Amazon RDS User Guide: Working with DB instance read replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "replica-lag-eventual",
+      "cardId": "read-replicas",
+      "subject": "Replica lag",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A replica can trail its primary, and RDS exposes the gap as the ReplicaLag metric; only when that metric is zero is the replica fully caught up.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.Monitoring.html#USER_ReadRepl.Monitoring.Lag",
+      "sourceTitle": "Amazon RDS User Guide: Monitoring read replication",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rr-writes-stay-primary",
+      "cardId": "read-replicas",
+      "subject": "Write path",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Replicas accept reads only, so all inserts, updates and deletes still have to be handled by the primary.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.how-it-works",
+      "sourceTitle": "Amazon RDS User Guide: Working with DB instance read replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rr-manual-scaling",
+      "cardId": "read-replicas",
+      "subject": "Replica count",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "The number of RDS read replicas stays fixed until someone changes it; there is no built-in scaling of replicas with read demand.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.how-it-works",
+      "sourceTitle": "Amazon RDS User Guide: Working with DB instance read replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rr-billing",
+      "cardId": "read-replicas",
+      "subject": "Replica cost",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "A read replica costs the same as an ordinary DB instance of the class it runs on.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html",
+      "sourceTitle": "Amazon RDS User Guide: Working with DB instance read replicas",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["rds-read-replica-async"],
+  "bookRefs": [{ "volume": 1, "chapter": 1 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

@@ -1,0 +1,90 @@
+[
+  {
+    "domain": "flash_sale",
+    "workload": {
+      "readShare": 0.7,
+      "payloadKB": 2,
+      "asyncTargetSec": 300
+    },
+    "peak": {
+      "multiplier": 10,
+      "durationSec": 900,
+      "perMonth": 8
+    },
+    "constraints": {
+      "maxLatencyMs": 300,
+      "feasibilityMode": "no_critical"
+    },
+    "traits": ["bursty_traffic", "flash_sale", "hot_keys", "inventory_contention"]
+  },
+  {
+    "domain": "marketplace",
+    "workload": {
+      "rps": 1500,
+      "readShare": 0.9,
+      "payloadKB": 4,
+      "asyncTargetSec": 600
+    },
+    "peak": {
+      "multiplier": 3,
+      "durationSec": 7200,
+      "perMonth": 8
+    },
+    "constraints": {
+      "maxLatencyMs": 300,
+      "feasibilityMode": "no_critical"
+    },
+    "traits": ["notifications", "payments", "read_heavy", "search"]
+  },
+  {
+    "domain": "data_pipeline",
+    "workload": {
+      "rps": 5000,
+      "readShare": 0,
+      "payloadKB": 1,
+      "asyncTargetSec": 900
+    },
+    "peak": {
+      "multiplier": 5,
+      "durationSec": 7200,
+      "perMonth": 30
+    },
+    "constraints": {
+      "maxLatencyMs": 300,
+      "feasibilityMode": "no_critical"
+    },
+    "traits": [
+      "batch_ingestion",
+      "nightly_peak",
+      "no_data_loss",
+      "streaming_ingestion",
+      "write_heavy"
+    ]
+  },
+  {
+    "domain": "saas",
+    "workload": {
+      "rps": 3000,
+      "readShare": 0.85,
+      "payloadKB": 2
+    },
+    "constraints": {
+      "maxLatencyMs": 250,
+      "feasibilityMode": "no_critical"
+    },
+    "traits": ["multi_tenant", "noisy_neighbor", "subscriptions"]
+  },
+  {
+    "domain": "generic",
+    "workload": {
+      "rps": 1000,
+      "readShare": 0.8,
+      "payloadKB": 2
+    },
+    "constraints": {
+      "maxLatencyMs": 200,
+      "feasibilityMode": "no_critical"
+    },
+    "traits": []
+  }
+]

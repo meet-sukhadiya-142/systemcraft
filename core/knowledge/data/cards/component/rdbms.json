@@ -1,0 +1,949 @@
+{
+  "cardId": "rdbms",
+  "kind": "component",
+  "family": "rdbms",
+  "variants": ["rdbms.postgres", "rdbms.mysql", "rdbms.aurora"],
+  "title": "Relational database (RDS / Aurora)",
+  "aliases": [
+    "relational database",
+    "sql database",
+    "amazon rds",
+    "amazon aurora",
+    "aurora postgresql",
+    "postgresql",
+    "postgres",
+    "mysql"
+  ],
+  "profile": "RDS for PostgreSQL and MySQL run on DB instances, while Aurora PostgreSQL runs as a cluster whose instances share one distributed, auto-growing storage volume. A single writer executes ACID transactions over a declared schema; read replicas or Aurora Replicas add read capacity with replication lag, and compute grows mainly by moving to a larger instance class, which takes a brief outage. Multi-AZ deployments keep standby copies in other Availability Zones and fail over automatically, typically in one to two minutes on RDS and in under a minute on Aurora. Cost is per instance-hour by instance class plus provisioned storage on RDS, or used storage and (on Aurora Standard) per-request I/O on Aurora, so capacity is paid for whether or not it is busy.",
+  "facts": [
+    {
+      "factId": "rds-read-replica-async",
+      "cardId": "rdbms",
+      "subject": "Read replica replication",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Amazon RDS updates read replicas through the engine's asynchronous replication, so reads from a replica can lag behind the primary.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.how-it-works",
+      "sourceTitle": "Amazon RDS User Guide: How read replicas work",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-replicas-scale-reads",
+      "cardId": "rdbms",
+      "subject": "Read scaling",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Sending read-heavy traffic to read replicas lets a database scale reads beyond the compute and I/O capacity of one DB instance.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.use-cases",
+      "sourceTitle": "Amazon RDS User Guide: Use cases for read replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-replicas-manual",
+      "cardId": "rdbms",
+      "subject": "Read replica scaling",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Read replicas on RDS are added by hand, because RDS has no auto scaling that adds or removes them as read load changes.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.how-it-works",
+      "sourceTitle": "Amazon RDS User Guide: How read replicas work",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-primary-only-writes",
+      "cardId": "rdbms",
+      "subject": "Write path",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "In RDS replication, clients write only to the primary DB instance, since read replicas accept read-only connections.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.how-it-works",
+      "sourceTitle": "Amazon RDS User Guide: How read replicas work",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-replica-billing",
+      "cardId": "rdbms",
+      "subject": "Read replica cost",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "Each read replica is billed as a standard DB instance at the rate of its own instance class.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html",
+      "sourceTitle": "Amazon RDS User Guide: Working with DB instance read replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-standby-no-reads",
+      "cardId": "rdbms",
+      "subject": "Multi-AZ standby",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "scalingModel",
+      "statement": "The standby in a Multi-AZ DB instance deployment exists for failover and takes no read traffic, unlike a read replica.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html#USER_ReadRepl.Overview.maz-replicas",
+      "sourceTitle": "Amazon RDS User Guide: Read replicas in a Multi-AZ deployment",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-multi-az-sync-standby",
+      "cardId": "rdbms",
+      "subject": "Multi-AZ replication",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "durability",
+      "statement": "In a Multi-AZ DB instance deployment, the primary is replicated synchronously to a standby in a different Availability Zone, giving a redundant copy of the data.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+      "sourceTitle": "Amazon RDS User Guide: Multi-AZ DB instance deployments",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-multi-az-standby",
+      "cardId": "rdbms",
+      "subject": "Multi-AZ failover",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "availability",
+      "statement": "If an infrastructure fault takes down the primary of a Multi-AZ DB instance, RDS automatically switches to the standby in another Availability Zone without administrator action.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html",
+      "sourceTitle": "Amazon RDS User Guide: Failing over a Multi-AZ DB instance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-failover-time",
+      "cardId": "rdbms",
+      "subject": "Failover duration",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "availability",
+      "statement": "Failing over a Multi-AZ DB instance usually takes 60 to 120 seconds, and big transactions or a slow recovery can stretch that time.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html",
+      "sourceTitle": "Amazon RDS User Guide: Failing over a Multi-AZ DB instance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-failover-reconnect",
+      "cardId": "rdbms",
+      "subject": "Failover impact on clients",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "blastRadius",
+      "statement": "A Multi-AZ failover repoints the DB instance's DNS record to the standby, so every existing client connection has to be opened again.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html#Concepts.MultiAZ.Failover.Java-DNS",
+      "sourceTitle": "Amazon RDS User Guide: Setting the JVM TTL for DNS name lookups",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-multi-az-write-latency",
+      "cardId": "rdbms",
+      "subject": "Multi-AZ write latency",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzInstance"],
+      "dimension": "performance",
+      "statement": "Synchronous replication can give a Multi-AZ DB instance higher write and commit latency than a Single-AZ deployment.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html",
+      "sourceTitle": "Amazon RDS User Guide: Multi-AZ DB instance deployments",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-multi-az-cluster-readers",
+      "cardId": "rdbms",
+      "subject": "Multi-AZ DB cluster readers",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzCluster"],
+      "dimension": "scalingModel",
+      "statement": "Both reader instances of a Multi-AZ DB cluster take read traffic and also stand by as automatic failover targets.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html#multi-az-db-clusters-concepts-overview",
+      "sourceTitle": "Amazon RDS User Guide: Multi-AZ DB cluster architecture",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-multi-az-cluster-semisync",
+      "cardId": "rdbms",
+      "subject": "Multi-AZ DB cluster commits",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["deployment=multiAzCluster"],
+      "dimension": "consistency",
+      "statement": "A change on a Multi-AZ DB cluster commits once at least one reader instance has acknowledged it, without waiting for every reader to apply it.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html#multi-az-db-clusters-concepts-overview",
+      "sourceTitle": "Amazon RDS User Guide: Multi-AZ DB cluster architecture",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-managed-tasks",
+      "cardId": "rdbms",
+      "subject": "Managed operations",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "RDS itself handles backups, database software patching, and automatic failure detection and recovery.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html#Welcome.Concepts.on-prem",
+      "sourceTitle": "Amazon RDS User Guide: Advantages of Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-query-tuning-owner",
+      "cardId": "rdbms",
+      "subject": "Shared responsibility",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Under the Amazon RDS shared responsibility model, query tuning and the monitoring behind it stay with the customer.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html#Welcome.Concepts.SharedResponsibility",
+      "sourceTitle": "Amazon RDS User Guide: Amazon RDS shared responsibility model",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-instance-hour-billing",
+      "cardId": "rdbms",
+      "subject": "Instance billing",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "RDS charges each DB instance per instance-hour at a price set by its instance class, metering usage per second with a 10-minute minimum.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html",
+      "sourceTitle": "Amazon RDS User Guide: DB instance billing for Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-storage-billing",
+      "cardId": "rdbms",
+      "subject": "Storage billing",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "RDS charges for storage per GiB-month of the capacity provisioned to the DB instance.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html",
+      "sourceTitle": "Amazon RDS User Guide: DB instance billing for Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-class-sets-capacity",
+      "cardId": "rdbms",
+      "subject": "Instance classes",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "An RDS DB instance's CPU and memory are fixed by its DB instance class, and changing them means moving to another class.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.html#Concepts.DBInstanceClass.Changing",
+      "sourceTitle": "Amazon RDS User Guide: Changing your DB instance class",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-class-change-downtime",
+      "cardId": "rdbms",
+      "subject": "Resizing compute",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "Switching an RDS DB instance to another instance class causes downtime while the change is applied.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ModifyInstance.Settings.html",
+      "sourceTitle": "Amazon RDS User Guide: Settings for DB instances",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-storage-grow-online",
+      "cardId": "rdbms",
+      "subject": "Resizing storage",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "Adding allocated storage to an RDS DB instance causes no downtime, though performance can degrade during the change.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ModifyInstance.Settings.html",
+      "sourceTitle": "Amazon RDS User Guide: Settings for DB instances",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-storage-max",
+      "cardId": "rdbms",
+      "subject": "Storage limit",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "On every SSD storage type, an RDS for PostgreSQL or MySQL storage volume tops out at 65,536 GiB (64 TiB).",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Storage.html#storage-comparison",
+      "sourceTitle": "Amazon RDS User Guide: Performance characteristics of SSD storage types",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-proxy-pooling",
+      "cardId": "rdbms",
+      "subject": "Connection pooling",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["proxy=true"],
+      "dimension": "connectionManagement",
+      "statement": "RDS Proxy reuses connections from a shared pool, so the database is spared the CPU and memory work of a fresh connection for every request.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html",
+      "sourceTitle": "Amazon RDS User Guide: Amazon RDS Proxy",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-proxy-surge",
+      "cardId": "rdbms",
+      "subject": "Connection surges",
+      "variants": ["rdbms.postgres", "rdbms.mysql"],
+      "conditions": ["proxy=true"],
+      "dimension": "connectionManagement",
+      "statement": "During a connection surge, RDS Proxy holds back requests its pool can't serve at once by queuing or throttling them, and sheds those beyond configured limits.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html",
+      "sourceTitle": "Amazon RDS User Guide: Amazon RDS Proxy",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-hot-row-lock-waits",
+      "cardId": "rdbms",
+      "subject": "Hot rows",
+      "variants": ["rdbms.postgres"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "When many RDS for PostgreSQL sessions update or delete the same row at once, they queue for that row's lock, seen as Lock:tuple waits, and database load can spike.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/wait-event.locktuple.html#wait-event.locktuple.causes",
+      "sourceTitle": "Amazon RDS User Guide: Lock:tuple wait event",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-hot-row-lock-waits",
+      "cardId": "rdbms",
+      "subject": "Hot rows",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "In Aurora PostgreSQL, sessions competing to modify the same row wait in turn for its lock, which appears as the Lock:tuple wait event and can drive up database load.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/apg-waits.locktuple.html#apg-waits.locktuple.causes",
+      "sourceTitle": "Amazon Aurora User Guide: Lock:tuple wait event",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-postgres-clients",
+      "cardId": "rdbms",
+      "subject": "Client compatibility",
+      "variants": ["rdbms.postgres"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "RDS for PostgreSQL accepts connections from standard PostgreSQL clients such as psql and pgAdmin.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html",
+      "sourceTitle": "Amazon RDS User Guide: Amazon RDS for PostgreSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-postgres-open-source",
+      "cardId": "rdbms",
+      "subject": "Licensing",
+      "variants": ["rdbms.postgres"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "PostgreSQL's source code is under an open-source licence, so it can be used and modified without licence fees.",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/what-is-postgresql/",
+      "sourceTitle": "AWS: What is PostgreSQL?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-postgres-json",
+      "cardId": "rdbms",
+      "subject": "JSON support",
+      "variants": ["rdbms.postgres", "rdbms.aurora"],
+      "conditions": [],
+      "dimension": "schemaRigidity",
+      "statement": "Besides relational SQL, PostgreSQL can also run JSON (non-relational) queries.",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/what-is-postgresql/",
+      "sourceTitle": "AWS: What is PostgreSQL?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-postgres-acid",
+      "cardId": "rdbms",
+      "subject": "Transactions",
+      "variants": ["rdbms.postgres", "rdbms.aurora"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "PostgreSQL transactions are ACID-compliant, so a transaction that does not finish leaves no partial changes behind.",
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/what-is-postgresql/",
+      "sourceTitle": "AWS: What is PostgreSQL?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-transaction-all-or-nothing",
+      "cardId": "rdbms",
+      "subject": "Transactions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A relational transaction is all-or-nothing: if any of its statements can't complete, none of its changes take effect.",
+      "sourceUrl": "https://aws.amazon.com/rds/what-is-a-relational-database/",
+      "sourceTitle": "AWS: What is a relational database?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-integrity-constraints",
+      "cardId": "rdbms",
+      "subject": "Integrity constraints",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "schemaRigidity",
+      "statement": "Relational databases enforce data integrity with declared constraints such as primary keys, foreign keys, NOT NULL, UNIQUE, DEFAULT and CHECK.",
+      "sourceUrl": "https://aws.amazon.com/rds/what-is-a-relational-database/",
+      "sourceTitle": "AWS: What is a relational database?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-defined-schema",
+      "cardId": "rdbms",
+      "subject": "Data model",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "schemaRigidity",
+      "statement": "Before data goes in, a relational database needs its tables, columns and inter-table relationships declared, with the data normalised across them.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-flexible-queries",
+      "cardId": "rdbms",
+      "subject": "Query flexibility",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "A relational database lets applications query its data flexibly.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html#bp-general-nosql-design-vs-relational",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Differences between relational data design and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-queries-costly-at-scale",
+      "cardId": "rdbms",
+      "subject": "Query cost at scale",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "Flexible relational queries are comparatively expensive and don't hold up well under high traffic.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html#bp-general-nosql-design-vs-relational",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Differences between relational data design and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-model-without-access-patterns",
+      "cardId": "rdbms",
+      "subject": "Data modelling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "Relational schemas can be normalised without knowing the access patterns in advance and grown later as new questions come up.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html#bp-general-nosql-design-concepts",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Two key concepts for NoSQL design",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-scale-up",
+      "cardId": "rdbms",
+      "subject": "Scaling approach",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "A relational database is most easily scaled up, by moving it to faster hardware.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-multi-host-investment",
+      "cardId": "rdbms",
+      "subject": "Sharding",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "Spreading relational tables over several hosts is possible, but unlike scaling up it needs extra investment.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-size-limits",
+      "cardId": "rdbms",
+      "subject": "Scaling limits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "Caps on how many files a relational database can have, and how large they can grow, limit how far it can scale.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SQLtoNoSQL.WhyDynamoDB.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Choosing between relational (SQL) and NoSQL",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-heterogeneous-conversion",
+      "cardId": "rdbms",
+      "subject": "Engine migration",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "Migrating to a different database engine involves converting the source schema, which DMS Schema Conversion or AWS SCT can do, before AWS DMS copies the data.",
+      "sourceUrl": "https://docs.aws.amazon.com/dms/latest/userguide/Welcome.html",
+      "sourceTitle": "AWS DMS User Guide: What is AWS Database Migration Service?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "rds-postgres-native-migration",
+      "cardId": "rdbms",
+      "subject": "Homogeneous migration",
+      "variants": ["rdbms.postgres"],
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "For a homogeneous migration of a whole PostgreSQL database, AWS recommends native PostgreSQL tools such as pg_dump and pg_restore.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Procedural.Importing.html",
+      "sourceTitle": "Amazon RDS User Guide: Importing data into PostgreSQL on Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-import-from-rds",
+      "cardId": "rdbms",
+      "subject": "Migration into Aurora",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "Data in RDS for PostgreSQL or RDS for MySQL can be brought into Aurora by restoring a snapshot or by one-way replication.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html#aurora-rds-comparison",
+      "sourceTitle": "Amazon Aurora User Guide: How Amazon Aurora works with Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-compatible-tools",
+      "cardId": "rdbms",
+      "subject": "Engine compatibility",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "Because Aurora PostgreSQL is PostgreSQL-compatible, existing PostgreSQL applications, code and tools can run against it.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html",
+      "sourceTitle": "Amazon Aurora User Guide: What is Amazon Aurora?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-custom-storage",
+      "cardId": "rdbms",
+      "subject": "Storage engine",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "Aurora's PostgreSQL- and MySQL-compatible engines are tailored to Aurora's own distributed storage subsystem.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html",
+      "sourceTitle": "Amazon Aurora User Guide: What is Amazon Aurora?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-automated-clustering",
+      "cardId": "rdbms",
+      "subject": "Clustering and replication",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Aurora sets up and runs database clustering and replication automatically, work that is otherwise among the hardest parts of administering a database.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html",
+      "sourceTitle": "Amazon Aurora User Guide: What is Amazon Aurora?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-managed-operations",
+      "cardId": "rdbms",
+      "subject": "Managed operations",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Aurora uses Amazon RDS management features to handle routine tasks such as provisioning, patching, backup, recovery, and failure detection and repair.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html#aurora-rds-comparison",
+      "sourceTitle": "Amazon Aurora User Guide: How Amazon Aurora works with Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-storage-auto-grow",
+      "cardId": "rdbms",
+      "subject": "Storage growth",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "An Aurora cluster volume grows automatically as the database stores more data.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-growth",
+      "sourceTitle": "Amazon Aurora User Guide: How Aurora storage automatically resizes",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-volume-max",
+      "cardId": "rdbms",
+      "subject": "Storage limit",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "On engine versions that support it, an Aurora cluster volume can grow to 256 TiB.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-data-billing",
+      "sourceTitle": "Amazon Aurora User Guide: How Aurora data storage is billed",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-storage-billed-used",
+      "cardId": "rdbms",
+      "subject": "Storage billing",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Aurora bills for the space actually used in the cluster volume rather than for its maximum size.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-data-billing",
+      "sourceTitle": "Amazon Aurora User Guide: How Aurora data storage is billed",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-standard-io-billing",
+      "cardId": "rdbms",
+      "subject": "I/O charges",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Under Aurora Standard, I/O operations are billed per million requests in addition to instance and storage charges.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-type",
+      "sourceTitle": "Amazon Aurora User Guide: Storage configurations for Aurora DB clusters",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-io-optimized",
+      "cardId": "rdbms",
+      "subject": "I/O-Optimized configuration",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Aurora I/O-Optimized has no charges for read and write I/O, but its instance and storage prices are higher.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-type",
+      "sourceTitle": "Amazon Aurora User Guide: Storage configurations for Aurora DB clusters",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-io-optimized-threshold",
+      "cardId": "rdbms",
+      "subject": "I/O-Optimized break-even",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "AWS suggests Aurora I/O-Optimized can lower costs when I/O accounts for 25% or more of total Aurora spending.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-type",
+      "sourceTitle": "Amazon Aurora User Guide: Storage configurations for Aurora DB clusters",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-instance-hour-billing",
+      "cardId": "rdbms",
+      "subject": "Instance billing",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Each provisioned instance in an Aurora cluster is billed per instance-hour at its instance class's rate, metered per second after a 10-minute minimum.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/User_DBInstanceBilling.html",
+      "sourceTitle": "Amazon Aurora User Guide: DB instance billing for Aurora",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-single-writer",
+      "cardId": "rdbms",
+      "subject": "Write path",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "Every Aurora DB cluster has one primary (writer) instance, and it performs all data changes to the cluster volume.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.html",
+      "sourceTitle": "Amazon Aurora User Guide: Amazon Aurora DB clusters",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-max-replicas",
+      "cardId": "rdbms",
+      "subject": "Read scaling",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Aurora scales reads by adding up to 15 Aurora Replicas, each reading the same cluster volume as the writer.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Performance.html#Aurora.Managing.Performance.ReadScaling",
+      "sourceTitle": "Amazon Aurora User Guide: Read scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-replica-lag",
+      "cardId": "rdbms",
+      "subject": "Replica lag",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Aurora Replicas usually lag the writer by much less than 100 milliseconds, and the lag rises when write activity is heavy.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Replication.html#Aurora.Replication.Replicas",
+      "sourceTitle": "Amazon Aurora User Guide: Aurora Replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-instance-scaling",
+      "cardId": "rdbms",
+      "subject": "Instance scaling",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "Aurora compute is scaled by changing the DB instance class of each DB instance in the cluster.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Performance.html#Aurora.Managing.Performance.InstanceScaling",
+      "sourceTitle": "Amazon Aurora User Guide: Instance scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-class-change-outage",
+      "cardId": "rdbms",
+      "subject": "Resizing compute",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "Changing the DB instance class of an instance in an Aurora cluster causes an outage on that instance.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Modifying.html#Aurora.Modifying.Settings",
+      "sourceTitle": "Amazon Aurora User Guide: Settings for Amazon Aurora",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-add-instance-fast",
+      "cardId": "rdbms",
+      "subject": "Adding instances",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "A DB instance can be added to an Aurora cluster quickly because it attaches to the shared cluster volume instead of copying table data.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html#aurora-storage-contents",
+      "sourceTitle": "Amazon Aurora User Guide: What the cluster volume contains",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-replica-autoscaling",
+      "cardId": "rdbms",
+      "subject": "Replica auto scaling",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Aurora Auto Scaling raises or lowers the number of Aurora Replicas according to a scaling policy based on CloudWatch metrics.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Integrating.AutoScaling.html",
+      "sourceTitle": "Amazon Aurora User Guide: Aurora Auto Scaling with Aurora Replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-autoscaling-readers-only",
+      "cardId": "rdbms",
+      "subject": "Replica auto scaling",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Aurora Auto Scaling only helps with load on reader instances, not with load on the writer.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Integrating.AutoScaling.html",
+      "sourceTitle": "Amazon Aurora User Guide: Aurora Auto Scaling with Aurora Replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-six-copies",
+      "cardId": "rdbms",
+      "subject": "Storage replication",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Each write to the Aurora primary is copied synchronously to six storage nodes spread across Availability Zones.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html#Concepts.AuroraHighAvailability.Data",
+      "sourceTitle": "Amazon Aurora User Guide: High availability for Aurora data",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-failover-time",
+      "cardId": "rdbms",
+      "subject": "Failover duration",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "If the writer fails and an Aurora Replica is promoted, service usually comes back in under 60 seconds and often in under 30.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html#Aurora.Managing.FaultTolerance",
+      "sourceTitle": "Amazon Aurora User Guide: Fault tolerance for an Aurora DB cluster",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-failover-interruption",
+      "cardId": "rdbms",
+      "subject": "Failover impact on clients",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "During an Aurora failover, reads and writes sent to the primary fail with an exception for a brief interruption.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html#Aurora.Managing.FaultTolerance",
+      "sourceTitle": "Amazon Aurora User Guide: Fault tolerance for an Aurora DB cluster",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-az-loss",
+      "cardId": "rdbms",
+      "subject": "Availability Zone failure",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "An Aurora cluster can lose an entire Availability Zone without data loss and with only a brief interruption to service.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html#Aurora.Managing.FaultTolerance",
+      "sourceTitle": "Amazon Aurora User Guide: Fault tolerance for an Aurora DB cluster",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-no-replica-outage",
+      "cardId": "rdbms",
+      "subject": "Single-instance cluster",
+      "variants": ["rdbms.aurora"],
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "Without any Aurora Replicas, a cluster stays unavailable until its only DB instance has recovered from a failure.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Replication.html#Aurora.Replication.Replicas",
+      "sourceTitle": "Amazon Aurora User Guide: Aurora Replicas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "aurora-proxy-pooling",
+      "cardId": "rdbms",
+      "subject": "Connection pooling",
+      "variants": ["rdbms.aurora"],
+      "conditions": ["proxy=true"],
+      "dimension": "connectionManagement",
+      "statement": "For applications that open and close connections often or hold many long-lived connections, AWS recommends RDS Proxy, which shares database connections through pooling.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Performance.html#Aurora.Managing.MaxConnections",
+      "sourceTitle": "Amazon Aurora User Guide: Managing connections",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "rdbms.postgres": {
+      "effort": {
+        "score": 3,
+        "justification": "RDS automates backups, patching and failover, but query tuning, instance sizing and adding read replicas by hand remain the team's work.",
+        "factIds": ["rds-managed-tasks", "rds-query-tuning-owner", "rds-replicas-manual"]
+      },
+      "consistency": {
+        "score": 5,
+        "justification": "Transactions on the primary are ACID and the Multi-AZ standby is synchronous; only reads sent to asynchronous read replicas can be stale.",
+        "factIds": [
+          "rds-postgres-acid",
+          "rds-transaction-all-or-nothing",
+          "rds-multi-az-sync-standby",
+          "rds-read-replica-async"
+        ]
+      },
+      "coldStart": {
+        "score": 1,
+        "justification": "Capacity is an always-provisioned instance paid for by the instance-hour, so no request waits for compute to start.",
+        "factIds": ["rds-instance-hour-billing", "rds-class-sets-capacity"]
+      },
+      "schemaRigidity": {
+        "score": 4,
+        "justification": "Tables, columns, relationships and constraints are declared up front, though PostgreSQL can also store and query JSON.",
+        "factIds": ["rds-defined-schema", "rds-integrity-constraints", "rds-postgres-json"]
+      },
+      "accessPatternRigidity": {
+        "score": 2,
+        "justification": "A normalised model answers flexible queries and can be extended as new questions appear, although heavy ad hoc queries get costly at high traffic.",
+        "factIds": [
+          "rds-flexible-queries",
+          "rds-model-without-access-patterns",
+          "rds-queries-costly-at-scale"
+        ]
+      },
+      "elasticity": {
+        "score": 2,
+        "justification": "Storage can grow online, but more compute means an instance-class change with downtime and read replicas are added by hand.",
+        "factIds": ["rds-storage-grow-online", "rds-class-change-downtime", "rds-replicas-manual"]
+      },
+      "scalingCeiling": {
+        "score": 2,
+        "justification": "It scales mainly up to a bigger instance, all writes go through one primary, and storage stops at 64 TiB.",
+        "factIds": ["rds-scale-up", "rds-primary-only-writes", "rds-storage-max", "rds-size-limits"]
+      },
+      "lockIn": {
+        "score": 2,
+        "justification": "It runs open-source PostgreSQL reachable with standard clients, so lock-in is mostly to the managed RDS features around it.",
+        "factIds": ["rds-postgres-open-source", "rds-postgres-clients", "rds-managed-tasks"]
+      },
+      "migrationEffort": {
+        "score": 2,
+        "justification": "Native PostgreSQL tools move it to another PostgreSQL host and Aurora can import it directly, while a different engine needs schema conversion.",
+        "factIds": [
+          "rds-postgres-native-migration",
+          "aurora-import-from-rds",
+          "rds-heterogeneous-conversion"
+        ]
+      }
+    },
+    "rdbms.aurora": {
+      "effort": {
+        "score": 2,
+        "justification": "Aurora adds automated clustering, replication and storage growth to RDS management, leaving query tuning and instance sizing to the team.",
+        "factIds": [
+          "aurora-managed-operations",
+          "aurora-automated-clustering",
+          "aurora-storage-auto-grow",
+          "rds-query-tuning-owner"
+        ]
+      },
+      "consistency": {
+        "score": 5,
+        "justification": "Writer transactions are ACID and storage writes are replicated synchronously, while Aurora Replicas typically trail by well under 100 ms.",
+        "factIds": [
+          "rds-postgres-acid",
+          "rds-transaction-all-or-nothing",
+          "aurora-six-copies",
+          "aurora-replica-lag"
+        ]
+      },
+      "coldStart": {
+        "score": 1,
+        "justification": "Provisioned Aurora instances are paid for by the instance-hour and stay provisioned, so no request waits for compute to start.",
+        "factIds": ["aurora-instance-hour-billing", "aurora-instance-scaling"]
+      },
+      "schemaRigidity": {
+        "score": 4,
+        "justification": "Tables, columns, relationships and constraints are declared up front, though Aurora PostgreSQL can also query JSON.",
+        "factIds": ["rds-defined-schema", "rds-integrity-constraints", "rds-postgres-json"]
+      },
+      "accessPatternRigidity": {
+        "score": 2,
+        "justification": "A normalised model answers flexible queries and can be extended as new questions appear, although heavy ad hoc queries get costly at high traffic.",
+        "factIds": [
+          "rds-flexible-queries",
+          "rds-model-without-access-patterns",
+          "rds-queries-costly-at-scale"
+        ]
+      },
+      "elasticity": {
+        "score": 3,
+        "justification": "Storage grows by itself and new replicas attach quickly and can be auto scaled, but the writer only scales through an instance-class change with an outage.",
+        "factIds": [
+          "aurora-storage-auto-grow",
+          "aurora-add-instance-fast",
+          "aurora-replica-autoscaling",
+          "aurora-class-change-outage"
+        ]
+      },
+      "scalingCeiling": {
+        "score": 3,
+        "justification": "Reads scale out to 15 replicas and the volume can reach 256 TiB, but every write still goes through a single writer.",
+        "factIds": [
+          "aurora-max-replicas",
+          "aurora-volume-max",
+          "aurora-single-writer",
+          "aurora-autoscaling-readers-only"
+        ]
+      },
+      "lockIn": {
+        "score": 3,
+        "justification": "Existing PostgreSQL code and tools work against it, but its engine is customised for Aurora's own distributed storage.",
+        "factIds": ["aurora-compatible-tools", "aurora-custom-storage"]
+      },
+      "migrationEffort": {
+        "score": 3,
+        "justification": "PostgreSQL compatibility keeps code and tools portable, but behaviour that relies on Aurora's own storage layer, such as the auto-growing volume, has to be re-planned elsewhere.",
+        "factIds": ["aurora-compatible-tools", "aurora-custom-storage", "aurora-storage-auto-grow"]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

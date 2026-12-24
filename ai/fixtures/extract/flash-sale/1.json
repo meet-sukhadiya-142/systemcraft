@@ -1,0 +1,59 @@
+{
+  "description": "Synthetic extraction of the flash-sale requirement (I2, Appendix B.3).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "flash-sale",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "flash_sale",
+    "summary": "Flash-sale checkout: limited stock, 2,000 RPS with 10× peaks, synchronous stock reservation and asynchronous order processing",
+    "capabilities": [
+      {
+        "id": "availability.high",
+        "level": "must"
+      },
+      {
+        "id": "edge.admission_control",
+        "level": "must"
+      },
+      {
+        "id": "integration.third_party",
+        "level": "must"
+      },
+      {
+        "id": "inventory.reservation",
+        "level": "must"
+      },
+      {
+        "id": "notifications.email",
+        "level": "must"
+      },
+      {
+        "id": "payments.checkout",
+        "level": "must"
+      }
+    ],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "q1"
+      },
+      {
+        "name": "peakMultiplier",
+        "inputId": "q2"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "q3"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": ["Peaks follow the flash-sale profile: 15 minutes, 8 a month (D-14)."]
+  },
+  "usage": {
+    "inputTokens": 820,
+    "outputTokens": 190
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "description": "A concept question worded unlike its card: the plan selects the cache-aside card.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "concept-cache-aside",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "concept",
+    "steps": [
+      {
+        "tool": "getCards",
+        "cardIds": ["cache-aside"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

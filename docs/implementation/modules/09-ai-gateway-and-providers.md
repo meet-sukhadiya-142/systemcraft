@@ -4,7 +4,7 @@
 >
 > Area: Intelligence · Release: Core and extended · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 >
-> **Status:** the provider layer of [LLM-02](#llm-02) is built (`ai/llm`, `pnpm llm:check`, `pnpm llm:try`, server discovery) and verified live against the Crest gateway and OpenAI. The decorator chain, fixtures, cache and the PostgreSQL ports are not built yet; see the LLM-02 status note.
+> **Status:** increment 1 is built: [LLM-01](#llm-01) to [LLM-03](#llm-03) (the call chain with retries, fallback, cache key and the bound-source gate, the fixture transport and library v1, `pnpm fixtures:new`) and the [LLM-04](#llm-04) probe with its dry run (`pnpm probe --dry-run`). The live slices (the probe's paid run, LLM-05 to LLM-08) wait for an approved Crest machine, a bound source and the team's go-ahead; LLM-09 and the extended KEY slices are not built. See [build status](#build-status).
 
 ## 1. Requirements
 
@@ -109,14 +109,14 @@ Every AI feature (draft, Advisor, decision report, reviewer, AI Architect) needs
 | `LLM_BASE_URL` | env var (confidential) | the preset's origin (`openai`: `https://api.openai.com`; `crest`: none, so required) | `https` origin with a host name; no path, trailing slash or `/v1` | The SDK base is `<origin>/v1`; administrative paths such as `/key/info` are relative to the origin. Never sent to the browser or logged |
 | `LLM_API_KEY` | env var (secret) | absent | non-empty | The bearer token; redacted everywhere |
 | `LLM_API_KEY_DEMO` | env var (secret) | absent | non-empty; absent on `local` and `preview` | Strict path only: `demo`-tagged calls use it under per-class hard caps ([source 2](#strict-spend-accounting)); absent → every call uses `LLM_API_KEY` |
-| `LLM_MODEL_ROUTES` | env var | the preset's routes ([provider configuration](#provider-configuration)) | optional JSON override, merged over the preset per profile: any of `fast`, `design`, `explain`, `critic` → `{ primary: string \| null, fallback: string \| null, reasoningEffort?: 'low' \| 'medium' \| 'high' }`; every non-null model needs a sourced rate | Task profile → models |
+| `LLM_MODEL_ROUTES` | env var | the preset's routes ([provider configuration](#provider-configuration)) | optional JSON override, merged over the preset per profile: any of `fast`, `design`, `explain`, `critic` → `{ primary: string \| null, fallback: string \| null, reasoningEffort?: 'low' \| 'medium' \| 'high', output?: 'json_object' \| 'json_schema' \| 'text' }` ([D3](#build-status)); every non-null model needs a sourced rate | Task profile → models |
 | `LLM_CA_BUNDLE` | env var | absent | comma-separated paths of PEM files that exist and parse; a relative path is read from the workspace root | Extra CAs (the Crest `CDSYS-CA-bundle.crt`; a corporate root such as Zscaler) added to `tls.rootCertificates` |
 | `NODE_EXTRA_CA_CERTS` | env var (read by Node at process start) | absent | one PEM path | Alternative to `LLM_CA_BUNDLE`; a change needs a recreated process |
 | `LLM_TOKEN_PARAM` | env var | the preset's (`crest`: `max_tokens`; `openai`: `max_completion_tokens`) | `max_tokens` (Crest LiteLLM, per the SOP) or `max_completion_tokens` (current OpenAI models reject `max_tokens`) | Name of the output-cap parameter |
 | `LLM_BUDGET_USD` | env var (shared with [08](./08-jobs-events-and-tracing.md)) | absent (required on `crest`; `pnpm llm:try` uses 10 when absent) | exactly 10 today ([08 P-3](./08-jobs-events-and-tracing.md#proposals-for-review)) | The app-side hard cap `L` |
 | `LLM_DISCOVERY_RETRY_SEC` | env var | 60 | 10–600 | Period of discovery retries after a failure |
 | `LLM_CHECK_TIMEOUT_SEC` | env var | 10 | 2–30 | Timeout of the connection check, discovery and (extended) key checks |
-| `ai/llm/config/rates.json` | data file (built into the image) | every value `null` until sourced | CONTRACTS `RatesCard` | Rates per model name, bounds, hard caps, `proxyHeaders`, `estimateOverheadTokens` 2,048 |
+| `ai/llm/config/rates.json` | data file (built into the image) | every value `null` until sourced | CONTRACTS `RatesCard` | Rates per model name, bounds, hard caps, `proxyHeaders`, `appCap` ([P-1](#proposals-for-review), null until decided), `estimateOverheadTokens` 2,048 |
 | Input guard | code constant (ARCHITECTURE §10.2) | 100,000 input tokens | — | `E_CONTEXT_LIMIT` |
 | Output caps per task | code constant (ARCHITECTURE §10.2, adopted exactly) | see [client specification](#llm-client-specification) | — | Sent as `LLM_TOKEN_PARAM` |
 | Transport retries; repairs per job | code constant (ARCHITECTURE §10.2, §12.2) | 2; 2 | — | M1 platform setting `llm.transportRetries` (2, 0–3) and `llm.requestTimeoutSec` (60, 10–120) |
@@ -204,23 +204,30 @@ The only package that talks to a model, the isolated probe and the synthetic fix
 
 ```text
 ai/llm/src/
-  port.ts             LLMClient interface; LLMResult<T> (CONTRACTS §3.7)
-  client.ts           decorator chain: authorise → route → trace → exact cache → attempts(reserve, timeout, transport) → parse → result
+  call.ts             LLMClient.call<T> (createCaller): route → exact cache → attempts (admit: allowance, reservation, prompt
+                      record, open span → transport → settle or release) → parse → LLMResult<T>; retries and fallback;
+                      the CallRecorder port module 08 implements with PostgreSQL (port.ts of the plan)
+  memory.ts           in-memory recorder for tests and the probe
+  transport.ts        what the chain needs from a transport: plan (route, input guard, bound gate, reservation) and send
+  client.ts           `llm:try`: one plain-text attempt through the live transport under an in-memory budget
   provider.ts         the one provider configuration (UR-1): origin, key, routes, CA bundle, token parameter, read once at startup;
                       nothing else in the code base knows which provider it is talking to
   tls.ts              builds the undici Agent whose trust store is tls.rootCertificates + the LLM_CA_BUNDLE files
-  routes.ts           LLM_MODEL_ROUTES parsing (profile → {primary, fallback, reasoningEffort?}), the task → profile map (ARCHITECTURE §2.2),
-                      output-token caps per task (ARCHITECTURE §10.2)
+  routes.ts           LLM_MODEL_ROUTES parsing (profile → {primary, fallback, reasoningEffort?, output?}), the task → profile map
+                      (ARCHITECTURE §2.2), output-token caps per task (ARCHITECTURE §10.2)
+  rates.ts            the rates and bound card: rates, bound sources, the reservation formula, ratesConfirmed
   config/rates.json   non-secret rate and bound card (CONTRACTS RatesCard), keyed by model name, for every provider's models
-  cache-key.ts        digest of environment, project, pinned inputs, task, route/revision or fixture version, settings, prompt and schema versions,
-                      canonical messages, tool definitions, bundle digests, run/comparison refs, retrieval manifest
-  budget.ts           upper-bound reservation, reserve/settle/release via the ledger port with {jobId, attempt, task}
-  tokens.ts           input-token upper bound: the route's tokenizer if available, else UTF-8 bytes + protocol overhead
-  check.ts            connection check and discovery: GET /v1/models, error reasons
-  transports/fixture.ts   ai/fixtures/<task>/<scenarioId>/<attempt>.json matcher; E_FIXTURE_MISSING
+  cache-key.ts        digest of origin, model or fixture scenario, task, prompt version, the pipeline's contextHash (pinned inputs,
+                      runs, bundle digests), messages, retrieval manifest and effective settings
+  budget.ts           in-memory cap for llm:try and the probe; jobs reserve in module 08's ledger through the recorder
+  tokens.ts           input-token upper bound: UTF-8 bytes + protocol overhead; the fitting estimate (GD-24)
+  check.ts            connection check and discovery: GET /v1/models, /v1/model/info, error reasons, retry classification
+  transports/fixture.ts   ai/fixtures/<task>/<scenarioId>/<attempt>.json reader and matcher; text keys; E_FIXTURE_MISSING
+  transports/live.ts      the configured endpoint: plan and send with settlement (cost header, usage × rate, else unknown)
   transports/direct.ts    openai SDK: baseURL = origin + '/v1', apiKey, fetch through tls.ts, maxRetries 0; chat completions only
-  strict/             advanced: bound sources 1 and 2, proxy-attempt settlement, serialised mode (LLM-09)
-  credentials/        extended: endpoint rules, sealing, per-call setup for workspace keys (KEY-02, KEY-03)
+  strict/             advanced: bound sources 1 and 2, proxy-attempt settlement, serialised mode (LLM-09, not built)
+  credentials/        extended: endpoint rules, sealing, per-call setup for workspace keys (KEY-02, KEY-03, not built)
+ai/llm/scripts/fixtures-new.ts   `pnpm fixtures:new`
 tools/probe/          bounded probe and route qualification runner (APP_ENV=spike only), built in LLM-04
 ai/fixtures/          versioned synthetic responses (GD-8), with index.json
 ```
@@ -513,7 +520,7 @@ Increments 2 and 3 make paid calls, so they need an accepted bound source. If [P
 - **Done when.** All tests pass on fixtures and doubles, and a developer's own OpenAI key passes the connection check through `pnpm llm:try` with no code change.
 - **Status (provider layer built).** `ai/llm/src`: `provider.ts` (presets), `tls.ts`, `transports/direct.ts`, `check.ts`, `routes.ts`, `rates.ts` with `config/rates.json`, `tokens.ts`, `budget.ts` (in-memory) and `client.ts` (`createLlmClient().complete()`: route, input guard, rate gate, reservation, call, settlement, `refused` / `incomplete`). Backend: startup rules in `backend/src/core/config/env.ts`, discovery and `routesVerified` in `backend/src/core/llm/discovery.ts`, and the `llm` command (`pnpm llm:check`, `pnpm llm:try`). Tests: `ai/llm/test/llm.test.ts` against a local HTTPS endpoint double (config-only switch, one `/v1`, trust store, auth, sentinel key, settlement, blocks), plus the backend env and discovery tests. Verified live with a free check and one call on both the Crest gateway and OpenAI.
   - **Deviations to review.** (1) New `LLM_PRESET` (`crest` default, `openai`) supplies the token parameter, routes and the OpenAI origin, so `LLM_MODEL_ROUTES` is an optional, per-profile override and `LLM_BASE_URL` is optional for `openai`; `LLM_PROVIDER` stays refused. (2) `LLM_BUDGET_USD` is required on `crest` only. (3) Spend uses the rates card as the bound source with an in-memory, per-process cap until [JOB-03](./08-jobs-events-and-tracing.md#job-03) provides the ledger. (4) Extra failure reasons `rate_limited`, `http` and `config`. (5) The OpenAI rates in `rates.json` come from the team price table and still need a named public source.
-  - **Not built yet.** `LLMClient.call<T>` with schema parsing, repairs and the decorator chain; transport retries and fallback on retry; `transports/fixture.ts` ([LLM-03](#llm-03)); `cache-key.ts`; the 08 ports; the demo key and its 15% reserve; trace spans.
+  - **Completed** in the second pass ([build status](#build-status)): `LLMClient.call<T>` (`call.ts`) with validation, retries and fallback, `transports/fixture.ts`, `transports/live.ts`, `cache-key.ts`, the recorder port that module 08 implements with PostgreSQL, the bound-source gate and response formats. The demo key (`LLM_API_KEY_DEMO`) belongs to the strict path ([LLM-09](#llm-09)); the demo reserve is the ledger's ([08](./08-jobs-events-and-tracing.md#tracing-and-budget-ledger)).
 
 <a id="llm-03"></a>
 #### LLM-03 · Fixture library v1
@@ -731,6 +738,30 @@ Increments 2 and 3 make paid calls, so they need an accepted bound source. If [P
 - **Goal.** More ways to pay for AI, specified before they are built.
 - **Build.** Personal keys for one user, more providers (for example Anthropic or Azure OpenAI), model choice by tenants, a command that re-seals every key under a new key-encryption key, and spend caps set by the workspace.
 - **Done when.** Each item has its own specification and slices.
+
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built:** [LLM-01](#llm-01), [LLM-02](#llm-02), [LLM-03](#llm-03) and the [LLM-04](#llm-04) tool with its dry run. **Waiting for access and approval:** the probe's paid run and [LLM-05](#llm-05) to [LLM-08](#llm-08) need an approved Crest machine (then T1), an accepted bound source, the team's explicit go-ahead (they spend the shared budget) and, for the live trials and recordings, the pipelines of modules 11 and 13. **Not built:** [LLM-09](#llm-09) (organiser bound sources; the reservation formula for source 1 and the proxy headers are in place) and the extended [KEY-01](#key-01) to [KEY-05](#key-05) (D-34: nothing of the extended release before `release-1`).
+
+- **Contracts** (`core/domain/src/schemas/llm.ts`): `TaskId`, the task output schemas, `RatesCard` (with `appCap`, D1), `LlmFixture` and the fixture index; contract check 9 in `core/domain/test/contract-llm-schemas.test.ts`; fixtures `rates-card.bound-sources` and `llm-fixture.extract`.
+- **Client** (`ai/llm/src`): `call.ts` (`createCaller`, the `LLMClient.call<T>` chain: route → exact cache → bounded attempts, each admitted (allowance, reservation, prompt record, open span) before the transport → settlement → validation), `transport.ts`, `transports/live.ts` (route, input guard on the exact body, bound-source gate, reservation, response format, settlement from the cost header, usage × rate or unknown), `transports/fixture.ts` (`fileFixtures`, `fixtureTransport`, text keys), `cache-key.ts`, `rates.ts` (the card, `reservationFor`, `boundSourceOf`, `ratesConfirmed`), `memory.ts` (in-memory recorder), and in `check.ts` the retry classification, `Retry-After`, provider budget refusals and `readModelInfo`. `transports/direct.ts` sends `response_format` and reads the LiteLLM attempt, deployment, call and spend headers. `client.ts` (`llm:try`) uses the same live transport.
+- **Module 08 integration:** `backend/src/modules/jobs/llm-port.ts` is now the PostgreSQL recorder behind `createCaller` (the same fenced writes as before); `llm-transport.ts` is gone; jobs read fixtures through `fileFixtures`, and `GET /api/budget` reports `ratesConfirmed` through the bound-source gate.
+- **Fixtures** (`ai/fixtures`, 23 records and `index.json` with 15 text keys): `extract` and `topology` for the flash-sale requirement, I1, B.4, B.5 and B.6; `advisor_plan` for I3, a what-if, a concept question worded unlike its card, an out-of-scope question and a schema-valid but invalid plan; refusal, truncation, schema-invalid output, missing usage and a repair (invalid, then valid). `pnpm fixtures:new <task> <scenarioId> [--text …] [--status …]` writes the next attempt as a skeleton that already validates and can map a text key in the index.
+- **Probe** (`tools/probe`): `pnpm probe [--dry-run] [--mapping <file>] [--out <file>]`, `APP_ENV=spike` only. Discovery, attribution, the bound gate and the single header-check call come first; then the twenty prompts on the defaults and the ARCHITECTURE §2.2 alternatives in the order critic, design, explain, fast while the $1.00 cap allows. The report (no prompt, answer, key or identifier) goes to `evidence/release/probe-report.json`.
+- **Tests:** `ai/llm/test/call.test.ts` (rates card and bound gate, fixture transport, and the chain: cache, an invalid answer never retried, `Retry-After`, two retries with the second on the fallback, a retry that no longer fits the cap, the deadline, the allowance), `ai/llm/test/llm.test.ts` (against the HTTPS double: response formats, a `429` retried after `Retry-After`, a proxy budget refusal, plus the earlier provider tests), `ai/llm/test/contract-fixtures.test.ts` (check 1 over `ai/fixtures`), `tools/probe/test/probe.test.ts`, and module 08's suite and T-25 running on the new chain.
+
+| # | Deviation | Why |
+|---|---|---|
+| D1 | **Bound sources today.** The gate accepts a billing bound (source 1), fail-closed hard caps (source 2) and `app_cap`. `app_cap` counts where `rates.json` records the team's decision on [P-1](#proposals-for-review) (`appCap`, null today) and on `local`, where only a developer's own key may be configured. So on `crest` every paid call is held with `E_RATES_UNCONFIRMED`, and `ratesConfirmed` is false, until P-1 is decided or the organisers confirm a bound; `pnpm llm:try` on `local` keeps working. | LLM-FR-14 (Must) as written; recording P-1 is the team's decision, not this build's |
+| D2 | **Rates card in the contract shape.** `rates.json` moved from micro-USD integers to the CONTRACTS `RatesCard` (USD per million tokens with source and date, `billingBound`, `hardCaps`, `proxyHeaders`) plus `appCap`; rates convert to integer micro-USD per million tokens in code. The OpenAI rates still need a named public source. | One card for both providers ([P-4](#proposals-for-review)) in the frozen shape |
+| D3 | **Output modes per route.** A route's optional `output` is `json_object` (the default, JSON-only mode), `json_schema` (strict, for a route the probe shows supports it) or `text` (for a route that refuses the parameter). OpenAI's JSON mode requires the word "JSON" in the prompt, so modules 11 and 13 must keep it in their prompts. | LLM-FR-16 with no provider branch; the probe decides per route |
+| D4 | **Retry details.** At most two transport retries on `429`, `5xx`, timeouts and connection failures; `Retry-After` is honoured up to 30 s, otherwise waits of 1 s then 4 s; no retry starts past the attempt deadline. The job allowance is taken once per call; every attempt has its own reservation, span and `llm_call` event (`retry` and `route` in the span attributes). A provider budget refusal (`budget_exceeded`, `insufficient_quota`) ends `blocked` with `E_BUDGET_BLOCKED` and releases its reservation. | A retry is a new paid attempt; an allowance unit is a model call the pipeline asked for |
+| D5 | **Fixture format.** `LlmFixture` adds a `description` of the synthetic case. A record answers only its own task, scenario and prompt version (otherwise `E_FIXTURE_MISSING`); an `invalid` record ends `invalid` without parsing. The index has no `<kind>:default` key. | Fixtures never pretend to understand arbitrary prompts (GD-8) |
+| D6 | **One recorder port.** Instead of four separate ports the chain calls one `CallRecorder` (`cached`, `hit`, `refuse`, `admit`, `settle`, `release`, `finish`). | Module 08 must write the allowance, the reservation, the prompt record and the open span in one ownership transaction |
+| D7 | **Cache key.** A digest of the origin, the model (or fixture scenario), task, prompt version, the pipeline's `contextHash`, the messages, the retrieval manifest and the effective settings; the project scopes the entry through its own column. | Everything that can change an answer, with project isolation enforced by the store |
+| D8 | **Probe scope.** It scores the deterministic bars only: schema validity, latency, attribution and planted issues. The gate checks (G0–G8) need the pipelines, and the blind rubric is [LLM-05](#llm-05). A live run reads `/v1/model/info`, or an organiser mapping file passed with `--mapping` and kept under `evidence/`. | The prompts and gates of modules 11 and 13 do not exist yet |
+| D9 | **Check 9 denylist.** Property names are split into words, and none may be one of cost, price, usd, budget, rps, throughput, utilisation, latency, ms, percent, ratio, score, verdict, feasible, rank, url, uri or href; no schema may contain a number type. | "rationale" must not match "ratio" |
 
 ## 4. Testing
 

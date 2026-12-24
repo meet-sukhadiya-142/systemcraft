@@ -16,6 +16,7 @@ import { newId } from '#core/ids.js';
 import { requirementAt } from '#modules/editor/index.js';
 import type { JobsCore } from './core.js';
 import { finaliseLocked } from './ownership.js';
+import { storedPolicyDigest } from './policy.js';
 import { digestInputOf, evidenceSchema, questionOf, releaseOf, validEvents } from './recordings.js';
 import type { Claimed, Own } from './types.js';
 import { traceIdOf } from './tracing/span.js';
@@ -196,7 +197,7 @@ export async function runReplay(core: JobsCore, job: Claimed, own: Own): Promise
         checks: p.checks,
         runId: runByHash.get(p.checkRunInputHash) ?? '',
         policy: p.policy,
-        policyDigest: hashCanonical(p.policy),
+        policyDigest: storedPolicyDigest(p.policy),
         inputOrigins: inputOriginsSchema.parse(p.inputOrigins),
         versionOrigin: p.versionOrigin,
         state: 'checked',

@@ -7,6 +7,7 @@ import { createVersionService } from './editor/index.js';
 import { createRunService, engine } from './engine/index.js';
 import { identity } from './identity/index.js';
 import { jobs } from './jobs/index.js';
+import { createChecks, knowledge } from './knowledge/index.js';
 
 export { createSettings, type SettingsService } from './admin/index.js';
 export { judgeAccessOpen, signupGate } from './identity/index.js';
@@ -26,8 +27,11 @@ export async function registerModules(
   await admin(app, ctx, settings);
   await catalog(app, ctx);
   const runs = createRunService(ctx);
-  const versions = createVersionService(runs);
+  // Module 10's checks run after every verified save and requirement change (KNW-09).
+  const checks = createChecks(ctx, runs, () => app.log);
+  const versions = createVersionService(runs, checks);
   await engine(app, ctx, runs);
   await editor(app, ctx, versions);
-  await jobs(app, ctx, { runs, versions });
+  await knowledge(app, ctx, checks);
+  await jobs(app, ctx, { runs, versions, checks });
 }

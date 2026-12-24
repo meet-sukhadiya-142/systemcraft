@@ -29,6 +29,7 @@ import {
   useMeta,
   useProject,
   usePreviewBundle,
+  useVersionFindings,
 } from '@/shared/api/queries';
 import { blockingError, refreshError } from '@/shared/api/refresh';
 import { Tour } from '@/shared/tour';
@@ -266,6 +267,8 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
   useInspectorDeepLink();
   const select = useEditor((s) => s.select);
   const hasSelection = useEditor((s) => s.selection.nodes.length + s.selection.edges.length > 0);
+  // Module 10: findings stored for the saved head that the preview cannot compute (break-evens, reviewer).
+  const savedFindings = useVersionFindings(projectId, useProject(projectId).data?.head?.versionId);
 
   // One drawer at a time on narrow screens; the inspector starts closed there.
   useEffect(() => {
@@ -376,6 +379,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
         onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
         highlightedPath={view.highlightedPath}
         onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
+        savedFindings={savedFindings.data?.findings}
       />
       <StatusBar />
       <EditorKeys />

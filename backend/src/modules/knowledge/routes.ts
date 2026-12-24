@@ -1,0 +1,134 @@
+import { schema } from '@systemcraft/db';
+import {
+  AppError,
+  type Finding,
+  findingsQuerySchema,
+  findingsResponseSchema,
+  knowledgeCardParamsSchema,
+  knowledgeCardResponseSchema,
+} from '@systemcraft/domain';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { ctxOf, type ModuleContext } from '#core/http/context.js';
+import { requireProject, tenantDb } from '#modules/identity/index.js';
+import type { Checks } from './service.js';
+
+const { findings, graphVersions, proposals } = schema;
+
+// CONTRACTS §5.3 (approved knowledge cards) and §5.9 (findings), module 10 §2.8.
+
+export const knowledgeRoutes: FastifyPluginAsyncZod<{
+  ctx: ModuleContext;
+  checks: Checks;
+}> = async (app, { ctx, checks }) => {
+  const cards = new Map(ctx.bundles.knowledge.knowledge.cards.map((card) => [card.cardId, card]));
+
+  app.get(
+    '/api/knowledge/cards/:id',
+    {
+      schema: {
+        tags: ['knowledge'],
+        params: knowledgeCardParamsSchema,
+        response: { 200: knowledgeCardResponseSchema },
+      },
+    },
+    async (request) => {
+      // Only reviewed cards are in the approved bundle; a draft card is as absent as an unknown one.
+      const card = cards.get(request.params.id);
+      if (!card) throw new AppError('E_NOT_FOUND', 'No such knowledge card.');
+      return card;
+    },
+  );
+
+  app.get(
+    '/api/findings',
+    {
+      schema: {
+        tags: ['knowledge'],
+        querystring: findingsQuerySchema,
+        response: { 200: findingsResponseSchema },
+      },
+    },
+    async (request) => {
+      const { projectId, versionId, proposalId } = request.query;
+      if ((versionId === undefined) === (proposalId === undefined)) {
+        throw new AppError('E_VALIDATION', 'Give exactly one of versionId and proposalId.', {
+          details: [{ field: '/versionId', rule: 'exactly one of versionId and proposalId' }],
+        });
+      }
+      const c = ctxOf(request);
+      const tenant = tenantDb(ctx, c);
+
+      if (proposalId !== undefined) {
+        return tenant(async (tx) => {
+          await requireProject(tx, c, projectId, 'read');
+          const [proposal] = await tx
+            .select({ applied: proposals.appliedVersionId })
+            .from(proposals)
+            .where(and(eq(proposals.id, proposalId), eq(proposals.projectId, projectId)));
+          if (!proposal) throw new AppError('E_NOT_FOUND', 'No such proposal.');
+          const rows = await tx.select().from(findings).where(eq(findings.proposalId, proposalId));
+          const target = {
+            kind: 'proposal' as const,
+            proposalId,
+            appliedVersionId: proposal.applied,
+          };
+          return { findings: listed(rows.map((row) => checks.toFinding(row, target))) };
+        });
+      }
+
+      const version = versionId!;
+      const read = () =>
+        tenant(async (tx) => {
+          await requireProject(tx, c, projectId, 'read');
+          const [row] = await tx
+            .select({ id: graphVersions.id })
+            .from(graphVersions)
+            .where(and(eq(graphVersions.id, version), eq(graphVersions.projectId, projectId)));
+          if (!row) throw new AppError('E_NOT_FOUND', 'No such version.');
+          const own = await tx.select().from(findings).where(eq(findings.versionId, version));
+          // A proposal's findings follow it to the version it was applied as (CONTRACTS §3.7).
+          const applied = await tx
+            .select({ proposalId: proposals.id })
+            .from(proposals)
+            .where(
+              and(
+                eq(proposals.projectId, projectId),
+                isNotNull(proposals.appliedVersionId),
+                eq(proposals.appliedVersionId, version),
+              ),
+            );
+          const proposalIds = applied.map((p) => p.proposalId);
+          const viaProposal = proposalIds.length
+            ? await tx.select().from(findings).where(inArray(findings.proposalId, proposalIds))
+            : [];
+          return { own, viaProposal };
+        });
+
+      let rows = await read();
+      if (!rows.own.some((row) => row.source === 'checklist')) {
+        // A version verified after its save (a later run of the same input) or saved while its checks failed has
+        // no stored checklist yet; it is computed now and stored if it has findings.
+        const refreshed = await checks.refresh(tenant, projectId, version, {
+          onlyIfFindings: true,
+        });
+        if (refreshed && refreshed.findings.length > 0) rows = await read();
+      }
+      const own = rows.own.map((row) =>
+        checks.toFinding(row, { kind: 'version', versionId: version }),
+      );
+      const viaProposal = rows.viaProposal.map((row) =>
+        checks.toFinding(row, {
+          kind: 'proposal',
+          proposalId: row.proposalId!,
+          appliedVersionId: version,
+        }),
+      );
+      return { findings: listed([...own, ...viaProposal]) };
+    },
+  );
+
+  function listed(items: (Finding | null)[]): Finding[] {
+    return items.filter((f): f is Finding => f !== null).sort(checks.compare);
+  }
+};

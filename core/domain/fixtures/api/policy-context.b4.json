@@ -1,0 +1,128 @@
+{
+  "requirementRev": 1,
+  "source": "confirmed",
+  "capabilities": [
+    {
+      "id": "availability.high",
+      "level": "must",
+      "predicateId": "high_availability"
+    },
+    {
+      "id": "billing.subscriptions",
+      "level": "must",
+      "predicateId": "scheduled_billing"
+    },
+    {
+      "id": "integration.third_party",
+      "level": "must",
+      "predicateId": "third_party_guarded"
+    },
+    {
+      "id": "inventory.reservation",
+      "level": "must",
+      "predicateId": "strong_reservation_writes"
+    },
+    {
+      "id": "jobs.scheduled",
+      "level": "must",
+      "predicateId": "scheduler_worker"
+    },
+    {
+      "id": "media.storage",
+      "level": "must",
+      "predicateId": "media_storage"
+    },
+    {
+      "id": "notifications.email",
+      "level": "must",
+      "predicateId": "async_notifications"
+    },
+    {
+      "id": "payments.checkout",
+      "level": "must",
+      "predicateId": "payment_checkout"
+    },
+    {
+      "id": "search.full_text",
+      "level": "must",
+      "predicateId": "search_index"
+    },
+    {
+      "id": "workflow.approvals",
+      "level": "must",
+      "predicateId": "workflow_orchestration"
+    }
+  ],
+  "traits": [
+    "admin_approvals",
+    "high_availability",
+    "idempotency_required",
+    "media_uploads",
+    "notifications",
+    "payments",
+    "read_heavy",
+    "requires_sync_confirmation",
+    "scheduled_jobs",
+    "search",
+    "subscriptions",
+    "third_party_dependency"
+  ],
+  "rules": [
+    {
+      "ruleId": "TR-04",
+      "when": ["payments"],
+      "level": "MUST",
+      "then": "Idempotency keys; a strongly consistent store for order and payment state; outbox or saga across steps",
+      "predicateId": "payment_integrity",
+      "patternIds": ["idempotency-keys", "outbox-saga"],
+      "factIds": ["idem-client-request-id", "saga-compensation"]
+    },
+    {
+      "ruleId": "TR-05",
+      "when": ["third_party_dependency"],
+      "level": "MUST",
+      "then": "Timeout, retries with backoff and a circuit breaker",
+      "predicateId": "third_party_guarded",
+      "patternIds": ["circuit-breaker"],
+      "factIds": ["cb-stop-calling", "retry-backoff-jitter"]
+    },
+    {
+      "ruleId": "TR-07",
+      "when": ["notifications"],
+      "level": "MUST",
+      "then": "Async through a queue or topic, with a DLQ",
+      "predicateId": "async_notifications",
+      "patternIds": ["async-notifications", "dlq-redrive"],
+      "factIds": ["notify-async-fanout", "dlq-isolates-poison"]
+    },
+    {
+      "ruleId": "TR-08",
+      "when": ["scheduled_jobs"],
+      "level": "MUST",
+      "then": "Scheduler and worker",
+      "predicateId": "scheduler_worker",
+      "patternIds": ["scheduler-worker"],
+      "factIds": ["sched-cron-target"]
+    },
+    {
+      "ruleId": "TR-14",
+      "when": ["high_availability"],
+      "level": "MUST",
+      "then": "Multi-AZ stateful tiers; no single point of failure",
+      "predicateId": "high_availability",
+      "patternIds": ["multi-az"],
+      "factIds": ["maz-standby-failover"]
+    },
+    {
+      "ruleId": "TR-18",
+      "when": ["requires_sync_confirmation"],
+      "level": "MUST_NOT",
+      "then": "A queue-backed write on that path",
+      "predicateId": "sync_confirmation_path",
+      "patternIds": ["queue-load-levelling"],
+      "factIds": ["qll-async-completion"]
+    }
+  ],
+  "locks": [],
+  "knowledgeDigest": "f0be8a0b45df3939baa19eedbc19344a0eadb6f0bd43aeec64f2ee448c7533f7"
+}

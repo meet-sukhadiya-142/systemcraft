@@ -23,7 +23,8 @@ import {
   versionStateSchema,
 } from './engine.js';
 import { architectureDocSchema, inputOriginsSchema, scenarioSpecSchema } from './graph.js';
-import { confirmedRequirementSchema, coverageReportSchema } from './ai.js';
+import { confirmedRequirementSchema, coverageReportSchema, findingSchema } from './ai.js';
+import { knowledgeCardSchema, knowledgeSubsetSchema } from './knowledge.js';
 import { personSchema, roleSchema } from './identity.js';
 
 // CONTRACTS §5.3–§5.6 route shapes owned by modules 02 (catalog), 03 (engine runs) and 04 (projects).
@@ -110,7 +111,7 @@ export const previewBundleSchema = z
       pricing: pricedSnapshotSchema,
       assumptions: assumptionsBundleSchema,
     }),
-    knowledge: z.record(z.string(), z.unknown()),
+    knowledge: knowledgeSubsetSchema,
   })
   .meta({ id: 'PreviewBundle' });
 export type PreviewBundle = z.infer<typeof previewBundleSchema>;
@@ -193,7 +194,7 @@ export const projectDetailSchema = z
       .nullable(),
     /** The confirmed requirement at the project's revision pointer (GD-22). */
     requirement: confirmedRequirementSchema.nullable(),
-    /** G4 for the head's run; null until module 10 provides the coverage check. */
+    /** G4 for the head's run against the current requirement; null without one or when the head is not verified. */
     coverage: coverageReportSchema.nullable(),
   })
   .meta({ id: 'ProjectDetail' });
@@ -358,3 +359,27 @@ export const derivationResponseSchema = z
   .meta({ id: 'DerivationResponse' });
 
 export { storedRunSchema };
+
+// ── §5.3 knowledge cards and §5.9 findings (module 10) ────────────────────────────────────────────
+
+/** `GET /api/knowledge/cards/:id`: an approved card; unknown or not yet reviewed → 404. */
+export const knowledgeCardParamsSchema = z.strictObject({
+  id: z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]{1,63}$/),
+});
+export const knowledgeCardResponseSchema = knowledgeCardSchema;
+
+/**
+ * `GET /api/findings?projectId=…&versionId=…` or `…&proposalId=…`. Exactly one of the two targets; the route answers
+ * `422 E_VALIDATION` for both or neither (module 10 proposal P-2).
+ */
+export const findingsQuerySchema = z.strictObject({
+  projectId: idSchema('prj'),
+  versionId: idSchema('ver').optional(),
+  proposalId: idSchema('prp').optional(),
+});
+export type FindingsQuery = z.infer<typeof findingsQuerySchema>;
+
+export const findingsResponseSchema = z
+  .strictObject({ findings: z.array(findingSchema) })
+  .meta({ id: 'FindingsResponse' });
+export type FindingsResponse = z.infer<typeof findingsResponseSchema>;

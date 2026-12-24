@@ -1,0 +1,26 @@
+{
+  "description": "A what-if: one sustained surge at the multiplier stated in the question.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "what-if-surge",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "what_if",
+    "steps": [
+      {
+        "tool": "runSurge",
+        "multiplier": {
+          "kind": "input",
+          "id": "q1"
+        },
+        "mode": "sustained"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

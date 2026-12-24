@@ -25,6 +25,8 @@
     "openapi:gen": "pnpm --filter @systemcraft/server openapi:gen",
     "llm:check": "pnpm --filter @systemcraft/server run llm check",
     "llm:try": "pnpm --filter @systemcraft/server run llm try",
+    "fixtures:new": "pnpm --filter @systemcraft/llm run --silent fixtures:new",
+    "probe": "pnpm --filter @systemcraft/probe run --silent probe",
     "contracts": "node tools/setup/with-db.mjs --optional vitest run contract",
     "ci:generated": "node tools/ci/check-generated.mjs",
     "ci:audit": "pnpm audit --prod --audit-level high",
@@ -32,7 +34,8 @@
     "pricing:build": "pnpm --filter @systemcraft/pricing-snapshot run --silent snapshot build",
     "pricing:verify": "pnpm --filter @systemcraft/pricing-snapshot run --silent snapshot verify",
     "bundles:manifest": "pnpm --filter @systemcraft/server run --silent bundles:manifest",
-    "data:check": "pnpm --filter @systemcraft/eval run --silent data:check"
+    "data:check": "pnpm --filter @systemcraft/eval run --silent data:check",
+    "knowledge:check": "pnpm --filter @systemcraft/knowledge run --silent cards:check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

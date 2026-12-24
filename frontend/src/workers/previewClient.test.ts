@@ -250,6 +250,7 @@ describe('RES-01 preview client', () => {
     expect(store.getState().mismatchedDigests).toEqual([
       'assumptions',
       'catalog',
+      'knowledge',
       'pricingSnapshot',
     ]);
     const { catalog, pricing, assumptions } = previewBundle.bundles;
@@ -257,7 +258,7 @@ describe('RES-01 preview client', () => {
       catalog: catalog.digest,
       pricingSnapshot: pricing.digest,
       assumptions: assumptions.digest,
-      knowledge: 'stub',
+      knowledge: previewBundle.knowledge.digest,
     });
     expect(store.getState().mismatchedDigests).toEqual([]);
     expect(mismatchedDigests({ catalog: 'a' }, null)).toEqual([]);

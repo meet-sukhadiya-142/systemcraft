@@ -1,0 +1,14 @@
+{
+  "description": "The topology answer is cut off at the output cap (finish reason length).",
+  "match": {
+    "task": "topology",
+    "scenarioId": "edge-truncation",
+    "promptVersion": "topology@v1"
+  },
+  "status": "incomplete",
+  "response": "{\"nodes\":[{\"id\":\"viewers\",\"type\":\"client\",\"variant\":\"client.web\",\"label\":\"Viewers\",\"rationale\":{\"text\":\"Viewers",
+  "usage": {
+    "inputTokens": 6100,
+    "outputTokens": 2000
+  }
+}

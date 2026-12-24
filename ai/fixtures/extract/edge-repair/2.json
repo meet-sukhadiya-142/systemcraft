@@ -1,0 +1,31 @@
+{
+  "description": "The repaired extraction after the schema error was shown to the model.",
+  "match": {
+    "task": "extract",
+    "scenarioId": "edge-repair",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "marketplace",
+    "summary": "Booking site with payments at 300 RPS",
+    "capabilities": [
+      {
+        "id": "payments.checkout",
+        "level": "must"
+      }
+    ],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "q1"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 980,
+    "outputTokens": 140
+  }
+}

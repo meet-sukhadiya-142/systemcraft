@@ -121,7 +121,7 @@ const prompt = args.join(' ').trim();
 if (!prompt) fail(['a prompt is required', USAGE], 2);
 
 const budget = createMemoryBudget(llm.budgetUsd ?? 10);
-const client = createLlmClient({ provider, budget });
+const client = createLlmClient({ provider, budget, appEnv: config.appEnv });
 const result = await client.complete({
   task,
   maxOutputTokens,
@@ -148,7 +148,6 @@ if (result.status === 'error') {
   process.exit(1);
 }
 row('served by', result.servedModel ?? dim('not reported'));
-row('finish', result.finishReason ?? dim('not reported'));
 row(
   'usage',
   result.usage

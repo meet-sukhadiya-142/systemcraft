@@ -1,0 +1,126 @@
+{
+  "cardId": "stream-ingestion",
+  "kind": "pattern",
+  "title": "Stream ingestion with retention",
+  "aliases": [
+    "event streaming",
+    "kinesis data streams",
+    "stream processing",
+    "replayable log",
+    "event replay",
+    "partitioned log",
+    "clickstream ingestion"
+  ],
+  "problem": "High-rate events such as device readings or clicks must be accepted continuously, kept long enough for consumers to recover from failures, and processed in order per key without silent loss or uncontrolled duplicates.",
+  "triggers": { "traits": ["streaming_ingestion", "no_data_loss", "ordering_required"] },
+  "fragmentDsl": "N producer compute.fargate\nN stream   stream.kinesis\nN consumer worker.lambda\nN sink     nosql.dynamodb\nE producer->stream async w\nE stream->consumer async w\nE consumer->sink sync w",
+  "engineEffect": "Producer writes become stream records, which the engine checks against each shard's record and byte limits, and consumer concurrency is bounded at one batch per shard. Retention adds no capacity, but the engine compares the oldest record's age with it, and the consumer is marked idempotent because delivery is at least once.",
+  "companions": ["dlq-redrive", "idempotency-keys"],
+  "tradeOffs": [
+    "A longer retention period widens the window for replay and recovery, but retention beyond the default period is charged extra.",
+    "Order holds only within a shard, so the partition key decides both what stays in order and how evenly load spreads across shards.",
+    "Capping retries and adding a failure destination stops one bad record from stalling a shard, but the failed records then need their own replay path."
+  ],
+  "antiPatterns": [
+    "Treating the stream as the permanent copy of the data instead of delivering records to durable storage before retention ends.",
+    "Using a single constant partition key, which puts every record on one shard and caps throughput at that shard's limits.",
+    "Retrying a poison record without limit, which blocks every later record in the same shard."
+  ],
+  "facts": [
+    {
+      "factId": "stream-retention-replay",
+      "cardId": "stream-ingestion",
+      "subject": "Replay within retention",
+      "variants": ["stream.kinesis"],
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "A Kinesis consumer can begin reading a shard at a chosen point in time or at the oldest record not yet trimmed, so records still inside the retention period can be read again.",
+      "sourceUrl": "https://docs.aws.amazon.com/kinesis/latest/APIReference/API_GetShardIterator.html#Streams-GetShardIterator-request-ShardIteratorType",
+      "sourceTitle": "Amazon Kinesis Data Streams API Reference: GetShardIterator",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "stream-shard-ordering",
+      "cardId": "stream-ingestion",
+      "subject": "Ordering",
+      "variants": ["stream.kinesis"],
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Kinesis keeps records in order within a shard, since only one stream consumer instance reads a given shard at any moment.",
+      "sourceUrl": "https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html#consumer-instance-concept",
+      "sourceTitle": "Amazon Kinesis Data Streams Developer Guide: Terminology and concepts",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "stream-partition-key",
+      "cardId": "stream-ingestion",
+      "subject": "Partition keys",
+      "variants": ["stream.kinesis"],
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Kinesis places each record in a shard according to a hash of the record's partition key, so records that share a key land in the same shard.",
+      "sourceUrl": "https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html#partition-key",
+      "sourceTitle": "Amazon Kinesis Data Streams Developer Guide: Terminology and concepts",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "stream-retention-safety-net",
+      "cardId": "stream-ingestion",
+      "subject": "Sizing retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Retention should cover the longest time consumers might need to recover, such as from a processing bug or a downstream dependency that stays down, so that data does not expire before it is read.",
+      "sourceUrl": "https://docs.aws.amazon.com/streams/latest/dev/kinesis-extended-retention.html",
+      "sourceTitle": "Amazon Kinesis Data Streams Developer Guide: Change the data retention period",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "stream-bad-record-blocks",
+      "cardId": "stream-ingestion",
+      "subject": "Failing records",
+      "variants": ["worker.lambda"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Under default event source mapping settings, one record that keeps failing can hold up a Lambda consumer on its Kinesis shard for as long as a week.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html",
+      "sourceTitle": "AWS Lambda Developer Guide: Retain discarded batch records for a Kinesis Data Streams event source in Lambda",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "stream-on-failure-destination",
+      "cardId": "stream-ingestion",
+      "subject": "Failure destinations",
+      "variants": ["worker.lambda"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "A Lambda stream consumer can keep track of batches it gave up on by sending details of each failed invocation to an on-failure destination such as an SQS queue, SNS topic or S3 bucket.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html#kinesis-on-failure-destination-console",
+      "sourceTitle": "AWS Lambda Developer Guide: Retain discarded batch records for a Kinesis Data Streams event source in Lambda",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "stream-at-least-once",
+      "cardId": "stream-ingestion",
+      "subject": "Duplicate processing",
+      "variants": ["worker.lambda"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Lambda can hand the same Kinesis record to a function more than once, because its event source mappings process records at least once.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html#kinesis-polling-and-batching",
+      "sourceTitle": "AWS Lambda Developer Guide: Using Lambda to process records from Amazon Kinesis Data Streams",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": { "policies": { "consumer": { "idempotent": true } } },
+  "requiredInputs": [],
+  "requiredFactIds": ["kinesis-retention"],
+  "bookRefs": [
+    { "volume": 2, "chapter": 4 },
+    { "volume": 2, "chapter": 6 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

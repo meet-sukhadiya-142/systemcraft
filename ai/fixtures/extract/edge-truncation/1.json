@@ -1,0 +1,26 @@
+{
+  "description": "A valid extraction for the truncated-topology case.",
+  "match": {
+    "task": "extract",
+    "scenarioId": "edge-truncation",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "generic",
+    "summary": "Global video platform with uploads, transcoding and streaming to 50 regions",
+    "capabilities": [
+      {
+        "id": "media.storage",
+        "level": "must"
+      }
+    ],
+    "stated": [],
+    "unmapped": ["transcoding", "streaming to 50 regions"],
+    "assumptions": []
+  },
+  "usage": {
+    "inputTokens": 760,
+    "outputTokens": 160
+  }
+}

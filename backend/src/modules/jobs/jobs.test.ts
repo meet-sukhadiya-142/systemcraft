@@ -99,7 +99,7 @@ const drafting: Pipeline = async function* (job, deps) {
     basisId: null,
     checks: [{ gate: 'G1', status: 'pass' }],
     checkRunId: run.run.runId,
-    policy: {},
+    policy: job.policy,
   });
   yield { type: 'partial_result', data: { kind: 'proposal', ref: proposalId } };
   return { status: 'succeeded', result: null };
@@ -132,10 +132,19 @@ const slow: Pipeline = async function* (job) {
   return { status: 'succeeded', result: null };
 };
 
+/** One synthetic fixture record (module 09 GD-8 format) answering the scripted review. */
 const fixtures: FixtureSource = {
   index: async () => ({ 'review:default': 'scripted' }),
   read: async (task, scenario) =>
-    task === 'review' && scenario === 'scripted' ? { summary: 'Looks fine.' } : undefined,
+    task === 'review' && scenario === 'scripted'
+      ? {
+          description: 'Scripted review for the module 08 suite.',
+          match: { task: 'review', scenarioId: 'scripted', promptVersion: 'review@v1' },
+          status: 'ok',
+          response: { summary: 'Looks fine.' },
+          usage: null,
+        }
+      : undefined,
 };
 
 describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () => {

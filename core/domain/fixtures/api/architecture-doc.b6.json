@@ -54,7 +54,8 @@
       "variant": "compute.fargate",
       "label": "App service",
       "config": {
-        "replicas": 6
+        "replicas": 6,
+        "isolation": "pool"
       },
       "tier": "compute.medium"
     },
@@ -64,7 +65,8 @@
       "variant": "cache.redis",
       "label": "Tenant cache",
       "config": {
-        "hitRatio": 0.8
+        "hitRatio": 0.8,
+        "tenantKey": "tenantId"
       },
       "tier": "cache.medium"
     },
@@ -73,7 +75,10 @@
       "type": "rdbms",
       "variant": "rdbms.aurora",
       "label": "Tenant DB",
-      "config": {},
+      "config": {
+        "isolation": "bridge",
+        "tenantKey": "tenantId"
+      },
       "tier": "aurora.r6g.large"
     },
     {
@@ -97,7 +102,10 @@
       "type": "worker",
       "variant": "worker.lambda",
       "label": "Usage meter",
-      "config": {}
+      "config": {},
+      "policies": {
+        "idempotent": true
+      }
     },
     {
       "id": "usagedb",
@@ -118,7 +126,15 @@
       "type": "worker",
       "variant": "worker.lambda",
       "label": "Billing job",
-      "config": {}
+      "config": {},
+      "policies": {
+        "retries": {
+          "max": 2,
+          "backoff": true
+        },
+        "circuitBreaker": true,
+        "idempotent": true
+      }
     },
     {
       "id": "biller",
@@ -144,7 +160,15 @@
       "variant": "worker.fargate",
       "label": "Webhook worker",
       "config": {},
-      "tier": "worker"
+      "tier": "worker",
+      "policies": {
+        "retries": {
+          "max": 2,
+          "backoff": true
+        },
+        "circuitBreaker": true,
+        "idempotent": true
+      }
     },
     {
       "id": "targets",

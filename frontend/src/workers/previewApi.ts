@@ -7,12 +7,15 @@ import {
   type Derivation,
   type EngineInput,
   type EngineResult,
+  type KnowledgeSubset,
   type PreviewBundle,
   previewBundleSchema,
   type TraitId,
   type ValidResult,
 } from '@systemcraft/domain';
 import { canonicalise, evaluate, explain, inputHashOf, VERSION } from '@systemcraft/engine';
+import { policyFor } from '@systemcraft/knowledge';
+import { checklist, coverage } from '@systemcraft/quality';
 
 // CONTRACTS §7 preview worker API (RES-01). It holds no Comlink or DOM code, so tests drive it in-process;
 // engine.worker.ts exposes the same object from the Web Worker.
@@ -25,16 +28,40 @@ export interface PolicyCheck {
   coverage: CoverageReport | null;
 }
 
-/** G4 coverage and G5 findings for one valid result; module 10 provides the real checks. */
+/** G4 coverage and G5 findings for one valid result. */
 export type PolicyChecker = (args: {
   result: ValidResult;
   doc: ArchitectureDoc;
   policy: PreviewPolicy;
-  knowledge: PreviewBundle['knowledge'];
+  knowledge: KnowledgeSubset;
+  bundles: Bundles;
 }) => PolicyCheck;
 
-/** Until module 10 ships its knowledge bundle nothing is checked: no findings, coverage not assessed. */
+/** Nothing checked: no findings, coverage not assessed. */
 export const NO_POLICY_CHECKS: PolicyChecker = () => ({ findings: [], coverage: null });
+
+/**
+ * Module 10's checks, exactly as the server runs them (KNW-09): G5 reads the confirmed requirement's traits only,
+ * G4 reads the requirement being edited. COST-04 and COST-06 need counterfactual engine runs, which only the server
+ * makes after a save, so they appear in stored findings and never in the preview.
+ */
+export const knowledgeChecks: PolicyChecker = ({ result, doc, policy, knowledge, bundles }) => {
+  const { requirement } = policy;
+  const confirmed = policyFor(requirement?.confirmed ? requirement : null, [], knowledge);
+  return {
+    findings: checklist(doc, result, confirmed, knowledge, bundles),
+    coverage: requirement
+      ? coverage(
+          requirement.spec,
+          doc,
+          result,
+          knowledge,
+          policyFor(requirement, [], knowledge),
+          bundles,
+        )
+      : null,
+  };
+};
 
 export interface EvaluateReply extends PolicyCheck {
   seq: number;
@@ -76,12 +103,11 @@ export interface PreviewApiOptions {
 /** The digests `init` reports, named like the `/api/meta` digests they are compared with. */
 export function bundleDigests(bundle: PreviewBundle): Record<string, string> {
   const { catalog, pricing, assumptions } = bundle.bundles;
-  const knowledge = bundle.knowledge['digest'];
   return {
     catalog: catalog.digest,
     pricingSnapshot: pricing.digest,
     assumptions: assumptions.digest,
-    ...(typeof knowledge === 'string' ? { knowledge } : {}),
+    knowledge: bundle.knowledge.digest,
   };
 }
 
@@ -100,11 +126,11 @@ function withSurge(
 }
 
 export function createPreviewApi(options: PreviewApiOptions = {}): PreviewWorkerApi {
-  const checkPolicy = options.policy ?? NO_POLICY_CHECKS;
+  const checkPolicy = options.policy ?? knowledgeChecks;
   const run = options.engine ?? evaluate;
   const now = options.now ?? (() => performance.now());
   let bundles: Bundles | null = null;
-  let knowledge: PreviewBundle['knowledge'] = {};
+  let knowledge: KnowledgeSubset | null = null;
   let policy: PreviewPolicy = { requirement: null, traits: [] };
   let policyRev = 0;
   // The last evaluation, so an input with the same hash (a label edit, an undo) never re-runs the engine.
@@ -122,10 +148,12 @@ export function createPreviewApi(options: PreviewApiOptions = {}): PreviewWorker
       return '';
     }
   };
-  const policyFor = (result: EngineResult, doc: ArchitectureDoc): PolicyCheck =>
-    result.valid
-      ? checkPolicy({ result, doc, policy, knowledge })
+  const check = (result: ValidResult, doc: ArchitectureDoc): PolicyCheck =>
+    bundles && knowledge
+      ? checkPolicy({ result, doc, policy, knowledge, bundles })
       : { findings: [], coverage: null };
+  const checksFor = (result: EngineResult, doc: ArchitectureDoc): PolicyCheck =>
+    result.valid ? check(result, doc) : { findings: [], coverage: null };
 
   return {
     async init(bundle) {
@@ -156,7 +184,7 @@ export function createPreviewApi(options: PreviewApiOptions = {}): PreviewWorker
           seq,
           inputHash,
           result: last.result,
-          ...policyFor(last.result, input.doc),
+          ...checksFor(last.result, input.doc),
           durationMs: last.durationMs,
         };
       }
@@ -164,11 +192,11 @@ export function createPreviewApi(options: PreviewApiOptions = {}): PreviewWorker
       const result = run(input, b);
       const durationMs = now() - started;
       last = inputHash ? { inputHash, result, durationMs } : null;
-      return { seq, inputHash, result, ...policyFor(result, input.doc), durationMs };
+      return { seq, inputHash, result, ...checksFor(result, input.doc), durationMs };
     },
 
     async recheckPolicy({ seq, result, doc }) {
-      return { seq, ...checkPolicy({ result, doc, policy, knowledge }) };
+      return { seq, ...check(result, doc) };
     },
 
     async surgePreview({ seq, input, multipliers, mode }) {

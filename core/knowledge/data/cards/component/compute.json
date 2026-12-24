@@ -1,0 +1,689 @@
+{
+  "cardId": "compute",
+  "kind": "component",
+  "family": "compute",
+  "variants": ["compute.fargate", "compute.ec2", "compute.eks"],
+  "title": "Containers and VMs (Fargate, EC2, EKS)",
+  "aliases": [
+    "containers",
+    "fargate",
+    "ec2",
+    "eks",
+    "kubernetes",
+    "virtual machines",
+    "app servers",
+    "auto scaling group"
+  ],
+  "profile": "Containers on ECS Fargate, EC2 instances in an Auto Scaling group and EKS node groups all serve traffic from capacity that is already running, so a warm replica answers without a per-request start-up delay and can keep connections and in-memory caches open. Capacity grows by adding tasks or instances, or by moving to a larger task size or instance type; new capacity needs time to launch, so scaling lags sudden spikes unless it is scheduled ahead or kept warm. Cost follows the vCPU and memory provisioned per second whether or not they are busy, which suits steady load better than spiky, low-baseline traffic. Fargate takes server management off the team, while EC2 instances, and EKS nodes not run in Auto Mode, leave more of the patching and capacity work to the team.",
+  "facts": [
+    {
+      "factId": "compute-scheduled-scaling",
+      "cardId": "compute",
+      "subject": "Scheduled scaling",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "An ECS service can run scheduled scaling actions that raise or lower its task count at set times, so capacity is in place before a predictable peak.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-schedulescaling.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Use scheduled actions to scale Amazon ECS services",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-scheduled-scaling",
+      "cardId": "compute",
+      "subject": "Scheduled scaling",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "An EC2 Auto Scaling group can run scheduled actions, once or on a recurring cron schedule, that change its desired, minimum or maximum capacity at chosen times.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scheduled-scaling.html#scheduled-scaling-how-it-works",
+      "sourceTitle": "Amazon EC2 Auto Scaling User Guide: Scheduled scaling for Amazon EC2 Auto Scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-launch-rate",
+      "cardId": "compute",
+      "subject": "Scale-out speed",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "For one service, the ECS scheduler can bring up as many as 500 new tasks within a minute.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-launch-quota",
+      "cardId": "compute",
+      "subject": "Task launch rate quota",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Fargate limits how fast an account can launch tasks in a Region; in US East (N. Virginia) the default allows a burst of 100 tasks and a sustained 20 tasks per second.",
+      "sourceUrl": "https://docs.aws.amazon.com/general/latest/gr/ecs-service.html#service-quotas-fargate",
+      "sourceTitle": "AWS General Reference: Amazon ECS endpoints and quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-no-server-management",
+      "cardId": "compute",
+      "subject": "Server management",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Fargate places each task on capacity that AWS manages, so the team never chooses server types, scales a cluster of instances or packs containers onto hosts.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Architect for AWS Fargate for Amazon ECS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-platform-patching",
+      "cardId": "compute",
+      "subject": "Platform patching",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "AWS keeps the Fargate platform patched: new tasks start on the latest platform revision, and AWS retires tasks still running on a revision with a security issue.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html#fargate-platform-versions",
+      "sourceTitle": "Amazon ECS Developer Guide: Architect for AWS Fargate for Amazon ECS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-team-manages-servers",
+      "cardId": "compute",
+      "subject": "Server management",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "With self-managed EC2 instances, building, patching, securing and scaling the servers is the team's own work.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/choosing-aws-compute-service.html#consider",
+      "sourceTitle": "AWS Decision Guide: Choosing an AWS compute service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-full-stack-control",
+      "cardId": "compute",
+      "subject": "Control of the stack",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "AWS points teams that need to control the operating system, instance type and whole software stack to EC2 virtual machines.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/choosing-aws-compute-service.html#choose",
+      "sourceTitle": "AWS Decision Guide: Choosing an AWS compute service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-eks-control-plane",
+      "cardId": "compute",
+      "subject": "Kubernetes control plane",
+      "variants": ["compute.eks"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "In standard EKS, AWS operates the Kubernetes control plane, and EKS Auto Mode extends that management to the worker nodes, including their provisioning, scaling and operating-system patching.",
+      "sourceUrl": "https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html#_amazon_eks_simplified_kubernetes_management",
+      "sourceTitle": "Amazon EKS User Guide: What is Amazon EKS?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-eks-cluster-fee",
+      "cardId": "compute",
+      "subject": "EKS cluster fee",
+      "variants": ["compute.eks"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Every EKS cluster carries an hourly cluster fee, $0.10 per cluster-hour while its Kubernetes version is in standard support, on top of what its worker nodes cost.",
+      "sourceUrl": "https://aws.amazon.com/eks/pricing/",
+      "sourceTitle": "Amazon EKS pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-start-time-image-pull",
+      "cardId": "compute",
+      "subject": "Task start-up time",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "The time a new Fargate task takes to start is driven mainly by pulling its container images from the registry.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-running-task-ready",
+      "cardId": "compute",
+      "subject": "Warm tasks",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "A Fargate task stays up once started and serves requests without a per-request start-up; a delay appears only when scaling launches new tasks.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-warm-pool",
+      "cardId": "compute",
+      "subject": "Warm pools",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "An Auto Scaling warm pool holds pre-initialised instances beside the group, so scale-out for applications with long boot times does not wait for a full boot.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html#warm-pool-core-concepts",
+      "sourceTitle": "Amazon EC2 Auto Scaling User Guide: Decrease latency for applications with long boot times using warm pools",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-spare-capacity-startup",
+      "cardId": "compute",
+      "subject": "Start-up headroom",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "Because newly added instances take time to start, a scaled service needs enough running spare capacity to carry demand until they are ready.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/auto-scaling#application-design-considerations",
+      "sourceTitle": "Azure Architecture Center: Autoscaling guidance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-vcpu-quota",
+      "cardId": "compute",
+      "subject": "Account vCPU quota",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "The Fargate vCPUs an account can run at the same time in a Region are capped by an adjustable quota whose initial default is 6 vCPUs.",
+      "sourceUrl": "https://docs.aws.amazon.com/general/latest/gr/ecs-service.html#service-quotas-fargate",
+      "sourceTitle": "AWS General Reference: Amazon ECS endpoints and quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-task-concurrency",
+      "cardId": "compute",
+      "subject": "Requests per task",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "One Fargate task can work on many requests at once, limited only by the compute and network resources it has.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-vcpu-quota",
+      "cardId": "compute",
+      "subject": "Account vCPU quota",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "The On-Demand EC2 capacity an account can run in a Region is capped by vCPU quotas per instance-family group, which EC2 raises with usage or on request.",
+      "sourceUrl": "https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-instance-quotas.html#on-demand-instance-quotas",
+      "sourceTitle": "Amazon EC2 Instance Types Guide: Amazon EC2 instance type quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-no-time-limit",
+      "cardId": "compute",
+      "subject": "Run time",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "executionTimeLimits",
+      "statement": "A Fargate task has no hard cap on how long it runs, so containers can keep working continuously.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-max-instance-lifetime",
+      "cardId": "compute",
+      "subject": "Instance lifetime",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "executionTimeLimits",
+      "statement": "An Auto Scaling group can be given a maximum instance lifetime after which its instances are replaced, and that value must be at least one day (86,400 seconds).",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-max-instance-lifetime.html",
+      "sourceTitle": "Amazon EC2 Auto Scaling User Guide: Replace Auto Scaling instances based on maximum instance lifetime",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-per-second-billing",
+      "cardId": "compute",
+      "subject": "Billing unit",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Fargate bills the vCPU, memory and storage requested for a task per second, with a one-minute minimum, from the start of the image download until the task stops.",
+      "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+      "sourceTitle": "AWS Fargate pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-cost-follows-capacity",
+      "cardId": "compute",
+      "subject": "Cost at steady and spiky load",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Fargate cost follows the capacity provisioned for tasks rather than the requests they handle, so an idle task costs as much as a busy one.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-arm-price",
+      "cardId": "compute",
+      "subject": "Graviton (Arm) pricing",
+      "variants": ["compute.fargate"],
+      "conditions": ["arch=arm64"],
+      "dimension": "costModel",
+      "statement": "In AWS's US East (N. Virginia) pricing examples, a Linux task on Arm (Graviton) costs less per vCPU-second and per GB-second than the same task on x86.",
+      "sourceUrl": "https://aws.amazon.com/fargate/pricing/",
+      "sourceTitle": "AWS Fargate pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-graviton-price-performance",
+      "cardId": "compute",
+      "subject": "Graviton (Arm) price performance",
+      "variants": ["compute.ec2", "compute.eks"],
+      "conditions": ["arch=arm64"],
+      "dimension": "costModel",
+      "statement": "AWS cites up to 40% better price performance for Graviton-based EC2 instances compared with similar non-Graviton instances.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/choosing-aws-compute-service.html#consider",
+      "sourceTitle": "AWS Decision Guide: Choosing an AWS compute service",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-billed-while-running",
+      "cardId": "compute",
+      "subject": "Billing unit",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "A running EC2 instance accrues per-second charges, with a one-minute minimum, whether or not it is doing any work.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html#instance-launch",
+      "sourceTitle": "Amazon EC2 User Guide: Amazon EC2 instance state changes",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-task-size-max",
+      "cardId": "compute",
+      "subject": "Largest task",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "The largest Linux Fargate task has 32 vCPU and up to 244 GB of memory, which is as far as a single task can be scaled up.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-tasks-services.html#fargate-tasks-size",
+      "sourceTitle": "Amazon ECS Developer Guide: Amazon ECS task definition differences for Fargate",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-tasks-per-service",
+      "cardId": "compute",
+      "subject": "Tasks per service",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "An ECS service can run at most 5,000 tasks, a quota that cannot be raised, and only 1,000 when it uses ECS service discovery.",
+      "sourceUrl": "https://docs.aws.amazon.com/general/latest/gr/ecs-service.html#limits_ecs",
+      "sourceTitle": "AWS General Reference: Amazon ECS endpoints and quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-instance-type-capacity",
+      "cardId": "compute",
+      "subject": "Instance type",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "The compute, memory, network and storage an EC2 instance gets are fixed by the instance type chosen when it is launched.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html",
+      "sourceTitle": "Amazon EC2 User Guide: What is Amazon EC2?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-largest-size",
+      "cardId": "compute",
+      "subject": "Largest instance sizes",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "EC2 instance sizes go up to 112xlarge, which AWS's size normalisation table rates at 896 times a small instance.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/apply_ri.html#ri-normalization-factor",
+      "sourceTitle": "Amazon EC2 User Guide: How Reserved Instance discounts are applied",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-size-steps",
+      "cardId": "compute",
+      "subject": "Task size steps",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "Fargate task sizes start at 0.25 vCPU and step up through 0.5, 1, 2, 4, 8, 16 and 32 vCPU, each with its own range of memory settings.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-tasks-services.html#fargate-tasks-size",
+      "sourceTitle": "Amazon ECS Developer Guide: Amazon ECS task definition differences for Fargate",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-size-doubling",
+      "cardId": "compute",
+      "subject": "Instance size steps",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "costStep",
+      "statement": "Within an EC2 instance family, AWS's size normalisation factor doubles at each step from small to 2xlarge (1, 2, 4, 8, 16).",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/apply_ri.html#ri-normalization-factor",
+      "sourceTitle": "Amazon EC2 User Guide: How Reserved Instance discounts are applied",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-resize-requires-stop",
+      "cardId": "compute",
+      "subject": "Changing instance type",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "An EBS-backed instance must be stopped before its instance type can be changed, so resizing it means downtime for that instance.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/change-instance-type-of-ebs-backed-instance.html",
+      "sourceTitle": "Amazon EC2 User Guide: Change the instance type for your Amazon EC2 instance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-resize-new-revision",
+      "cardId": "compute",
+      "subject": "Changing task size",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "A task's size is changed by creating a new task definition revision and then updating the service to use it.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/update-task-definition-console-v2.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Updating an Amazon ECS task definition using the console",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-rolling-min-healthy",
+      "cardId": "compute",
+      "subject": "Rolling deployment",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "In a rolling deployment ECS replaces old tasks with new ones while keeping at least the configured minimum healthy percentage of the desired task count running.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Deploy Amazon ECS services by replacing tasks",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-vertical-redeploy",
+      "cardId": "compute",
+      "subject": "Vertical scaling",
+      "variants": ["compute.ec2", "compute.eks"],
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "Moving an application to a larger virtual machine size often makes it briefly unavailable while it is redeployed.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/auto-scaling",
+      "sourceTitle": "Azure Architecture Center: Autoscaling guidance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-horizontal-continuity",
+      "cardId": "compute",
+      "subject": "Horizontal scaling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "When capacity is added by scaling out, existing instances can keep serving while new ones start, provided the application design and traffic routing allow it.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/auto-scaling",
+      "sourceTitle": "Azure Architecture Center: Autoscaling guidance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-stateless-design",
+      "cardId": "compute",
+      "subject": "Statelessness",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "A service scales out cleanly when it is stateless where possible and does not depend on one client's requests always reaching the same instance.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/auto-scaling#application-design-considerations",
+      "sourceTitle": "Azure Architecture Center: Autoscaling guidance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-in-memory-state",
+      "cardId": "compute",
+      "subject": "Task state",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "A Fargate container can keep state in memory across requests only while it runs, and AWS advises holding critical data in external storage.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-introduction",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-instance-store-ephemeral",
+      "cardId": "compute",
+      "subject": "Local storage",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "partitioningEffort",
+      "statement": "Data on an EC2 instance store volume survives a reboot but is lost when the instance stops, hibernates or terminates.",
+      "sourceUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-store-lifetime.html",
+      "sourceTitle": "Amazon EC2 User Guide: Data persistence for Amazon EC2 instance store volumes",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-asg-az-balance",
+      "cardId": "compute",
+      "subject": "Availability Zone spread",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "An Auto Scaling group keeps equal instance counts across its enabled Availability Zones and, under the balanced best-effort strategy, launches in another healthy zone when launches in one zone fail.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-availability-zone-balanced.html",
+      "sourceTitle": "Amazon EC2 Auto Scaling User Guide: Auto Scaling group Availability Zone distribution",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-az-rebalancing",
+      "cardId": "compute",
+      "subject": "Availability Zone spread",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "For an eligible service ECS spreads tasks evenly across Availability Zones and, after an imbalance such as a zone disruption, starts tasks in the least-populated zones to restore the spread.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Balancing an Amazon ECS service across Availability Zones",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-deregistration-delay",
+      "cardId": "compute",
+      "subject": "Connection draining",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "A load balancer stops sending new requests to a deregistering target and by default waits 300 seconds so that in-flight requests can complete.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#deregistration-delay",
+      "sourceTitle": "Elastic Load Balancing: Edit target group attributes for your Application Load Balancer",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-db-connections-proxy",
+      "cardId": "compute",
+      "subject": "Database connections",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "Applications that keep many database connections open for long periods are good candidates for RDS Proxy, which lets them hold more open connections than connecting directly would allow.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy-planning.html",
+      "sourceTitle": "Amazon RDS User Guide: Planning where to use RDS Proxy",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-persistent-connections",
+      "cardId": "compute",
+      "subject": "Persistent connections",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "Fargate is the better fit for continuous compute, such as long-running services that hold persistent network connections.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-sigterm-drain",
+      "cardId": "compute",
+      "subject": "Graceful shutdown",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "When ECS stops a task it sends SIGTERM before SIGKILL, so the application should stop accepting new work and finish or save in-flight work in between.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/container-considerations.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Best practices for Amazon ECS container images",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "compute-scale-in-drain",
+      "cardId": "compute",
+      "subject": "Scale-in draining",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "Before an instance is removed in a scale-in, new work should be routed away from it and its open connections drained or its unfinished work checkpointed.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/auto-scaling#application-design-considerations",
+      "sourceTitle": "Azure Architecture Center: Autoscaling guidance",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "fargate-any-language",
+      "cardId": "compute",
+      "subject": "Language and runtime",
+      "variants": ["compute.fargate"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "Fargate runs any language or runtime that can be packaged into a container image.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ec2-vm-import-export",
+      "cardId": "compute",
+      "subject": "VM portability",
+      "variants": ["compute.ec2"],
+      "conditions": [],
+      "dimension": "migrationEffort",
+      "statement": "VM Import/Export brings virtual machine images from an existing virtualisation environment into EC2 and can export VMs that were imported that way back out.",
+      "sourceUrl": "https://docs.aws.amazon.com/vm-import/latest/userguide/what-is-vmimport.html#vmimport-features",
+      "sourceTitle": "VM Import/Export User Guide: What is VM Import/Export?",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "compute.fargate": {
+      "effort": {
+        "score": 2,
+        "justification": "AWS runs and patches the servers behind Fargate, so the team manages only images, task sizes and scaling settings.",
+        "factIds": ["fargate-no-server-management", "fargate-platform-patching"]
+      },
+      "consistency": {
+        "score": 3,
+        "justification": "The tier holds no shared data and in-memory state lasts only while a task runs, so consistency is set by the external data store.",
+        "factIds": ["fargate-in-memory-state", "compute-stateless-design"]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "Running tasks answer without a per-request start-up; only tasks launched during scale-out wait for their image pull.",
+        "factIds": ["fargate-running-task-ready", "fargate-start-time-image-pull"]
+      },
+      "schemaRigidity": {
+        "score": 1,
+        "justification": "Any language or runtime that fits in a container runs unchanged, so the platform imposes no data or programming model.",
+        "factIds": ["fargate-any-language"]
+      },
+      "accessPatternRigidity": {
+        "score": 1,
+        "justification": "Tasks run without a time cap and can hold persistent connections, so request patterns need no up-front design.",
+        "factIds": ["fargate-no-time-limit", "fargate-persistent-connections"]
+      },
+      "elasticity": {
+        "score": 3,
+        "justification": "Scaling adds tasks within about a minute and can be scheduled ahead, but launches are rate-limited and each new task must pull its image.",
+        "factIds": [
+          "compute-scheduled-scaling",
+          "fargate-launch-rate",
+          "fargate-launch-quota",
+          "fargate-start-time-image-pull"
+        ]
+      },
+      "scalingCeiling": {
+        "score": 4,
+        "justification": "A task reaches 32 vCPU and a service 5,000 tasks, within an adjustable account vCPU quota.",
+        "factIds": ["fargate-task-size-max", "fargate-tasks-per-service", "fargate-vcpu-quota"]
+      },
+      "lockIn": {
+        "score": 2,
+        "justification": "Code ships as ordinary container images; only the ECS task definitions and service settings are AWS-specific.",
+        "factIds": ["fargate-any-language", "fargate-resize-new-revision"]
+      },
+      "migrationEffort": {
+        "score": 2,
+        "justification": "Container images move to another orchestrator largely unchanged, while task definitions and scaling policies must be rewritten.",
+        "factIds": ["fargate-any-language", "fargate-resize-new-revision"]
+      }
+    },
+    "compute.ec2": {
+      "effort": {
+        "score": 4,
+        "justification": "The team builds, patches, secures and scales its own instances, in return for full control of the stack.",
+        "factIds": ["ec2-team-manages-servers", "ec2-full-stack-control"]
+      },
+      "consistency": {
+        "score": 3,
+        "justification": "Instances hold no shared data and instance-store data is lost on stop, so consistency is set by the external data store.",
+        "factIds": ["compute-stateless-design", "ec2-instance-store-ephemeral"]
+      },
+      "coldStart": {
+        "score": 2,
+        "justification": "Requests reach instances that are already running; only scale-out waits for a boot, which warm pools can shorten.",
+        "factIds": ["ec2-warm-pool", "compute-spare-capacity-startup"]
+      },
+      "schemaRigidity": {
+        "score": 1,
+        "justification": "The team controls the operating system and software stack, so no data or programming model is imposed.",
+        "factIds": ["ec2-full-stack-control"]
+      },
+      "accessPatternRigidity": {
+        "score": 1,
+        "justification": "Instances run any software for as long as needed, so request and connection patterns are unconstrained.",
+        "factIds": ["ec2-full-stack-control", "ec2-max-instance-lifetime"]
+      },
+      "elasticity": {
+        "score": 2,
+        "justification": "Auto Scaling adds whole instances that must boot, so fast response to spikes depends on schedules or warm pools.",
+        "factIds": ["ec2-scheduled-scaling", "ec2-warm-pool"]
+      },
+      "scalingCeiling": {
+        "score": 5,
+        "justification": "Instance sizes reach 112xlarge and fleet size is bounded mainly by adjustable vCPU quotas.",
+        "factIds": ["ec2-largest-size", "ec2-vcpu-quota", "ec2-instance-type-capacity"]
+      },
+      "lockIn": {
+        "score": 1,
+        "justification": "Instances run standard operating systems and software of the team's choosing, and imported VM images can be exported again.",
+        "factIds": ["ec2-full-stack-control", "ec2-vm-import-export"]
+      },
+      "migrationEffort": {
+        "score": 2,
+        "justification": "Server software moves with its machine image, but only VMs that were imported can be exported directly, so other images need rebuilding.",
+        "factIds": ["ec2-vm-import-export"]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

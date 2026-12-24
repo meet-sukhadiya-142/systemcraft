@@ -1,24 +1,26 @@
 import type { Database } from '@systemcraft/db';
+import type { LlmPort } from '@systemcraft/domain';
 import {
-  hashCanonical,
-  type LlmCallRequest,
-  type LlmCallResult,
-  type LlmPort,
-} from '@systemcraft/domain';
+  type AttemptInfo,
+  type CallRecorder,
+  createCaller,
+  type LlmTransport,
+  type TransportAnswer,
+} from '@systemcraft/llm';
 import { newId } from '#core/ids.js';
-import { scenarioOf } from './fixture-tags.js';
-import type { JobLlmTransport, TransportAnswer } from './llm-transport.js';
 import { restoreAllowance, takeAllowance } from './checkpoint.js';
+import { scenarioOf } from './fixture-tags.js';
 import type { Own } from './types.js';
-import { cacheKeyOf, type LlmCache } from './tracing/llm-cache.js';
+import type { LlmCache } from './tracing/llm-cache.js';
 import type { Ledger } from './tracing/ledger.js';
 import type { PromptStore } from './tracing/prompts.js';
 import type { SpanRow, SpanWriter } from './tracing/span.js';
 
-// Module 08 §2.3 "PipelineDeps adapter", `llm`: one paid attempt, end to end, with every write fenced.
+// Module 08 §2.3 "PipelineDeps adapter", `llm`: module 09's call chain (route, cache, bounded attempts with retries,
+// validation) over this module's PostgreSQL stores, with every write fenced to the attempt that owns the job:
 //   1. a validated cache hit answers at no charge (project-scoped);
-//   2. in one owning transaction: one unit of allowance, the ledger reservation, the prompt record and the
-//      open LLM span (so a crash after this point still shows the span and the ledger row);
+//   2. per attempt, in one owning transaction: one unit of allowance (first attempt of a call only), the ledger
+//      reservation, the prompt record and the open LLM span (so a crash after this point still shows both);
 //   3. the attempt itself, outside any transaction;
 //   4. settlement by reservation ID (also when this attempt has lost its job meanwhile);
 //   5. in one owning transaction: the cache entry (validated content only), the span's end and `llm_call`.
@@ -35,222 +37,179 @@ export interface JobLlmDeps {
     attempt: number;
     traceId: string;
     tags: readonly string[];
+    /** The job attempt's deadline; no transport retry starts after it. */
+    attemptDeadline?: Date | null;
   };
   ledger: Ledger;
   spans: SpanWriter;
   prompts: PromptStore;
   cache: LlmCache;
-  transport: JobLlmTransport;
+  transport: LlmTransport;
   signal: AbortSignal;
 }
 
-type Failure = Exclude<LlmCallResult<unknown>['status'], 'ok'>;
-
 export function createJobLlm(d: JobLlmDeps): LlmPort {
-  const calls = new Map<string, number>();
   const demo = d.job.tags.includes('demo');
+  const origin = d.transport.origin;
+  const units = new Map<string, 'llmCalls' | 'repairs'>();
 
-  return {
-    async call<T>(req: LlmCallRequest<T>): Promise<LlmCallResult<T>> {
-      const origin = d.transport.origin;
-      const callNo = (calls.get(req.task) ?? 0) + 1;
-      calls.set(req.task, callNo);
-      const promptVersion = req.promptVersion ?? `${req.task}@unversioned`;
-      const promptHash = hashCanonical(req.messages);
-      const plan = d.transport.plan(req.task, req.messages);
-      const model = (plan.model ?? 'unrouted').slice(0, 120);
-      const spanId = newId('spn');
-      const started = new Date();
-      const base = { origin, cached: false, attempt: callNo, usage: null, costMicroUsd: null };
+  const span = (info: AttemptInfo, spanId: string, extra: Partial<SpanRow> = {}): SpanRow => ({
+    id: spanId,
+    projectId: d.job.projectId,
+    traceId: d.job.traceId,
+    parentId: null,
+    jobId: d.job.jobId,
+    attempt: d.job.attempt,
+    kind: 'llm',
+    name: info.task.slice(0, 40),
+    startedAt: info.startedAt,
+    status: 'open',
+    attrs: {
+      llmAttempt: info.callNo,
+      ...(info.retry > 0 ? { retry: info.retry, route: info.route } : {}),
+    },
+    origin,
+    model: info.model,
+    promptVersion: info.promptVersion,
+    promptHash: info.promptHash,
+    cacheHit: false,
+    ...extra,
+  });
 
-      const span = (extra: Partial<SpanRow>): SpanRow => ({
-        id: spanId,
-        projectId: d.job.projectId,
-        traceId: d.job.traceId,
-        parentId: null,
-        jobId: d.job.jobId,
-        attempt: d.job.attempt,
-        kind: 'llm',
-        name: req.task.slice(0, 40),
-        startedAt: started,
-        status: 'open',
-        attrs: { llmAttempt: callNo },
-        origin,
-        model,
-        promptVersion,
-        promptHash,
-        cacheHit: false,
-        ...extra,
-      });
-      const event = (
-        status: LlmCallResult<T>['status'],
-        answer?: TransportAnswer,
-        cached = false,
-      ) => ({
-        spanId,
-        task: req.task.slice(0, 40),
-        model,
-        origin,
-        attempt: callNo,
-        status,
-        tokensIn: answer?.usage?.inputTokens ?? null,
-        tokensOut: answer?.usage?.outputTokens ?? null,
-        costMicroUsd: cached ? 0 : (answer?.costMicroUsd ?? (origin === 'fixture' ? 0 : null)),
-        cached,
-        latencyMs: answer?.latencyMs ?? Math.max(0, Date.now() - started.getTime()),
-      });
-      /** A call refused before any attempt: recorded as a closed span and a `blocked` event. */
-      const refuse = async (code: string): Promise<LlmCallResult<T>> => {
-        await d.own(async (o) => {
-          await d.spans.insertOpen(o.tx, span({ attrs: { llmAttempt: callNo, code } }));
-          await d.spans.end(o.tx, spanId, 'error', { llmAttempt: callNo, code });
-          await o.append('llm_call', event('blocked'));
-        });
-        return { ...base, status: 'blocked', code };
-      };
+  const event = (
+    info: AttemptInfo,
+    spanId: string,
+    status: 'ok' | 'refused' | 'incomplete' | 'invalid' | 'blocked' | 'error',
+    answer: TransportAnswer | null,
+    cached = false,
+  ) => ({
+    spanId,
+    task: info.task.slice(0, 40),
+    model: info.model,
+    origin,
+    attempt: info.callNo,
+    status,
+    tokensIn: answer?.usage?.inputTokens ?? null,
+    tokensOut: answer?.usage?.outputTokens ?? null,
+    costMicroUsd: cached ? 0 : (answer?.costMicroUsd ?? (origin === 'fixture' ? 0 : null)),
+    cached,
+    latencyMs: answer?.latencyMs ?? Math.max(0, Date.now() - info.startedAt.getTime()),
+  });
 
-      if (!plan.ok) return refuse(plan.code);
+  const recorder: CallRecorder = {
+    cached: (keyHash) =>
+      d.own(async (o) => (await d.cache.get(o.tx, d.job.projectId, keyHash))?.response),
 
-      const keyHash = cacheKeyOf({
-        task: req.task,
-        model,
-        promptVersion,
-        contextHash: req.contextHash,
-        messages: req.messages,
-      });
-      const hit = await d.own(async (o) => {
-        const entry = await d.cache.get(o.tx, d.job.projectId, keyHash);
-        const parsed = entry ? req.schema.safeParse(entry.response) : null;
-        if (!parsed?.success) return null;
-        await d.spans.insertOpen(o.tx, span({ cacheHit: true }));
+    hit: (info) =>
+      d.own(async (o) => {
+        const spanId = newId('spn');
+        await d.spans.insertOpen(o.tx, span(info, spanId, { cacheHit: true }));
         await d.spans.end(o.tx, spanId, 'ok', undefined, { costMicroUsd: 0 });
-        await o.append('llm_call', event('ok', undefined, true));
-        return { value: parsed.data };
-      });
-      if (hit) return { ...base, cached: true, costMicroUsd: 0, status: 'ok', value: hit.value };
+        await o.append('llm_call', event(info, spanId, 'ok', null, true));
+      }),
 
-      const unit = req.repair ? 'repairs' : 'llmCalls';
-      const admitted = await d.own(async (o) => {
-        if (!(await takeAllowance(o.tx, d.job.jobId, unit))) {
-          return { ok: false as const, code: 'E_ALLOWANCE_EXHAUSTED' };
+    refuse: (info, code) =>
+      d.own(async (o) => {
+        const spanId = newId('spn');
+        const attrs = { llmAttempt: info.callNo, code };
+        await d.spans.insertOpen(o.tx, span(info, spanId, { attrs }));
+        await d.spans.end(o.tx, spanId, 'error', attrs);
+        await o.append('llm_call', event(info, spanId, 'blocked', null));
+      }),
+
+    admit: (info, request) =>
+      d.own(async (o) => {
+        const unit = info.repair ? 'repairs' : 'llmCalls';
+        const first = info.retry === 0;
+        if (first) {
+          if (!(await takeAllowance(o.tx, d.job.jobId, unit))) {
+            return { ok: false as const, code: 'E_ALLOWANCE_EXHAUSTED' };
+          }
+          units.set(`${info.task}:${info.callNo}`, unit);
         }
+        const spanId = newId('spn');
         const reserved = await d.ledger.reserve(o.tx, {
           jobId: d.job.jobId,
           attempt: d.job.attempt,
-          task: req.task,
-          model,
-          microUsd: plan.reservationMicroUsd,
+          task: info.task,
+          model: info.model,
+          microUsd: request.reservationMicroUsd,
           tag: demo ? 'demo' : null,
           keyClass: demo ? 'demo' : 'main',
           workspaceId: d.job.workspaceId,
           spanId,
         });
         if (!reserved.ok) {
-          await restoreAllowance(o.tx, d.job.jobId, unit);
+          if (first) await restoreAllowance(o.tx, d.job.jobId, unit);
           return { ok: false as const, code: reserved.code };
         }
         const promptRef = await d.prompts.store(o.tx, {
           projectId: d.job.projectId,
           spanId,
-          promptVersion,
-          promptHash,
-          messages: req.messages,
-          retrievalManifest: req.retrievalManifest ?? null,
+          promptVersion: info.promptVersion,
+          promptHash: info.promptHash,
+          messages: [...request.messages],
+          retrievalManifest: request.retrievalManifest,
         });
-        await d.spans.insertOpen(o.tx, span({ ledgerId: reserved.reservationId, promptRef }));
-        return { ok: true as const, reservationId: reserved.reservationId };
-      });
-      if (!admitted.ok) {
-        await d.own(async (o) => {
-          await d.spans.insertOpen(
-            o.tx,
-            span({ attrs: { llmAttempt: callNo, code: admitted.code } }),
-          );
-          await d.spans.end(o.tx, spanId, 'error', { llmAttempt: callNo, code: admitted.code });
-          await o.append('llm_call', event('blocked'));
-        });
-        return { ...base, status: 'blocked', code: admitted.code };
-      }
+        await d.spans.insertOpen(
+          o.tx,
+          span(info, spanId, { ledgerId: reserved.reservationId, promptRef }),
+        );
+        return { ok: true as const, reservationId: reserved.reservationId, spanId };
+      }),
 
-      let answer: TransportAnswer;
-      try {
-        answer = await d.transport.send(req.task, req.messages, plan, {
-          scenarioId: scenarioOf(d.job.tags),
-          attempt: callNo,
-          signal: d.signal,
-        });
-      } catch {
-        // The request may have reached the provider: the reservation keeps counting (unknown).
-        answer = {
-          status: 'error',
-          code: 'E_GATEWAY_UNAVAILABLE',
-          value: undefined,
-          servedModel: null,
-          usage: null,
-          costMicroUsd: null,
-          costSource: null,
-          latencyMs: Math.max(0, Date.now() - started.getTime()),
-        };
-      }
-      const sent = answer.status !== 'blocked';
-      if (sent) {
-        await d.ledger.settle(d.db, admitted.reservationId, answer.costMicroUsd, {
-          costSource: answer.costSource,
-          spanId,
-        });
-      } else {
-        await d.ledger.release(d.db, admitted.reservationId);
-      }
+    settle: (reservationId, spanId, answer) =>
+      d.ledger.settle(d.db, reservationId, answer.costMicroUsd, {
+        costSource: answer.costSource,
+        spanId,
+      }),
 
-      let status: LlmCallResult<T>['status'] = answer.status;
-      let value: T | undefined;
-      if (answer.status === 'ok') {
-        const parsed = req.schema.safeParse(answer.value);
-        if (parsed.success) value = parsed.data;
-        else status = 'invalid';
-      }
+    release: (reservationId) => d.ledger.release(d.db, reservationId),
 
-      await d.own(async (o) => {
-        if (!sent) await restoreAllowance(o.tx, d.job.jobId, unit);
-        if (status === 'ok') {
+    finish: (info, spanId, outcome) =>
+      d.own(async (o) => {
+        if (outcome.restoreAllowance) {
+          const unit = units.get(`${info.task}:${info.callNo}`) ?? 'llmCalls';
+          await restoreAllowance(o.tx, d.job.jobId, unit);
+        }
+        if (outcome.cache) {
           await d.cache.put(o.tx, {
             projectId: d.job.projectId,
-            keyHash,
-            model,
-            promptVersion,
-            contextHash: req.contextHash,
-            response: answer.value,
-            usage: answer.usage,
+            keyHash: outcome.cache.keyHash,
+            model: info.model,
+            promptVersion: info.promptVersion,
+            contextHash: info.contextHash,
+            response: outcome.cache.value,
+            usage: outcome.answer.usage,
           });
         }
         await d.spans.end(
           o.tx,
           spanId,
-          status === 'ok' ? 'ok' : 'error',
-          { llmAttempt: callNo, status, code: answer.code },
+          outcome.status === 'ok' ? 'ok' : 'error',
           {
-            tokensIn: answer.usage?.inputTokens ?? null,
-            tokensOut: answer.usage?.outputTokens ?? null,
-            costMicroUsd: answer.costMicroUsd,
-            costSource: answer.costSource,
-            servedModel: answer.servedModel,
+            llmAttempt: info.callNo,
+            ...(info.retry > 0 ? { retry: info.retry, route: info.route } : {}),
+            status: outcome.status,
+            code: outcome.code,
+          },
+          {
+            tokensIn: outcome.answer.usage?.inputTokens ?? null,
+            tokensOut: outcome.answer.usage?.outputTokens ?? null,
+            costMicroUsd: outcome.answer.costMicroUsd,
+            costSource: outcome.answer.costSource,
+            servedModel: outcome.answer.servedModel,
           },
         );
-        await o.append('llm_call', event(status, answer));
-      });
-
-      const outcome = {
-        ...base,
-        usage: answer.usage,
-        costMicroUsd: answer.costMicroUsd,
-      };
-      if (status === 'ok' && value !== undefined) return { ...outcome, status: 'ok', value };
-      const failure: Failure = status === 'ok' ? 'invalid' : status;
-      return {
-        ...outcome,
-        status: failure,
-        code: answer.code ?? (failure === 'invalid' ? 'E_SCHEMA_INVALID' : 'E_GATEWAY_UNAVAILABLE'),
-      };
-    },
+        await o.append('llm_call', event(info, spanId, outcome.status, outcome.answer));
+      }),
   };
+
+  return createCaller({
+    transport: d.transport,
+    recorder,
+    scenarioId: scenarioOf(d.job.tags),
+    signal: d.signal,
+    deadline: () => d.job.attemptDeadline?.getTime() ?? null,
+  });
 }

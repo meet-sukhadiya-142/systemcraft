@@ -1,0 +1,62 @@
+{
+  "cardId": "idempotency-keys",
+  "kind": "pattern",
+  "title": "Idempotency keys",
+  "aliases": ["idempotent requests", "duplicate requests", "safe retries", "request id"],
+  "problem": "Clients retry after timeouts, so a payment or booking request can arrive more than once.",
+  "triggers": { "traits": ["payments", "idempotency_required"] },
+  "fragmentDsl": "N caller   worker.fargate\nN provider external.payment\nE caller->provider sync w",
+  "engineEffect": "No capacity, latency or cost change of its own. Retries on caller->provider are modelled by the edge's retry amplification (§8.3 edge fields); this card makes them safe and marks the caller idempotent, which TR-04 and REL-04 check.",
+  "companions": ["circuit-breaker"],
+  "tradeOffs": ["Each key and its outcome must be kept long enough to cover the retry window."],
+  "antiPatterns": [
+    "Deduplicating by comparing request parameters, which rejects a repeat the caller intended."
+  ],
+  "facts": [
+    {
+      "factId": "idem-client-request-id",
+      "cardId": "idempotency-keys",
+      "subject": "Duplicate detection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A unique request ID supplied by the caller lets the service recognise a retry as a duplicate of the original request.",
+      "sourceUrl": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+      "sourceTitle": "Amazon Builders' Library: Making retries safe with idempotent APIs",
+      "retrievedAt": "2026-12-19"
+    },
+    {
+      "factId": "idem-params-not-identity",
+      "cardId": "idempotency-keys",
+      "subject": "Duplicate detection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Treating requests with identical parameters as duplicates is unreliable, because a caller may intend two identical operations.",
+      "sourceUrl": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+      "sourceTitle": "Amazon Builders' Library: Making retries safe with idempotent APIs",
+      "retrievedAt": "2026-12-19"
+    }
+  ],
+  "defaults": {
+    "policies": { "caller": { "idempotent": true, "retries": { "max": 2, "backoff": true } } },
+    "edges": {
+      "caller->provider": {
+        "retry": {
+          "maxRetries": 2,
+          "failureRate": {
+            "value": 0.01,
+            "rationale": "Team assumption: 1% transient provider failures; shown as Assumed until confirmed"
+          }
+        }
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "bookRefs": [{ "volume": 2, "chapter": 11 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

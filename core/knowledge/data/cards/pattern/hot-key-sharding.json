@@ -1,0 +1,87 @@
+{
+  "cardId": "hot-key-sharding",
+  "kind": "pattern",
+  "title": "Hot-key write sharding",
+  "aliases": [
+    "hot partition",
+    "hot key",
+    "write sharding",
+    "partition key sharding",
+    "key salting",
+    "hot spot",
+    "suffix sharding"
+  ],
+  "problem": "Writes concentrated on a few partition key values, such as one popular product's stock, exceed what a single partition can absorb even when the table as a whole has spare capacity.",
+  "triggers": { "traits": ["hot_keys", "inventory_contention", "flash_sale"] },
+  "fragmentDsl": "N app   compute.fargate\nN stock nosql.dynamodb\nE app->stock sync w",
+  "engineEffect": "Sharding changes the key design, not the topology: the per-partition check on the DynamoDB node uses its hotKeyShare, so a sharded design lowers that share to the hottest shard's portion and the hot-partition utilisation falls with it (§5.6). Reads that must gather every shard multiply the read calls on their edge by the shard count, which that edge's callsPerRequest has to reflect.",
+  "companions": ["cache-aside"],
+  "tradeOffs": [
+    "Reads of a sharded key must query every shard and merge the results, so read cost grows with the shard count.",
+    "A stock level or counter split across shards no longer has one place to enforce its invariant, unless each write can be routed to a shard that holds enough of it."
+  ],
+  "antiPatterns": [
+    "Raising table capacity to fix a hot key, which does not lift the per-partition limit that the hottest key runs into."
+  ],
+  "facts": [
+    {
+      "factId": "hotkey-write-sharding",
+      "cardId": "hot-key-sharding",
+      "subject": "Write sharding",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "Appending a random number to a busy partition key turns one heavily written key into many, so the writes land on several partitions and proceed in parallel at a higher total rate.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html#bp-partition-key-sharding-random",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using write sharding to distribute workloads evenly",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "hotkey-uneven-access",
+      "cardId": "hot-key-sharding",
+      "subject": "Hot partitions",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "If most traffic targets a handful of partition key values, those partitions run hot and get throttled while the table's provisioned capacity is used unevenly.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-uniform-load.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Designing partition keys to distribute your workload",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "hk-read-all-shards",
+      "cardId": "hot-key-sharding",
+      "subject": "Reading sharded keys",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "After random sharding, gathering everything stored under the original key means issuing a query for each suffix and combining the answers in the application.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html#bp-partition-key-sharding-random",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using write sharding to distribute workloads evenly",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "hk-calculated-suffix",
+      "cardId": "hot-key-sharding",
+      "subject": "Calculated suffixes",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "Deriving the suffix from an attribute that is queried on, rather than choosing it at random, still spreads writes and lets the application recompute the key to read one item directly.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html#bp-partition-key-sharding-calculated",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using write sharding to distribute workloads evenly",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["ddb-partition-throughput"],
+  "bookRefs": [
+    { "volume": 1, "chapter": 5 },
+    { "volume": 1, "chapter": 6 }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

@@ -1,0 +1,154 @@
+[
+  {
+    "id": "payments.checkout",
+    "label": "Checkout with payment",
+    "predicateId": "payment_checkout",
+    "description": "Order state lives in a strongly consistent system of record, and the payment provider is called with a timeout, retries with backoff and a circuit breaker: synchronously on a queue-free path when confirmation is synchronous, otherwise by an idempotent worker behind a durable buffer.",
+    "ruleIds": ["TR-04", "TR-05"],
+    "patternIds": ["idempotency-keys", "outbox-saga", "circuit-breaker"]
+  },
+  {
+    "id": "notifications.email",
+    "label": "Email notifications",
+    "predicateId": "async_notifications",
+    "description": "Events reach the email provider asynchronously: into a queue or topic with a dead-letter queue, then a consumer, then the email sink.",
+    "ruleIds": ["TR-07"],
+    "patternIds": ["async-notifications", "dlq-redrive"]
+  },
+  {
+    "id": "jobs.scheduled",
+    "label": "Scheduled jobs",
+    "predicateId": "scheduler_worker",
+    "description": "A schedule starts work asynchronously on a worker or a batch job.",
+    "ruleIds": ["TR-08"],
+    "patternIds": ["scheduler-worker"]
+  },
+  {
+    "id": "integration.third_party",
+    "label": "Third-party integration",
+    "predicateId": "third_party_guarded",
+    "description": "Every synchronous call into a third-party API has a timeout, retries with backoff and a circuit breaker.",
+    "ruleIds": ["TR-05"],
+    "patternIds": ["circuit-breaker", "queue-load-levelling"]
+  },
+  {
+    "id": "ingest.stream",
+    "label": "Stream ingestion",
+    "predicateId": "stream_ingestion",
+    "description": "Entry traffic is written into a stream that a consumer or a delivery target reads.",
+    "ruleIds": [],
+    "patternIds": ["stream-ingestion"]
+  },
+  {
+    "id": "ingest.batch",
+    "label": "Batch file ingestion",
+    "predicateId": "batch_ingestion",
+    "description": "A batch file source feeds a consumer or batch job that processes the files.",
+    "ruleIds": [],
+    "patternIds": ["batch-ingestion"]
+  },
+  {
+    "id": "storage.warehouse",
+    "label": "Analytics warehouse",
+    "predicateId": "warehouse_load",
+    "description": "A consumer loads processed data into a warehouse.",
+    "ruleIds": [],
+    "patternIds": ["batch-ingestion"]
+  },
+  {
+    "id": "durability.no_data_loss",
+    "label": "No data loss",
+    "predicateId": "no_data_loss",
+    "description": "Every write path reaches a durable store or buffer; buffer retention exceeds the worst drain time; consumed queues have a dead-letter queue; consumers are idempotent; systems of record are multi-AZ.",
+    "ruleIds": ["TR-09"],
+    "patternIds": ["stream-ingestion", "dlq-redrive", "multi-az"]
+  },
+  {
+    "id": "tenancy.isolation",
+    "label": "Tenant isolation",
+    "predicateId": "tenant_isolation",
+    "description": "The data tier declares a tenant isolation model, and pooled data carries a tenant key.",
+    "ruleIds": ["TR-11"],
+    "patternIds": ["tenant-isolation"]
+  },
+  {
+    "id": "tenancy.rate_limiting",
+    "label": "Per-tenant rate limits",
+    "predicateId": "tenant_rate_limits",
+    "description": "Every public path passes usage plans or API keys on the gateway, or a rate limiter.",
+    "ruleIds": ["TR-11"],
+    "patternIds": ["per-tenant-rate-limits"]
+  },
+  {
+    "id": "billing.usage_metering",
+    "label": "Usage metering",
+    "predicateId": "usage_metering",
+    "description": "Usage events flow from a service into a stream, then to a consumer that stores the totals.",
+    "ruleIds": ["TR-12"],
+    "patternIds": ["metering-pipeline"]
+  },
+  {
+    "id": "billing.subscriptions",
+    "label": "Subscription renewals",
+    "predicateId": "scheduled_billing",
+    "description": "A scheduled worker records renewals or charges the payment provider.",
+    "ruleIds": ["TR-08"],
+    "patternIds": ["scheduler-worker", "idempotency-keys"]
+  },
+  {
+    "id": "availability.high",
+    "label": "High availability",
+    "predicateId": "high_availability",
+    "description": "The project uses two or more availability zones, stateful tiers are multi-AZ and stateless tiers run two or more replicas.",
+    "ruleIds": ["TR-14"],
+    "patternIds": ["multi-az"]
+  },
+  {
+    "id": "search.full_text",
+    "label": "Full-text search",
+    "predicateId": "search_index",
+    "description": "A search index beside the system of record is queried by a service.",
+    "ruleIds": [],
+    "patternIds": ["search-index"]
+  },
+  {
+    "id": "media.storage",
+    "label": "Media storage",
+    "predicateId": "media_storage",
+    "description": "Object storage receives uploads or serves media, ideally through a CDN.",
+    "ruleIds": [],
+    "patternIds": ["cdn-cacheable-reads", "claim-check"]
+  },
+  {
+    "id": "workflow.approvals",
+    "label": "Approval workflow",
+    "predicateId": "workflow_orchestration",
+    "description": "A workflow orchestrator, started by a service, coordinates multi-step changes such as approvals.",
+    "ruleIds": [],
+    "patternIds": ["outbox-saga"]
+  },
+  {
+    "id": "inventory.reservation",
+    "label": "Inventory reservation",
+    "predicateId": "strong_reservation_writes",
+    "description": "Reservations are written synchronously into a strongly consistent store, so a conditional write can refuse an oversold item.",
+    "ruleIds": [],
+    "patternIds": ["conditional-writes"]
+  },
+  {
+    "id": "edge.admission_control",
+    "label": "Admission control at the edge",
+    "predicateId": "edge_admission_control",
+    "description": "A rate limiter, waiting room, WAF rate rule or gateway throttling sits before the first service on every public path.",
+    "ruleIds": [],
+    "patternIds": ["admission-control"]
+  },
+  {
+    "id": "integration.webhooks",
+    "label": "Outbound webhooks",
+    "predicateId": "outbound_webhooks",
+    "description": "A service enqueues webhook deliveries in a queue with a dead-letter queue, and a worker calls the third-party targets.",
+    "ruleIds": ["TR-05"],
+    "patternIds": ["dlq-redrive", "circuit-breaker"]
+  }
+]

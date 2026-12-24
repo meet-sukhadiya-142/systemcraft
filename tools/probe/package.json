@@ -1,0 +1,22 @@
+{
+  "name": "@systemcraft/probe",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/probe.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project @systemcraft/probe --passWithNoTests",
+    "probe": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@systemcraft/domain": "workspace:*",
+    "@systemcraft/llm": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
+  }
+}

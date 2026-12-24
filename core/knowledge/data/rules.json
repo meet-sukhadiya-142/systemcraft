@@ -1,0 +1,187 @@
+[
+  {
+    "ruleId": "TR-01",
+    "when": ["bursty_traffic", "write_heavy"],
+    "level": "MUST",
+    "then": "Queue-based load levelling on the write path",
+    "predicateId": "writes_buffered",
+    "patternIds": ["queue-load-levelling"],
+    "factIds": ["qll-buffer-smooths-load"]
+  },
+  {
+    "ruleId": "TR-02",
+    "when": ["flash_sale"],
+    "level": "MUST",
+    "then": "Rate limiting or a waiting room at the edge; conditional writes on inventory",
+    "predicateId": "flash_sale_edge",
+    "patternIds": ["admission-control", "conditional-writes"],
+    "factIds": ["admission-protects-backend", "nosql-conditional-update"]
+  },
+  {
+    "ruleId": "TR-03",
+    "when": ["flash_sale"],
+    "level": "SHOULD",
+    "then": "Scheduled pre-warm; cached catalog; hot-key mitigation on NoSQL",
+    "predicateId": "flash_sale_readiness",
+    "patternIds": ["scheduled-prewarm", "cache-aside", "hot-key-sharding"],
+    "factIds": ["prewarm-scheduled-capacity"]
+  },
+  {
+    "ruleId": "TR-04",
+    "when": ["payments"],
+    "level": "MUST",
+    "then": "Idempotency keys; a strongly consistent store for order and payment state; outbox or saga across steps",
+    "predicateId": "payment_integrity",
+    "patternIds": ["idempotency-keys", "outbox-saga"],
+    "factIds": ["idem-client-request-id", "saga-compensation"]
+  },
+  {
+    "ruleId": "TR-05",
+    "when": ["third_party_dependency"],
+    "level": "MUST",
+    "then": "Timeout, retries with backoff and a circuit breaker",
+    "predicateId": "third_party_guarded",
+    "patternIds": ["circuit-breaker"],
+    "factIds": ["cb-stop-calling", "retry-backoff-jitter"]
+  },
+  {
+    "ruleId": "TR-06",
+    "when": ["third_party_dependency"],
+    "level": "SHOULD",
+    "then": "Async integration through a queue; response cache",
+    "predicateId": "third_party_async",
+    "patternIds": ["queue-load-levelling", "cache-aside"],
+    "factIds": ["qll-buffer-smooths-load"]
+  },
+  {
+    "ruleId": "TR-07",
+    "when": ["notifications"],
+    "level": "MUST",
+    "then": "Async through a queue or topic, with a DLQ",
+    "predicateId": "async_notifications",
+    "patternIds": ["async-notifications", "dlq-redrive"],
+    "factIds": ["notify-async-fanout", "dlq-isolates-poison"]
+  },
+  {
+    "ruleId": "TR-08",
+    "when": ["scheduled_jobs"],
+    "level": "MUST",
+    "then": "Scheduler and worker",
+    "predicateId": "scheduler_worker",
+    "patternIds": ["scheduler-worker"],
+    "factIds": ["sched-cron-target"]
+  },
+  {
+    "ruleId": "TR-09",
+    "when": ["no_data_loss"],
+    "level": "MUST",
+    "then": "Durable queue or stream with retention above the worst drain time; DLQ; idempotent consumers; multi-AZ stores",
+    "predicateId": "no_data_loss",
+    "patternIds": ["stream-ingestion", "dlq-redrive", "idempotency-keys", "multi-az"],
+    "factIds": [
+      "stream-retention-replay",
+      "dlq-isolates-poison",
+      "idem-client-request-id",
+      "maz-standby-failover"
+    ]
+  },
+  {
+    "ruleId": "TR-10",
+    "when": ["completion_window"],
+    "level": "MUST",
+    "then": "The batch window check passes",
+    "predicateId": "batch_window",
+    "patternIds": [],
+    "factIds": ["batch-window-etl"]
+  },
+  {
+    "ruleId": "TR-11",
+    "when": ["multi_tenant"],
+    "level": "MUST",
+    "then": "An explicit isolation model with a justification; per-tenant rate limits",
+    "predicateId": "tenant_isolation_and_limits",
+    "patternIds": ["tenant-isolation", "per-tenant-rate-limits"],
+    "factIds": ["tenant-isolation-models", "usage-plan-per-tenant"]
+  },
+  {
+    "ruleId": "TR-12",
+    "when": ["multi_tenant", "usage_billing"],
+    "level": "MUST",
+    "then": "A metering pipeline (events → stream → aggregation)",
+    "predicateId": "usage_metering",
+    "patternIds": ["metering-pipeline"],
+    "factIds": ["metering-events-stream"]
+  },
+  {
+    "ruleId": "TR-13",
+    "when": ["noisy_neighbor"],
+    "level": "SHOULD",
+    "then": "Per-tenant quotas, shuffle sharding or tier-based silos",
+    "predicateId": "noisy_neighbor_controls",
+    "patternIds": ["per-tenant-rate-limits", "tenant-isolation"],
+    "factIds": ["tenant-throttle-noisy"]
+  },
+  {
+    "ruleId": "TR-14",
+    "when": ["high_availability"],
+    "level": "MUST",
+    "then": "Multi-AZ stateful tiers; no single point of failure",
+    "predicateId": "high_availability",
+    "patternIds": ["multi-az"],
+    "factIds": ["maz-standby-failover"]
+  },
+  {
+    "ruleId": "TR-15",
+    "when": ["read_heavy"],
+    "level": "SHOULD",
+    "then": "Cache, read replicas or CDN",
+    "predicateId": "reads_offloaded",
+    "patternIds": ["cache-aside", "read-replicas", "cdn-cacheable-reads"],
+    "factIds": ["cache-aside-reduces-reads", "cdn-offload-origin"]
+  },
+  {
+    "ruleId": "TR-16",
+    "when": ["strong_consistency"],
+    "level": "MUST_NOT",
+    "then": "Eventual-only reads for that data",
+    "predicateId": "no_eventual_reads",
+    "patternIds": ["read-replicas"],
+    "factIds": ["ddb-eventual-default", "replica-lag-eventual"]
+  },
+  {
+    "ruleId": "TR-17",
+    "when": ["low_baseline_spiky"],
+    "level": "SHOULD",
+    "then": "Evaluate serverless (engine break-even)",
+    "predicateId": "serverless_considered",
+    "patternIds": ["serverless-spiky"],
+    "factIds": ["serverless-pay-per-use"]
+  },
+  {
+    "ruleId": "TR-18",
+    "when": ["requires_sync_confirmation"],
+    "level": "MUST_NOT",
+    "then": "A queue-backed write on that path",
+    "predicateId": "sync_confirmation_path",
+    "patternIds": ["queue-load-levelling"],
+    "factIds": ["qll-async-completion"]
+  },
+  {
+    "ruleId": "TR-19",
+    "when": ["large_payloads"],
+    "level": "SHOULD",
+    "then": "Claim check: payloads in object storage, references in messages",
+    "predicateId": "claim_check",
+    "patternIds": ["claim-check"],
+    "factIds": ["claim-check-store-reference"]
+  },
+  {
+    "ruleId": "TR-20",
+    "when": ["hot_keys"],
+    "level": "SHOULD",
+    "then": "Key sharding or a local cache for hot items",
+    "predicateId": "hot_keys_mitigated",
+    "patternIds": ["hot-key-sharding", "cache-aside"],
+    "factIds": ["hotkey-write-sharding"]
+  }
+]

@@ -1,27 +1,171 @@
 {
-  "unit": "micro-USD per 1,000,000 tokens",
-  "sources": {
-    "sop": "Hackathon 2 API SOP, 30 November 2026 (docs/pricing.html#tokens); haiku-5-5 rate for prompts up to 100,000 tokens",
-    "team-2026-12-21": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named provider source"
-  },
+  "version": "rates-2026-12-23",
+  "estimateOverheadTokens": 2048,
   "models": {
-    "Hack-C-haiku-5-5": { "input": 100000, "output": 500000, "source": "sop" },
-    "Hack-C-haiku-4-5-20251001": { "input": 1000000, "output": 5000000, "source": "sop" },
-    "Hack-C-sonnet-5-5": { "input": 2000000, "output": 10000000, "source": "sop" },
-    "Hack-C-sonnet-5": { "input": 2000000, "output": 10000000, "source": "sop" },
-    "Hack-C-sonnet-4-6": { "input": 3000000, "output": 15000000, "source": "sop" },
-    "Hack-C-opus-5-5": { "input": 4000000, "output": 20000000, "source": "sop" },
-    "Hack-C-opus-5": { "input": 5000000, "output": 25000000, "source": "sop" },
-    "Hack-C-opus-4-8": { "input": 5000000, "output": 25000000, "source": "sop" },
-    "Hack-C-opus-4-7": { "input": 5000000, "output": 25000000, "source": "sop" },
-    "Hack-C-opus-4-6": { "input": 5000000, "output": 25000000, "source": "sop" },
-    "Hack-C-opus-4-5-20251101": { "input": 5000000, "output": 25000000, "source": "sop" },
-    "Hack-C-fable-5-2": { "input": 8000000, "output": 40000000, "source": "sop" },
-    "Hack-C-fable-5-1": { "input": 10000000, "output": 50000000, "source": "sop" },
-    "Hack-C-fable-5": { "input": 10000000, "output": 50000000, "source": "sop" },
-    "gpt-6-luna": { "input": 100000, "output": 500000, "source": "team-2026-12-21" },
-    "gpt-6.1-terra": { "input": 1000000, "output": 5000000, "source": "team-2026-12-21" },
-    "gpt-6.2-sol": { "input": 2000000, "output": 10000000, "source": "team-2026-12-21" },
-    "gpt-6.3-astra": { "input": 8000000, "output": 40000000, "source": "team-2026-12-21" }
-  }
+    "Hack-C-haiku-5-5": {
+      "rate": {
+        "inputUsdPerMTok": 0.1,
+        "outputUsdPerMTok": 0.5,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens); the rate for prompts up to 100,000 tokens",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-haiku-4-5-20251001": {
+      "rate": {
+        "inputUsdPerMTok": 1,
+        "outputUsdPerMTok": 5,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-sonnet-5-5": {
+      "rate": {
+        "inputUsdPerMTok": 2,
+        "outputUsdPerMTok": 10,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-sonnet-5": {
+      "rate": {
+        "inputUsdPerMTok": 2,
+        "outputUsdPerMTok": 10,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-sonnet-4-6": {
+      "rate": {
+        "inputUsdPerMTok": 3,
+        "outputUsdPerMTok": 15,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-opus-5-5": {
+      "rate": {
+        "inputUsdPerMTok": 4,
+        "outputUsdPerMTok": 20,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-opus-5": {
+      "rate": {
+        "inputUsdPerMTok": 5,
+        "outputUsdPerMTok": 25,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-opus-4-8": {
+      "rate": {
+        "inputUsdPerMTok": 5,
+        "outputUsdPerMTok": 25,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-opus-4-7": {
+      "rate": {
+        "inputUsdPerMTok": 5,
+        "outputUsdPerMTok": 25,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-opus-4-6": {
+      "rate": {
+        "inputUsdPerMTok": 5,
+        "outputUsdPerMTok": 25,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-opus-4-5-20251101": {
+      "rate": {
+        "inputUsdPerMTok": 5,
+        "outputUsdPerMTok": 25,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-fable-5-2": {
+      "rate": {
+        "inputUsdPerMTok": 8,
+        "outputUsdPerMTok": 40,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-fable-5-1": {
+      "rate": {
+        "inputUsdPerMTok": 10,
+        "outputUsdPerMTok": 50,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "Hack-C-fable-5": {
+      "rate": {
+        "inputUsdPerMTok": 10,
+        "outputUsdPerMTok": 50,
+        "source": "Hackathon 2 API SOP of 30 November 2026, model list and prices (docs/pricing.html#tokens)",
+        "confirmedAt": "2026-11-30"
+      },
+      "billingBound": null
+    },
+    "gpt-6-luna": {
+      "rate": {
+        "inputUsdPerMTok": 0.1,
+        "outputUsdPerMTok": 0.5,
+        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": null
+    },
+    "gpt-6.1-terra": {
+      "rate": {
+        "inputUsdPerMTok": 1,
+        "outputUsdPerMTok": 5,
+        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": null
+    },
+    "gpt-6.2-sol": {
+      "rate": {
+        "inputUsdPerMTok": 2,
+        "outputUsdPerMTok": 10,
+        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": null
+    },
+    "gpt-6.3-astra": {
+      "rate": {
+        "inputUsdPerMTok": 8,
+        "outputUsdPerMTok": 40,
+        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
+        "confirmedAt": "2026-12-21"
+      },
+      "billingBound": null
+    }
+  },
+  "hardCaps": null,
+  "proxyHeaders": null,
+  "appCap": null
 }

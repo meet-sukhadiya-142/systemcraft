@@ -1,0 +1,206 @@
+{
+  "B3": {
+    "spec": {
+      "domain": "flash_sale",
+      "summary": "Flash-sale checkout: limited stock, 2,000 RPS with 10× peaks, synchronous stock reservation and asynchronous order processing",
+      "capabilities": [
+        {
+          "id": "availability.high",
+          "level": "must"
+        },
+        {
+          "id": "edge.admission_control",
+          "level": "must"
+        },
+        {
+          "id": "integration.third_party",
+          "level": "must"
+        },
+        {
+          "id": "inventory.reservation",
+          "level": "must"
+        },
+        {
+          "id": "notifications.email",
+          "level": "must"
+        },
+        {
+          "id": "payments.checkout",
+          "level": "must"
+        }
+      ],
+      "stated": [],
+      "unmapped": [],
+      "assumptions": [
+        "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent."
+      ]
+    },
+    "traits": [
+      "flash_sale",
+      "bursty_traffic",
+      "payments",
+      "inventory_contention",
+      "hot_keys",
+      "third_party_dependency",
+      "notifications",
+      "high_availability",
+      "idempotency_required"
+    ]
+  },
+  "B4": {
+    "spec": {
+      "domain": "marketplace",
+      "summary": "Experience booking marketplace: partners list packages, admins approve them, customers search, book and pay during checkout",
+      "capabilities": [
+        {
+          "id": "availability.high",
+          "level": "must"
+        },
+        {
+          "id": "billing.subscriptions",
+          "level": "must"
+        },
+        {
+          "id": "integration.third_party",
+          "level": "must"
+        },
+        {
+          "id": "inventory.reservation",
+          "level": "must"
+        },
+        {
+          "id": "jobs.scheduled",
+          "level": "must"
+        },
+        {
+          "id": "media.storage",
+          "level": "must"
+        },
+        {
+          "id": "notifications.email",
+          "level": "must"
+        },
+        {
+          "id": "payments.checkout",
+          "level": "must"
+        },
+        {
+          "id": "search.full_text",
+          "level": "must"
+        },
+        {
+          "id": "workflow.approvals",
+          "level": "must"
+        }
+      ],
+      "stated": [],
+      "unmapped": [],
+      "assumptions": [
+        "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent.",
+        "Customers pay during checkout and wait for the confirmation."
+      ]
+    },
+    "traits": [
+      "payments",
+      "third_party_dependency",
+      "notifications",
+      "scheduled_jobs",
+      "admin_approvals",
+      "subscriptions",
+      "read_heavy",
+      "search",
+      "media_uploads",
+      "high_availability",
+      "idempotency_required",
+      "requires_sync_confirmation"
+    ]
+  },
+  "B5": {
+    "spec": {
+      "domain": "data_pipeline",
+      "summary": "Data pipeline: streamed device events and a nightly 200-million-record file batch into a lake and a warehouse, with no data loss",
+      "capabilities": [
+        {
+          "id": "durability.no_data_loss",
+          "level": "must"
+        },
+        {
+          "id": "ingest.batch",
+          "level": "must"
+        },
+        {
+          "id": "ingest.stream",
+          "level": "must"
+        },
+        {
+          "id": "storage.warehouse",
+          "level": "must"
+        }
+      ],
+      "stated": [],
+      "unmapped": [],
+      "assumptions": [
+        "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent."
+      ]
+    },
+    "traits": [
+      "batch_ingestion",
+      "streaming_ingestion",
+      "write_heavy",
+      "nightly_peak",
+      "completion_window",
+      "no_data_loss",
+      "large_payloads"
+    ]
+  },
+  "B6": {
+    "spec": {
+      "domain": "saas",
+      "summary": "SaaS application for 500 tenants: bridge isolation, per-tenant plans, usage metering, monthly billing and webhooks",
+      "capabilities": [
+        {
+          "id": "availability.high",
+          "level": "must"
+        },
+        {
+          "id": "billing.subscriptions",
+          "level": "must"
+        },
+        {
+          "id": "billing.usage_metering",
+          "level": "must"
+        },
+        {
+          "id": "integration.webhooks",
+          "level": "must"
+        },
+        {
+          "id": "jobs.scheduled",
+          "level": "must"
+        },
+        {
+          "id": "tenancy.isolation",
+          "level": "must"
+        },
+        {
+          "id": "tenancy.rate_limiting",
+          "level": "must"
+        }
+      ],
+      "stated": [],
+      "unmapped": [],
+      "assumptions": [
+        "Synthetic fixture assumptions (ARCHITECTURE Appendix B): provider limits are labelled inputs, not vendor promises; third parties use the declared timeout, retry and circuit-breaker policy; workers are idempotent.",
+        "Isolation model: bridge (pooled with row-level security; enterprise tenants siloed)."
+      ]
+    },
+    "traits": [
+      "multi_tenant",
+      "noisy_neighbor",
+      "usage_billing",
+      "subscriptions",
+      "high_availability",
+      "tenant_isolation_strict"
+    ]
+  }
+}

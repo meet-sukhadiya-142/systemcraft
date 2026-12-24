@@ -1,0 +1,14 @@
+{
+  "description": "The model refuses the requirement (refusal path).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "edge-refusal",
+    "promptVersion": "extract@v1"
+  },
+  "status": "refused",
+  "response": null,
+  "usage": {
+    "inputTokens": 410,
+    "outputTokens": 12
+  }
+}

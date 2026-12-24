@@ -1,18 +1,15 @@
 import type { ErrorCode } from '@systemcraft/domain';
 import type { Budget } from './budget.js';
-import { classifyFailure, type Failure } from './check.js';
+import type { Failure } from './check.js';
 import type { ProviderConfig } from './provider.js';
-import { costMicroUsd, RATES, type RatesCard, usdToMicro } from './rates.js';
-import { OUTPUT_CAPS, type Routes, TASK_PROFILE, type Task } from './routes.js';
-import { INPUT_TOKEN_LIMIT, inputTokenBound } from './tokens.js';
-import {
-  type ChatMessage,
-  createDirectTransport,
-  type DirectTransport,
-} from './transports/direct.js';
+import type { RatesCard, SpendEnv } from './rates.js';
+import type { Routes, Task } from './routes.js';
+import type { AttemptRequest } from './transport.js';
+import type { ChatMessage, DirectTransport } from './transports/direct.js';
+import { liveTransport } from './transports/live.js';
 
-// One paid attempt: route by task → input guard → rate → reservation → transport → settlement.
-// Retries, fallback on retry, tracing, the cache and schema parsing are later slices of module 09.
+// `pnpm llm:try`: one plain-text attempt through the same live transport as every job (route, input guard, rate and
+// bound gate, reservation, call, settlement), under an in-memory budget. Jobs use `createCaller` (call.ts).
 
 type Code<C extends ErrorCode> = C;
 export type BlockedCode = Code<
@@ -31,7 +28,6 @@ export type LlmResult =
       status: 'ok' | 'refused' | 'incomplete';
       code: Code<'E_REFUSED' | 'E_INCOMPLETE_RESPONSE'> | null;
       text: string | null;
-      finishReason: string | null;
       servedModel: string | null;
       usage: { inputTokens: number; outputTokens: number } | null;
       costMicroUsd: number;
@@ -56,85 +52,74 @@ export interface LlmClient {
 export function createLlmClient(options: {
   provider: ProviderConfig;
   budget: Budget;
+  appEnv: SpendEnv;
   /** Discovery's effective routes; defaults to the configured ones. */
   routes?: () => Routes;
   rates?: RatesCard;
   transport?: DirectTransport;
 }): LlmClient {
-  const { provider, budget } = options;
-  const rates = options.rates ?? RATES;
-  const transport = options.transport ?? createDirectTransport(provider);
-  const routes = options.routes ?? (() => provider.routes);
+  const { budget } = options;
+  const live = liveTransport({
+    provider: options.provider,
+    appEnv: options.appEnv,
+    ...(options.routes ? { routes: options.routes } : {}),
+    ...(options.rates ? { rates: options.rates } : {}),
+    ...(options.transport ? { direct: options.transport } : {}),
+  });
 
   return {
     async complete(request) {
-      const route = routes()[TASK_PROFILE[request.task]];
-      const model = route.primary;
-      if (model === null) return { status: 'blocked', code: 'E_ROUTE_UNAVAILABLE', model };
-
-      const cap = OUTPUT_CAPS[request.task];
-      const chat = {
-        model,
+      const attempt: AttemptRequest = {
+        task: request.task,
         messages: request.messages,
-        maxOutputTokens: Math.min(request.maxOutputTokens ?? cap, cap),
-        reasoningEffort: route.reasoningEffort,
+        promptVersion: 'try@v1',
+        route: 'primary',
+        callNo: 1,
+        scenarioId: null,
+        output: 'text',
+        ...(request.maxOutputTokens === undefined
+          ? {}
+          : { maxOutputTokens: request.maxOutputTokens }),
       };
-      const inputBound = inputTokenBound(transport.body(chat));
-      if (inputBound > INPUT_TOKEN_LIMIT)
-        return { status: 'blocked', code: 'E_CONTEXT_LIMIT', model };
-
-      const rate = rates[model];
-      if (!rate) return { status: 'blocked', code: 'E_RATES_UNCONFIRMED', model };
-      const reservationMicroUsd = costMicroUsd(rate, inputBound, chat.maxOutputTokens);
+      const plan = live.plan(attempt);
+      if (!plan.ok) return { status: 'blocked', code: plan.code, model: plan.model };
+      const { model, reservationMicroUsd } = plan;
       const reservation = budget.reserve(reservationMicroUsd);
       if (reservation === null) return { status: 'blocked', code: 'E_BUDGET_BLOCKED', model };
 
-      const started = performance.now();
-      const latency = () => Math.round(performance.now() - started);
-      let response;
-      try {
-        response = await transport.chat(chat, {
-          timeoutMs: request.timeoutMs ?? provider.requestTimeoutMs,
-          signal: request.signal,
-        });
-      } catch (error) {
-        // The request may have reached the provider, so the reservation stays committed.
-        budget.settle(reservation, null);
+      const answer = await live.send(attempt, plan, {
+        ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
+        ...(request.signal ? { signal: request.signal } : {}),
+      });
+      if (answer.status === 'blocked') {
+        budget.release(reservation);
+        return { status: 'blocked', code: 'E_BUDGET_BLOCKED', model };
+      }
+      // An unknown cost (an error, or no usage and no cost header) keeps the full reservation.
+      budget.settle(reservation, answer.costMicroUsd);
+      if (answer.status === 'error' || answer.status === 'invalid') {
         return {
           status: 'error',
           code: 'E_GATEWAY_UNAVAILABLE',
-          failure: classifyFailure(error),
+          failure: answer.failure ?? { reason: 'http', status: null, code: null },
           model,
           reservationMicroUsd,
-          latencyMs: latency(),
+          latencyMs: answer.latencyMs,
         };
       }
-
-      const [costMicro, costSource]: [number, CostSource] =
-        response.proxyCostUsd !== null
-          ? [usdToMicro(response.proxyCostUsd), 'proxy']
-          : response.usage
-            ? [
-                costMicroUsd(rate, response.usage.inputTokens, response.usage.outputTokens),
-                'usage_rates',
-              ]
-            : [reservationMicroUsd, 'unknown'];
-      budget.settle(reservation, costSource === 'unknown' ? null : costMicro);
-
-      const refused = response.refusal !== null || response.finishReason === 'content_filter';
-      const incomplete = !refused && response.finishReason === 'length';
+      const known = answer.costMicroUsd !== null;
       return {
-        status: refused ? 'refused' : incomplete ? 'incomplete' : 'ok',
-        code: refused ? 'E_REFUSED' : incomplete ? 'E_INCOMPLETE_RESPONSE' : null,
-        text: response.text,
-        finishReason: response.finishReason,
-        servedModel: response.servedModel,
-        usage: response.usage,
-        costMicroUsd: costMicro,
-        costSource,
+        status: answer.status,
+        code:
+          answer.status === 'ok' ? null : (answer.code as 'E_REFUSED' | 'E_INCOMPLETE_RESPONSE'),
+        text: answer.text ?? null,
+        servedModel: answer.servedModel,
+        usage: answer.usage,
+        costMicroUsd: known ? answer.costMicroUsd! : reservationMicroUsd,
+        costSource: known ? (answer.costSource ?? 'unknown') : 'unknown',
         model,
         reservationMicroUsd,
-        latencyMs: latency(),
+        latencyMs: answer.latencyMs,
       };
     },
   };

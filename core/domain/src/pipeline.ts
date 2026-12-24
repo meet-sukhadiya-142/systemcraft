@@ -6,6 +6,16 @@ import type {
   Finding,
 } from './schemas/ai.js';
 import type { Bundles } from './schemas/catalog.js';
+import type {
+  ConceptCatalogEntry,
+  Knowledge,
+  KnowledgeContext,
+  PolicyContext,
+  PredicateOutcome,
+  RetrievalManifest,
+  RetrievalRequest,
+} from './schemas/knowledge.js';
+import type { TaskId } from './schemas/llm.js';
 import type { Derivation, Issue, StoredRun, ValidResult } from './schemas/engine.js';
 import type { ArchitectureDoc, EngineInput } from './schemas/graph.js';
 import type {
@@ -23,7 +33,7 @@ import type {
 
 // CONTRACTS §8: what the job runner (module 08) hands a pipeline, and the asynchronous ports a pipeline
 // uses to reach the outside world. Pipelines (modules 11, 13) never import the server or the database.
-// The knowledge, optimiser and scenario shapes belong to modules 10 and 12 and stay opaque here.
+// The optimiser and scenario shapes belong to module 12 and stay opaque here.
 
 /**
  * The part of the platform's `AbortSignal` a pipeline reads. Declared here because the deterministic packages
@@ -35,9 +45,6 @@ export interface JobSignal {
   addEventListener(type: 'abort', listener: () => void): void;
   removeEventListener(type: 'abort', listener: () => void): void;
 }
-
-/** Module 10's `PolicyContext`, opaque to everyone else (§3.5). */
-export type PolicyContext = Readonly<Record<string, unknown>>;
 
 export interface WorkAllowance {
   llmCalls: number;
@@ -126,11 +133,18 @@ export interface ScenarioPort {
   get(scenarioSetId: string): Promise<unknown>;
 }
 
+/** Module 10's knowledge, bound to the job's pinned policy (§3.6, §8). */
 export interface KnowledgePort {
-  k: unknown;
-  retrieve(request: unknown): unknown;
-  conceptCatalog(): unknown[];
-  evaluatePredicate(predicateId: string, doc: ArchitectureDoc, result: ValidResult | null): unknown;
+  /** The pinned, approved bundle: immutable and shared. */
+  k: Knowledge;
+  retrieve(request: RetrievalRequest): KnowledgeContext;
+  /** Every approved card once, sorted by ID; built once per bundle. */
+  conceptCatalog(): ConceptCatalogEntry[];
+  evaluatePredicate(
+    predicateId: string,
+    doc: ArchitectureDoc,
+    result: ValidResult | null,
+  ): PredicateOutcome;
 }
 
 /** Anything with Zod's `safeParse`: the port validates model output with the task's schema. */
@@ -139,7 +153,7 @@ export interface OutputSchema<T> {
 }
 
 export interface LlmCallRequest<T> {
-  task: string;
+  task: TaskId;
   schema: OutputSchema<T>;
   projectId: string;
   contextHash: string;
@@ -148,7 +162,7 @@ export interface LlmCallRequest<T> {
   /** The versioned prompt file the messages came from (`<task>@vN`). */
   promptVersion?: string;
   /** What was retrieved for the prompt; null when the task retrieves nothing. */
-  retrievalManifest?: unknown;
+  retrievalManifest?: RetrievalManifest | null;
   /** A repair of an invalid answer: charged to `remaining.repairs` instead of `remaining.llmCalls`. */
   repair?: boolean;
 }

@@ -1,0 +1,85 @@
+{
+  "cardId": "scheduler-worker",
+  "kind": "pattern",
+  "title": "Scheduler and worker",
+  "aliases": [
+    "cron job",
+    "scheduled job",
+    "scheduled task",
+    "recurring job",
+    "eventbridge scheduler",
+    "nightly job",
+    "timer trigger"
+  ],
+  "problem": "Some work has to happen at set times rather than in answer to a user request, such as expiring holds, sending reminders or renewing subscriptions. A run that is missed, or that happens twice, has a direct business effect.",
+  "triggers": { "traits": ["scheduled_jobs", "subscriptions"] },
+  "fragmentDsl": "N scheduler scheduler.eventbridge\nN worker    worker.lambda\nE scheduler->worker async w",
+  "engineEffect": "The engine seeds the worker from the scheduler's configured invocation rate, independent of user traffic, so the worker's utilisation and cost follow the schedule rather than RPS and nothing is added to user-facing latency. The worker is marked idempotent because the scheduler delivers each run at least once.",
+  "companions": ["idempotency-keys"],
+  "tradeOffs": [
+    "At-least-once delivery means every job must tolerate a second run for the same scheduled time, which usually needs a record of the runs already completed.",
+    "A flexible time window spreads invocations and makes triggering more dependable, but the job no longer starts at an exact minute.",
+    "Retries and a dead-letter queue keep failed runs visible instead of silently lost, at the cost of one more queue to watch and redrive."
+  ],
+  "antiPatterns": [
+    "Running cron on an application server, so jobs stop when that server is replaced and run once per copy when it is scaled out.",
+    "A job that assumes it runs exactly once, such as charging a renewal without first checking whether that period was already charged."
+  ],
+  "facts": [
+    {
+      "factId": "sched-cron-target",
+      "cardId": "scheduler-worker",
+      "subject": "Schedule types",
+      "variants": ["scheduler.eventbridge"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "EventBridge Scheduler can trigger a target repeatedly, from a cron or rate expression, or a single time at a chosen date and time.",
+      "sourceUrl": "https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html",
+      "sourceTitle": "Amazon EventBridge Scheduler User Guide: Schedule types in EventBridge Scheduler",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sched-worker-idempotent",
+      "cardId": "scheduler-worker",
+      "subject": "Delivery guarantee",
+      "variants": ["scheduler.eventbridge"],
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "EventBridge Scheduler guarantees at-least-once delivery of each invocation to its target, so the target can see the same scheduled run more than once.",
+      "sourceUrl": "https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html#servicename-feature-overview",
+      "sourceTitle": "Amazon EventBridge Scheduler User Guide: What is Amazon EventBridge Scheduler?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sched-retry-dlq",
+      "cardId": "scheduler-worker",
+      "subject": "Failed invocations",
+      "variants": ["scheduler.eventbridge"],
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "If a schedule still cannot reach its target once its retries are used up, EventBridge Scheduler can record the failed invocation, with any response from the target, in a standard SQS dead-letter queue.",
+      "sourceUrl": "https://docs.aws.amazon.com/scheduler/latest/UserGuide/configuring-schedule-dlq.html",
+      "sourceTitle": "Amazon EventBridge Scheduler User Guide: Configuring a schedule's dead-letter queue in EventBridge Scheduler",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "sched-flexible-window",
+      "cardId": "scheduler-worker",
+      "subject": "Flexible time windows",
+      "variants": ["scheduler.eventbridge"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "When a job does not need to start at an exact moment, a flexible time window lets EventBridge Scheduler spread its invocations out, which makes triggering more dependable.",
+      "sourceUrl": "https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html#servicename-feature-overview",
+      "sourceTitle": "Amazon EventBridge Scheduler User Guide: What is Amazon EventBridge Scheduler?",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": { "policies": { "worker": { "idempotent": true } } },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

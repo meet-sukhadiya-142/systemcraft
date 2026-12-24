@@ -1,0 +1,69 @@
+[
+  {
+    "comparison": "relational_nosql",
+    "dimensions": [
+      "consistency",
+      "schemaRigidity",
+      "accessPatternRigidity",
+      "scalingModel",
+      "hotKeyRisk",
+      "effort",
+      "costModel",
+      "migrationEffort"
+    ]
+  },
+  {
+    "comparison": "compute_serverless",
+    "dimensions": [
+      "coldStart",
+      "concurrencyLimits",
+      "executionTimeLimits",
+      "costModel",
+      "connectionManagement",
+      "effort"
+    ]
+  },
+  {
+    "comparison": "sync_queue",
+    "dimensions": [
+      "userLatency",
+      "eventualCompletion",
+      "backlog",
+      "idempotency",
+      "dlqHandling",
+      "ordering"
+    ]
+  },
+  {
+    "comparison": "vertical_horizontal",
+    "dimensions": [
+      "throughputCeiling",
+      "costStep",
+      "blastRadius",
+      "partitioningEffort",
+      "resizeDowntime"
+    ]
+  },
+  {
+    "comparison": "alb_nlb",
+    "dimensions": ["routingFeatures", "latency", "protocols", "billingUnit", "wafAuth"]
+  },
+  {
+    "comparison": "apigw_alb",
+    "dimensions": [
+      "gatewayCapabilities",
+      "routeEquivalence",
+      "quotaRemoval",
+      "authThrottling",
+      "lcuAndIpCost"
+    ]
+  },
+  {
+    "comparison": "ondemand_provisioned",
+    "dimensions": ["costModel", "throttlingRisk", "effort"]
+  },
+  {
+    "comparison": "common",
+    "dimensions": ["headroom", "timeAboveLimits", "windowCost", "changeRisk"]
+  }
+]

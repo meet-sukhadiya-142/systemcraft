@@ -1,0 +1,34 @@
+[
+  {
+    "id": "J1",
+    "question": "Does the consistency model fit the domain (payments, inventory)?"
+  },
+  {
+    "id": "J2",
+    "question": "Are async and payment paths idempotent and safe to retry?"
+  },
+  {
+    "id": "J3",
+    "question": "Are third parties isolated (timeouts, retries, circuit breaker, fallback)?"
+  },
+  {
+    "id": "J4",
+    "question": "Is there a durable, no-data-loss path where required?"
+  },
+  {
+    "id": "J5",
+    "question": "Is the tenant isolation model (silo, pool, bridge) justified?"
+  },
+  {
+    "id": "J6",
+    "question": "Are security basics present (authentication at the edge, secrets management, encryption in transit and at rest)?"
+  },
+  {
+    "id": "J7",
+    "question": "Is operational effort proportionate to the team and scale?"
+  },
+  {
+    "id": "J8",
+    "question": "Do critical paths have observability (metrics, logs, traces)?"
+  }
+]

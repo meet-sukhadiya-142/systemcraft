@@ -7,12 +7,13 @@ import { moveIdSchema } from './graph.js';
 // CONTRACTS §3.6–§3.7: the subset of the AI artefacts that modules 05 and 08 serve and render. The producers
 // (modules 10, 11 and 13) own their meaning; these schemas let routes and the preview worker carry them.
 
-/** Knowledge IDs are slugs from the pinned knowledge bundle (§3.6). */
+/** Knowledge IDs are slugs from the pinned knowledge bundle (§3.6). Capabilities are dotted (`payments.checkout`). */
 export const traitIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'Expected a trait ID');
 export type TraitId = z.infer<typeof traitIdSchema>;
 export const capabilityIdSchema = z
   .string()
-  .regex(/^[a-z][a-z0-9_]{0,63}$/, 'Expected a capability ID');
+  .max(64)
+  .regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/, 'Expected a capability ID');
 export type CapabilityId = z.infer<typeof capabilityIdSchema>;
 export const domainIdSchema = z.enum([
   'flash_sale',
@@ -152,9 +153,27 @@ export const coverageReportSchema = z
         id: capabilityIdSchema,
         level: z.enum(['must', 'should']),
         status: z.enum(['covered', 'gap']),
+        /** Node IDs, edge IDs and JSON pointers behind the outcome. */
         evidence: z.array(z.string()),
+        /** [GD, module 10] Why a capability is a gap. */
+        reason: z.string().optional(),
       }),
     ),
+    /**
+     * [GD, module 10] The MUST and MUST NOT rules of the pinned policy: a violated one is a hard block on
+     * recommendation, search and Architect apply, like a must-capability gap (KNW-FR-14).
+     */
+    rules: z
+      .array(
+        z.strictObject({
+          ruleId: z.string(),
+          level: z.enum(['MUST', 'MUST_NOT']),
+          status: z.enum(['kept', 'violated', 'not_applicable']),
+          evidence: z.array(z.string()),
+          reason: z.string().optional(),
+        }),
+      )
+      .optional(),
     mustCoverage: z.union([z.number(), z.literal('not_assessed')]),
     status: z.enum(['pass', 'gaps', 'not_assessed']),
   })

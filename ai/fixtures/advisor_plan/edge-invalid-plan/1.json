@@ -1,0 +1,23 @@
+{
+  "description": "A schema-valid plan naming a node that is not in the design: plan validation must reject it.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "edge-invalid-plan",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "recommend_fix",
+    "steps": [
+      {
+        "tool": "swapComponent",
+        "nodeId": "mainframe",
+        "target": "compute.fargate"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

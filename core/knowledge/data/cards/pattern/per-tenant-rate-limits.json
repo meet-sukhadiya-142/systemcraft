@@ -1,0 +1,110 @@
+{
+  "cardId": "per-tenant-rate-limits",
+  "kind": "pattern",
+  "title": "Per-tenant rate limits and quotas",
+  "aliases": [
+    "tenant throttling",
+    "usage plans",
+    "api quotas",
+    "per-tenant quotas",
+    "tenant rate limiting",
+    "plan limits",
+    "fair use limits"
+  ],
+  "problem": "In a shared system one busy tenant can use up capacity that other tenants rely on, and subscription plans promise different request rates, so limits have to be enforced per tenant rather than only for the service as a whole.",
+  "triggers": { "traits": ["multi_tenant", "noisy_neighbor"] },
+  "fragmentDsl": "N client client.web\nN gw     apiGateway.rest usagePlans=on apiKeys=on\nN app    compute.fargate\nE client->gw sync rw\nE gw->app sync rw",
+  "engineEffect": "Per-tenant limits do not change capacity: the engine still checks total traffic against the gateway's throttle and the app behind it. TEN-01 looks for the per-tenant limit as a policy, and requiring usage plans keeps the REST API gateway in place when cheaper ingress options are compared.",
+  "companions": ["tenant-isolation"],
+  "tradeOffs": [
+    "Usage-plan limits are best-effort, so they protect fairness between tenants but cannot serve as a hard cap or a cost control.",
+    "Per-tenant limits need every request tied to a tenant, which couples throttling to identity and to metering.",
+    "Tight limits protect neighbours but reject legitimate bursts, so tenants need published limits and a clear signal to retry later."
+  ],
+  "antiPatterns": [
+    "Using API keys as the way tenants authenticate.",
+    "Only a global throttle for the whole API, which lets one busy tenant use up the shared allowance."
+  ],
+  "facts": [
+    {
+      "factId": "usage-plan-per-tenant",
+      "cardId": "per-tenant-rate-limits",
+      "subject": "Usage plans",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "An API Gateway usage plan recognises each client by its API key and applies the plan's request rate and quota to that key's requests.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html#api-gateway-api-usage-plans-overview",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Usage plans and API keys for REST APIs in API Gateway",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-throttle-noisy",
+      "cardId": "per-tenant-rate-limits",
+      "subject": "Resource governance",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Per-tenant quotas, enforced by throttling or rate limiting, stop one tenant from overwhelming a shared system and eating into the capacity other tenants need.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/antipatterns/noisy-neighbor/noisy-neighbor#actions-that-service-providers-can-take",
+      "sourceTitle": "Azure Architecture Center: Noisy Neighbor antipattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "usage-plan-best-effort",
+      "cardId": "per-tenant-rate-limits",
+      "subject": "Limit enforcement",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "API Gateway enforces usage plan throttles and quotas on a best-effort basis, so a client can occasionally exceed them.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html#api-gateway-api-usage-plans-overview",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Usage plans and API keys for REST APIs in API Gateway",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "usage-plan-key-not-auth",
+      "cardId": "per-tenant-rate-limits",
+      "subject": "API keys and access control",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "security",
+      "statement": "API keys identify callers for usage plans but are not a security control; authentication and authorisation belong with IAM, a Lambda authorizer or a Cognito user pool.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html#apigateway-usage-plans-best-practices",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Usage plans and API keys for REST APIs in API Gateway",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "usage-plan-key-authorizer",
+      "cardId": "per-tenant-rate-limits",
+      "subject": "API key source",
+      "variants": ["apiGateway.rest"],
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "API Gateway can take the API key it matches against a usage plan from a Lambda authorizer's response instead of from a header the client sends.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-key-source.html",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Choose an API key source in API Gateway",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "tenant-limit-attribution",
+      "cardId": "per-tenant-rate-limits",
+      "subject": "Per-principal limits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "authThrottling",
+      "statement": "Per-principal rate limits depend on knowing which principal, such as a tenant, made each request and on metering usage per principal.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/throttling#solution",
+      "sourceTitle": "Azure Architecture Center: Throttling pattern",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["apigw-usage-plans"],
+  "bookRefs": [{ "volume": 1, "chapter": 4 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

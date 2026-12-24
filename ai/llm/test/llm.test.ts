@@ -1,9 +1,13 @@
 import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   checkConnection,
+  createCaller,
   createLlmClient,
   createMemoryBudget,
+  createMemoryRecorder,
+  liveTransport,
   INPUT_TOKEN_LIMIT,
   OVERHEAD_TOKENS,
   parseRoutesOverride,
@@ -21,9 +25,22 @@ import {
   startDouble,
 } from './endpoint-double.js';
 
+const rate = (input: number, output: number) => ({
+  rate: {
+    inputUsdPerMTok: input,
+    outputUsdPerMTok: output,
+    source: 'test',
+    confirmedAt: '2026-12-23',
+  },
+  billingBound: null,
+});
 const rates: RatesCard = {
-  'm-fast': { input: 1_000_000, output: 2_000_000, source: 'test' },
-  'm-design': { input: 1_000_000, output: 2_000_000, source: 'test' },
+  version: 'test',
+  estimateOverheadTokens: 2048,
+  models: { 'm-fast': rate(1, 2), 'm-design': rate(1, 2) },
+  hardCaps: null,
+  proxyHeaders: null,
+  appCap: null,
 };
 const routes = {
   fast: { primary: 'm-fast', fallback: null },
@@ -105,7 +122,7 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     ...overrides,
   });
   const client = (p = provider(), budget = createMemoryBudget(10)) =>
-    createLlmClient({ provider: p, budget, rates });
+    createLlmClient({ provider: p, budget, rates, appEnv: 'local' });
   const ask = { task: 'extract' as const, messages: [{ role: 'user' as const, content: 'ping' }] };
 
   beforeAll(async () => {
@@ -266,5 +283,89 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     });
     await client(p).complete(ask);
     expect(double.requests.at(-1)!.body).not.toHaveProperty('reasoning_effort');
+  });
+
+  describe('the call chain on the live transport', () => {
+    const review = z.strictObject({ summary: z.string() });
+    const job = (p = provider(), onWait: (ms: number) => void = () => {}) => {
+      const budget = createMemoryBudget(10);
+      const recorder = createMemoryRecorder(budget);
+      const caller = createCaller({
+        transport: liveTransport({ provider: p, appEnv: 'local', rates }),
+        recorder,
+        scenarioId: null,
+        sleep: async (ms) => onWait(ms),
+      });
+      return { caller, recorder, budget };
+    };
+    const extract = {
+      task: 'extract' as const,
+      schema: review,
+      projectId: 'prj_aaaaaaaaaaaaaaaa',
+      contextHash: 'c',
+      promptVersion: 'extract@v1',
+      messages: [{ role: 'user' as const, content: 'Answer in JSON.' }],
+    };
+
+    it('asks for JSON-only output by default, strict JSON Schema when the route supports it, none for text', async () => {
+      double.reply = { body: completion({ content: '{"summary":"ok"}' }) };
+      expect(await job().caller.call(extract)).toMatchObject({
+        status: 'ok',
+        value: { summary: 'ok' },
+      });
+      expect(double.requests.at(-1)!.body).toMatchObject({
+        response_format: { type: 'json_object' },
+      });
+
+      const strict = provider({
+        routes: { ...routes, fast: { primary: 'm-fast', fallback: null, output: 'json_schema' } },
+      });
+      await job(strict).caller.call({ ...extract, contextHash: 'strict' });
+      expect(double.requests.at(-1)!.body).toMatchObject({
+        response_format: { type: 'json_schema', json_schema: { name: 'extract', strict: true } },
+      });
+
+      const text = provider({
+        routes: { ...routes, fast: { primary: 'm-fast', fallback: null, output: 'text' } },
+      });
+      await job(text).caller.call({ ...extract, contextHash: 'text' });
+      expect(double.requests.at(-1)!.body).not.toHaveProperty('response_format');
+    });
+
+    it('retries a 429 after its Retry-After, settling each attempt separately', async () => {
+      const waits: number[] = [];
+      const { caller, budget, recorder } = job(provider(), (ms) => {
+        waits.push(ms);
+        // The second attempt is answered normally.
+        double.reply = { body: completion({ content: '{"summary":"ok"}' }) };
+      });
+      double.reply = {
+        status: 429,
+        headers: { 'retry-after': '2' },
+        body: { error: { message: 'slow down' } },
+      };
+      expect(await caller.call(extract)).toMatchObject({ status: 'ok' });
+      expect(waits).toEqual([2000]);
+      expect(double.requests).toHaveLength(2);
+      expect(recorder.events.map((e) => e.status)).toEqual(['error', 'ok']);
+      expect(budget.summary().openReservations).toBe(0);
+      expect(JSON.stringify(recorder.spans)).not.toContain('sk-sentinel');
+    });
+
+    it('a proxy budget refusal ends blocked with E_BUDGET_BLOCKED and is never retried', async () => {
+      const { caller, budget } = job();
+      double.reply = {
+        status: 400,
+        body: {
+          error: { message: 'Budget has been exceeded', type: 'budget_exceeded', code: '400' },
+        },
+      };
+      expect(await caller.call(extract)).toMatchObject({
+        status: 'blocked',
+        code: 'E_BUDGET_BLOCKED',
+      });
+      expect(double.requests).toHaveLength(1);
+      expect(budget.summary()).toMatchObject({ committedMicroUsd: 0, openReservations: 0 });
+    });
   });
 });

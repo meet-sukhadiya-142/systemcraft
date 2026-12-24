@@ -22,6 +22,7 @@ import {
   createProjectResponseSchema,
   engineRunRequestSchema,
   engineRunResponseSchema,
+  findingsResponseSchema,
   listProjectsResponseSchema,
   previewBundleSchema,
   projectDetailSchema,
@@ -40,6 +41,8 @@ import {
   traceResponseSchema,
 } from './jobs.js';
 import { effectiveSettingsResponseSchema } from './settings.js';
+import { knowledgeCardSchema, policyContextSchema, retrievalManifestSchema } from './knowledge.js';
+import { llmFixtureSchema, ratesCardSchema } from './llm.js';
 
 export * from './platform.js';
 export * from './graph.js';
@@ -50,6 +53,8 @@ export * from './identity.js';
 export * from './ai.js';
 export * from './jobs.js';
 export * from './settings.js';
+export * from './knowledge.js';
+export * from './llm.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -100,4 +105,12 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'project-traces': projectTracesResponseSchema,
   prompt: promptRecordResponseSchema,
   recordings: listRecordingsResponseSchema,
+  // 09 AI gateway (LLM-01, LLM-03)
+  'rates-card': ratesCardSchema,
+  'llm-fixture': llmFixtureSchema,
+  // 10 Knowledge (KNW-01, KNW-09)
+  'knowledge-card': knowledgeCardSchema,
+  'policy-context': policyContextSchema,
+  'retrieval-manifest': retrievalManifestSchema,
+  findings: findingsResponseSchema,
 };

@@ -1,0 +1,18 @@
+{
+  "findings": [
+    {
+      "source": "reviewer",
+      "item": "R1",
+      "severity": "warn",
+      "nodeIds": ["db"],
+      "message": "Add a read replica before the flash sale.",
+      "findingId": "fnd_ghijklmnopqrstuv",
+      "status": "open",
+      "target": {
+        "kind": "proposal",
+        "proposalId": "prp_abcdefghijklmnop",
+        "appliedVersionId": "ver_bcdefghijklmnopq"
+      }
+    }
+  ]
+}

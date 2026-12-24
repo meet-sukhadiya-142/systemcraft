@@ -1,0 +1,27 @@
+{
+  "description": "A valid extraction whose provider reported no token usage (settlement stays unknown).",
+  "match": {
+    "task": "extract",
+    "scenarioId": "edge-missing-usage",
+    "promptVersion": "extract@v1"
+  },
+  "status": "ok",
+  "response": {
+    "domain": "generic",
+    "summary": "Checkout API at 500 RPS within $800 a month",
+    "capabilities": [],
+    "stated": [
+      {
+        "name": "rps",
+        "inputId": "q1"
+      },
+      {
+        "name": "budgetUsd",
+        "inputId": "q2"
+      }
+    ],
+    "unmapped": [],
+    "assumptions": []
+  },
+  "usage": null
+}

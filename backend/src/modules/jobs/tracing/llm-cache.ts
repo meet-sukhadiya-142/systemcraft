@@ -1,22 +1,12 @@
 import { type Executor, schema } from '@systemcraft/db';
-import { hashCanonical } from '@systemcraft/domain';
 import { and, eq } from 'drizzle-orm';
 
 const { llmCache } = schema;
 
 // Module 08 §2.5 "LLM cache port" (CONTRACTS §8 `LlmCachePort`): only admitted (validated) content is
 // written, and every read is scoped by project, so another project can never hit an entry (JOB-NFR-06).
-// The cache is never the demo mechanism; replays use explicit recordings.
-
-export interface CacheKeyInput {
-  task: string;
-  model: string;
-  promptVersion: string;
-  contextHash: string;
-  messages: { role: string; content: string }[];
-}
-
-export const cacheKeyOf = (input: CacheKeyInput) => hashCanonical(input);
+// The key is module 09's exact cache key (@systemcraft/llm `cacheKeyOf`). The cache is never the demo
+// mechanism; replays use explicit recordings.
 
 export interface LlmCache {
   get(db: Executor, projectId: string, keyHash: string): Promise<{ response: unknown } | null>;

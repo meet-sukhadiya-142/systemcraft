@@ -9,6 +9,7 @@ import {
   inputOriginsSchema,
   jobInputSchema,
   requirementSpecSchema,
+  type SavedVersion,
   traitIdSchema,
 } from '@systemcraft/domain';
 import { and, eq } from 'drizzle-orm';
@@ -57,7 +58,8 @@ export async function applyJob(
   const doc = architectureDocSchema.parse(peek.proposal.doc);
   const evaluated = await core.versions.evaluateDoc(tenant, peek.job.projectId, doc);
 
-  return tenant(async (tx) => {
+  let saved: SavedVersion | null = null;
+  const applied = await tenant(async (tx) => {
     const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId)).for('update');
     const [project] = await tx
       .select({ head: projects.headVersionId, requirementRev: projects.requirementRev })
@@ -168,6 +170,7 @@ export async function applyJob(
         requirementRev,
       },
     );
+    saved = version;
     await tx
       .update(proposals)
       .set({ state: 'applied', appliedVersionId: version.versionId })
@@ -188,6 +191,9 @@ export async function applyJob(
       ...(body.clientRev === undefined ? {} : { clientRev: body.clientRev }),
     };
   });
+  // The applied version's own checklist findings (module 10), after the commit.
+  if (saved) await core.versions.checked(tenant, peek.job.projectId, saved);
+  return applied;
 }
 
 /** Queued → cancelled now (200); running → cancel requested, ended at the next step boundary (202). */

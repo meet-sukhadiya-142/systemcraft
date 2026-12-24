@@ -1,0 +1,31 @@
+{
+  "description": "I3: compare the relational database with DynamoDB under a 3× sustained surge.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "i3-nosql",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "compare_options",
+    "steps": [
+      {
+        "tool": "swapComponent",
+        "nodeId": "db",
+        "target": "nosql.dynamodb"
+      },
+      {
+        "tool": "runSurge",
+        "multiplier": {
+          "kind": "input",
+          "id": "q1"
+        },
+        "mode": "sustained"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

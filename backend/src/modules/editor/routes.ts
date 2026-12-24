@@ -124,7 +124,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
       }
       const { name, sample } = request.body;
       // A sample (template) is always copied into the caller's own workspace (IAM-02).
-      const { doc, inputOrigins } = startDocument(name, sample, snapshotId);
+      const { doc, inputOrigins, requirement } = startDocument(name, sample, snapshotId);
       const created = await versions.createProject(
         tenantDb(ctx, c),
         c,
@@ -132,6 +132,8 @@ export const editorRoutes: FastifyPluginAsyncZod<{
         doc,
         inputOrigins,
         sample ? 'import' : 'user',
+        undefined,
+        requirement,
       );
       return reply.code(201).send(created);
     },
@@ -269,8 +271,13 @@ export const editorRoutes: FastifyPluginAsyncZod<{
             }
           }
           const requirement = await requirementAt(tx, project.id, project.requirementRev);
-          // G4 coverage arrives with module 10 (knowledge); until then it is null (JOB-01).
-          return { project: summary(access), head, requirement, coverage: null };
+          // G4 is computed on read for the head against the current requirement (module 10 §2.8), so a
+          // requirement-only edit refreshes it without a new engine run.
+          const coverage =
+            requirement && head?.state === 'verified'
+              ? await versions.coverage(tx, project.id, head.versionId)
+              : null;
+          return { project: summary(access), head, requirement, coverage };
         });
       } catch (error) {
         // IAM-FR-17: a project in another of the caller's workspaces answers 404 naming that workspace.

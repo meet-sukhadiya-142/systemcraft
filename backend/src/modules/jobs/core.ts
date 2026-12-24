@@ -7,10 +7,11 @@ import { paths } from '#core/config/paths.js';
 import { providerConfig } from '#core/config/env.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { VersionService } from '#modules/editor/index.js';
+import type { Checks } from '#modules/knowledge/index.js';
 import { createMemoryBus, type EventBus } from './events/bus.js';
 import { createEvents, type Events } from './events.js';
-import { type FixtureSource, fileFixtureSource } from './fixture-tags.js';
-import { fixtureTransport, type JobLlmTransport, liveTransport } from './llm-transport.js';
+import { fileFixtures, fixtureTransport, type LlmTransport, liveTransport } from '@systemcraft/llm';
+import type { FixtureSource } from './fixture-tags.js';
 import { createLedger, type Ledger } from './tracing/ledger.js';
 import { createLlmCache, type LlmCache } from './tracing/llm-cache.js';
 import { createPromptStore, type PromptStore } from './tracing/prompts.js';
@@ -32,9 +33,11 @@ export interface JobsCore {
   prompts: PromptStore;
   cache: LlmCache;
   fixtures: FixtureSource;
-  transport: JobLlmTransport;
+  transport: LlmTransport;
   runs: RunService;
   versions: VersionService;
+  /** Module 10's policy context, coverage and findings. */
+  checks: Checks;
   timings: JobTimings;
   /** `hostId:bootId`, the lease owner of this process (boot reclaim reads the host part). */
   owner: string;
@@ -47,7 +50,12 @@ export interface JobsCore {
 
 export function createJobsCore(
   ctx: ModuleContext,
-  services: { runs: RunService; versions: VersionService; log: () => FastifyBaseLogger },
+  services: {
+    runs: RunService;
+    versions: VersionService;
+    checks: Checks;
+    log: () => FastifyBaseLogger;
+  },
 ): JobsCore {
   const env = ctx.env;
   const timings: JobTimings = {
@@ -63,11 +71,14 @@ export function createJobsCore(
     promptRetentionDays: env.jobs.promptRetentionDays,
     ...ctx.jobs.timings,
   };
-  const fixtures =
-    ctx.jobs.fixtures ?? fileFixtureSource(join(paths.backend, '..', 'ai', 'fixtures'));
+  const fixtures = ctx.jobs.fixtures ?? fileFixtures(join(paths.backend, '..', 'ai', 'fixtures'));
   const provider = providerConfig(env.llm);
-  const transport = provider
-    ? liveTransport(provider, () => ctx.ai.routes() ?? provider.routes)
+  const transport: LlmTransport = provider
+    ? liveTransport({
+        provider,
+        routes: () => ctx.ai.routes() ?? provider.routes,
+        appEnv: env.appEnv,
+      })
     : fixtureTransport(fixtures);
   const wakers: (() => void)[] = [];
   const secrets = [
@@ -100,6 +111,7 @@ export function createJobsCore(
     transport,
     runs: services.runs,
     versions: services.versions,
+    checks: services.checks,
     timings,
     hostId: env.hostId,
     owner: `${env.hostId}:${randomBytes(6).toString('hex')}`,

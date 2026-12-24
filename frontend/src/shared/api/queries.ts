@@ -6,6 +6,7 @@ import type {
   CreateInvitationResponse,
   CreateProjectResponse,
   EffectiveSettingsResponse,
+  FindingsResponse,
   ImportResponse,
   InvitationPreview,
   JudgeSessionRequest,
@@ -45,6 +46,8 @@ export const keys = {
   projectList: ['projects', 'list'] as const,
   project: (id: string) => ['projects', id] as const,
   versions: (id: string) => ['projects', id, 'versions'] as const,
+  /** G5 findings stored for one saved version (module 10). */
+  findings: (id: string, versionId: string) => ['projects', id, 'findings', versionId] as const,
   version: (id: string) => ['versions', id] as const,
   /** Prefix of every workspace query (members, invitations, audit, settings). */
   workspaces: ['workspaces'] as const,
@@ -159,6 +162,18 @@ export const useProject = (id: string) =>
   useQuery({
     queryKey: keys.project(id),
     queryFn: () => api<ProjectDetail>('GET', `/api/projects/${id}`),
+  });
+
+/** The findings stored for a saved version: the checklist, server-only break-evens and reviewer findings. */
+export const useVersionFindings = (projectId: string, versionId: string | undefined) =>
+  useQuery({
+    queryKey: keys.findings(projectId, versionId ?? 'none'),
+    queryFn: () =>
+      api<FindingsResponse>(
+        'GET',
+        `/api/findings?projectId=${encodeURIComponent(projectId)}&versionId=${encodeURIComponent(versionId!)}`,
+      ),
+    enabled: Boolean(projectId && versionId),
   });
 
 export const VERSIONS_PAGE_SIZE = 30;

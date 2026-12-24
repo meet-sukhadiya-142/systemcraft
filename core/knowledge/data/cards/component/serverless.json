@@ -1,0 +1,401 @@
+{
+  "cardId": "serverless",
+  "kind": "component",
+  "family": "serverless",
+  "variants": ["serverless.lambda"],
+  "title": "Serverless functions (Lambda)",
+  "aliases": [
+    "lambda",
+    "aws lambda",
+    "lambda function",
+    "functions",
+    "faas",
+    "function as a service",
+    "event functions"
+  ],
+  "profile": "Lambda runs function code in execution environments that AWS creates, scales, patches and retires, and each environment serves one request at a time. Concurrency follows demand up to an account quota and a per-function scaling rate, and requests beyond either are throttled. A request that needs a new environment pays for an initialisation phase (a cold start) unless provisioned concurrency has environments ready, and billing is per request plus memory-weighted duration, which suits spiky or low-baseline traffic better than constant heavy load. Each invocation is capped in run time and payload size and keeps no guaranteed state, so long jobs and large numbers of database connections need help such as RDS Proxy.",
+  "facts": [
+    {
+      "factId": "lambda-scales-per-request",
+      "cardId": "serverless",
+      "subject": "Per-request scaling",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Lambda serves each concurrent request in its own execution environment and adds environments automatically as concurrent requests grow, until the account's concurrency limit is reached.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding Lambda function scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-scaling-rate",
+      "cardId": "serverless",
+      "subject": "Scaling rate",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Each function can gain at most 1,000 new execution environments every 10 seconds, independently of the other functions in the account.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html#scaling-rate",
+      "sourceTitle": "AWS Lambda Developer Guide: Lambda function scaling behavior",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-throttle-429",
+      "cardId": "serverless",
+      "subject": "Throttling",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "Requests that arrive faster than a function can scale, or after it has reached its concurrency limit, are rejected with a throttling error (HTTP 429).",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html#scaling-rate",
+      "sourceTitle": "AWS Lambda Developer Guide: Lambda function scaling behavior",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-account-concurrency",
+      "cardId": "serverless",
+      "subject": "Account concurrency quota",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "An account's functions share a default of 1,000 concurrent executions per Region, a quota that can be raised to tens of thousands.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html#compute-and-storage",
+      "sourceTitle": "AWS Lambda Developer Guide: Lambda quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-reserved-concurrency",
+      "cardId": "serverless",
+      "subject": "Reserved concurrency",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "concurrencyLimits",
+      "statement": "Reserved concurrency sets aside part of the account's concurrency for one function and also caps it there, which can keep the function from overwhelming downstream resources.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html#reserved-concurrency-concept",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding Lambda function scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-cold-start",
+      "cardId": "serverless",
+      "subject": "Cold starts",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "When a request needs a new execution environment, Lambda first downloads the code, starts the environment and runs the initialisation code outside the handler, and this cold start adds latency to that invocation.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html#cold-start-latency",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding the Lambda execution environment lifecycle",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-cold-start-frequency",
+      "cardId": "serverless",
+      "subject": "Cold start frequency and length",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "AWS reports that cold starts usually affect under 1% of invocations and last from under 100 ms to more than a second.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html#cold-start-latency",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding the Lambda execution environment lifecycle",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-provisioned-concurrency",
+      "cardId": "serverless",
+      "subject": "Provisioned concurrency",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "coldStart",
+      "statement": "Provisioned concurrency keeps a chosen number of execution environments initialised ahead of time, which reduces cold-start latency for the requests they serve.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html#provisioned-concurrency-concept",
+      "sourceTitle": "AWS Lambda Developer Guide: Understanding Lambda function scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-provisioned-cost",
+      "cardId": "serverless",
+      "subject": "Provisioned concurrency cost",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Provisioned concurrency adds cost because the pre-initialised environments are billed even while they handle no requests.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-timeout-max",
+      "cardId": "serverless",
+      "subject": "Maximum run time",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "executionTimeLimits",
+      "statement": "A function's timeout is 3 seconds by default and can be raised to at most 1,800 seconds (30 minutes) per invocation.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html",
+      "sourceTitle": "AWS Lambda Developer Guide: Configure Lambda function timeout",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-sync-caller-wait",
+      "cardId": "serverless",
+      "subject": "Synchronous callers",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "executionTimeLimits",
+      "statement": "A synchronous caller may give up before the function finishes; for example, API Gateway HTTP APIs wait at most 30 seconds for a response.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-services.html#lambda-services-caller-limits",
+      "sourceTitle": "AWS Lambda Developer Guide: Invoking Lambda with events from other AWS services",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-pay-per-request-duration",
+      "cardId": "serverless",
+      "subject": "Billing unit",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Lambda bills each request plus the time the code runs, measured in GB-seconds and priced per millisecond according to the memory allocated.",
+      "sourceUrl": "https://aws.amazon.com/lambda/pricing/",
+      "sourceTitle": "AWS Lambda pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-no-idle-cost",
+      "cardId": "serverless",
+      "subject": "Idle capacity",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "On-demand Lambda has no charge for idle capacity; only invocations and their execution time are billed.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-cost-vs-volume",
+      "cardId": "serverless",
+      "subject": "Cost at steady and spiky load",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "AWS notes that Lambda typically costs less at low traffic and its cost rises linearly with request volume, whereas Fargate's per-second billing tends to be cheaper for sustained high throughput.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-arm-price-performance",
+      "cardId": "serverless",
+      "subject": "Graviton (arm64) price performance",
+      "variants": ["serverless.lambda"],
+      "conditions": ["arch=arm64"],
+      "dimension": "costModel",
+      "statement": "AWS states that running a function on arm64 (Graviton) can give markedly better price and performance than running the same function on x86_64.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/foundation-arch.html#foundation-arch-adv",
+      "sourceTitle": "AWS Lambda Developer Guide: Selecting and configuring an instruction set architecture",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-db-connection-storm",
+      "cardId": "serverless",
+      "subject": "Database connection storms",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "Each concurrent execution environment holds its own database connection, so a burst of concurrency can exhaust a relational database's connection limit unless RDS Proxy pools the connections.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-rds-proxy-recommended",
+      "cardId": "serverless",
+      "subject": "RDS Proxy",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "AWS recommends reaching RDS from Lambda through RDS Proxy in production, since the proxy's shared connection pool lets functions run at high concurrency without exhausting database connections.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/services-rds.html",
+      "sourceTitle": "AWS Lambda Developer Guide: Using AWS Lambda with Amazon RDS",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-reuse-connections",
+      "cardId": "serverless",
+      "subject": "Connection reuse",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "connectionManagement",
+      "statement": "SDK clients and database connections created outside the handler can be reused by later invocations that land in the same execution environment.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/best-practices.html#function-code",
+      "sourceTitle": "AWS Lambda Developer Guide: Best practices for working with AWS Lambda functions",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-no-server-management",
+      "cardId": "serverless",
+      "subject": "Server management",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "AWS operates the infrastructure under Lambda, including server maintenance, capacity provisioning, scaling and patching, so the team can concentrate on application code.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/welcome.html",
+      "sourceTitle": "AWS Lambda Developer Guide: What is AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-state-not-guaranteed",
+      "cardId": "serverless",
+      "subject": "Environment state",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Lambda may reuse an execution environment for later invocations, but state left in it is not guaranteed to survive between them.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/welcome.html#lambda-comparison",
+      "sourceTitle": "AWS Lambda Developer Guide: What is AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-async-duplicates",
+      "cardId": "serverless",
+      "subject": "Duplicate events",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Because the internal queue for asynchronous invocations is eventually consistent, a function can receive the same event more than once even when nothing failed.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html",
+      "sourceTitle": "AWS Lambda Developer Guide: How Lambda handles errors and retries with asynchronous invocation",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-event-json",
+      "cardId": "serverless",
+      "subject": "Event format",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "schemaRigidity",
+      "statement": "Triggers hand the function events as JSON documents whose structure depends on the service and event type that produced them.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-services.html",
+      "sourceTitle": "AWS Lambda Developer Guide: Invoking Lambda with events from other AWS services",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-invocation-model",
+      "cardId": "serverless",
+      "subject": "How work arrives",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "A Lambda event function receives work only through direct invocations or integrations with AWS event sources, running a handler rather than a server that listens on a port.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/welcome.html#lambda-comparison",
+      "sourceTitle": "AWS Lambda Developer Guide: What is AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-payload-limits",
+      "cardId": "serverless",
+      "subject": "Payload size",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Invocation payloads are capped at 6 MB each for a synchronous request and its response, and at 1 MB for an asynchronous event.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html#function-configuration-deployment-and-execution",
+      "sourceTitle": "AWS Lambda Developer Guide: Lambda quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-memory-cpu",
+      "cardId": "serverless",
+      "subject": "Memory and CPU",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Function memory can be set from 128 MB to 10,240 MB, and Lambda allots CPU in proportion to it, equal to one vCPU at 1,769 MB.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html#function-configuration-deployment-and-execution",
+      "sourceTitle": "AWS Lambda Developer Guide: Lambda quotas",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-max-vcpu",
+      "cardId": "serverless",
+      "subject": "Largest function",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Because CPU is tied to memory, a single function reaches at most 6 vCPU.",
+      "sourceUrl": "https://docs.aws.amazon.com/decision-guides/latest/decision-guides/fargate-or-lambda.html#fl-differences",
+      "sourceTitle": "AWS Decision Guide: AWS Fargate or AWS Lambda?",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lambda-runtime-api",
+      "cardId": "serverless",
+      "subject": "Runtime contract",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "lockIn",
+      "statement": "A container image deployed as a Lambda function must implement the Lambda Runtime API, typically by bundling a runtime interface client.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/images-create.html#images-reqs",
+      "sourceTitle": "AWS Lambda Developer Guide: Create a Lambda function using a container image",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "rubric": {
+    "serverless.lambda": {
+      "effort": {
+        "score": 1,
+        "justification": "AWS runs, patches and scales the servers, leaving only code, memory size and concurrency settings to the team.",
+        "factIds": ["lambda-no-server-management", "lambda-reserved-concurrency"]
+      },
+      "consistency": {
+        "score": 2,
+        "justification": "Environments keep no guaranteed state and asynchronous events can arrive twice, so handlers must be idempotent and keep state elsewhere.",
+        "factIds": ["lambda-async-duplicates", "lambda-state-not-guaranteed"]
+      },
+      "coldStart": {
+        "score": 4,
+        "justification": "Any request that needs a new environment waits for initialisation unless provisioned concurrency, at extra cost, has environments ready.",
+        "factIds": [
+          "lambda-cold-start",
+          "lambda-cold-start-frequency",
+          "lambda-provisioned-concurrency",
+          "lambda-provisioned-cost"
+        ]
+      },
+      "schemaRigidity": {
+        "score": 2,
+        "justification": "Code must follow the handler model and receives JSON events shaped by each trigger, though what the function stores is unconstrained.",
+        "factIds": ["lambda-event-json", "lambda-invocation-model"]
+      },
+      "accessPatternRigidity": {
+        "score": 3,
+        "justification": "Work arrives only as invocations with capped payloads and run time, so long jobs and persistent connections need another design.",
+        "factIds": ["lambda-invocation-model", "lambda-payload-limits", "lambda-timeout-max"]
+      },
+      "elasticity": {
+        "score": 5,
+        "justification": "Capacity follows demand per request, adding up to 1,000 environments every 10 seconds with no capacity planning.",
+        "factIds": ["lambda-scales-per-request", "lambda-scaling-rate"]
+      },
+      "scalingCeiling": {
+        "score": 3,
+        "justification": "A default account quota of 1,000 concurrent executions (raisable to tens of thousands) and at most 10 GB and 6 vCPU per invocation bound the scale.",
+        "factIds": ["lambda-account-concurrency", "lambda-memory-cpu", "lambda-max-vcpu"]
+      },
+      "lockIn": {
+        "score": 4,
+        "justification": "Handlers, trigger integrations and the Runtime API are specific to Lambda even when code is packaged as a container image.",
+        "factIds": ["lambda-runtime-api", "lambda-invocation-model", "lambda-event-json"]
+      },
+      "migrationEffort": {
+        "score": 4,
+        "justification": "Leaving Lambda means wrapping handlers in a long-running service and rebuilding event-source integrations and per-request scaling.",
+        "factIds": ["lambda-invocation-model", "lambda-runtime-api"]
+      }
+    }
+  },
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

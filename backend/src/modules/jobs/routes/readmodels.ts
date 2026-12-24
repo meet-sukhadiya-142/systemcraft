@@ -11,7 +11,7 @@ import {
   putRequirementResponseSchema,
   traceResponseSchema,
 } from '@systemcraft/domain';
-import { RATES, routedModels } from '@systemcraft/llm';
+import { ratesConfirmed, routedModels } from '@systemcraft/llm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ctxOf } from '#core/http/context.js';
@@ -133,11 +133,16 @@ export const readRoutes: FastifyPluginAsyncZod<{ core: JobsCore; reads: ReadMode
     { schema: { tags: ['traces'], response: { 200: budgetSummarySchema } } },
     async (request) => {
       const c = ctxOf(request);
-      // Rates are confirmed when every routed model of a live provider has a sourced rate (A§10.2).
+      // Every routed model of a live provider has a sourced rate and an accepted bound source (module 09).
       const routes = core.ctx.ai.routes();
-      const live = core.transport.origin === 'live' && routes !== null;
-      const ratesConfirmed = live && routedModels(routes).every((model) => Boolean(RATES[model]));
-      return core.ledger.summary(core.db, { workspaceId: c.workspace.id, ratesConfirmed });
+      const confirmed =
+        core.transport.origin === 'live' &&
+        routes !== null &&
+        ratesConfirmed(routedModels(routes), core.ctx.env.appEnv);
+      return core.ledger.summary(core.db, {
+        workspaceId: c.workspace.id,
+        ratesConfirmed: confirmed,
+      });
     },
   );
 };

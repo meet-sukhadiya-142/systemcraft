@@ -4,13 +4,14 @@ import {
   architectureDocSchema,
   type EngineInput,
   engineInputSchema,
-  hashCanonical,
   type JobContext,
   jobInputSchema,
   jobKindSchema,
   type JobOutcome,
   type PolicyContext,
+  policyContextSchema,
 } from '@systemcraft/domain';
+import { policyDigest, policyFor } from '@systemcraft/knowledge';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { requirementAt } from '#modules/editor/index.js';
@@ -97,16 +98,18 @@ async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Pro
   return withTenant(core.db, job.workspaceId, async (tx: Tx) => {
     const requirement = await requirementAt(tx, job.projectId, job.requirementRev);
     let proposal: JobContext['proposal'] = null;
-    let policy: PolicyContext = {};
+    // Built per job from the pinned requirement revision, never once at startup (module 10 §2.6). Search locks
+    // arrive with module 12.
+    let policy: PolicyContext = policyFor(requirement, [], core.checks.subset);
     if (job.proposalId) {
       const [p] = await tx.select().from(proposals).where(eq(proposals.id, job.proposalId));
       if (!p) throw new AppError('E_NOT_FOUND', 'The pinned proposal no longer exists.');
-      const stored = z.record(z.string(), z.unknown()).parse(p.policy);
+      const stored = policyContextSchema.safeParse(p.policy);
       // A job naming a proposal runs under its stored policy, never a rebuilt one (errata 2026-12-19).
-      if (hashCanonical(stored) !== p.policyDigest) {
+      if (!stored.success || policyDigest(stored.data) !== p.policyDigest) {
         throw new AppError('E_PROOF_STALE', "The proposal's policy no longer matches its digest.");
       }
-      policy = stored;
+      policy = stored.data;
       proposal = {
         proposalId: p.id,
         doc: architectureDocSchema.parse(p.doc),
@@ -246,7 +249,11 @@ export async function runAttempt(
     }
     const context = await contextOf(core, job, soft.signal);
     const deps = buildDeps(
-      { ...core, bundles: core.ctx.bundles.catalog.bundles },
+      {
+        ...core,
+        bundles: core.ctx.bundles.catalog.bundles,
+        knowledge: core.ctx.bundles.knowledge.knowledge,
+      },
       {
         jobId: job.id,
         projectId: job.projectId,
@@ -263,6 +270,8 @@ export async function runAttempt(
         baselineRunId: job.baselineRunId,
         destinationHeadId: job.destinationHeadId,
         proposalId: job.proposalId,
+        policy: context.policy,
+        attemptDeadline: job.attemptDeadline,
       },
       own,
       hard.signal,

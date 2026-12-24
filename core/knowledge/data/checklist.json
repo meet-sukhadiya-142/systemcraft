@@ -1,0 +1,436 @@
+[
+  {
+    "ruleId": "REL-01",
+    "category": "REL",
+    "priority": "P0",
+    "predicateId": "stateful_single_az",
+    "condition": "Stateful tier with one instance or a single availability zone",
+    "severity": "warning",
+    "escalate": {
+      "to": "error",
+      "whenTraits": ["high_availability"]
+    },
+    "fix": {
+      "moveId": "enable_multi_az",
+      "text": "Enable Multi-AZ or add a replica"
+    },
+    "factIds": ["maz-standby-failover"]
+  },
+  {
+    "ruleId": "REL-02",
+    "category": "REL",
+    "priority": "P0",
+    "predicateId": "queue_without_dlq",
+    "condition": "Consumed queue without a dead-letter queue",
+    "severity": "warning",
+    "fix": {
+      "text": "Add a dead-letter queue"
+    },
+    "factIds": ["dlq-isolates-poison"]
+  },
+  {
+    "ruleId": "REL-03",
+    "category": "REL",
+    "priority": "P0",
+    "predicateId": "unguarded_external_call",
+    "condition": "Third-party dependency on a synchronous path without a timeout, retries with backoff and a circuit breaker",
+    "severity": "warning",
+    "fix": {
+      "moveId": "make_async_via_queue",
+      "text": "Set a timeout, retries with backoff and a circuit breaker, or make the call asynchronous"
+    },
+    "factIds": ["cb-stop-calling", "retry-backoff-jitter"]
+  },
+  {
+    "ruleId": "REL-04",
+    "category": "REL",
+    "priority": "P0",
+    "predicateId": "consumer_not_idempotent",
+    "condition": "Asynchronous consumer without idempotency",
+    "severity": "warning",
+    "fix": {
+      "text": "Make the consumer idempotent"
+    },
+    "factIds": ["idem-client-request-id"]
+  },
+  {
+    "ruleId": "REL-05",
+    "category": "REL",
+    "priority": "P0",
+    "predicateId": "single_az_setting",
+    "condition": "Single availability zone with high availability required",
+    "severity": "warning",
+    "fix": {
+      "text": "Use two or more availability zones"
+    },
+    "factIds": ["maz-spread-replicas"]
+  },
+  {
+    "ruleId": "REL-06",
+    "category": "REL",
+    "priority": "P0",
+    "predicateId": "stateless_single_replica",
+    "condition": "Stateless tier with fewer than two replicas under high availability",
+    "severity": "warning",
+    "fix": {
+      "moveId": "scale_horizontal",
+      "text": "Scale out to two or more replicas"
+    },
+    "factIds": ["maz-spread-replicas"]
+  },
+  {
+    "ruleId": "SCL-01",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "reads_without_cache",
+    "condition": "Read share at or above the threshold with no cache before the store",
+    "severity": "warning",
+    "thresholds": {
+      "readShare": 0.7
+    },
+    "fix": {
+      "moveId": "add_cache",
+      "text": "Add a cache before the store"
+    },
+    "factIds": ["cache-aside-reduces-reads"]
+  },
+  {
+    "ruleId": "SCL-02",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "burst_sync_writes",
+    "condition": "A burst at or above the threshold reaches a store's writes synchronously",
+    "severity": "warning",
+    "thresholds": {
+      "burstMultiplier": 3
+    },
+    "fix": {
+      "moveId": "make_async_via_queue",
+      "text": "Level the writes through a queue"
+    },
+    "factIds": ["qll-buffer-smooths-load"]
+  },
+  {
+    "ruleId": "SCL-03",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "functions_without_proxy",
+    "condition": "Functions call a relational store without a connection proxy",
+    "severity": "warning",
+    "fix": {
+      "moveId": "add_rds_proxy",
+      "text": "Put RDS Proxy between the functions and the database"
+    },
+    "factIds": ["lambda-rds-proxy-recommended", "rds-proxy-pooling"]
+  },
+  {
+    "ruleId": "SCL-04",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "hot_partition",
+    "condition": "DynamoDB hot partition above the threshold",
+    "severity": "error",
+    "thresholds": {
+      "hotPartitionUtilisation": 0.95
+    },
+    "fix": {
+      "moveId": "hot_key_sharding",
+      "text": "Shard the hot key"
+    },
+    "factIds": ["ddb-partition-throughput", "hotkey-write-sharding"]
+  },
+  {
+    "ruleId": "SCL-05",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "autoscaling_at_max",
+    "condition": "Autoscaling pinned at its maximum",
+    "severity": "info",
+    "fix": {
+      "moveId": "scale_vertical",
+      "text": "Raise the autoscaling maximum, or scale vertically"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "SCL-06",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "replicas_without_lb",
+    "condition": "Several compute replicas without a load balancer, or a load balancer with one target",
+    "severity": "warning",
+    "fix": {
+      "moveId": "scale_horizontal",
+      "text": "Add a load balancer, or more targets"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "SCL-07",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "function_concurrency_limit",
+    "condition": "Function concurrency above the account limit",
+    "severity": "error",
+    "thresholds": {
+      "concurrencyUtilisation": 1
+    },
+    "fix": {
+      "moveId": "quota_increase",
+      "text": "Request a concurrency quota increase, reserve concurrency, or use containers"
+    },
+    "factIds": ["lambda-scales-per-request"]
+  },
+  {
+    "ruleId": "SCL-08",
+    "category": "SCL",
+    "priority": "P0",
+    "predicateId": "db_connections_exceeded",
+    "condition": "Database connections above max_connections",
+    "severity": "error",
+    "thresholds": {
+      "connectionUtilisation": 1
+    },
+    "fix": {
+      "moveId": "add_rds_proxy",
+      "text": "Use RDS Proxy, or smaller pools"
+    },
+    "factIds": ["rds-proxy-surge", "aurora-proxy-pooling"]
+  },
+  {
+    "ruleId": "PERF-01",
+    "category": "PERF",
+    "priority": "P0",
+    "predicateId": "deep_sync_chain",
+    "condition": "Synchronous chain deeper than the hop limit, or one hop above a share of the latency target",
+    "severity": "warning",
+    "thresholds": {
+      "maxSyncHops": 5,
+      "hopShareOfTarget": 0.5
+    },
+    "fix": {
+      "moveId": "make_async_via_queue",
+      "text": "Make part of the chain asynchronous, or merge services"
+    },
+    "factIds": ["timeout-bound-wait"]
+  },
+  {
+    "ruleId": "PERF-02",
+    "category": "PERF",
+    "priority": "P0",
+    "predicateId": "low_headroom_at_1x",
+    "condition": "A node above Healthy at 1× (low headroom)",
+    "severity": "info",
+    "thresholds": {
+      "healthyUtilisation": 0.7
+    },
+    "fix": {
+      "moveId": "scale_horizontal",
+      "text": "Scale the node"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "COST-01",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "budget_headroom",
+    "condition": "Over budget, or less budget headroom than the threshold",
+    "severity": "warning",
+    "thresholds": {
+      "minHeadroom": 0.1
+    },
+    "fix": {
+      "text": "Run the Architect"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "COST-02",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "underutilised",
+    "condition": "Provisioned tier below the utilisation threshold",
+    "severity": "info",
+    "thresholds": {
+      "minUtilisation": 0.2
+    },
+    "fix": {
+      "moveId": "scale_vertical",
+      "text": "Scale down"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "COST-03",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "graviton_available",
+    "condition": "x86 tier with a Graviton equivalent",
+    "severity": "info",
+    "fix": {
+      "moveId": "to_graviton",
+      "text": "Move to Graviton (arm64)"
+    },
+    "factIds": [
+      "fargate-arm-price",
+      "ec2-graviton-price-performance",
+      "lambda-arm-price-performance"
+    ]
+  },
+  {
+    "ruleId": "COST-04",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "serverless_cheaper",
+    "condition": "Provisioned compute at low load where serverless is cheaper (engine break-even)",
+    "severity": "info",
+    "fix": {
+      "moveId": "swap",
+      "text": "Swap to Lambda"
+    },
+    "factIds": ["serverless-pay-per-use"]
+  },
+  {
+    "ruleId": "COST-05",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "rest_without_rest_features",
+    "condition": "REST API without REST-only features",
+    "severity": "info",
+    "fix": {
+      "moveId": "apigw_rest_to_http",
+      "text": "Use an HTTP API"
+    },
+    "factIds": ["apigw-usage-plans"]
+  },
+  {
+    "ruleId": "COST-06",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "ddb_provisioned_cheaper",
+    "condition": "Steady DynamoDB on-demand load where provisioned capacity is cheaper (engine)",
+    "severity": "info",
+    "fix": {
+      "moveId": "dynamo_capacity_mode",
+      "text": "Switch to provisioned capacity"
+    },
+    "factIds": ["provisioned-steady-load"]
+  },
+  {
+    "ruleId": "COST-07",
+    "category": "COST",
+    "priority": "P1",
+    "predicateId": "nat_without_endpoints",
+    "condition": "NAT traffic to AWS services without VPC endpoints",
+    "severity": "info",
+    "fix": {
+      "text": "Add VPC endpoints"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "COST-08",
+    "category": "COST",
+    "priority": "P0",
+    "predicateId": "gateway_to_alb",
+    "condition": "An HTTP or REST gateway with a request charge and binding quota passes the ALB eligibility predicate",
+    "severity": "info",
+    "fix": {
+      "moveId": "apigw_to_alb",
+      "text": "Compare an ALB-only entry; claim savings only from a priced run"
+    },
+    "factIds": ["apigw-throttling"]
+  },
+  {
+    "ruleId": "SEC-01",
+    "category": "SEC",
+    "priority": "P0",
+    "predicateId": "public_entry_unprotected",
+    "condition": "Public entry without WAF or rate limiting",
+    "severity": "warning",
+    "fix": {
+      "moveId": "admission_control",
+      "text": "Add WAF or a rate limiter"
+    },
+    "factIds": ["admission-waf-rate-rule"]
+  },
+  {
+    "ruleId": "SEC-02",
+    "category": "SEC",
+    "priority": "P0",
+    "predicateId": "client_to_datastore",
+    "condition": "Client → datastore edge",
+    "severity": "error",
+    "fix": {
+      "text": "Insert an API tier"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "DATA-01",
+    "category": "DATA",
+    "priority": "P0",
+    "predicateId": "eventual_payment_data",
+    "condition": "Payment or strongly consistent data on eventual-only reads without conditional writes or transactions",
+    "severity": "error",
+    "fix": {
+      "moveId": "swap",
+      "text": "Use strong reads, conditional writes or transactions"
+    },
+    "factIds": ["ddb-eventual-default", "nosql-conditional-update"]
+  },
+  {
+    "ruleId": "DATA-02",
+    "category": "DATA",
+    "priority": "P0",
+    "predicateId": "no_durable_write_target",
+    "condition": "Writes reach no durable system of record",
+    "severity": "error",
+    "fix": {
+      "text": "Add a durable store"
+    },
+    "factIds": []
+  },
+  {
+    "ruleId": "TEN-01",
+    "category": "TEN",
+    "priority": "P0",
+    "predicateId": "no_tenant_rate_limit",
+    "condition": "No per-tenant rate limit",
+    "severity": "warning",
+    "escalate": {
+      "to": "error",
+      "whenTraits": ["multi_tenant"]
+    },
+    "fix": {
+      "moveId": "admission_control",
+      "text": "Usage plans or a per-tenant limiter"
+    },
+    "factIds": ["usage-plan-per-tenant"]
+  },
+  {
+    "ruleId": "TEN-02",
+    "category": "TEN",
+    "priority": "P0",
+    "predicateId": "pooled_store_no_tenant_key",
+    "condition": "Pooled store without a tenant key or row-level security",
+    "severity": "warning",
+    "fix": {
+      "text": "Set the tenant key"
+    },
+    "factIds": ["tenant-context-every-query"]
+  },
+  {
+    "ruleId": "OPS-01",
+    "category": "OPS",
+    "priority": "P1",
+    "predicateId": "no_observability",
+    "condition": "No observability policy on a critical path",
+    "severity": "info",
+    "fix": {
+      "text": "Add logs, metrics and tracing"
+    },
+    "factIds": []
+  }
+]

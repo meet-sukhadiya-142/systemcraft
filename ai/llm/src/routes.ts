@@ -32,10 +32,20 @@ export const OUTPUT_CAPS: Record<Task, number> = {
 };
 
 const modelName = z.string().min(1).max(200).nullable();
+
+/**
+ * How a route asks for JSON (LLM-FR-16): `json_schema` (strict structured output, where the route supports it),
+ * `json_object` (JSON-only mode, the default) or `text` (no response format, for a route the probe found to refuse
+ * the parameter). Every answer is validated locally with the task's schema whichever mode is used.
+ */
+export const OUTPUT_MODES = ['json_schema', 'json_object', 'text'] as const;
+export type OutputMode = (typeof OUTPUT_MODES)[number];
+
 export const routeSchema = z.strictObject({
   primary: modelName,
   fallback: modelName,
   reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
+  output: z.enum(OUTPUT_MODES).optional(),
 });
 export type Route = z.infer<typeof routeSchema>;
 export type Routes = Record<Profile, Route>;
@@ -81,12 +91,12 @@ export function verifyRoutes(routes: Routes, listed: Iterable<string>): RouteVer
   const missing = routedModels(routes).filter((m) => !models.has(m));
   const effective = {} as Routes;
   for (const profile of PROFILES) {
-    const { primary, fallback, reasoningEffort } = routes[profile];
+    const { primary, fallback, ...options } = routes[profile];
     const usableFallback = fallback !== null && models.has(fallback) ? fallback : null;
     effective[profile] =
       primary !== null && models.has(primary)
-        ? { primary, fallback: usableFallback, reasoningEffort }
-        : { primary: usableFallback, fallback: null, reasoningEffort };
+        ? { primary, fallback: usableFallback, ...options }
+        : { primary: usableFallback, fallback: null, ...options };
   }
   return { routes: effective, verified: missing.length === 0, missing };
 }

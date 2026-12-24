@@ -2,6 +2,7 @@ import type {
   Check,
   ComputedFinding,
   EngineResult,
+  Finding,
   Regime,
   ValidResult,
 } from '@systemcraft/domain';
@@ -29,7 +30,16 @@ export interface Message {
   pointer?: string;
   /** Worker findings belong to the current, unsaved edit (RES-FR-06). */
   thisEdit?: boolean;
+  /** A finding stored for the saved version that the preview cannot compute (module 10 KNW-09). */
+  saved?: boolean;
 }
+
+/** Checklist rules priced by server counterfactual runs after a save; the worker never computes them. */
+const SERVER_ONLY_RULES = new Set(['COST-04', 'COST-06']);
+
+/** The stored findings the preview has no copy of: the break-even rules and reviewer findings. */
+export const serverOnlyFindings = (saved: readonly Finding[]): Finding[] =>
+  saved.filter((f) => f.source === 'reviewer' || SERVER_ONLY_RULES.has(f.item));
 
 const CHECK_LABEL = { throughput: 'Throughput', latency: 'Latency', budget: 'Budget' } as const;
 
@@ -78,6 +88,7 @@ export function buildMessages(
   findings: ComputedFinding[],
   regime: Regime,
   labelOf: (id: string) => string,
+  saved: readonly Finding[] = [],
 ): Message[] {
   if (!result) return [];
   const out: Message[] = result.issues.map((issue, i) => ({
@@ -128,6 +139,16 @@ export function buildMessages(
       thisEdit: true,
     }),
   );
+  for (const finding of serverOnlyFindings(saved)) {
+    out.push({
+      id: `saved-${finding.findingId}`,
+      kind: finding.severity === 'error' ? 'error' : 'info',
+      severity: finding.severity === 'warn' ? 'warning' : finding.severity,
+      text: `${finding.item}: ${findingText(finding)}`,
+      nodeId: finding.nodeIds[0],
+      saved: true,
+    });
+  }
   if (valid.assumptionsApplied.length > 0) {
     out.push({
       id: 'assumptions',

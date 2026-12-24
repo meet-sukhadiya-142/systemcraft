@@ -1,0 +1,16 @@
+{
+  "id": "I1",
+  "title": "Sample input I1: a cached web API on PostgreSQL",
+  "domain": "generic",
+  "traits": ["read_heavy"],
+  "scaleBand": "M",
+  "rationale": "A small read-heavy web API: an HTTP API gateway and an Application Load Balancer in front of four Fargate tasks, a Redis cache in front of a single-AZ PostgreSQL primary for reads, and writes straight to the primary. It is the regression baseline: every component sits on the organisers' price chart and the numbers are pinned.",
+  "expectedInsights": [
+    "The cache sends a quarter of the reads to the database, so PostgreSQL is the first bottleneck and reaches 95 % at about 1,190 RPS.",
+    "At three times the traffic, writes alone exceed the primary's capacity, so read replicas cannot fix it.",
+    "Throughput and latency pass at 1×, but the HTTP API request charge alone exceeds the $1,500 budget.",
+    "With no required gateway features, COST-08 proposes comparing an ALB-only entry (apigw_to_alb).",
+    "The single-AZ database raises a REL-01 warning."
+  ],
+  "dsl": "N client client.web\nN gw     apiGateway.http\nN lb     loadBalancer.alb tier=lb.medium scheme=internetFacing publicIPv4Count=2\nN app    compute.fargate tier=compute.medium replicas=4 autoscaling=off\nN cache  cache.redis tier=cache.medium shards=1 replicasPerShard=1 hitRatio=0.75 writePolicy=invalidate\nN db     rdbms.postgres tier=sql.small deployment=singleAz storageGB=100\nE client->gw sync rw | E gw->lb sync rw | E lb->app sync rw\nE app->cache sync r | E cache->db sync r(miss) | E app->db sync w\nW rps=1000 read=0.8 payloadKB=2(assumed) | C budget=1500 latencyMs=200(assumed)"
+}

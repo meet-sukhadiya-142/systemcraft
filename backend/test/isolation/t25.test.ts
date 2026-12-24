@@ -65,7 +65,16 @@ const advise: Pipeline = async function* (job, deps) {
 
 const fixtures: FixtureSource = {
   index: async () => ({ 'review:default': 't25' }),
-  read: async (task) => (task === 'review' ? { summary: 'Fine.' } : undefined),
+  read: async (task) =>
+    task === 'review'
+      ? {
+          description: 'Synthetic review for the T-25 suite.',
+          match: { task: 'review', scenarioId: 't25', promptVersion: 'review@v1' },
+          status: 'ok',
+          response: { summary: 'Fine.' },
+          usage: null,
+        }
+      : undefined,
 };
 
 /** Routes whose ID is a capability or global data, not a tenant resource; each with the reason. */
@@ -332,6 +341,11 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         () => call(a.cookie, 'POST', '/api/recordings', { jobId: b.jobId, label: 'Stolen' }),
       ],
       [
+        'GET /api/findings (B version)',
+        () =>
+          call(a.cookie, 'GET', `/api/findings?projectId=${b.projectId}&versionId=${b.versionId}`),
+      ],
+      [
         'POST /api/import (into B)',
         () =>
           call(a.cookie, 'POST', '/api/import', {
@@ -383,6 +397,7 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
       llmPrompts: schema.llmPrompts,
       llmCache: schema.llmCache,
       reports: schema.reports,
+      findings: schema.findings,
       advisorThreads: schema.advisorThreads,
       advisorMessages: schema.advisorMessages,
       replayRecordings: schema.replayRecordings,

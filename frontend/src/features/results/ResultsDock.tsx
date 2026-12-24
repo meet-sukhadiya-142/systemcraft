@@ -1,4 +1,4 @@
-import type { Regime } from '@systemcraft/domain';
+import type { Finding, Regime } from '@systemcraft/domain';
 import {
   BookOpen,
   ChartLine,
@@ -33,6 +33,8 @@ export interface ResultsDockProps {
   onSelectEdge: (edgeId: string) => void;
   highlightedPath: string | null;
   onHighlightPath: (pathId: string | null) => void;
+  /** Findings stored for the saved head version (module 10). */
+  savedFindings?: readonly Finding[];
 }
 
 /** The results dock (RES-03): cost, latency, the peak timeline and messages, with the key metrics. */
@@ -68,10 +70,11 @@ export function ResultsDock(props: ResultsDockProps) {
       className="flex min-h-0 flex-col border-t border-line bg-surface"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-        {/* Clicking the active tab of a collapsed dock opens it too (Radix reports no change then). */}
+        {/* Clicking the active tab of a collapsed dock opens it too (Radix reports no change then). The padding
+            keeps the tabs' 2px focus ring inside this scroll container, which would otherwise clip it. */}
         <Tabs.List
           aria-label="Results"
-          className="flex min-w-0 items-center gap-1 overflow-x-auto"
+          className="flex min-w-0 items-center gap-1 overflow-x-auto p-0.5"
           onClick={(e) => {
             if (!open && (e.target as HTMLElement).closest('[role=tab]')) onOpenChange(true);
           }}
@@ -169,6 +172,7 @@ export function ResultsDock(props: ResultsDockProps) {
                 labelOf={labelOf}
                 onSelectNode={props.onSelectNode}
                 onSelectEdge={props.onSelectEdge}
+                saved={props.savedFindings}
               />
             </Tabs.Content>
           </div>

@@ -1,0 +1,108 @@
+{
+  "cardId": "admission-control",
+  "kind": "pattern",
+  "title": "Admission control at the edge (rate limiting, waiting room)",
+  "aliases": [
+    "rate limiting",
+    "waiting room",
+    "throttling",
+    "load shedding",
+    "virtual waiting room",
+    "traffic shaping",
+    "edge rate limits"
+  ],
+  "problem": "A flash sale or traffic spike offers more requests than the backend can serve, and without a limit at the edge every tier behind it overloads at once.",
+  "triggers": { "traits": ["flash_sale", "bursty_traffic"] },
+  "fragmentDsl": "N waf  waf.webAcl\nN gw   apiGateway.http\nN room limiter.waitingRoom mode=wait\nN app  compute.fargate\nE waf->gw sync rw\nE gw->room sync rw\nE room->app sync rw",
+  "engineEffect": "The waiting room admits traffic up to its limitRps and holds the excess in wait mode, so the app only sees admitted load and the wait is added to the caller's latency (§8.4, §8.6). The WAF and the API gateway sit in front of the limit, so the gateway's throttle quota is still checked against all offered traffic; the admission limit itself comes from tested or engine capacity, not from this card.",
+  "companions": ["queue-load-levelling"],
+  "tradeOffs": [
+    "Users who wait or are rejected see a delay or an error, so the admitted rate should come from tested capacity rather than a guess.",
+    "A limit placed behind the gateway still lets all offered traffic count against the gateway's own quota."
+  ],
+  "antiPatterns": [
+    "Relying on autoscaling alone for a flash sale, or leaving throttles at their default values without load testing them."
+  ],
+  "facts": [
+    {
+      "factId": "admission-protects-backend",
+      "cardId": "admission-control",
+      "subject": "Overload protection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Capping intake at a set rate and answering the surplus with a throttling error lets a service keep serving the load it was built for during a spike, rather than failing under the full surge.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp02.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP02 Throttle requests",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "admission-waf-rate-rule",
+      "cardId": "admission-control",
+      "subject": "WAF rate-based rule",
+      "variants": ["waf.webAcl"],
+      "conditions": [],
+      "dimension": "security",
+      "statement": "An AWS WAF rate-based rule keeps a running count of requests for each grouping you configure and throttles any group that goes over the set limit during the rule's evaluation window.",
+      "sourceUrl": "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html",
+      "sourceTitle": "AWS WAF Developer Guide: Using rate-based rule statements",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "adm-limits-from-load-tests",
+      "cardId": "admission-control",
+      "subject": "Setting the limit",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Set the throttle at the request rate that load tests proved the service can carry, so the limit matches real capacity.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp02.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP02 Throttle requests",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "adm-global-and-per-client",
+      "cardId": "admission-control",
+      "subject": "Global and per-client limits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "An overall throttle guards total capacity and a per-caller limit keeps any single client or IP address from taking an unfair share; each misses what the other covers, so designs usually combine them.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp02.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP02 Throttle requests",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "adm-buffer-instead",
+      "cardId": "admission-control",
+      "subject": "Buffering instead of rejecting",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "If the work does not need an immediate answer, a burst can be buffered in a queue or stream and processed at a steady, controlled pace rather than turned away.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp02.html#implementation-guidance",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP02 Throttle requests",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "adm-waiting-room-page",
+      "cardId": "admission-control",
+      "subject": "Waiting room at the edge",
+      "variants": ["cdn.cloudfront", "limiter.waitingRoom"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A CloudFront function can send visitors who are not yet admitted to a static waiting-room page, which reduces the load their requests place on the application servers and database.",
+      "sourceUrl": "https://aws.amazon.com/blogs/networking-and-content-delivery/visitor-prioritization-on-e-commerce-websites-with-cloudfront-and-cloudfront-functions/",
+      "sourceTitle": "AWS Networking and Content Delivery Blog: Visitor prioritization on e-commerce websites with CloudFront and CloudFront Functions",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["apigw-throttling"],
+  "bookRefs": [{ "volume": 1, "chapter": 4 }],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

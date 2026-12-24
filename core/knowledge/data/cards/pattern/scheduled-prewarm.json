@@ -1,0 +1,121 @@
+{
+  "cardId": "scheduled-prewarm",
+  "kind": "pattern",
+  "title": "Scheduled pre-warm",
+  "aliases": [
+    "pre-warming",
+    "prewarm",
+    "scheduled scaling",
+    "capacity reservation",
+    "warm throughput",
+    "provisioned concurrency",
+    "scale ahead of peak"
+  ],
+  "problem": "Reactive autoscaling adds capacity only after load has risen, so a sale or nightly peak that starts abruptly can overrun the existing capacity for minutes before new capacity is ready.",
+  "triggers": { "traits": ["flash_sale", "bursty_traffic", "nightly_peak"] },
+  "fragmentDsl": "N lb  loadBalancer.alb\nN app compute.fargate\nE lb->app sync rw",
+  "engineEffect": "Pre-warming changes when capacity exists, not how much each replica serves, so the engine has no separate pre-warm input: it checks that the capacity sized for the peak covers the admitted peak and prices the peak replicas only for the scheduled peak windows plus scale-in padding, not for the whole month.",
+  "companions": ["admission-control"],
+  "tradeOffs": [
+    "Pre-warmed capacity is paid for from the moment it is added, whether or not the expected peak arrives.",
+    "A schedule only helps with peaks whose start time is known; an unannounced spike still depends on reactive scaling or admission control.",
+    "Some pre-warming cannot be undone, such as raised DynamoDB warm throughput, so it should be set deliberately rather than as a habit."
+  ],
+  "antiPatterns": [
+    "Relying on reactive autoscaling alone for a flash sale that starts at a known minute.",
+    "Leaving peak capacity in place after the event instead of scheduling the scale-down as well."
+  ],
+  "facts": [
+    {
+      "factId": "prewarm-scheduled-capacity",
+      "cardId": "scheduled-prewarm",
+      "subject": "Scheduled scaling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Application Auto Scaling scheduled actions can raise a target's capacity, for example its minimum capacity, at a set time ahead of a predictable rise in load.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-scheduled-scaling.html",
+      "sourceTitle": "Application Auto Scaling User Guide: Scheduled scaling for Application Auto Scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prewarm-scale-back",
+      "cardId": "scheduled-prewarm",
+      "subject": "Scaling back after the peak",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Pairing a scheduled scale-up with a scheduled scale-down provides enough capacity for a known peak without over-provisioning for the rest of the time.",
+      "sourceUrl": "https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-scheduled-scaling.html",
+      "sourceTitle": "Application Auto Scaling User Guide: Scheduled scaling for Application Auto Scaling",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prewarm-reactive-lag",
+      "cardId": "scheduled-prewarm",
+      "subject": "Reactive scaling lag",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Target tracking adds provisioned concurrency for a Lambda function only after a burst has lasted at least 3 minutes, so shorter bursts are not covered by it.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html#managing-provisioned-concurrency-targeting",
+      "sourceTitle": "AWS Lambda Developer Guide: Configuring provisioned concurrency for an Event Function",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prewarm-lambda-scheduled",
+      "cardId": "scheduled-prewarm",
+      "subject": "Scheduled provisioned concurrency",
+      "variants": ["serverless.lambda"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Lambda provisioned concurrency can follow a schedule set in Application Auto Scaling for predictable changes in load.",
+      "sourceUrl": "https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html#managing-provisioned-concurrency-scheduling",
+      "sourceTitle": "AWS Lambda Developer Guide: Configuring provisioned concurrency for an Event Function",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prewarm-ddb-warm-throughput",
+      "cardId": "scheduled-prewarm",
+      "subject": "Pre-warming a table",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Raising a DynamoDB table's warm throughput before a planned event lets the table serve the higher request rate from the moment the event starts.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/warm-throughput.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Understanding DynamoDB warm throughput",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prewarm-ddb-irreversible",
+      "cardId": "scheduled-prewarm",
+      "subject": "Warm throughput is one-way",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "changeRisk",
+      "statement": "Once a DynamoDB table's warm throughput has been raised, it cannot be lowered again.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/warm-throughput.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Understanding DynamoDB warm throughput",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "prewarm-alb-reservation",
+      "cardId": "scheduled-prewarm",
+      "subject": "Load balancer capacity reservation",
+      "variants": ["loadBalancer.alb"],
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "Ahead of an event with a sudden traffic spike, an ALB capacity reservation can set a minimum capacity, and the load balancer still scales above that floor.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/capacity-unit-reservation.html",
+      "sourceTitle": "Elastic Load Balancing, Application Load Balancers: Capacity reservations for your Application Load Balancer",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["compute-scheduled-scaling"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}

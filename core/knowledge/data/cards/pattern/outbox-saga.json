@@ -1,0 +1,161 @@
+{
+  "cardId": "outbox-saga",
+  "kind": "pattern",
+  "title": "Transactional outbox and saga",
+  "aliases": [
+    "transactional outbox",
+    "saga",
+    "saga orchestration",
+    "compensating transactions",
+    "distributed transactions",
+    "dual writes",
+    "outbox table"
+  ],
+  "problem": "A checkout that updates its database and then notifies other services, or that spans several services, can leave them disagreeing when one step fails part way through.",
+  "triggers": {
+    "traits": ["payments", "admin_approvals"]
+  },
+  "fragmentDsl": "N app  compute.fargate\nN db   rdbms.postgres\nN saga workflow.stepFunctions\nN pay  external.payment\nE app->db sync w\nE app->saga async w\nE saga->pay sync w\nE saga->db sync w",
+  "engineEffect": "The outbox row commits in the same transaction as the business write on app->db, so it adds no edge of its own, and the relay that forwards committed events is drawn as the async app->saga hand-off. User latency ends at the database commit; the orchestrator, the provider calls on saga->pay and the status writes on saga->db are counted and costed off the request path (§8.8).",
+  "companions": ["idempotency-keys"],
+  "tradeOffs": [
+    "Steps complete one after another, so the overall outcome is only eventually consistent and concurrent sagas need care, such as semantic locks, to avoid acting on stale data.",
+    "Compensating actions and retries add code and testing effort, and every participant must tolerate being called more than once."
+  ],
+  "antiPatterns": [
+    "Writing to the database and then publishing the event as a separate call, which can lose an event or announce a change that was rolled back."
+  ],
+  "facts": [
+    {
+      "factId": "outbox-atomic-publish",
+      "cardId": "outbox-saga",
+      "subject": "Atomic event recording",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "With a transactional outbox, the service writes the business change and the matching event to an outbox table in the same database transaction, so both are stored or neither is.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html#using-an-outbox-table-with-a-relational-database.cf77aee8-083c-53c3-87c4-f2ac9c018844",
+      "sourceTitle": "AWS Prescriptive Guidance: Transactional outbox pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-dual-write-risk",
+      "cardId": "outbox-saga",
+      "subject": "Dual writes",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Updating a database and sending a message as two independent operations can leave systems inconsistent when only one of them succeeds.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html#transactional-outbox-intent",
+      "sourceTitle": "AWS Prescriptive Guidance: Transactional outbox pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-relay-duplicates",
+      "cardId": "outbox-saga",
+      "subject": "Duplicate events",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Because the outbox relay may emit the same event twice, receivers should record which events they have already handled and ignore repeats.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html#transactional-outbox-issues",
+      "sourceTitle": "AWS Prescriptive Guidance: Transactional outbox pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-cdc-streams",
+      "cardId": "outbox-saga",
+      "subject": "Change data capture",
+      "variants": ["nosql.dynamodb"],
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "On DynamoDB, a stream of item-level changes can take the place of an outbox table: a Lambda function reads the changes from DynamoDB Streams and publishes the events.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html#transactional-using-code-cdc",
+      "sourceTitle": "AWS Prescriptive Guidance: Transactional outbox pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "saga-compensation",
+      "cardId": "outbox-saga",
+      "subject": "Compensation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "In an orchestrated saga, when a step fails, the orchestrator runs compensating transactions that undo the steps that already completed.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html#high-level-architecture.4ce1d1fe-ada6-5cfc-a679-fc7d811cbcd6",
+      "sourceTitle": "AWS Prescriptive Guidance: Saga orchestration pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-saga-eventual",
+      "cardId": "outbox-saga",
+      "subject": "Saga consistency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Each saga step commits separately, one after another, so the system as a whole reaches a consistent state only eventually.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html#saga-orchestration-issues",
+      "sourceTitle": "AWS Prescriptive Guidance: Saga orchestration pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-saga-no-isolation",
+      "cardId": "outbox-saga",
+      "subject": "Saga isolation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Sagas offer no isolation between concurrent runs, so one saga may work from values that another has already changed.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html#saga-orchestration-issues",
+      "sourceTitle": "AWS Prescriptive Guidance: Saga orchestration pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-saga-idempotent-steps",
+      "cardId": "outbox-saga",
+      "subject": "Step retries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Every service a saga calls has to tolerate the same step being executed twice, since crashes and orchestrator failures can cause repeats.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html#saga-orchestration-issues",
+      "sourceTitle": "AWS Prescriptive Guidance: Saga orchestration pattern",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "os-step-functions-orchestrator",
+      "cardId": "outbox-saga",
+      "subject": "Orchestrator availability",
+      "variants": ["workflow.stepFunctions"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Running the orchestrator on AWS Step Functions, which spreads its own capacity over several Availability Zones, removes much of the risk that the coordinator itself becomes a single point of failure.",
+      "sourceUrl": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-orchestration.html#implementation-using-aws-services.bfedefeb-a318-57b7-8d0e-cd79010a4a66",
+      "sourceTitle": "AWS Prescriptive Guidance: Saga orchestration pattern",
+      "retrievedAt": "2026-12-23"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "saga": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "bookRefs": [
+    {
+      "volume": 2,
+      "chapter": 11
+    },
+    {
+      "volume": 2,
+      "chapter": 7
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Jeet Savsani",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-23"
+}
