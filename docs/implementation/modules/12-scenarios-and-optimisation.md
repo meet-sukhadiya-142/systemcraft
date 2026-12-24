@@ -601,7 +601,7 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 
 ### 3.5 Build status and recorded deviations
 
-**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, [SCN-06](#scn-06) compare, ranking and no-fit action, [SCN-07](#scn-07) search, bounds and G10, [SCN-08](#scn-08) five failure tests and the N+1 inputs, [SCN-09](#scn-09) search records, `alternatives` and `continue` jobs, [SCN-10](#scn-10) compare view, [SCN-11](#scn-11) scale and swap dialogs with apply and undo, [SCN-12](#scn-12) failure controls and the N+1 table, and [SCN-13](#scn-13) G9 certificates. The Playwright journeys `surge`, `options` and `failures` in `tests/e2e/` run S-I1 in Chromium against the built server.
+**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, [SCN-06](#scn-06) compare, ranking and no-fit action, [SCN-07](#scn-07) search, bounds and G10, [SCN-08](#scn-08) five failure tests and the N+1 inputs, [SCN-09](#scn-09) search records, `alternatives` and `continue` jobs, [SCN-10](#scn-10) compare view, [SCN-11](#scn-11) scale and swap dialogs with apply and undo, [SCN-12](#scn-12) failure controls and the N+1 table, and [SCN-13](#scn-13) G9 certificates. The Playwright journeys `surge`, `options`, `failures` and `search` in `tests/e2e/` run S-I1 in Chromium against the built server.
 
 | # | Deviation | Why |
 |---|---|---|
