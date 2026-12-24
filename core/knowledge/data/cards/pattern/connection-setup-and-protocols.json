@@ -1,0 +1,122 @@
+{
+  "cardId": "connection-setup-and-protocols",
+  "kind": "pattern",
+  "title": "Connection setup, TLS and choosing TCP or UDP",
+  "aliases": [
+    "http",
+    "https",
+    "tls handshake",
+    "tcp vs udp",
+    "quic",
+    "http/3",
+    "connection pooling",
+    "certificate expiry"
+  ],
+  "problem": "Each new connection costs round trips, expired certificates cause avoidable outages, and the choice between TCP and UDP is really a choice about what the application does when data is late, lost or duplicated.",
+  "triggers": {
+    "traits": ["low_latency"]
+  },
+  "fragmentDsl": "N client client.web\nN cdn    cdn.cloudfront\nN app    compute.fargate\nE client->cdn sync r\nE cdn->app sync r(miss)",
+  "engineEffect": "No engine input of its own. The engine does not model handshakes, connection reuse or protocol versions; the catalog's base latencies stand in for them. This card explains where that latency comes from and how to reduce it.",
+  "companions": ["circuit-breaker", "l4-l7-load-balancing", "cdn-cache-keys-and-origin-shield"],
+  "tradeOffs": [
+    "Reusing connections avoids handshake cost but holds resources open; UDP-based protocols cut latency but make the application responsible for any reliability it needs."
+  ],
+  "antiPatterns": [
+    "Opening a fresh connection for every call to another service.",
+    "Calling a dependency with no timeout."
+  ],
+  "facts": [
+    {
+      "factId": "am-http-handshake",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "Handshake cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "A new HTTPS connection needs extra round trips before application data can flow, which can exceed a hundred milliseconds across continents, so clients use persistent connections and connection pooling, and CDNs terminate TLS close to users.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/http-https",
+      "sourceTitle": "AlgoMaster: HTTP and HTTPS",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-http-tls13",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "TLS and HTTP versions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "The TLS 1.3 handshake takes one round trip. HTTP/1.1 added persistent connections, HTTP/2 multiplexing over one TCP connection, and HTTP/3 moved to QUIC to remove TCP-level head-of-line blocking.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/http-https",
+      "sourceTitle": "AlgoMaster: HTTP and HTTPS",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-http-cert-expiry",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "Certificate expiry",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Expired TLS certificates are a common cause of avoidable outages because clients reject the connection. Renewal should be automated, for example with ACME or a managed certificate service, and expiry dates monitored with alerts well in advance.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/http-https",
+      "sourceTitle": "AlgoMaster: HTTP and HTTPS",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-tcp-guarantees",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "What TCP gives",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "TCP gives a reliable, ordered byte stream through a three-way handshake, acknowledgements, retransmission, flow control and congestion control. It does not preserve message boundaries and does not prove that a business operation succeeded.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/tcp-vs-udp",
+      "sourceTitle": "AlgoMaster: TCP vs UDP",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-udp-datagrams",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "What UDP gives",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "UDP sends independent datagrams with no handshake, retransmission or ordering, which keeps latency low for real-time uses such as voice, video and game state, where a late packet is often useless; critical events still need reliability handled by the application.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/tcp-vs-udp",
+      "sourceTitle": "AlgoMaster: TCP vs UDP",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-quic",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "QUIC",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "QUIC runs over UDP and adds reliable delivery, congestion control, encryption and independent streams; it powers HTTP/3, sets up connections in fewer round trips and stops one lost packet blocking unrelated streams.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/tcp-vs-udp",
+      "sourceTitle": "AlgoMaster: TCP vs UDP",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-tcp-udp-question",
+      "cardId": "connection-setup-and-protocols",
+      "subject": "The design question",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "The useful question is not which protocol is faster but what the application should do when data is late, lost, duplicated, reordered or processed twice.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/tcp-vs-udp",
+      "sourceTitle": "AlgoMaster: TCP vs UDP",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

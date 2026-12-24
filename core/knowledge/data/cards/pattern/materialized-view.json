@@ -1,0 +1,132 @@
+{
+  "cardId": "materialized-view",
+  "kind": "pattern",
+  "title": "Materialized views and CQRS read models",
+  "aliases": ["materialized view", "cqrs", "read model", "precomputed view", "projection"],
+  "problem": "Some screens need data joined, aggregated or reshaped from many records, such as a feed, a dashboard or a leaderboard. Computing that on every read is slow and loads the main store. Precomputing a read model when the data changes, and serving reads from it, makes reads cheap at the cost of extra writes and some staleness.",
+  "triggers": {
+    "traits": ["read_heavy", "search"]
+  },
+  "fragmentDsl": "N app       compute.fargate\nN writes    rdbms.postgres\nN projector worker.lambda\nN views     nosql.dynamodb\nE app->writes sync w\nE writes->projector async w\nE projector->views sync w\nE app->views sync r",
+  "engineEffect": "Writes go to the write store and are carried asynchronously to the projector, which writes the view; reads hit the view store directly. The engine therefore charges the view store for every projected write plus all reads, keeps projection off the request path, and checks projector backlog against the async target. A view that fans one write out to many entries, such as follower timelines, multiplies the projector's writes accordingly.",
+  "companions": [
+    "change-data-capture",
+    "secondary-indexes",
+    "search-index",
+    "cache-aside",
+    "feed-fanout-strategies"
+  ],
+  "tradeOffs": [
+    "Reads become fast and cheap, but every write costs extra work to update the views and the views can lag behind the source.",
+    "Precomputing on write suits data that is read far more than written; for entries written to very many views at once, computing at read time can be cheaper."
+  ],
+  "antiPatterns": [
+    "Letting users update the view directly instead of treating it as read-only and derived.",
+    "Not monitoring view freshness, so a missed change event silently serves stale data."
+  ],
+  "facts": [
+    {
+      "factId": "mv-read-model",
+      "cardId": "materialized-view",
+      "subject": "Definition",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A materialized view is a read model that persists data derived from one or more source stores in a form suited to the queries that read it.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#solution",
+      "sourceTitle": "Azure Architecture Center: Materialized View pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "mv-disposable",
+      "cardId": "materialized-view",
+      "subject": "Rebuildability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "A materialized view is disposable, because it can be rebuilt entirely from the source data, and query consumers never update it directly.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#solution",
+      "sourceTitle": "Azure Architecture Center: Materialized View pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "mv-refresh-signal",
+      "cardId": "materialized-view",
+      "subject": "Staleness",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "If the signal that triggers a view refresh is lost or delayed, the view silently serves stale results, so view age should be monitored against the acceptable staleness.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Materialized View pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "mv-refresh-cost",
+      "cardId": "materialized-view",
+      "subject": "Refresh cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Regenerating a view consumes compute in proportion to the source volume and transformation complexity, which can become a significant cost for rapidly changing data.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Materialized View pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cqrs-separate-models",
+      "cardId": "materialized-view",
+      "subject": "CQRS",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "CQRS separates commands that update data from queries that read it, so read and write models can be designed and scaled independently.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#solution",
+      "sourceTitle": "Azure Architecture Center: CQRS pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cqrs-eventual",
+      "cardId": "materialized-view",
+      "subject": "Consistency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "When read and write stores are separate, the read data may not show the latest changes immediately.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: CQRS pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-mv-precompute",
+      "cardId": "materialized-view",
+      "subject": "Precomputed results",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A materialized view stores the precomputed result of an expensive, frequent query instead of recomputing it on every read.",
+      "sourceUrl": "https://blog.algomaster.io/p/system-design-how-to-scale-a-database#%C2%A77-materialized-views",
+      "sourceTitle": "AlgoMaster Newsletter: How to Scale a Database",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "projector": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": ["ddb-no-joins"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 11
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

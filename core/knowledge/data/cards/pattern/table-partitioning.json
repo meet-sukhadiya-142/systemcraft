@@ -1,0 +1,158 @@
+{
+  "cardId": "table-partitioning",
+  "kind": "pattern",
+  "title": "Table partitioning (range, list, hash) and pruning",
+  "aliases": [
+    "partitioning",
+    "range partitioning",
+    "hash partitioning",
+    "partition pruning",
+    "time-based partitions",
+    "partition key",
+    "data retention"
+  ],
+  "problem": "A single table of events, logs or orders grows until queries scan too much, deletes of old rows are slow and maintenance takes too long. Splitting it into partitions helps only when the partition key matches how the data is queried.",
+  "triggers": {
+    "traits": ["write_heavy", "streaming_ingestion"]
+  },
+  "fragmentDsl": "N app compute.fargate\nN db  rdbms.postgres\nE app->db sync rw",
+  "engineEffect": "No engine input of its own. Partitioning stays inside one database server, so it adds no CPU, memory or storage capacity and does not change engine capacity numbers; it affects query cost and data management. Sharding across servers is the separate data-sharding card.",
+  "companions": ["data-sharding", "secondary-indexes", "backup-and-restore"],
+  "tradeOffs": [
+    "Partitioning speeds queries that filter on the partition key and makes retention cheap, but queries on other columns scan every partition and unique constraints must include the key.",
+    "Too coarse leaves one huge partition; too fine adds metadata and planning cost."
+  ],
+  "antiPatterns": [
+    "Partitioning a table of a few million rows that good indexes already serve well.",
+    "Choosing a partition key that the common queries do not filter on."
+  ],
+  "facts": [
+    {
+      "factId": "am-part-strategies",
+      "cardId": "table-partitioning",
+      "subject": "Strategies",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Horizontal partitioning divides rows; the common strategies are range partitioning for dates and numeric ranges, list partitioning for known categories and hash partitioning for even spread.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#2-horizontal-partitioning",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-pruning",
+      "cardId": "table-partitioning",
+      "subject": "Partition pruning",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "When a query filters on the partition key, the database reads only the partitions that can hold matching rows, for example one month out of 60. A query that filters on another column cannot rule any partition out and checks them all.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#6-partition-pruning",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-key",
+      "cardId": "table-partitioning",
+      "subject": "Choosing the key",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "The partition key should match the most common queries: time for \"events from the last 24 hours\", user ID for \"all events for user 42\". The right key depends on the workload, not on the table.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#7-choosing-the-partition-key",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-indexes",
+      "cardId": "table-partitioning",
+      "subject": "Indexes per partition",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Partitioning does not replace indexing. Each partition can have its own smaller index, and in PostgreSQL a primary key or unique constraint on a partitioned table must include the partition key columns.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#8-partitioning-and-indexes",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-retention",
+      "cardId": "table-partitioning",
+      "subject": "Dropping old data",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Removing a whole old partition is usually much faster than deleting millions of rows one by one, because its cost does not depend on the row count and it avoids heavy logging and dead space. A detached partition can also be archived to cheaper storage.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#9-partitioning-makes-old-data-easier-to-manage",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-maintenance",
+      "cardId": "table-partitioning",
+      "subject": "Maintenance",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Index rebuilds, statistics collection and backups can work one partition at a time, and old partitions that no longer change need little attention, which suits append-heavy logs, events and time-series data.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#10-partitioning-and-maintenance",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-uneven",
+      "cardId": "table-partitioning",
+      "subject": "Uneven partitions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "If one partition holds almost all the data, for example one region with over 95% of rows, queries on it scan nearly the whole table and its maintenance is far costlier, so large partitions may need sub-partitioning.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#11-uneven-partitions",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-too-many",
+      "cardId": "table-partitioning",
+      "subject": "Too many partitions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Partitioning by the minute produces over a million partitions in two years, and the metadata, query planning and housekeeping cost outweighs the benefit. Granularity should match how queries filter, such as daily partitions for \"the last 7 days\".",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#12-too-many-partitions",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-vs-shard",
+      "cardId": "table-partitioning",
+      "subject": "Partitioning and sharding",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Partitioning splits data inside one database server and routes within the database; sharding spreads data across servers and adds capacity but also cross-server queries. Large systems often shard first and partition the tables inside each shard.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#13-partitioning-vs-sharding",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-part-when",
+      "cardId": "table-partitioning",
+      "subject": "When to partition",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Partitioning pays off when a table is large enough to cause problems, the common queries filter on a natural key such as time, and old data is dropped or archived regularly. For small tables, better indexes or query tuning are simpler.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-partitioning#14-when-should-you-use-partitioning-",
+      "sourceTitle": "AlgoMaster: Database Partitioning",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

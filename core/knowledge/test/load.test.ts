@@ -151,6 +151,16 @@ describe('the knowledge loader (KNW-FR-01, KNW-FR-02)', () => {
     ).toMatch(/sourceUrl/);
   });
 
+  it('errata 2026-12-24 · accepts a secondary source on a pattern card only', () => {
+    const withSecondary = (cardIndex: number) =>
+      edit((raw) => {
+        (raw.bundle as { secondaryDomains?: string[] }).secondaryDomains = ['algomaster.io'];
+        raw.cards[cardIndex]!.facts[0]!.sourceUrl = 'https://algomaster.io/learn/topic#section';
+      });
+    expect(issuesOf(withSecondary(1))).toEqual([]);
+    expect(issuesOf(withSecondary(0))).toMatch(/may back pattern-card facts only/);
+  });
+
   it('acceptance 3 · rejects bookRefs on a component card', () => {
     expect(
       issuesOf(edit((raw) => void (raw.cards[0]!.bookRefs = [{ volume: 1, chapter: 1 }]))),

@@ -1,0 +1,123 @@
+{
+  "cardId": "availability-math",
+  "kind": "pattern",
+  "title": "Availability targets, nines and redundancy",
+  "aliases": [
+    "availability",
+    "nines",
+    "uptime",
+    "five nines",
+    "series and parallel availability",
+    "redundancy",
+    "active-active",
+    "active-passive"
+  ],
+  "problem": "A requirement such as \"99.99% available\" is easy to state and hard to meet. Components in a request path multiply their failure chances, and redundancy only helps when copies fail independently, can take over the load and are themselves not a single point of failure.",
+  "triggers": {
+    "traits": ["high_availability"]
+  },
+  "fragmentDsl": "N lb  loadBalancer.alb\nN app compute.fargate\nN db  rdbms.postgres\nE lb->app sync rw\nE app->db sync rw",
+  "engineEffect": "No engine input of its own. The engine models capacity, latency and cost, not an availability percentage. This card gives the reasoning behind the high-availability checks (replicas, zones, spare capacity) and the arithmetic for explaining a target to the user.",
+  "companions": ["multi-az", "static-stability", "health-checks-failover"],
+  "tradeOffs": [
+    "Each extra nine cuts the allowed downtime tenfold but needs more redundancy, spare capacity, monitoring and tested failover, so the target should follow what the business needs.",
+    "Active-passive is simpler and cheaper but a failover takes time; active-active has no failover gap but needs headroom on every instance."
+  ],
+  "antiPatterns": [
+    "Quoting one availability number for the whole product when only a critical path such as checkout matters.",
+    "Adding replicas that share a zone, a deployment or a configuration and treating them as independent."
+  ],
+  "facts": [
+    {
+      "factId": "am-avail-ratio",
+      "cardId": "availability-math",
+      "subject": "Definition",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Availability is uptime divided by uptime plus downtime. A single figure for a whole product can hide a broken critical path, such as checkout being down while browsing works, so a target should name the operation and the period it covers.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#3-measuring-availability",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-avail-nines",
+      "cardId": "availability-math",
+      "subject": "Nines of availability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Three nines (99.9%) allow about 8 hours 46 minutes of downtime a year, four nines about 53 minutes and five nines a little over 5 minutes.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#4-the-nines-of-availability",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-avail-nine-cost",
+      "cardId": "availability-math",
+      "subject": "Cost of another nine",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Every added nine cuts the allowed downtime by a factor of ten, which leaves less time to detect and recover and usually requires more redundancy, spare capacity, monitoring, automated failover and testing.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#4-the-nines-of-availability",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-avail-series",
+      "cardId": "availability-math",
+      "subject": "Components in series",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "When every request must pass through several components, their availabilities multiply, so three components at 99.9% each give about 99.7% for the whole path.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#5-components-in-series",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-avail-parallel",
+      "cardId": "availability-math",
+      "subject": "Components in parallel",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Two interchangeable servers at 99.9% each give about 99.9999% together only if their failures are independent, traffic can be sent to the healthy one and it has capacity for the extra load. The figure covers that layer only, not the database or the rest of the system.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#6-components-in-parallel",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-avail-active-passive",
+      "cardId": "availability-math",
+      "subject": "Active-passive",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "In an active-passive pair a monitor detects the failure, the standby is promoted and connections are redirected, which causes a short interruption rather than none.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#8-active-passive-redundancy",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-avail-locations",
+      "cardId": "availability-math",
+      "subject": "Failure domains",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Spreading components across availability zones protects against the loss of a facility, regions add more isolation, and multiple providers add more again, each step costing more in complexity and money.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/availability#11-spreading-across-locations",
+      "sourceTitle": "AlgoMaster: Availability",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

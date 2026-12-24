@@ -1,0 +1,140 @@
+{
+  "cardId": "direct-upload-presigned-url",
+  "kind": "pattern",
+  "title": "Direct-to-storage uploads with presigned URLs",
+  "aliases": [
+    "presigned url",
+    "direct upload",
+    "media upload",
+    "file upload",
+    "upload pipeline",
+    "video upload",
+    "s3 upload",
+    "checksum verification"
+  ],
+  "problem": "Photo, video and file uploads are large and slow. Streaming them through the application servers ties up their connections and bandwidth for the whole transfer. Letting the client upload straight to object storage with a short-lived signed URL, then processing the file from an event, keeps the servers out of the data path.",
+  "triggers": {
+    "traits": ["media_uploads", "large_payloads"]
+  },
+  "fragmentDsl": "N client  client.mobile\nN api     serverless.lambda\nN blobs   objectStorage.s3\nN uploadq queue.sqs dlq=on\nN worker  worker.fargate\nE client->api sync rw\nE client->blobs sync w\nE blobs->uploadq async w\nE uploadq->worker async w\nE worker->blobs sync r",
+  "engineEffect": "The API only issues the URL, so its request is small and fast; the upload itself is a direct client->blobs write that the engine checks against the bucket's per-prefix request limits and prices as S3 requests and storage. Each new object sends an event into the queue, and the worker's processing is checked against the async target through the queue's backlog and drain time.",
+  "companions": ["claim-check", "batch-ingestion", "async-request-reply"],
+  "tradeOffs": [
+    "Uploads bypass the application, saving its capacity, but validation, malware scanning and size checks must then happen after the object lands.",
+    "A presigned URL can be reused until it expires, so expiry should be short and the object key chosen by the server."
+  ],
+  "antiPatterns": [
+    "Proxying large uploads through application instances or an API Gateway request body.",
+    "Writing processed output back to the same bucket prefix that triggers processing, causing an endless loop.",
+    "Long-lived presigned URLs handed to untrusted clients."
+  ],
+  "facts": [
+    {
+      "factId": "presign-no-credentials",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Upload access",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A presigned URL lets someone upload an object to an S3 bucket without AWS credentials of their own, limited to the permissions of the principal that created the URL.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html",
+      "sourceTitle": "Amazon S3 User Guide: Uploading objects with presigned URLs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "presign-reuse-expiry",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Expiry",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A presigned URL can be used repeatedly until its expiration time, and it stops working earlier if the credentials that signed it expire or are revoked.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html#PresignedUrl-Expiration",
+      "sourceTitle": "Amazon S3 User Guide: Download and upload objects with presigned URLs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "presign-max-7-days",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Expiry limit",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Presigned URLs created with the CLI or SDKs can be valid for up to 7 days, and those created in the S3 console for 1 minute to 12 hours.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html#PresignedUrl-Expiration",
+      "sourceTitle": "Amazon S3 User Guide: Download and upload objects with presigned URLs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "presign-overwrite",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Key collisions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "An upload through a presigned URL replaces any existing object with the same key.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html",
+      "sourceTitle": "Amazon S3 User Guide: Uploading objects with presigned URLs",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "s3-events-at-least-once",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Upload events",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "S3 event notifications are delivered at least once, usually within seconds but sometimes a minute or more after the event.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+      "sourceTitle": "Amazon S3 User Guide: Amazon S3 Event Notifications",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "s3-events-loop",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Trigger loops",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "A notification handler that writes back to the bucket that triggered it can cause an execution loop, which two buckets or a prefix-scoped trigger avoid.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+      "sourceTitle": "Amazon S3 User Guide: Amazon S3 Event Notifications",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "s3-checksum-validation",
+      "cardId": "direct-upload-presigned-url",
+      "subject": "Integrity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "When an upload carries a checksum, S3 computes its own checksum on the server side and validates it against the supplied value before storing the object.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html",
+      "sourceTitle": "Amazon S3 User Guide: Checking object integrity",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "worker": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": ["s3-event-notifications", "s3-prefix-scaling-503"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 14
+    },
+    {
+      "volume": 1,
+      "chapter": 15
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

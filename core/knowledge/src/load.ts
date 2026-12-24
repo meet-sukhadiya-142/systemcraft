@@ -18,7 +18,7 @@ import { knowledgeDigest } from './digest.js';
 import { DIMENSION_SET_IDS, FACT_DIMENSIONS } from './dimensions.js';
 
 // load.ts (module 10 §2.4, A§10.4.3 rule 4): the knowledge bundle is rejected unless every ID is unique, every fact
-// is sourced from an allow-listed official domain, every link resolves and every rule has a fact. Cards not yet
+// is sourced from an allow-listed domain (secondary domains on pattern cards only, errata 2026-12-24), every link resolves and every rule has a fact. Cards not yet
 // reviewed by a second person are excluded and reported as gaps; they never ship (KNW-NFR-05).
 
 /** The marker an AI-drafted card carries until a person checks every fact as its author (D-27, rule 7). */
@@ -61,6 +61,8 @@ export type KnowledgeLoad =
 const bundleConfigSchema = z.strictObject({
   version: z.string().regex(/^kn-\d{4}-\d{2}-\d{2}[a-z]?$/),
   sourceDomains: z.array(z.string().regex(/^[a-z0-9.-]+$/)).min(1),
+  /** Secondary sources (errata 2026-12-24): allowed for pattern-card facts only, never component facts. */
+  secondaryDomains: z.array(z.string().regex(/^[a-z0-9.-]+$/)).optional(),
 });
 
 const describe = (part: string, error: z.ZodError) =>
@@ -113,7 +115,11 @@ function hostOf(url: string): string | null {
 
 function checkCard(
   card: KnowledgeCard,
-  ctx: { domains: ReadonlySet<string>; cardIds: ReadonlySet<string> },
+  ctx: {
+    domains: ReadonlySet<string>;
+    secondaryDomains: ReadonlySet<string>;
+    cardIds: ReadonlySet<string>;
+  },
   issues: string[],
   warnings: string[],
 ): void {
@@ -137,8 +143,11 @@ function checkCard(
     const at = `${where} fact ${fact.factId}`;
     if (fact.cardId !== card.cardId) issues.push(`${at}: cardId is ${fact.cardId}`);
     const host = hostOf(fact.sourceUrl);
-    if (!host || !ctx.domains.has(host))
+    if (host && card.kind === 'component' && ctx.secondaryDomains.has(host)) {
+      issues.push(`${at}: secondary source ${host} may back pattern-card facts only`);
+    } else if (!host || !(ctx.domains.has(host) || ctx.secondaryDomains.has(host))) {
       issues.push(`${at}: source ${fact.sourceUrl} is not on an allow-listed domain`);
+    }
     if (!fact.sourceUrl.includes('#')) {
       warnings.push(`${at}: source has no section anchor; the reviewer confirms the page has none`);
     }
@@ -289,9 +298,10 @@ export function loadKnowledge(raw: RawKnowledge): KnowledgeLoad {
   );
   const ruleIds = new Set(rules.map((r) => r.ruleId));
   const domains = new Set(config.sourceDomains);
+  const secondaryDomains = new Set(config.secondaryDomains ?? []);
 
   for (const card of cards) {
-    checkCard(card, { domains, cardIds }, issues, warnings);
+    checkCard(card, { domains, secondaryDomains, cardIds }, issues, warnings);
     if (card.kind === 'component') checkComponent(card, issues);
     else {
       checkPattern(card, { patternIds, componentFactIds }, issues);

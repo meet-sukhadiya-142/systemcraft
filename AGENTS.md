@@ -83,7 +83,7 @@ TypeScript (strict) everywhere, with no Python services, in pnpm workspaces with
 - Only `ai/llm` (`LLMClient`) talks to a model endpoint, through one variable set: `LLM_PRESET` (`crest` default, or `openai`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_CA_BUNDLE`, optional `LLM_MODEL_ROUTES` and `LLM_TOKEN_PARAM` ([REPO §5](docs/implementation/REPO-AND-STANDARDS.md#5-environment-variables-and-configuration)). CI and the preview use `LLM_TRANSPORT=fixture` with no key. Locally, use `fixture`, or `direct` with your own OpenAI-compatible key, never the team's Crest key. The Crest key lives only on the Crest VM.
 - The team shares one $10 Crest budget. Reserve before every paid attempt and reject prompts above 100,000 input tokens. Never send manual or ad hoc prompts to the gateway.
 - Prompts are versioned files (`ai/pipelines/prompts/<task>@vN.md`). A prompt, schema, model or knowledge change reruns the fixture contracts and needs fresh live cases before promotion.
-- Knowledge cards are written in the team's own words from official documentation, and a second person reviews each one. Never copy, commit or paste text from the system design books into any AI tool (D-25).
+- Knowledge cards are written in the team's own words from official documentation (pattern cards may also cite AlgoMaster for behaviour and trade-offs, never capacities, quotas, prices or engine inputs; errata 2026-12-24), and a second person reviews each one. Never copy, commit or paste text from the system design books into any AI tool (D-25).
 
 **Workspaces and live editing**
 

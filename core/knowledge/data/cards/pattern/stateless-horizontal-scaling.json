@@ -1,0 +1,135 @@
+{
+  "cardId": "stateless-horizontal-scaling",
+  "kind": "pattern",
+  "title": "Stateless service tier with horizontal scaling",
+  "aliases": [
+    "stateless services",
+    "scale out",
+    "horizontal scaling",
+    "externalised sessions",
+    "session store",
+    "sticky sessions"
+  ],
+  "problem": "A service that keeps sessions or carts in its own memory ties each user to one instance. The tier can then only grow by moving to a bigger machine, which has a ceiling and a restart, and losing an instance loses its users sessions. Moving that state to a shared store lets any instance serve any request, so the tier can add and remove instances with demand and survive the loss of one.",
+  "triggers": {
+    "traits": ["bursty_traffic", "high_availability"]
+  },
+  "fragmentDsl": "N lb       loadBalancer.alb\nN app      compute.fargate\nN sessions cache.redis\nN db       rdbms.postgres\nE lb->app sync rw\nE app->sessions sync rw\nE app->db sync rw",
+  "engineEffect": "The load balancer splits requests evenly across the replicas of the app node, so tier capacity is replicas × per-instance capacity. With an autoscaling policy the engine sizes the instance count per regime as the ceiling of demand over per-instance capacity times the target utilisation, clamped between min and max, uses the maximum for the capacity ceiling and prices the autoscaled range. The session store is an extra cache hop on each request with its own capacity and cost.",
+  "companions": [
+    "multi-az",
+    "health-checks-failover",
+    "static-stability",
+    "scheduled-prewarm",
+    "bottleneck-first-scaling"
+  ],
+  "tradeOffs": [
+    "Externalising state adds a network hop and a store that itself must be highly available, otherwise it becomes the new single point of failure.",
+    "Reactive scaling lags a sudden spike, so short bursts may still need headroom, a pre-warm or a queue in front.",
+    "Sticky sessions avoid moving state but pin users to one instance, which unbalances load and drops sessions when that instance goes away."
+  ],
+  "antiPatterns": [
+    "Keeping user sessions in instance memory behind a load balancer with stickiness, then scaling vertically because instances cannot be swapped.",
+    "Scaling the stateless tier out without checking that the database behind it can take the extra connections and queries.",
+    "Running a single instance and calling it horizontally scalable."
+  ],
+  "facts": [
+    {
+      "factId": "stateless-any-node",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Statelessness",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "A stateless component keeps no client-specific data on local disk or in memory between requests, so any node can serve any request and nodes can be replaced or added without affecting availability.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp06.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP06 Make systems stateless where possible",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "stateless-local-session-risk",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Local sessions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "When session data lives on the node that served the first request, replacing or scaling that node drops the session and forces the user to sign in again or lose progress.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp06.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP06 Make systems stateless where possible",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "stateless-sticky-blocks-scale",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Sticky sessions",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Sticky sessions tie users to a single node, which blocks horizontal scaling and pushes teams towards scaling vertically.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp06.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL05-BP06 Make systems stateless where possible",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "alb-sticky-binding",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Session affinity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "By default an Application Load Balancer routes each request independently, and enabling sticky sessions makes it send all of a user session requests to the same target using a cookie.",
+      "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#sticky-sessions",
+      "sourceTitle": "Elastic Load Balancing User Guide: Sticky sessions for Application Load Balancer target groups",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ecs-target-tracking",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Target tracking",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "elasticity",
+      "statement": "An ECS target tracking policy adds or removes service tasks to keep a chosen metric at or near a target value, scaling out quickly and scaling in more gradually.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-targettracking.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Use a target metric to scale Amazon ECS services",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "ecs-target-tracking-no-data",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Missing metrics",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "A target tracking policy does not scale when its metric has insufficient data, and it does not treat missing data as low utilisation.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-targettracking.html",
+      "sourceTitle": "Amazon ECS Developer Guide: Use a target metric to scale Amazon ECS services",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-central-session-store",
+      "cardId": "stateless-horizontal-scaling",
+      "subject": "Session store",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Moving sessions to a shared store such as Redis lets any server handle any request, at the cost of a network hop and a dependency on that store.",
+      "sourceUrl": "https://blog.algomaster.io/p/stateful-vs-stateless-architecture#%C2%A72-centralized-session-store",
+      "sourceTitle": "AlgoMaster Newsletter: Stateful vs Stateless Architecture",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["lb-auto-scaling", "compute-scale-in-drain", "fargate-rolling-min-healthy"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 1
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

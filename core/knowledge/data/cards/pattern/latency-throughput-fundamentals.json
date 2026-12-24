@@ -1,0 +1,154 @@
+{
+  "cardId": "latency-throughput-fundamentals",
+  "kind": "pattern",
+  "title": "Latency, throughput, bandwidth and queueing",
+  "aliases": [
+    "latency",
+    "throughput",
+    "bandwidth",
+    "tail latency",
+    "p99",
+    "littles law",
+    "utilisation and latency",
+    "percentiles"
+  ],
+  "problem": "Teams mix up latency, throughput and bandwidth, quote averages and run servers at the edge of capacity. Slow dependencies then pile up requests, tail latency hits users far more often than the average suggests, and adding bandwidth fixes nothing.",
+  "triggers": {
+    "traits": ["low_latency"],
+    "metrics": ["p99 latency", "utilisation"]
+  },
+  "fragmentDsl": "N client client.web\nN app    compute.fargate\nN db     rdbms.postgres\nE client->app sync rw\nE app->db sync rw",
+  "engineEffect": "No engine input of its own. It explains the quantities the engine reports: utilisation and path latency. A result with high utilisation is a latency risk even when throughput is met, and the engine's averages cannot show P99 or fan-out effects.",
+  "companions": [
+    "queue-load-levelling",
+    "cache-aside",
+    "circuit-breaker",
+    "connection-setup-and-protocols",
+    "bulkhead-isolation"
+  ],
+  "tradeOffs": [
+    "Running near full utilisation maximises throughput but makes latency high and unpredictable; spare capacity buys steady latency.",
+    "Batching raises throughput by cutting per-item overhead but makes each item wait for its batch."
+  ],
+  "antiPatterns": [
+    "Judging a service by its average latency, which hides the slowest users.",
+    "Buying more bandwidth when requests are small and the delay is round trips or a slow dependency."
+  ],
+  "facts": [
+    {
+      "factId": "am-lt-percentiles",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Percentiles",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "An average hides slow requests: 98 requests at 50 ms and 2 at 2 seconds average 89 ms. Percentiles such as P50, P95 and P99 show what the slowest users experience, and the slow end is called tail latency.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#3-measuring-latency-with-percentiles",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-tail-fanout",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Fan-out and the tail",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A page that waits for 20 parallel backend calls, each with a 1% chance of being slow, hits a slow call on nearly one page load in five, so the more services a request fans out to, the more the tail matters.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#3-measuring-latency-with-percentiles",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-bw-vs-tp",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Bandwidth and throughput",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Bandwidth is the most a link can carry; throughput is what is actually delivered. Throughput is at or below bandwidth and is set by the biggest bottleneck, which is often not the network.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#5-throughput",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-small-large",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Small and large transfers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "For small requests nearly all the time is round-trip waiting, so more bandwidth barely helps; for large transfers such as backups, bandwidth is the limit and latency is negligible.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#6-how-latency-and-bandwidth-interact",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-littles-law",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Little's Law",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "By Little's Law, requests in progress equal throughput multiplied by latency. A service at 1,000 requests per second needs about 200 in flight at 200 ms each, but about 1,000 if the database slows to 1 second.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#7-latency-and-throughput-inside-a-service",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-utilisation-knee",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Utilisation and latency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "headroom",
+      "statement": "Latency stays flat at low utilisation and then climbs steeply near capacity, so running at 95% may maximise throughput but gives high, unpredictable latency. Production systems keep spare capacity and scale before reaching the limit.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#8-the-trade-offs-between-latency-and-throughput",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-batching",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Batching",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Batching, such as Kafka producer linger and batch size or a database group commit, raises throughput by sharing overhead across messages but makes each message wait for its batch, which adds latency.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#8-the-trade-offs-between-latency-and-throughput",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-reduce",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Reducing latency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Latency falls by moving data closer to users, caching, cutting round trips (reusing connections, running independent calls in parallel), moving slow work off the critical path to a queue, and putting timeouts on every dependency call.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#9-improving-latency",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lt-which",
+      "cardId": "latency-throughput-fundamentals",
+      "subject": "Which metric matters",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "The metric that matters depends on the system: latency for trading and games, throughput for nightly pipelines, bandwidth and throughput for streaming. Many user-facing apps state both, such as P99 under 200 ms at 10,000 requests per second.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/latency-vs-throughput#11-which-one-matters-for-your-system-",
+      "sourceTitle": "AlgoMaster: Latency vs Throughput vs Bandwidth",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

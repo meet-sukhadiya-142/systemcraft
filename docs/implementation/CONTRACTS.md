@@ -629,8 +629,9 @@ type SearchSummary = {
 ```ts
 type TraitId = string; type CapabilityId = string;   // capability IDs may contain dots: 'payments.checkout' (module 10)
 type DomainId = 'flash_sale' | 'marketplace' | 'data_pipeline' | 'saas' | 'generic';
-// [GD] `sourceUrl` is always an official page on an allow-listed domain (docs.aws.amazon.com, aws.amazon.com,
-// learn.microsoft.com; A§10.4.3 rule 4). A book is never a fact's source.
+// [GD] `sourceUrl` is always a page on an allow-listed domain: official (docs.aws.amazon.com, aws.amazon.com,
+// learn.microsoft.com) for any card, or secondary (algomaster.io, blog.algomaster.io) for pattern-card facts only
+// (A§10.4.3 rule 4; errata 2026-12-24). A book is never a fact's source.
 // [GD] Applicability (errata 2026-12-19). `variants: 'all'` = every variant of the card's family (component facts) or any
 // design (pattern facts); otherwise a non-empty list. There is no empty list. `conditions` must all hold (e.g.
 // 'deployment=multiAzInstance'); [] = unconditional.

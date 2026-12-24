@@ -1,0 +1,137 @@
+{
+  "cardId": "api-gateway-edge-concerns",
+  "kind": "pattern",
+  "title": "API gateway: cross-cutting concerns at the single entry point",
+  "aliases": [
+    "single entry point",
+    "request validation",
+    "auth at the edge",
+    "request transformation",
+    "gateway responsibilities"
+  ],
+  "problem": "With many backend services, clients would need to know each one and every service would repeat authentication, rate limiting and logging. A gateway centralises these concerns in one entry point.",
+  "triggers": {
+    "traits": ["multi_tenant"]
+  },
+  "fragmentDsl": "N client client.mobile\nN gw     apiGateway.http\nN app    compute.fargate\nE client->gw sync rw\nE gw->app sync rw",
+  "engineEffect": "No engine input of its own. A gateway is a catalog node: its quotas, per-request cost and latency come from the catalog. This card lists what a gateway does and the order in which it handles a request.",
+  "companions": [
+    "admission-control",
+    "per-tenant-rate-limits",
+    "circuit-breaker",
+    "service-discovery",
+    "distributed-tracing"
+  ],
+  "tradeOffs": [
+    "Centralising authentication, throttling and logging removes duplication and gives consistent control but makes the gateway a critical, shared path whose limits apply to everything behind it."
+  ],
+  "antiPatterns": [
+    "Putting business logic in the gateway.",
+    "Treating gateway throttling as the only protection for services that can also be reached another way."
+  ],
+  "facts": [
+    {
+      "factId": "am-gw-entry",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Single entry",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "Clients send every request to one place, and the gateway handles routing, authentication, security and other operational tasks so clients need not know where each backend service lives.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-authn",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Authentication and authorisation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "The gateway verifies identity with tokens such as OAuth or JWT, API keys or certificates and checks permissions, so individual services do not repeat this work, and it answers 401 or 403 when the check fails.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-ratelimit",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Rate limiting",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Gateways limit how many requests a client may make in a time window, for example 100 per minute per user, protecting backends from abuse and traffic spikes and answering 429 Too Many Requests when the limit is exceeded.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-validate",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Validation first",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "The gateway first checks that required headers and parameters are present and the body matches the expected format, and rejects bad requests immediately before they reach a backend.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-routing",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Routing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Using service discovery and a balancing algorithm such as round-robin, least connections or weighted distribution, the gateway sends each request to a healthy instance of the right service.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-cache-transform",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Caching and transformation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "A gateway can cache responses to frequently requested endpoints and reshape requests and responses, for example turning a legacy XML reply into JSON, to match what clients and services expect.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-circuit-break",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Circuit breaking",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "By watching backend health and error rates, a gateway can stop sending requests to a service that keeps failing, such as one returning HTTP 500s or timing out.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-gw-observe",
+      "cardId": "api-gateway-edge-concerns",
+      "subject": "Logging and metrics",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Gateways record details of every request, such as source, destination and response time, and metrics such as request rate, error rate and latency, feeding tools like Prometheus, Grafana or CloudWatch.",
+      "sourceUrl": "https://blog.algomaster.io/p/what-is-an-api-gateway",
+      "sourceTitle": "AlgoMaster Newsletter: What is an API Gateway?",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,153 @@
+{
+  "cardId": "chat-delivery-and-presence",
+  "kind": "pattern",
+  "title": "Chat messaging: reliable delivery, ordering and presence",
+  "aliases": [
+    "chat",
+    "messaging",
+    "message delivery",
+    "presence",
+    "online status",
+    "read receipts",
+    "message ordering",
+    "last seen"
+  ],
+  "problem": "Messaging over unreliable mobile networks must never lose a message the user saw as sent, must show messages in a stable order and must report who is online without broadcasting every change to every contact.",
+  "triggers": {
+    "traits": ["ordering_required", "no_data_loss"]
+  },
+  "fragmentDsl": "N client client.mobile\nN chat   compute.fargate\nN store  nosql.dynamodb\nN pres   cache.redis\nE client->chat sync rw\nE chat->store sync w\nE chat->pres sync rw",
+  "engineEffect": "No engine input of its own. The engine checks request rates, not connections per server, so connection limits of a self-managed chat fleet are a judgement item; an API Gateway WebSocket node prices connection minutes from its connections setting. Presence heartbeats add a small steady write load to the cache.",
+  "companions": [
+    "websocket-push",
+    "idempotency-keys",
+    "idempotency-server-handling",
+    "health-checks-failover"
+  ],
+  "tradeOffs": [
+    "Aggressive client retries plus server-side deduplication give at-least-once delivery that looks exactly-once, at the cost of storing message IDs.",
+    "Short presence timeouts detect departures sooner but cost more heartbeat traffic."
+  ],
+  "antiPatterns": [
+    "Ordering messages by the client's clock.",
+    "Acknowledging a message before it is stored durably.",
+    "Broadcasting every presence change to all of a user's contacts."
+  ],
+  "facts": [
+    {
+      "factId": "am-chat-dedup",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Retry and deduplicate",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "The client creates a unique message ID before sending and retries with the same ID after a timeout. The server checks whether it has seen the ID, stores new messages and returns success for duplicates without storing again, so retries are safe.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#62-message-delivery-guarantees",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-ack-after-persist",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Acknowledge after storing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "A server should acknowledge a message only after it is saved to durable storage, because a crash between receiving and saving would lose a message the sender believes is safe.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#62-message-delivery-guarantees",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-states",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Delivery states",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The checkmarks map to server events: sent means the message is stored on the server, delivered means it reached the recipient's device, and read means the recipient opened the conversation.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#62-message-delivery-guarantees",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-server-order",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Server-assigned order",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Order is set on the server, not by client timestamps, which can be wrong or manipulated. The service assigns a time-based message ID used as the clustering key so the database stores messages in conversation order, and the client sorts by it to place late or retried messages correctly.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#62-message-delivery-guarantees",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-sequence",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Gap detection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "A timestamp shows order but not whether a message is missing. Detecting gaps needs a per-conversation sequence number, which requires routing all of a conversation's messages through a single writer.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#62-message-delivery-guarantees",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-presence-ttl",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Presence with TTL",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Presence can be a Redis key with a short TTL that the client keeps refreshing with heartbeats sent more often than the TTL; when the heartbeats stop, the key expires and the user shows as offline.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#63-presence-system-onlineoffline-status",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-presence-lazy",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Presence on demand",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Broadcasting every status change to all contacts does not scale. Presence is instead queried when a user opens a chat, optionally subscribed to while it stays open, and \"last seen\" is shown everywhere else.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#63-presence-system-onlineoffline-status",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-stateful",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Stateful chat servers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Each chat server holds specific users' WebSocket connections, so messages must reach the server a user is connected to, and a server's connection count is bounded by file descriptors, memory and CPU, so a large user base needs a fleet with headroom.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#64-scaling-chat-servers",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-chat-routing",
+      "cardId": "chat-delivery-and-presence",
+      "subject": "Routing to the connection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Because a user's connection is pinned to one server, routing can use consistent hashing by user ID, connection tracking in the load balancer, or the server telling the client which server to use.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-whatsapp#64-scaling-chat-servers",
+      "sourceTitle": "AlgoMaster: Design WhatsApp",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,118 @@
+{
+  "cardId": "async-request-reply",
+  "kind": "pattern",
+  "title": "Asynchronous request-reply (202 and status polling)",
+  "aliases": [
+    "http 202 accepted",
+    "long-running request",
+    "status polling",
+    "job status endpoint",
+    "async api",
+    "polling for results",
+    "accepted then poll"
+  ],
+  "problem": "Some requests start work that takes seconds or minutes, such as a video transcode, a report or a call to a slow partner. Holding the HTTP connection open until the work finishes ties up the caller and the server and runs into gateway and client timeouts, yet the caller still needs a clear answer and a way to find out the result.",
+  "triggers": {
+    "traits": ["media_uploads", "third_party_dependency"]
+  },
+  "fragmentDsl": "N client client.web\nN gw     apiGateway.http\nN api    serverless.lambda\nN jobq   queue.sqs dlq=on\nN worker worker.fargate\nN status nosql.dynamodb\nE client->gw sync rw\nE gw->api sync rw\nE api->jobq async w\nE api->status sync rw\nE jobq->worker async w\nE worker->status sync w",
+  "engineEffect": "The synchronous path ends at the acknowledgement: the user-facing latency is client->gw->api plus the status write, not the job. The long-running work moves to the queue and worker, where the engine checks backlog and drain time against the async target instead of the latency target. Status polls are ordinary reads on the status store, so polling frequency adds read load and cost there.",
+  "companions": ["queue-load-levelling", "websocket-push", "webhook-delivery"],
+  "tradeOffs": [
+    "The caller gets an immediate acknowledgement but learns the result later, so the client needs polling logic, and a poll interval that is too short wastes requests while one that is too long delays the result.",
+    "Status records and stored results take storage and must be cleaned up after a retention period.",
+    "Where a persistent connection or a callback is available, pushing the result is usually cheaper and faster than polling."
+  ],
+  "antiPatterns": [
+    "Returning 202 before the request is validated, so the caller only discovers a bad request when it polls.",
+    "Using this pattern for a step the user must see confirmed before continuing, such as a synchronous payment confirmation.",
+    "Redirecting a finished operation with a status code that lets clients replay the original POST, causing duplicate work."
+  ],
+  "facts": [
+    {
+      "factId": "arr-202-accepted",
+      "cardId": "async-request-reply",
+      "subject": "Acknowledgement",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "userLatency",
+      "statement": "The API replies to the request as quickly as possible with HTTP 202 (Accepted) and hands the long-running work to another component, such as a message queue.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#solution",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "arr-validate-first",
+      "cardId": "async-request-reply",
+      "subject": "Validation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "The API should validate the request before starting the long-running work and reply at once with an error such as HTTP 400 if it is invalid.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#solution",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "arr-location-retry-after",
+      "cardId": "async-request-reply",
+      "subject": "Polling contract",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "The 202 response carries a Location header pointing at a status endpoint the client polls, and can carry a Retry-After header estimating when to poll again so clients do not poll too often.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "arr-303-see-other",
+      "cardId": "async-request-reply",
+      "subject": "Completion redirect",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "When a status endpoint redirects to the finished result it should use HTTP 303, which makes the client issue a GET; a 302 does not guarantee this and some clients replay the original POST.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "arr-status-retention",
+      "cardId": "async-request-reply",
+      "subject": "Retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Status resources and stored results use storage and compute, so they need a retention policy that cleans them up after a reasonable period.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "arr-prefer-push",
+      "cardId": "async-request-reply",
+      "subject": "Applicability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "The pattern is less suitable when results must stream to the client in real time or when persistent connections such as WebSockets, or callbacks, are available to notify the caller.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply#when-to-use-this-pattern",
+      "sourceTitle": "Azure Architecture Center: Asynchronous Request-Reply pattern",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "worker": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": ["sqs-async-ack", "sqs-status-endpoint", "sqs-one-way"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

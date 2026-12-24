@@ -1,0 +1,118 @@
+{
+  "cardId": "cache-eviction-and-stampede",
+  "kind": "pattern",
+  "title": "Cache eviction, expiry and stampede protection",
+  "aliases": [
+    "cache eviction",
+    "lru eviction",
+    "lfu eviction",
+    "ttl expiry",
+    "thundering herd",
+    "cache stampede",
+    "dog piling",
+    "cache warming"
+  ],
+  "problem": "A cache has limited memory, so something must decide which keys leave when it fills, and how long entries live. Expiry keeps data fresh, but when a popular key expires, or a new empty node joins, many requests miss at once and all query the database together, which can overload it at the worst moment.",
+  "triggers": {
+    "traits": ["read_heavy", "hot_keys"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN cache cache.redis writePolicy=invalidate\nN db    rdbms.postgres\nE app->cache sync r\nE cache->db sync r(miss)\nE app->db sync w",
+  "engineEffect": "The engine sends the miss share of reads through cache->db, so the database load depends directly on the cache hit ratio. The cold-cache failure test caps the selected cache's read hit ratio at 20% to show what the database faces after an expiry wave or an empty node, and SCL-01 flags read-heavy paths with no cache. Eviction policy and TTLs are not engine inputs; their effect enters through the hit ratio the user sets.",
+  "companions": ["cache-aside", "scheduled-prewarm", "read-consistency-choice"],
+  "tradeOffs": [
+    "Short TTLs keep data fresh but raise the miss rate; long TTLs save database load but serve older data.",
+    "Evicting any key keeps writes succeeding when memory is full, while evicting only keys with a TTL protects keys without one but can make writes fail once memory is exhausted."
+  ],
+  "antiPatterns": [
+    "Letting every popular key expire at the same moment so a crowd of misses hits the database together.",
+    "Adding an empty cache node to a busy fleet without warming it first.",
+    "Running with no eviction policy so writes fail with out-of-memory errors when the cache fills."
+  ],
+  "facts": [
+    {
+      "factId": "evict-policy-scope",
+      "cardId": "cache-eviction-and-stampede",
+      "subject": "Eviction policy",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "When an ElastiCache node reaches its memory limit, maxmemory-policy decides what is evicted: the default volatile-lru removes keys that have a TTL, while LRU and LFU policies remove keys by recent or frequent use.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/PerformanceEfficiencyPillar.html#PerformanceEfficiencyPillarPE5",
+      "sourceTitle": "Amazon ElastiCache Well-Architected Lens: Performance Efficiency Pillar",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "evict-hit-ratio",
+      "cardId": "cache-eviction-and-stampede",
+      "subject": "Effectiveness",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Cache effectiveness is measured by the hit ratio, hits divided by hits plus misses, and keys are missing because they were evicted, deleted, expired or never stored.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/PerformanceEfficiencyPillar.html#PerformanceEfficiencyPillarPE3",
+      "sourceTitle": "Amazon ElastiCache Well-Architected Lens: Performance Efficiency Pillar",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "stampede-ttl-and-new-nodes",
+      "cardId": "cache-eviction-and-stampede",
+      "subject": "Triggers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "Putting TTLs on all keys can make a thundering herd worse for popular keys, and the same effect appears when a new, empty cache node is added.",
+      "sourceUrl": "https://aws.amazon.com/caching/best-practices/",
+      "sourceTitle": "AWS: Caching best practices",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "stampede-prewarm",
+      "cardId": "cache-eviction-and-stampede",
+      "subject": "Mitigation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "The remedy AWS describes is to prewarm the cache by replaying typical application requests before a new node receives traffic.",
+      "sourceUrl": "https://aws.amazon.com/caching/best-practices/",
+      "sourceTitle": "AWS: Caching best practices",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cache-ttl-tradeoff",
+      "cardId": "cache-eviction-and-stampede",
+      "subject": "TTL",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A TTL bounds how long an entry is served before the next read refetches it, so it trades freshness against database load.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/what-is-caching#7-ttl-balancing-freshness-and-performance",
+      "sourceTitle": "AlgoMaster: Caching 101",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-dcache-invalidation",
+      "cardId": "cache-eviction-and-stampede",
+      "subject": "Distributed caches",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Keeping many cache nodes consistent and deciding when to invalidate entries becomes harder as writes increase and nodes are added.",
+      "sourceUrl": "https://blog.algomaster.io/p/distributed-caching#%C2%A76-challenges-in-distributed-caching",
+      "sourceTitle": "AlgoMaster Newsletter: Distributed Caching",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [
+    "cache-default-eviction",
+    "cache-evictions-scale-signal",
+    "cache-ttl-safety-net",
+    "cache-thundering-herd",
+    "cache-serverless-storage-max"
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

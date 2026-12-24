@@ -1,0 +1,90 @@
+{
+  "cardId": "push-vs-pull-delivery",
+  "kind": "pattern",
+  "title": "Push or pull delivery of updates",
+  "aliases": ["push vs pull", "polling", "long polling", "server-sent events", "pull architecture"],
+  "problem": "Clients need new data either when the server sends it or when they ask for it. Push gives immediacy at the cost of many open connections; pull is simple and client-paced but can be stale and chatty.",
+  "triggers": {
+    "traits": ["low_latency"]
+  },
+  "fragmentDsl": "N client client.web\nN app    compute.fargate\nE client->app sync r",
+  "engineEffect": "No engine input of its own. A polling client adds request load in proportion to client count and poll rate, which belongs in the workload; push adds long-lived connections, covered by the websocket-push card.",
+  "companions": ["websocket-push", "pubsub-fanout", "cache-aside"],
+  "tradeOffs": [
+    "Push delivers updates at once and avoids wasted polling but needs the server to hold many connections and manage clients.",
+    "Pull is simple and scales because clients pace themselves, at the price of delay between polls and extra traffic from frequent polling."
+  ],
+  "antiPatterns": [
+    "Polling every second from millions of clients for data that rarely changes.",
+    "Pushing to clients over unreliable networks with no way to pull missed data."
+  ],
+  "facts": [
+    {
+      "factId": "am-pp-push",
+      "cardId": "push-vs-pull-delivery",
+      "subject": "Push",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "In a push model the server sends data to clients as soon as it is available, which gives timely updates and avoids polling traffic, but requires the server to manage a large number of client connections and a stable network.",
+      "sourceUrl": "https://blog.algomaster.io/p/af5fe2fe-9a4f-4708-af43-184945a243af",
+      "sourceTitle": "AlgoMaster Newsletter: Push vs Pull Architecture",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pp-pull",
+      "cardId": "push-vs-pull-delivery",
+      "subject": "Pull",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "In a pull model clients request data when they need it, which is simpler to build and lets clients control their own request rate, but adds delay until the next poll, extra traffic from frequent polling and stale data between polls.",
+      "sourceUrl": "https://blog.algomaster.io/p/af5fe2fe-9a4f-4708-af43-184945a243af",
+      "sourceTitle": "AlgoMaster Newsletter: Push vs Pull Architecture",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pp-choose-push",
+      "cardId": "push-vs-pull-delivery",
+      "subject": "When push fits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "Push fits real-time or near-real-time systems and time-sensitive data, such as live dashboards, instant messaging, prices and emergency alerts, where bandwidth efficiency matters.",
+      "sourceUrl": "https://blog.algomaster.io/p/af5fe2fe-9a4f-4708-af43-184945a243af",
+      "sourceTitle": "AlgoMaster Newsletter: Push vs Pull Architecture",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pp-choose-pull",
+      "cardId": "push-vs-pull-delivery",
+      "subject": "When pull fits",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Pull fits when receivers must control their intake or networks are unreliable, because a failed push can mean lost data while a client can simply ask again.",
+      "sourceUrl": "https://blog.algomaster.io/p/af5fe2fe-9a4f-4708-af43-184945a243af",
+      "sourceTitle": "AlgoMaster Newsletter: Push vs Pull Architecture",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pp-hybrid",
+      "cardId": "push-vs-pull-delivery",
+      "subject": "Hybrid forms",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "protocols",
+      "statement": "Common hybrids are long polling (the client holds a request open until data is available), Server-Sent Events, WebSockets, and publish-subscribe for live events with pull for history.",
+      "sourceUrl": "https://blog.algomaster.io/p/af5fe2fe-9a4f-4708-af43-184945a243af",
+      "sourceTitle": "AlgoMaster Newsletter: Push vs Pull Architecture",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

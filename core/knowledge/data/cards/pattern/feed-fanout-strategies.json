@@ -1,0 +1,115 @@
+{
+  "cardId": "feed-fanout-strategies",
+  "kind": "pattern",
+  "title": "Feed generation: fan-out on write, on read and the hybrid",
+  "aliases": [
+    "news feed",
+    "timeline",
+    "fan-out on write",
+    "fan-out on read",
+    "celebrity problem",
+    "write amplification",
+    "feed generation"
+  ],
+  "problem": "A feed must show recent posts from everyone a user follows. Precomputing every follower's timeline makes reads fast but multiplies writes for accounts with millions of followers; computing at read time keeps writes cheap but makes reads slower.",
+  "triggers": {
+    "traits": ["read_heavy", "hot_keys"]
+  },
+  "fragmentDsl": "N post  compute.fargate\nN feed  compute.fargate\nN cache cache.redis\nN db    nosql.dynamodb\nE post->db sync w\nE feed->cache sync rw\nE feed->db sync r",
+  "engineEffect": "No engine input of its own. Fan-out on write turns one post into one timeline write per follower, which the user expresses as the write share and as calls per request on the edge into the timeline store; fan-out on read moves that cost to the read path. The hybrid is a design choice the Advisor can explain.",
+  "companions": [
+    "hot-key-sharding",
+    "pubsub-fanout",
+    "materialized-view",
+    "cache-aside",
+    "search-index"
+  ],
+  "tradeOffs": [
+    "Fan-out on write gives fast reads from precomputed timelines but copies each post to every follower; fan-out on read avoids that write amplification but merges at request time, adding read latency."
+  ],
+  "antiPatterns": [
+    "Pushing a celebrity's post into millions of timelines synchronously.",
+    "Computing every feed on read for accounts with few followers and heavy read traffic."
+  ],
+  "facts": [
+    {
+      "factId": "am-feed-write",
+      "cardId": "feed-fanout-strategies",
+      "subject": "Fan-out on write",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "With fan-out on write, a new post is inserted into each follower's stored timeline, for example in Redis, when it is created, so opening a feed is a fast read of data that is already prepared.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-instagram#62-newsfeed-generation",
+      "sourceTitle": "AlgoMaster: Design Instagram",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-feed-amplification",
+      "cardId": "feed-fanout-strategies",
+      "subject": "Write amplification",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "Fan-out on write is inefficient for accounts with millions of followers, because one post must be copied into every timeline, which creates very high write amplification.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-instagram#62-newsfeed-generation",
+      "sourceTitle": "AlgoMaster: Design Instagram",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-feed-read",
+      "cardId": "feed-fanout-strategies",
+      "subject": "Fan-out on read",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "For celebrity accounts the feed service fetches their posts when a follower opens the feed instead of pushing them ahead of time. This avoids massive writes and serves fresh data, but reads are slower and need caching to avoid repeated database lookups.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-instagram#62-newsfeed-generation",
+      "sourceTitle": "AlgoMaster: Design Instagram",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-feed-hybrid",
+      "cardId": "feed-fanout-strategies",
+      "subject": "Hybrid",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "A common design pushes posts of normal users into follower timelines and merges celebrity posts in at read time, combining fast reads for most users with bounded write cost for popular accounts.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-instagram#62-newsfeed-generation",
+      "sourceTitle": "AlgoMaster: Design Instagram",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-feed-engagement",
+      "cardId": "feed-fanout-strategies",
+      "subject": "Likes and comments",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "Likes, comments and shares can be sent as events and applied to the database asynchronously, while counts and top comments for popular posts are cached to keep reads fast.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-instagram#64-like-comments-and-shares",
+      "sourceTitle": "AlgoMaster: Design Instagram",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-feed-search-events",
+      "cardId": "feed-fanout-strategies",
+      "subject": "Search indexing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "New posts and accounts can be published as events that a search service consumes to update a search index, with frequent queries cached, keeping search separate from the write path.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-instagram#63-search",
+      "sourceTitle": "AlgoMaster: Design Instagram",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

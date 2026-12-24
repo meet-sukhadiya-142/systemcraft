@@ -1,0 +1,103 @@
+{
+  "cardId": "short-code-generation",
+  "kind": "pattern",
+  "title": "Short unique IDs and redirect-heavy read paths (URL shortener)",
+  "aliases": [
+    "url shortener",
+    "short code",
+    "base62",
+    "id generation",
+    "redirect service",
+    "custom alias",
+    "tinyurl"
+  ],
+  "problem": "A link shortener needs codes that are unique, short and hard to guess, created at high rate, and a read path that serves around a hundred redirects per new link, often for the same few popular links.",
+  "triggers": {
+    "traits": ["read_heavy", "hot_keys"]
+  },
+  "fragmentDsl": "N client client.web\nN app    compute.fargate\nN cache  cache.redis\nN db     nosql.dynamodb\nE client->app sync r\nE app->cache sync r\nE cache->db sync r(miss)\nE app->db sync w",
+  "engineEffect": "No engine input of its own. Redirect traffic is read-dominated and skewed, so the cache node's hit ratio sets how many reads reach the database; the user states it as an assumption. Code generation adds a small write path.",
+  "companions": [
+    "cache-aside",
+    "conditional-writes",
+    "cache-eviction-and-stampede",
+    "hot-key-sharding"
+  ],
+  "tradeOffs": [
+    "Counter-based codes are unique by construction and compact but predictable unless made harder to guess; hash-based codes need collision handling.",
+    "Caching redirects cuts database reads sharply but adds invalidation and expiry rules."
+  ],
+  "antiPatterns": [
+    "Looking up the database on every click of a widely shared link.",
+    "Letting the cache serve a link after it was changed, deleted or has expired."
+  ],
+  "facts": [
+    {
+      "factId": "am-url-requirements",
+      "cardId": "short-code-generation",
+      "subject": "Code requirements",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Short codes must be unique, as short as possible, hard to guess and cheap to generate at peak traffic, because two URLs sharing a code would send users to the wrong page.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-url-shortener#61-generating-unique-short-codes",
+      "sourceTitle": "AlgoMaster: Design a URL Shortener",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-url-counter-base62",
+      "cardId": "short-code-generation",
+      "subject": "Counter blocks and Base62",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "A common design reserves blocks of unique IDs from a counter and encodes each ID as a short Base62 code, storing the mapping with a conditional write so an existing code is never overwritten.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-url-shortener#7-final-architecture",
+      "sourceTitle": "AlgoMaster: Design a URL Shortener",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-url-alias",
+      "cardId": "short-code-generation",
+      "subject": "Custom aliases",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "A custom alias is validated for allowed characters and reserved paths and then written with a conditional write; if it already exists the write is rejected and the user gets HTTP 409, which also settles two users claiming the same alias at once.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-url-shortener#61-generating-unique-short-codes",
+      "sourceTitle": "AlgoMaster: Design a URL Shortener",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-url-cache-ttl",
+      "cardId": "short-code-generation",
+      "subject": "Expiry and eviction",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Cached mappings need a TTL and an eviction policy such as LRU; the TTL should be the shorter of the default and the link's remaining lifetime, the expiry timestamp should still be checked before redirecting, and updated or deleted links must be invalidated.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-url-shortener#62-making-redirects-fast-at-scale",
+      "sourceTitle": "AlgoMaster: Design a URL Shortener",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-url-cache-scale",
+      "cardId": "short-code-generation",
+      "subject": "Scaling the cache",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "At very high redirect rates a single cache instance may not cope, so a clustered cache spreads the mappings across nodes for more memory and throughput, with replicas for availability.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-url-shortener#62-making-redirects-fast-at-scale",
+      "sourceTitle": "AlgoMaster: Design a URL Shortener",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

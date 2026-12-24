@@ -1,0 +1,145 @@
+{
+  "cardId": "idempotency-server-handling",
+  "kind": "pattern",
+  "title": "Server-side idempotency: reserving keys and storing results",
+  "aliases": [
+    "idempotency record",
+    "idempotency key storage",
+    "duplicate request handling",
+    "request hash",
+    "in-progress request",
+    "key retention"
+  ],
+  "problem": "An idempotency key only helps if the server records it correctly: two concurrent copies must not both run, a reused key must not hide a different request, and a crash between the business change and the record must not allow a duplicate.",
+  "triggers": {
+    "traits": ["payments", "idempotency_required"]
+  },
+  "fragmentDsl": "N api compute.fargate\nN db  rdbms.postgres\nE api->db sync rw",
+  "engineEffect": "No engine input of its own. It supplies the server half of the idempotency-keys card, which marks the caller idempotent. The key record is one extra store write per protected request, which the user's write share should include.",
+  "companions": ["idempotency-keys", "circuit-breaker", "outbox-saga"],
+  "tradeOffs": [
+    "Longer retention protects against late retries but grows storage; shorter retention can let an old retry run twice.",
+    "A durable store for keys costs more latency than a cache but a cache that can lose data cannot protect payments."
+  ],
+  "antiPatterns": [
+    "Checking for the key and processing in two steps without an atomic reservation.",
+    "Keeping the only copy of a payment idempotency record in a cache that can lose data."
+  ],
+  "facts": [
+    {
+      "factId": "am-idem-natural",
+      "cardId": "idempotency-server-handling",
+      "subject": "Natural idempotency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Setting a value, updating a status to a fixed value and deleting a record are naturally idempotent, which is why PUT and DELETE are designed to be; adding to a balance or creating a new order is not, and POST is not idempotent by default.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#3-naturally-idempotent-operations",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-key-lifecycle",
+      "cardId": "idempotency-server-handling",
+      "subject": "Key and result",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "The client creates the key before its first attempt and reuses it on every retry; the server stores the key with the request, a processing status and the response, and returns the stored result for a repeat instead of running the operation again.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#6-how-the-server-handles-a-key",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-request-hash",
+      "cardId": "idempotency-server-handling",
+      "subject": "Same key, different request",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Storing a hash of the original request with the key lets the server reject a request that reuses a key with different parameters, instead of silently treating it as the same operation.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#7-same-key-same-request",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-atomic",
+      "cardId": "idempotency-server-handling",
+      "subject": "Concurrent requests",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Checking for a key and then inserting it leaves a gap in which two simultaneous requests both see no key and both process. The reservation must be atomic, for example a unique constraint with insert-if-absent, so that only one request runs the operation.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#8-concurrent-requests-with-the-same-key",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-in-progress",
+      "cardId": "idempotency-server-handling",
+      "subject": "Retry during processing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "When a retry arrives while the original is still running, the server should not start a second copy: it can return 202 Accepted, wait briefly for the original to finish, or return 409 Conflict.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#9-handling-in-progress-requests",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-storage",
+      "cardId": "idempotency-server-handling",
+      "subject": "Where to store records",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Idempotency records belong in storage as durable as the side effect they protect, and scoped to the client that owns the key. A cache that can lose data should not be the only protection for a financial operation.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#10-storing-idempotency-records",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-retention",
+      "cardId": "idempotency-server-handling",
+      "subject": "Retention",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "Records are kept for a retention period such as 24 hours, based on how long clients may retry; after expiry the key may be treated as new. Longer retention protects against late retries but needs more storage.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#11-how-long-to-keep-idempotency-records",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-same-txn",
+      "cardId": "idempotency-server-handling",
+      "subject": "One transaction",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "If the server crashes after creating an order but before recording the key as completed, a retry can create a second order. Writing the business change and the idempotency record in the same database transaction, where possible, makes both happen or neither.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#12-keeping-the-operation-and-the-record-consistent",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-idem-same-effect",
+      "cardId": "idempotency-server-handling",
+      "subject": "Effect, not response",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "An idempotent operation guarantees the same effect on the system, not an identical response: a repeated DELETE may return 404 the second time while the resource stays deleted. APIs with explicit keys often return the stored original response to make retries easier.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/idempotency#13-same-effect-not-always-the-same-response",
+      "sourceTitle": "AlgoMaster: Idempotency",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

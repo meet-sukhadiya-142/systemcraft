@@ -1,0 +1,102 @@
+{
+  "cardId": "bottleneck-first-scaling",
+  "kind": "pattern",
+  "title": "Scaling from the bottleneck: up, out, replicas, shards, queues",
+  "aliases": [
+    "scale up",
+    "vertical scaling",
+    "find the bottleneck",
+    "scaling ladder",
+    "scaling step by step"
+  ],
+  "problem": "A growing system slows down at one limiting part. Scaling the wrong part wastes money, and each fix (bigger server, more servers, cache, replicas, shards, queue) moves the limit somewhere else.",
+  "triggers": {
+    "traits": ["bursty_traffic"]
+  },
+  "fragmentDsl": "N lb    loadBalancer.alb\nN app   compute.fargate\nN cache cache.redis\nN db    rdbms.postgres\nE lb->app sync rw\nE app->cache sync r\nE app->db sync rw",
+  "engineEffect": "No engine input of its own. The engine already reports which node is the most utilised, which is the bottleneck to act on first. This card gives the order of remedies and what each one leaves unchanged, for the Advisor and swap explanations.",
+  "companions": [
+    "stateless-horizontal-scaling",
+    "read-replicas",
+    "data-sharding",
+    "cache-aside",
+    "queue-load-levelling"
+  ],
+  "tradeOffs": [
+    "Vertical scaling is simple but has a ceiling, rising cost and a single server to lose; horizontal scaling grows further but adds shared state and operating complexity.",
+    "Every layer added to relieve one limit adds something to run and keep consistent."
+  ],
+  "antiPatterns": [
+    "Adding application servers when the slow part is a database query.",
+    "Expecting read replicas or a queue to raise write capacity or remove work."
+  ],
+  "facts": [
+    {
+      "factId": "am-scale-load",
+      "cardId": "bottleneck-first-scaling",
+      "subject": "Measuring load",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Concurrent users and request rate usually matter more than registered users, and so does the work each request involves: fetching a profile costs far less than encoding a video.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/scalability#3-measuring-the-load",
+      "sourceTitle": "AlgoMaster: Scalability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-scale-bottleneck",
+      "cardId": "bottleneck-first-scaling",
+      "subject": "Bottleneck first",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "The bottleneck is the part that limits overall capacity. More application servers do not fix a slow database query, so CPU, memory, disk and database behaviour should show what is limiting before anything is scaled.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/scalability#4-finding-the-bottleneck",
+      "sourceTitle": "AlgoMaster: Scalability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-scale-vertical",
+      "cardId": "bottleneck-first-scaling",
+      "subject": "Scaling up",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "Making one server bigger is the simplest change and needs little or no application change, but a machine has a ceiling, large machines get disproportionately costly, an upgrade can mean a restart, and one server is still one point of failure. Upgrading the wrong resource, such as CPU when requests wait on disk, does not help.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/scalability#5-vertical-scaling-scale-up-",
+      "sourceTitle": "AlgoMaster: Scalability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-scale-split-db",
+      "cardId": "bottleneck-first-scaling",
+      "subject": "Separate database",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Moving the database to its own machine lets each scale on the resource it needs, for example memory for the database and CPU for the application.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/scalability#6-separating-the-database",
+      "sourceTitle": "AlgoMaster: Scalability",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-scale-horizontal",
+      "cardId": "bottleneck-first-scaling",
+      "subject": "Scaling out",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Running several instances behind a load balancer removes the single server as a failure point and allows auto-scaling, provided the instances that remain have capacity for the load of one that is lost.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/scalability#7-horizontal-scaling-scale-out-",
+      "sourceTitle": "AlgoMaster: Scalability",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

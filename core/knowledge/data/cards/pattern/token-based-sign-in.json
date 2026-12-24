@@ -1,0 +1,102 @@
+{
+  "cardId": "token-based-sign-in",
+  "kind": "pattern",
+  "title": "Token-based sign-in beside the request path",
+  "aliases": [
+    "sign-in",
+    "user sign-in",
+    "login",
+    "authentication",
+    "identity provider",
+    "cognito user pool",
+    "jwt authorizer",
+    "bearer tokens"
+  ],
+  "problem": "Users must prove who they are before the API serves them, but calling the identity provider on every request would put its latency and its request quota in front of all traffic. A user signs in once, receives signed tokens and sends them with each request; the gateway checks each token's signature itself, and the client returns to the provider only to sign in again or to refresh an expired token.",
+  "triggers": {},
+  "fragmentDsl": "N client client.web\nN idp    identity.cognito\nN gw     apiGateway.http\nN app    compute.fargate\nE client->idp sync rw\nE client->gw sync rw\nE gw->app sync rw",
+  "engineEffect": "The client sends every request to the gateway and a small share of them to the identity provider for sign-ins and token refreshes, so the provider is sized for that share rather than for the whole request rate. The share is a fan-out copy: it adds load at the provider and takes nothing away from the gateway path. Token checks at the gateway add no hop to the provider.",
+  "companions": ["api-gateway-edge-concerns", "per-tenant-rate-limits", "tenant-isolation"],
+  "tradeOffs": [
+    "Longer-lived access tokens mean fewer refresh calls to the provider, but a stolen or revoked token stays usable for longer.",
+    "Checking tokens at the gateway keeps the provider off the request path, but the gateway must refetch signing keys after a rotation, and old and new keys must both stay valid for a grace period.",
+    "The provider's request quota is shared by every user pool in the account and Region, so sign-in bursts, such as the start of a working day, need headroom above the average rate."
+  ],
+  "antiPatterns": [
+    "Calling the identity provider on every API request to check a session, so its quota caps the whole system's throughput.",
+    "Sizing the provider for the average sign-in rate only, with no allowance for refreshes or for the morning peak.",
+    "Trusting the claims in a token before verifying its signature."
+  ],
+  "facts": [
+    {
+      "factId": "sign-in-access-token-lifetime",
+      "cardId": "token-based-sign-in",
+      "subject": "Access token lifetime",
+      "variants": ["identity.cognito"],
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A Cognito app client can set its access tokens to expire anywhere from 5 minutes to 1 day after they are issued.",
+      "sourceUrl": "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html",
+      "sourceTitle": "Amazon Cognito Developer Guide: Understanding the access token",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "sign-in-refresh-token-default",
+      "cardId": "token-based-sign-in",
+      "subject": "Refresh tokens",
+      "variants": ["identity.cognito"],
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A Cognito refresh token gets new ID and access tokens without a new sign-in. By default it expires 30 days after the user signs in, and an app client can set its expiry from 60 minutes to 10 years.",
+      "sourceUrl": "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html",
+      "sourceTitle": "Amazon Cognito Developer Guide: Refresh tokens",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "sign-in-quota-sizing",
+      "cardId": "token-based-sign-in",
+      "subject": "Sizing the sign-in quota",
+      "variants": ["identity.cognito"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "AWS sizes the Cognito UserAuthentication quota from the rate of sign-ins plus token refreshes, then adds a peak-to-average allowance. Its example of one million sign-ins over eight hours, with one refresh per session, needs about 70 requests per second on average and about 200 at a 3:1 peak.",
+      "sourceUrl": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html#identify-quota-requirements",
+      "sourceTitle": "Amazon Cognito Developer Guide: Quotas in Amazon Cognito",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "sign-in-gateway-jwt-check",
+      "cardId": "token-based-sign-in",
+      "subject": "Token checks at the gateway",
+      "variants": ["apiGateway.http"],
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "An HTTP API JWT authorizer verifies each token's signature with the issuer's public key, which API Gateway caches for up to two hours on a best-effort basis; only a cache miss fetches the key from the issuer and adds latency to that request.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html#http-api-jwt-authorizer.evaluation",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Control access to HTTP APIs with JWT authorizers",
+      "retrievedAt": "2026-12-25"
+    }
+  ],
+  "defaults": {
+    "edges": {
+      "client->idp": {
+        "share": {
+          "read": {
+            "value": 0.01,
+            "rationale": "Proposed, not reviewed: a user signs in once and reuses a token, so about 1 in 100 requests reaches the provider for a sign-in or refresh. From reference design B.6 (users->idp share=0.01); no public source."
+          },
+          "write": {
+            "value": 0.01,
+            "rationale": "Proposed, not reviewed: the same 1 in 100 as reads, because sign-ins and refreshes follow sessions, not the read or write mix. From reference design B.6 (users->idp share=0.01); no public source."
+          }
+        }
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-25"
+}

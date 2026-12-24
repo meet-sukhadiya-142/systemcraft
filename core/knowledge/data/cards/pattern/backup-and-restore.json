@@ -1,0 +1,112 @@
+{
+  "cardId": "backup-and-restore",
+  "kind": "pattern",
+  "title": "Backups and point-in-time recovery",
+  "aliases": [
+    "backups",
+    "point-in-time recovery",
+    "pitr",
+    "rpo and rto",
+    "snapshots",
+    "restore from backup",
+    "accidental deletion"
+  ],
+  "problem": "Replicas and Multi-AZ standbys copy every change immediately, including a bad migration, a bug that corrupts rows or an accidental delete, so they do not protect against data loss of that kind. Recovering needs copies taken over time that can be restored to a moment before the damage, with the recovery point and recovery time agreed in advance for each data store.",
+  "triggers": {
+    "traits": ["no_data_loss", "high_availability"]
+  },
+  "fragmentDsl": "N app    compute.fargate\nN db     rdbms.postgres deployment=multiAzInstance\nN orders nosql.dynamodb\nE app->db sync rw\nE app->orders sync rw",
+  "engineEffect": "No capacity or latency change: backups run inside the managed stores and are not modelled as traffic. The engine does not price backup storage or model restore time, so recovery point and recovery time stay judgement items for the reviewer. Multi-AZ deployment, which the engine does use in its failure tests, is a separate concern from backups.",
+  "companions": ["multi-az", "change-data-capture", "disaster-recovery-strategies"],
+  "tradeOffs": [
+    "More frequent or continuous backups narrow the recovery point but cost more storage; data that can be rebuilt from another source may not need backing up at all.",
+    "Restoring creates a new database rather than rewinding the existing one, so the application has to be pointed at it and recovery takes time that counts against the recovery time objective.",
+    "Recovering from a Region-wide disaster needs copies and infrastructure outside the Region, which raises cost and complexity."
+  ],
+  "antiPatterns": [
+    "Treating Multi-AZ or read replicas as a backup.",
+    "Never testing a restore, so the first attempt happens during an incident.",
+    "Backing up the data but not the code, configuration and infrastructure needed to run it again."
+  ],
+  "facts": [
+    {
+      "factId": "bk-rds-automated-pitr",
+      "cardId": "backup-and-restore",
+      "subject": "Automated backups",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Amazon RDS takes automated backups of a DB instance during its backup window, keeps them for the retention period set, and can recover the instance to any point in time within that period.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html",
+      "sourceTitle": "Amazon RDS User Guide: Introduction to backups",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bk-rds-pitr-new-instance",
+      "cardId": "backup-and-restore",
+      "subject": "Restore behaviour",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "resizeDowntime",
+      "statement": "A point-in-time restore of an RDS DB instance creates a new DB instance and leaves the source instance unchanged.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html",
+      "sourceTitle": "Amazon RDS User Guide: Restoring a DB instance to a specified time",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bk-ddb-pitr-35-days",
+      "cardId": "backup-and-restore",
+      "subject": "DynamoDB PITR",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "DynamoDB point-in-time recovery keeps continuous backups of a table with recovery points at per-second granularity for up to 35 days.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Point-in-time-recovery.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Point-in-time backups for DynamoDB",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bk-frequency-sets-rpo",
+      "cardId": "backup-and-restore",
+      "subject": "Recovery point",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "How often backups run determines the achievable recovery point, which should be set to meet the recovery point objective.",
+      "sourceUrl": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html#backup-and-restore",
+      "sourceTitle": "Disaster Recovery of Workloads on AWS: Disaster recovery options in the cloud",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bk-classify-data",
+      "cardId": "backup-and-restore",
+      "subject": "Data classification",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Some data can be recreated from an authoritative source more cheaply than it can be backed up, so each data source should be classified and either backed up or reproduced to meet its RPO and RTO.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL09-BP01 Identify and back up all data",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-replication-not-backup",
+      "cardId": "backup-and-restore",
+      "subject": "Replication vs backup",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Replication copies an accidental delete or corruption to every replica, so it protects against server failure while backups protect earlier versions of the data.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-replication#13-replication-is-not-the-same-as-backup",
+      "sourceTitle": "AlgoMaster: Database Replication",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["rds-multi-az-sync-standby", "ddb-multi-az-replication"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

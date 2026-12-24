@@ -1,0 +1,82 @@
+{
+  "cardId": "batch-or-stream-choice",
+  "kind": "pattern",
+  "title": "Batch or stream processing: choosing by data and latency",
+  "aliases": [
+    "batch vs stream",
+    "micro-batch",
+    "batch processing",
+    "real-time analytics",
+    "unbounded data"
+  ],
+  "problem": "Data can be processed in large scheduled batches or continuously as it arrives. Choosing the wrong mode either misses the freshness the product needs or pays for always-on processing it does not need.",
+  "triggers": {
+    "traits": ["batch_ingestion", "streaming_ingestion"]
+  },
+  "fragmentDsl": "N src    source.batch\nN worker worker.fargate\nN store  nosql.dynamodb\nE src->worker async w\nE worker->store sync w",
+  "engineEffect": "No engine input of its own. It explains when each mode fits and the hybrid micro-batch option; the node types the user picks (batch source, queue consumer, stream) carry the numbers.",
+  "companions": ["batch-ingestion", "stream-ingestion"],
+  "tradeOffs": [
+    "Batch handles large volumes and complex transformations simply, but results arrive only after each run; streaming gives immediate results but needs state management and always-on capacity."
+  ],
+  "antiPatterns": [
+    "Streaming data that is only consumed in a nightly report, or running a nightly batch for data that drives real-time decisions."
+  ],
+  "facts": [
+    {
+      "factId": "am-bs-data-nature",
+      "cardId": "batch-or-stream-choice",
+      "subject": "Nature of the data",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Batch processing suits data that is finite and predictable in size, while stream processing suits an unbounded, ongoing flow of events.",
+      "sourceUrl": "https://blog.algomaster.io/p/batch-processing-vs-stream-processing",
+      "sourceTitle": "AlgoMaster Newsletter: Batch Processing vs Stream Processing",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bs-realtime",
+      "cardId": "batch-or-stream-choice",
+      "subject": "Real-time need",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "When an application needs immediate insight or action on incoming data, stream processing is the choice; batch results arrive only when the next run finishes.",
+      "sourceUrl": "https://blog.algomaster.io/p/batch-processing-vs-stream-processing",
+      "sourceTitle": "AlgoMaster Newsletter: Batch Processing vs Stream Processing",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bs-volume-complexity",
+      "cardId": "batch-or-stream-choice",
+      "subject": "Volume and complexity",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Large data volumes and complex algorithms or transformations tend to favour batch processing, which can work over the whole data set at once.",
+      "sourceUrl": "https://blog.algomaster.io/p/batch-processing-vs-stream-processing",
+      "sourceTitle": "AlgoMaster Newsletter: Batch Processing vs Stream Processing",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-bs-microbatch",
+      "cardId": "batch-or-stream-choice",
+      "subject": "Micro-batch",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Micro-batch processing, used for example by Spark Streaming, processes small chunks over short intervals, giving near real-time results with the simplicity of batch processing.",
+      "sourceUrl": "https://blog.algomaster.io/p/batch-processing-vs-stream-processing",
+      "sourceTitle": "AlgoMaster Newsletter: Batch Processing vs Stream Processing",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

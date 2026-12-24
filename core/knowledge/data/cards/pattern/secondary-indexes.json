@@ -1,0 +1,122 @@
+{
+  "cardId": "secondary-indexes",
+  "kind": "pattern",
+  "title": "Secondary indexes for extra query paths",
+  "aliases": [
+    "secondary index",
+    "global secondary index",
+    "gsi",
+    "index table",
+    "database indexing",
+    "alternate key lookup",
+    "query by attribute"
+  ],
+  "problem": "Data stored by one key often has to be found by another: orders by customer, users by email, games by score. Scanning everything is slow and expensive, so an index keyed by the other attribute is kept alongside, at the price of extra writes, storage and possible lag between the data and the index.",
+  "triggers": {
+    "traits": ["search", "read_heavy"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN table nosql.dynamodb\nE app->table sync rw",
+  "engineEffect": "On DynamoDB the engine multiplies each write's write units by one plus the table's gsiCount, because every global secondary index is updated on each write, and reads from an index are always eventually consistent. So each index added raises write cost and can make the table write-bound sooner.",
+  "companions": ["search-index", "data-sharding", "materialized-view"],
+  "tradeOffs": [
+    "Each index makes another query fast but adds write throughput, storage and an extra copy to keep consistent.",
+    "A normalised index needs two lookups, the index then the item, while a fully denormalised index answers in one read but duplicates more data."
+  ],
+  "antiPatterns": [
+    "Creating indexes speculatively for queries the application rarely runs.",
+    "Giving a global secondary index less write capacity than its base table, so table writes are throttled."
+  ],
+  "facts": [
+    {
+      "factId": "gsi-alt-key",
+      "cardId": "secondary-indexes",
+      "subject": "Purpose",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "accessPatternRigidity",
+      "statement": "A global secondary index has its own partition key and optional sort key, which can differ from the base table's, so items can be queried by other attributes.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using Global Secondary Indexes",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "gsi-write-cost",
+      "cardId": "secondary-indexes",
+      "subject": "Write cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "A table write that affects a global secondary index also consumes write capacity on that index, so the cost of the write is the sum for the table and each affected index.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html#GSI.ThroughputConsiderations.Writes",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using Global Secondary Indexes",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "gsi-throttle-table",
+      "cardId": "secondary-indexes",
+      "subject": "Throttling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throttlingRisk",
+      "statement": "If a global secondary index lacks write capacity, writes to the base table are throttled, so the index should have at least the write capacity of the table.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html#GSI.ThroughputConsiderations",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using Global Secondary Indexes",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "gsi-projection-all",
+      "cardId": "secondary-indexes",
+      "subject": "Projection",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "An ALL projection copies every attribute into the index, producing the largest possible index.",
+      "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html#GSI.Projections",
+      "sourceTitle": "Amazon DynamoDB Developer Guide: Using Global Secondary Indexes",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "it-maintenance-cost",
+      "cardId": "secondary-indexes",
+      "subject": "Maintenance",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "Each index table adds maintenance and write throughput, so indexes should exist only for queries the application runs regularly.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/index-table#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Index Table pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "it-double-lookup",
+      "cardId": "secondary-indexes",
+      "subject": "Normalised index",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "A normalised index table that stores only primary keys needs two lookups, first the index and then the item.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/index-table#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Index Table pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-index-write-amplification",
+      "cardId": "secondary-indexes",
+      "subject": "Write cost",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "Each index on a table must be updated on every insert, delete and change to an indexed column, so one logical write can become several physical writes.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/indexing#8-indexes-are-not-free",
+      "sourceTitle": "AlgoMaster: Database Indexing",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["ddb-gsi-eventual", "ddb-limited-query-paths"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,115 @@
+{
+  "cardId": "event-driven-architecture",
+  "kind": "pattern",
+  "title": "Event-driven architecture: producers, channels, consumers and topologies",
+  "aliases": [
+    "event driven",
+    "event broker",
+    "event payload",
+    "broker topology",
+    "event consumers",
+    "replayable events"
+  ],
+  "problem": "When services react to events instead of calling each other, producers stop knowing their consumers and consumers can scale and fail separately, but distributed work now has no single place that owns its state, ordering is harder and payload design affects consistency and coupling.",
+  "triggers": {
+    "traits": ["streaming_ingestion", "notifications"]
+  },
+  "fragmentDsl": "N producer compute.fargate\nN stream   stream.kinesis\nN consumer worker.lambda\nE producer->stream async w\nE stream->consumer async w",
+  "engineEffect": "No engine input of its own. Event channels appear as queue or stream nodes with async edges; the engine checks their backlog and consumer capacity. This card gives the style trade-offs behind choosing publish-subscribe or a replayable stream.",
+  "companions": [
+    "pubsub-fanout",
+    "stream-ingestion",
+    "competing-consumers",
+    "outbox-saga",
+    "idempotency-keys"
+  ],
+  "tradeOffs": [
+    "Publish-subscribe delivers an event to every subscriber but keeps no history; an event stream is durable, ordered per partition and replayable, with clients tracking their own position.",
+    "Fat events let consumers work without calling back but grow transport cost and risk inconsistent copies; key-only events keep one system of record but make consumers query for details."
+  ],
+  "antiPatterns": [
+    "Running a multi-step business transaction across a broker topology with no owner, replay or manual-recovery plan.",
+    "Letting several consumer threads process events that must be ordered or exactly-once without coordination."
+  ],
+  "facts": [
+    {
+      "factId": "eda-parts",
+      "cardId": "event-driven-architecture",
+      "subject": "Parts",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "An event-driven design has event producers, event channels such as brokers or ingestion services, and event consumers. Producers do not know who is listening and consumers are decoupled from each other, so events are delivered in near real time.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven",
+      "sourceTitle": "Azure Architecture Center: Event-driven architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "eda-pubsub-vs-stream",
+      "cardId": "event-driven-architecture",
+      "subject": "Publish-subscribe or stream",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "In publish-subscribe, the infrastructure sends each event to every subscriber but does not keep it, so new subscribers miss past events. In event streaming, events are written to a durable, per-partition ordered log and clients read from any position, which allows replay for recovery, late consumers and reprocessing after a bug fix.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven",
+      "sourceTitle": "Azure Architecture Center: Event-driven architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "eda-payload-full",
+      "cardId": "event-driven-architecture",
+      "subject": "Full payload",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Putting every needed attribute in the event frees consumers from querying another data source, but larger payloads cost more transport and bandwidth, can create several systems of record that drift after updates, and make contracts and versioning harder.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven",
+      "sourceTitle": "Azure Architecture Center: Event-driven architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "eda-payload-keys",
+      "cardId": "event-driven-architecture",
+      "subject": "Keys only",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Putting only keys in the event keeps a single system of record and simpler contracts, but consumers must query the data source for details, which can be slower.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven",
+      "sourceTitle": "Azure Architecture Center: Event-driven architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "eda-consumer-instances",
+      "cardId": "event-driven-architecture",
+      "subject": "Consumer instances",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Running several instances of a consumer avoids a single point of failure and handles volume, but processing events on multiple threads or instances makes ordering and exactly-once handling harder.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven",
+      "sourceTitle": "Azure Architecture Center: Event-driven architecture style",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "eda-broker-topology",
+      "cardId": "event-driven-architecture",
+      "subject": "Broker topology",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "In a broker topology components broadcast events and others act or ignore them, with no central orchestration. This is highly decoupled but no component owns a multi-step transaction, so distributed transactions have no built-in restart or replay and error handling and manual intervention need careful planning.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven",
+      "sourceTitle": "Azure Architecture Center: Event-driven architecture style",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

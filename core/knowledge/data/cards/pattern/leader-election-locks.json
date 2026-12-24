@@ -1,0 +1,130 @@
+{
+  "cardId": "leader-election-locks",
+  "kind": "pattern",
+  "title": "Leader election and distributed locks with leases",
+  "aliases": [
+    "leader election",
+    "distributed lock",
+    "mutex",
+    "lease",
+    "fencing",
+    "single active scheduler",
+    "consensus",
+    "advisory lock"
+  ],
+  "problem": "Several identical instances sometimes need exactly one of them to do a job: run the scheduler, own a partition, or modify a shared record. Without coordination two instances do the same work or overwrite each other. A lock or leader must also be released automatically when its holder dies, without letting a paused old holder keep writing.",
+  "triggers": {
+    "traits": ["scheduled_jobs", "inventory_contention"]
+  },
+  "fragmentDsl": "N workers worker.fargate\nN locks   nosql.dynamodb readConsistency=strong\nN db      rdbms.postgres\nE workers->locks sync rw\nE workers->db sync w",
+  "engineEffect": "Lease acquisition and renewal are small strongly consistent reads and conditional writes on the lock table, priced and checked like any other DynamoDB traffic. The engine does not model election time or a leaderless gap; work that only the leader does should be treated as running on one replica, so the lost-instance test applies to it.",
+  "companions": ["conditional-writes", "scheduler-worker", "idempotency-keys"],
+  "tradeOffs": [
+    "A single leader avoids duplicate work but caps that work at one instance and adds a takeover delay after a failure.",
+    "The lock service becomes a dependency: if it is unavailable no leader can be chosen."
+  ],
+  "antiPatterns": [
+    "A lock with no expiry, so a crashed holder blocks everyone for ever.",
+    "Assuming that lease expiry stops the old holder, instead of having the protected resource reject writes from a stale owner.",
+    "Building a custom consensus protocol instead of using an established coordination service or conditional writes."
+  ],
+  "facts": [
+    {
+      "factId": "le-single-coordinator",
+      "cardId": "leader-election-locks",
+      "subject": "Purpose",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Electing one instance as leader to coordinate the others prevents peers that run the same code from conflicting over shared resources.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/leader-election#solution",
+      "sourceTitle": "Azure Architecture Center: Leader Election pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "le-mutex-release",
+      "cardId": "leader-election-locks",
+      "subject": "Mutex",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "When leadership comes from acquiring a distributed mutex, the mutex must be released if the leader terminates or disconnects so another instance can take over.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/leader-election#solution",
+      "sourceTitle": "Azure Architecture Center: Leader Election pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "le-lease-stale-writes",
+      "cardId": "leader-election-locks",
+      "subject": "Stale leaders",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "Lease expiry does not stop the old leader's process, so the resource should check ownership and reject writes from a stale leader, and replayed operations should be idempotent.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/leader-election#issues-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Leader Election pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "le-no-instant-takeover",
+      "cardId": "leader-election-locks",
+      "subject": "Failover time",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Takeover time includes failure detection, lease expiry, election, retry delays and the new leader starting up, so an immediate takeover should not be assumed.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/leader-election#issues-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Leader Election pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "le-mutex-spof",
+      "cardId": "leader-election-locks",
+      "subject": "Dependency",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "The service that provides a distributed mutex is a single point of failure for election: if it is unavailable, no leader can be elected.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/leader-election#issues-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Leader Election pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "dl-dynamodb-conditional",
+      "cardId": "leader-election-locks",
+      "subject": "DynamoDB locks",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "DynamoDB conditional writes and consistent reads are the primitives needed for distributed advisory locks and leader election, which the DynamoDB Lock Client wraps in a client library.",
+      "sourceUrl": "https://aws.amazon.com/blogs/database/building-distributed-locks-with-the-dynamodb-lock-client/",
+      "sourceTitle": "AWS Database Blog: Building distributed locks with the DynamoDB Lock Client",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-split-brain",
+      "cardId": "leader-election-locks",
+      "subject": "Split brain",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "consistency",
+      "statement": "If replicas lose contact with a primary that is still running and promote a new one, two primaries can accept writes and the data diverges, a failure called split brain.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/database-replication#11-split-brain",
+      "sourceTitle": "AlgoMaster: Database Replication",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "workers": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": ["nosql-conditional-update"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

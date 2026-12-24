@@ -1,0 +1,138 @@
+{
+  "cardId": "bulkhead-isolation",
+  "kind": "pattern",
+  "title": "Bulkheads and cells to contain failures",
+  "aliases": [
+    "bulkhead",
+    "cell-based architecture",
+    "resource isolation",
+    "separate pools",
+    "blast radius",
+    "cascading failure",
+    "fault isolation",
+    "dedicated consumer pools"
+  ],
+  "problem": "When every caller shares one connection pool, thread pool, queue or set of instances, a single slow dependency or a single noisy client can exhaust the shared resource and take down unrelated features too. Partitioning resources so each dependency, workload or tenant group has its own share confines the damage to that partition.",
+  "triggers": {
+    "traits": ["third_party_dependency", "noisy_neighbor", "multi_tenant"]
+  },
+  "fragmentDsl": "N app      compute.fargate\nN payq     queue.sqs dlq=on\nN reportq  queue.sqs dlq=on\nN payer    worker.fargate\nN reporter worker.lambda\nN pay      external.payment\nN db       rdbms.postgres\nE app->payq async w\nE app->reportq async w\nE payq->payer async w\nE reportq->reporter async w\nE payer->pay sync w\nE reporter->db sync r",
+  "engineEffect": "Each partition is a separate path with its own queue and consumer, so the engine sizes, checks and prices each one independently: a backlog behind the slow payment provider builds in its own queue and does not consume the reporting worker capacity. Reserved concurrency on a function partition caps that function at its reservation. The extra queues and pools appear as their own cost lines.",
+  "companions": [
+    "circuit-breaker",
+    "per-tenant-rate-limits",
+    "tenant-isolation",
+    "competing-consumers"
+  ],
+  "tradeOffs": [
+    "Each extra partition adds capacity that may sit idle, plus more components to run and monitor, so partitions should follow real business or failure boundaries.",
+    "Cells must stay independent: shared state or frequent calls between cells bring back the coupling the bulkheads were meant to remove.",
+    "Bulkheads limit how far a failure spreads but do not stop it; they work best with timeouts, retries and circuit breakers on each partition."
+  ],
+  "antiPatterns": [
+    "One shared worker pool and queue for both critical payments and bulk reporting jobs.",
+    "One connection pool for every downstream service, so a hung dependency starves the others.",
+    "Deploying a change to every cell at the same time."
+  ],
+  "facts": [
+    {
+      "factId": "bh-resource-exhaustion",
+      "cardId": "bulkhead-isolation",
+      "subject": "Problem",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "When a consumer keeps sending requests to an unresponsive service, the resources those requests hold, such as connection pool slots, can be exhausted and block its calls to every other service.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead#context-and-problem",
+      "sourceTitle": "Azure Architecture Center: Bulkhead pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bh-partition-instances",
+      "cardId": "bulkhead-isolation",
+      "subject": "Service partitioning",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "Partitioning service instances into groups by consumer load and availability needs lets the service keep working for some consumers while another group fails.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead#solution",
+      "sourceTitle": "Azure Architecture Center: Bulkhead pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bh-separate-queues",
+      "cardId": "bulkhead-isolation",
+      "subject": "Message isolation",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "Services that communicate by asynchronous messages can be isolated with separate queues, each with its own set of consumer instances.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Bulkhead pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "bh-combine-resilience",
+      "cardId": "bulkhead-isolation",
+      "subject": "Combination",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "Bulkheads are best combined with retry, circuit breaker and throttling patterns for more complete fault handling.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Bulkhead pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cell-contained-failure",
+      "cardId": "bulkhead-isolation",
+      "subject": "Cells",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "A bulkhead or cell-based architecture splits a workload into independent instances that each serve a subset of requests and share no state, so a failure affects only the requests of one cell.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp03.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL10-BP03 Use bulkhead architectures to limit scope of impact",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "cell-bounded-size",
+      "cardId": "bulkhead-isolation",
+      "subject": "Cell sizing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingCeiling",
+      "statement": "Each cell has a bounded maximum size, and the workload grows by adding cells rather than enlarging existing ones, which keeps each fault domain small.",
+      "sourceUrl": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp03.html",
+      "sourceTitle": "AWS Well-Architected Framework: REL10-BP03 Use bulkhead architectures to limit scope of impact",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cascading-failure",
+      "cardId": "bulkhead-isolation",
+      "subject": "Cascading failure",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "blastRadius",
+      "statement": "When a dependency slows down, waiting requests pile up in its callers until they run out of threads or connections, and the failure spreads to services that depend on them.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/reliability#13-cascading-failures",
+      "sourceTitle": "AlgoMaster: Reliability",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "payer": {
+        "idempotent": true,
+        "timeoutMs": 1000,
+        "circuitBreaker": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": ["ext-bulkhead-pools", "lambda-reserved-concurrency"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,191 @@
+{
+  "cardId": "pubsub-fanout",
+  "kind": "pattern",
+  "title": "Publish-subscribe fan-out to per-consumer queues",
+  "aliases": [
+    "pub/sub",
+    "publish-subscribe",
+    "topic fan-out",
+    "sns to sqs fanout",
+    "event broadcast",
+    "one-to-many messaging",
+    "topic subscriptions"
+  ],
+  "problem": "One business event, such as an order being placed, has to reach several independent services. Calling each one directly ties the producer to every consumer: a slow consumer slows the request, a failed one forces the producer to decide whether to fail, and every new consumer means changing and redeploying the producer.",
+  "triggers": {
+    "traits": ["notifications"]
+  },
+  "fragmentDsl": "N app     compute.fargate\nN topic   pubsub.sns\nN orderq  queue.sqs dlq=on\nN mailq   queue.sqs dlq=on\nN orders  worker.fargate\nN mailer  worker.lambda\nE app->topic async w\nE topic->orderq async w\nE topic->mailq async w\nE orderq->orders async w\nE mailq->mailer async w",
+  "engineEffect": "The topic is a fan-out router, so every write published on app->topic is copied onto each outgoing edge: two subscriber queues each receive the full publish rate. Each queue is a separate buffer with its own backlog, drain time and consumer, so one slow subscriber builds its own backlog without slowing the others. The publish leaves the request path (async), and the topic, both queues and both consumers are priced.",
+  "companions": ["async-notifications", "dlq-redrive", "competing-consumers"],
+  "tradeOffs": [
+    "Adding a subscriber needs no change to the publisher, but every subscriber adds a full copy of the event stream to process, store and pay for.",
+    "Each subscriber can see a message more than once and in a different order from the one it was published in, so subscribers must be idempotent and must not rely on arrival order.",
+    "Fan-out is one-way: a publisher that needs an answer or a status from a subscriber needs a separate reply path."
+  ],
+  "antiPatterns": [
+    "Using a single shared queue for several services, so each event reaches only one of them instead of all.",
+    "Subscribing an endpoint straight to the topic with no queue in between, so a consumer outage turns into retries and dropped messages instead of a backlog.",
+    "Publishing to an ephemeral channel that keeps nothing for disconnected subscribers when the events are business records that must not be lost."
+  ],
+  "facts": [
+    {
+      "factId": "pubsub-sender-decoupled",
+      "cardId": "pubsub-fanout",
+      "subject": "Decoupling",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "reliability",
+      "statement": "In publish-subscribe messaging the sender sends one message to an input channel and the messaging infrastructure routes it to every interested subscriber, which decouples the sender from its consumers.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber#solution",
+      "sourceTitle": "Azure Architecture Center: Publisher-Subscriber pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "pubsub-not-competing",
+      "cardId": "pubsub-fanout",
+      "subject": "Delivery model",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "eventualCompletion",
+      "statement": "A standard queue links a sender to a single consumer, so serving several consumers with queues alone means the sender has to create and write to a separate queue for each one.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber#context-and-problem",
+      "sourceTitle": "Azure Architecture Center: Publisher-Subscriber pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "pubsub-no-order",
+      "cardId": "pubsub-fanout",
+      "subject": "Ordering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "A publish-subscribe broker does not guarantee that subscribers receive messages in the order they were sent, so subscribers should process each message independently of arrival order.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Publisher-Subscriber pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "pubsub-at-least-once-dupes",
+      "cardId": "pubsub-fanout",
+      "subject": "Duplicates",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "idempotency",
+      "statement": "With at-least-once delivery a subscriber can receive the same message more than once, so duplicates have to be tolerated or removed by the subscriber.",
+      "sourceUrl": "https://learn.microsoft.com/en-us/azure/architecture/patterns/publisher-subscriber#problems-and-considerations",
+      "sourceTitle": "Azure Architecture Center: Publisher-Subscriber pattern",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "sns-sqs-persist",
+      "cardId": "pubsub-fanout",
+      "subject": "SNS to SQS fan-out",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "When an SQS queue is subscribed to an SNS topic, each message published to the topic is delivered into the queue, where it stays until a consumer processes it later.",
+      "sourceUrl": "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html",
+      "sourceTitle": "Amazon SNS Developer Guide: Fanout Amazon SNS notifications to Amazon SQS queues",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "sns-filter-policy",
+      "cardId": "pubsub-fanout",
+      "subject": "Subscription filtering",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "An SNS subscriber receives every message on its topic unless its subscription has a filter policy, in which case SNS delivers only the messages whose attributes or body match that policy.",
+      "sourceUrl": "https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html",
+      "sourceTitle": "Amazon SNS Developer Guide: Amazon SNS message filtering",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "sns-dlq-or-discard",
+      "cardId": "pubsub-fanout",
+      "subject": "Failed deliveries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "dlqHandling",
+      "statement": "When SNS cannot deliver a message to a subscription after its retries, or gets a client-side error, it discards the message unless an SQS dead-letter queue is attached to that subscription.",
+      "sourceUrl": "https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html#why-do-message-deliveries-fail",
+      "sourceTitle": "Amazon SNS Developer Guide: Amazon SNS dead-letter queues",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pubsub-independent-progress",
+      "cardId": "pubsub-fanout",
+      "subject": "Slow subscribers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "Each subscription tracks its own progress, so a slow subscriber builds its own backlog without slowing the others.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/pub-sub#3-the-life-of-a-message",
+      "sourceTitle": "AlgoMaster: Pub/Sub",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pubsub-order-by-key",
+      "cardId": "pubsub-fanout",
+      "subject": "Ordering by key",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "ordering",
+      "statement": "Pub/sub systems usually keep order only among messages with the same key, for example by routing every event for one order to the same partition, rather than across the whole topic.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/pub-sub#6-message-ordering",
+      "sourceTitle": "AlgoMaster: Pub/Sub",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pubsub-ephemeral-vs-durable",
+      "cardId": "pubsub-fanout",
+      "subject": "Durability",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "An ephemeral channel delivers only to subscribers connected at that moment and keeps nothing, which suits presence or typing indicators but not business events that must not be lost.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/pub-sub#5-ephemeral-vs-durable-pub-sub",
+      "sourceTitle": "AlgoMaster: Pub/Sub",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-pubsub-push-vs-pull",
+      "cardId": "pubsub-fanout",
+      "subject": "Push or pull",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "backlog",
+      "statement": "With push delivery the broker sets the pace and the subscriber endpoint must stay reachable, while with pull delivery the subscriber fetches when ready, which handles bursts and batching better.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/pub-sub#4-push-vs-pull-delivery",
+      "sourceTitle": "AlgoMaster: Pub/Sub",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {
+    "policies": {
+      "orders": {
+        "idempotent": true
+      },
+      "mailer": {
+        "idempotent": true
+      }
+    }
+  },
+  "requiredInputs": [],
+  "requiredFactIds": ["sqs-decouple", "sqs-dlq", "sqs-at-least-once"],
+  "bookRefs": [
+    {
+      "volume": 1,
+      "chapter": 10
+    },
+    {
+      "volume": 1,
+      "chapter": 11
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

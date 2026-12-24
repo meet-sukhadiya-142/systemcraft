@@ -1,4 +1,5 @@
 {
   "version": "kn-2026-12-23",
-  "sourceDomains": ["docs.aws.amazon.com", "aws.amazon.com", "learn.microsoft.com"]
+  "sourceDomains": ["docs.aws.amazon.com", "aws.amazon.com", "learn.microsoft.com"],
+  "secondaryDomains": ["algomaster.io", "blog.algomaster.io"]
 }

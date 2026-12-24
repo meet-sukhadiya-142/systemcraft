@@ -1,0 +1,101 @@
+{
+  "cardId": "l4-l7-load-balancing",
+  "kind": "pattern",
+  "title": "Layer 4 and Layer 7 load balancing, TLS termination and reverse proxies",
+  "aliases": [
+    "l4 vs l7",
+    "layer 4 load balancer",
+    "layer 7 load balancer",
+    "tls termination",
+    "ssl termination",
+    "reverse proxy"
+  ],
+  "problem": "A load balancer can decide by network addresses and ports or by request content, and it can hold the certificates or pass encrypted traffic through. These choices set what it can route on, its cost per request and where traffic is encrypted.",
+  "triggers": {
+    "traits": ["high_availability"]
+  },
+  "fragmentDsl": "N client client.web\nN lb     loadBalancer.alb\nN app    compute.fargate\nE client->lb sync rw\nE lb->app sync rw",
+  "engineEffect": "No engine input of its own. The catalog already offers ALB (layer 7) and NLB (layer 4) as separate variants for the alb_nlb swap; this card gives the reasoning behind that swap and the TLS-termination trade-off.",
+  "companions": [
+    "load-balancing-algorithms",
+    "health-checks-failover",
+    "stateless-horizontal-scaling"
+  ],
+  "tradeOffs": [
+    "Layer 4 is fast and protocol-agnostic but cannot route on content; layer 7 can route on URL, host or method but costs more CPU per request.",
+    "Terminating TLS at the balancer centralises certificates and lets it inspect requests, but traffic behind it is plain unless re-encrypted."
+  ],
+  "antiPatterns": [
+    "Using a layer 7 balancer for plain TCP traffic such as database connections.",
+    "Running a single balancer instance in front of redundant servers."
+  ],
+  "facts": [
+    {
+      "factId": "am-lb-l4",
+      "cardId": "l4-l7-load-balancing",
+      "subject": "Layer 4",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "A layer 4 load balancer sees only addresses, ports and protocol (TCP or UDP), not what is inside the packets. That makes it fast and able to carry any TCP or UDP traffic, such as databases, game servers and custom protocols, but it cannot route on content.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-load-balancer#64-layer-4-vs-layer-7-load-balancing",
+      "sourceTitle": "AlgoMaster: Design a Load Balancer",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-l7",
+      "cardId": "l4-l7-load-balancing",
+      "subject": "Layer 7",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "A layer 7 load balancer understands HTTP and can route on URL path, host or method, for example sending /api to API servers, but it must parse requests, so it uses more CPU and handles fewer requests per second than layer 4.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-load-balancer#64-layer-4-vs-layer-7-load-balancing",
+      "sourceTitle": "AlgoMaster: Design a Load Balancer",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-layered",
+      "cardId": "l4-l7-load-balancing",
+      "subject": "Combining layers",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "Most modern web applications use layer 7 balancers because the added capabilities outweigh the cost; a layer 4 balancer is sometimes placed in front to spread traffic across several layer 7 balancer instances.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-load-balancer#64-layer-4-vs-layer-7-load-balancing",
+      "sourceTitle": "AlgoMaster: Design a Load Balancer",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-tls-term",
+      "cardId": "l4-l7-load-balancing",
+      "subject": "TLS termination",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "wafAuth",
+      "statement": "Terminating TLS at the load balancer puts certificates in one place to install and renew, moves cryptographic CPU work off the backends, lets the balancer read requests to route them, and allows TLS session reuse for returning clients.",
+      "sourceUrl": "https://algomaster.io/learn/system-design-interviews/design-load-balancer#65-ssltls-termination",
+      "sourceTitle": "AlgoMaster: Design a Load Balancer",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-lb-reverse-proxy",
+      "cardId": "l4-l7-load-balancing",
+      "subject": "Reverse proxy",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "security",
+      "statement": "A reverse proxy sits in front of servers, receives client requests and forwards them by rules, hiding server addresses and creating one controlled point of entry that can filter traffic and balance load.",
+      "sourceUrl": "https://blog.algomaster.io/p/proxy-vs-reverse-proxy-explained",
+      "sourceTitle": "AlgoMaster Newsletter: Proxy vs Reverse Proxy",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": [],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

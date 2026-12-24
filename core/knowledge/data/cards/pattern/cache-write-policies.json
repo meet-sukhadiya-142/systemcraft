@@ -1,0 +1,87 @@
+{
+  "cardId": "cache-write-policies",
+  "kind": "pattern",
+  "title": "Cache write policies (write-through, write-behind, write-around)",
+  "aliases": [
+    "write-through cache",
+    "write-behind cache",
+    "write-back cache",
+    "write-around cache",
+    "read-through cache",
+    "cache write strategy",
+    "write coalescing"
+  ],
+  "problem": "Once a cache sits in front of a store, every write raises a question: update the cache too, update only the cache and flush later, or skip the cache and let the next read fill it. Each answer trades write latency, durability, freshness and store load differently.",
+  "triggers": {
+    "traits": ["read_heavy", "write_heavy", "low_latency"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN cache cache.redis writePolicy=write-behind\nN db    rdbms.postgres\nE app->cache sync rw\nE cache->db sync rw",
+  "engineEffect": "The engine reads the cache node's writePolicy. With write-through every write is forwarded to the store; with write-behind the store receives writes multiplied by the coalesceFactor, which models several updates merging into one flush; with invalidate (cache-aside or write-around) writes go to the store on their own edge and each costs one cache invalidation. Reads still reach the store at the miss share.",
+  "companions": ["cache-aside", "cache-eviction-and-stampede", "read-consistency-choice"],
+  "tradeOffs": [
+    "Write-through keeps the cache current but adds the store write to every request's latency and caches data that may never be read.",
+    "Write-behind makes writes fast and merges them, but a cache failure before the flush loses acknowledged writes.",
+    "Write-around keeps rarely read data out of the cache, but the first read after a write always misses."
+  ],
+  "antiPatterns": [
+    "Using write-behind for payments, orders or any data that must not be lost.",
+    "Write-through for write-heavy data that is seldom read back."
+  ],
+  "facts": [
+    {
+      "factId": "am-cw-read-through",
+      "cardId": "cache-write-policies",
+      "subject": "Read-through",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "With read-through the cache layer itself loads a missing value from the store, so application code makes one call, but reads fail if the cache's loader fails.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/caching-strategies#3-read-through",
+      "sourceTitle": "AlgoMaster: Caching Strategies",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cw-write-behind",
+      "cardId": "cache-write-policies",
+      "subject": "Write-behind",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "durability",
+      "statement": "Write-behind acknowledges a write once it is in the cache and flushes it to the database later, often batching many updates, so a cache failure before the flush loses those writes.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/caching-strategies#5-write-behind",
+      "sourceTitle": "AlgoMaster: Caching Strategies",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cw-write-behind-coalesce",
+      "cardId": "cache-write-policies",
+      "subject": "Coalescing",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "throughputCeiling",
+      "statement": "Because write-behind can merge repeated updates to the same key, a value that changes many times a second can reach the database as one write every few seconds.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/caching-strategies#5-write-behind",
+      "sourceTitle": "AlgoMaster: Caching Strategies",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "am-cw-write-around",
+      "cardId": "cache-write-policies",
+      "subject": "Write-around",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Write-around sends writes straight to the database without touching the cache, so the cache fills only when the value is later read.",
+      "sourceUrl": "https://algomaster.io/learn/system-design/caching-strategies#6-write-around",
+      "sourceTitle": "AlgoMaster: Caching Strategies",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["cache-write-through", "cache-write-through-waste", "cache-lazy-loading"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

@@ -1,0 +1,87 @@
+{
+  "cardId": "geospatial-index",
+  "kind": "pattern",
+  "title": "Geospatial index for nearby search",
+  "aliases": [
+    "geospatial index",
+    "location search",
+    "nearby search",
+    "geohash",
+    "proximity query",
+    "driver matching",
+    "location tracking",
+    "radius search"
+  ],
+  "problem": "Ride hailing, food delivery and local search must find drivers, couriers or places near a point, while those positions change every few seconds. Scanning a database for distances does not scale, so positions are kept in an index built for radius and box queries, usually in memory, and updated at a high write rate.",
+  "triggers": {
+    "traits": ["low_latency", "write_heavy"]
+  },
+  "fragmentDsl": "N app   compute.fargate\nN geo   cache.redis\nN db    rdbms.postgres\nE app->geo sync rw\nE app->db sync rw",
+  "engineEffect": "Location updates are writes and proximity queries are reads on the in-memory index, so the engine checks the cache node's capacity against both rates, and adding shards to that node raises its capacity and cost. The system of record stays in the database for trips or orders. The engine does not model query geometry or index size.",
+  "companions": ["data-sharding", "websocket-push", "stateless-horizontal-scaling"],
+  "tradeOffs": [
+    "An in-memory index answers proximity queries quickly but holds only current positions; history and durable records belong in a database or stream.",
+    "High update rates from many moving devices can make the index write-bound before it is read-bound."
+  ],
+  "antiPatterns": [
+    "Computing distances by scanning every row in a relational table for each search.",
+    "Keeping stale positions for devices that went offline instead of expiring or removing them."
+  ],
+  "facts": [
+    {
+      "factId": "geo-index-commands",
+      "cardId": "geospatial-index",
+      "subject": "Index operations",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "ElastiCache for Valkey and Redis OSS supports geospatial commands: GEOADD adds members with coordinates to a geospatial index and GEODIST returns the distance between two members.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SupportedCommands.html#SupportedCommandsRedis",
+      "sourceTitle": "Amazon ElastiCache User Guide: Supported Valkey and Redis OSS commands",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "geo-search-area",
+      "cardId": "geospatial-index",
+      "subject": "Area queries",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "GEOSEARCH queries a geospatial index for members inside a circle or a box around a point or member.",
+      "sourceUrl": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SupportedCommands.html#SupportedCommandsRedis",
+      "sourceTitle": "Amazon ElastiCache User Guide: Supported Valkey and Redis OSS commands",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "geo-ride-matching",
+      "cardId": "geospatial-index",
+      "subject": "Use case",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "latency",
+      "statement": "AWS describes using ElastiCache geospatial data for ride sharing: vehicles report location and availability, and a rider is matched with available vehicles within a given radius.",
+      "sourceUrl": "https://aws.amazon.com/blogs/database/working-with-geospatial-data-in-amazon-elasticache-for-redis/",
+      "sourceTitle": "AWS Database Blog: Working with geospatial data in Amazon ElastiCache for Redis",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "geo-cluster-write-points",
+      "cardId": "geospatial-index",
+      "subject": "Scaling writes",
+      "variants": "all",
+      "conditions": [],
+      "dimension": "scalingModel",
+      "statement": "Running ElastiCache in cluster mode shards geospatial data across instances, giving multiple write points for a high rate of location updates.",
+      "sourceUrl": "https://aws.amazon.com/blogs/database/working-with-geospatial-data-in-amazon-elasticache-for-redis/",
+      "sourceTitle": "AWS Database Blog: Working with geospatial data in Amazon ElastiCache for Redis",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "defaults": {},
+  "requiredInputs": [],
+  "requiredFactIds": ["cache-cluster-shards"],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Parth Darji",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}
