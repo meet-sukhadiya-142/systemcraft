@@ -618,7 +618,7 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01 to AID-03. `report`, `architect` and `review` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer only with fixtures. AID-04, AID-05 and all APR slices are not built.
+**Built:** AID-01 to AID-03. `report`, `architect` and `review` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer on three designs (item 26). AID-04, AID-05 and all APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
@@ -653,8 +653,12 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 22. `item` is one of J1–J8, and every finding names at least one component. The components of a suggested change come first in `nodeIds`: its node, or both ends of its connection with the caller first. AID-05 pins the change from them. `confidence` is not stored.
 23. **Which facts the reviewer gets.** Only dimensions the rubric is about (`JUDGED` in `src/context/review.ts`), at most 160, one card at a time. The first version cut the list by ID at 80: a large design was then reviewed on load balancer prices, without one fact about idempotency or tenants.
 24. **Reviewing again.** `GET /api/findings` lists only the latest finished review of a design, counting its proposal and the version it became as one. Earlier reviews stay stored with their jobs.
-25. **Open, for module 10: nothing to cite about observability or secrets.** No card has facts about metrics, logs, traces, secrets management or encryption at rest. The reviewer must cite a fact, so it cannot raise J8 and only part of J6.
-26. **Open, T-18.** The reviewer has not been used with a real model, so how many real flaws it finds and how many false ones it reports is unknown. The prompt was written without the B5 cases.
+25. **Open, for module 10: little to cite about observability or secrets.** No card is about metrics, logs, traces, secrets management or encryption at rest. The reviewer must cite a fact, so J8 rests on a passing mention of query monitoring, and only part of J6 can be raised.
+26. **Live run (2026-12-25, `openai` preset, nine reviews, $0.40 in all).** I1, I1 with a planted flaw (the app charges cards directly and repeats failed calls that are not idempotent) and a 12-component AI draft, three times each. Every first answer passed G1, G6 and G7. A review took 3 to 8 s and cost $0.03 to $0.07, with at most 443 of its 1,500 output tokens.
+    - The planted flaw, which no rule check reports, was found three times out of three as a J2 `error` on the right components.
+    - Two rounds showed two faults: a serious finding hid another real one, and settings the design does not show were stated as facts. The prompt now covers both, and the third round had neither.
+    - That round lists more findings (3 or 4 instead of 1 or 2), most of them `info` checks. A few are general advice, such as a separate connection pool or query monitoring. The model never suggested a change.
+27. **Open, T-18.** One person judged these findings and also planted the flaw, so this says nothing about T-18. The prompt was written without the B5 cases.
 
 ## 4. Testing
 
