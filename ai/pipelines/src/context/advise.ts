@@ -46,7 +46,7 @@ export interface AnswerGroup {
 export const answerData = (
   question: string,
   groups: readonly AnswerGroup[],
-  components: readonly { id: string; label: string }[],
+  components: readonly { id: string; label: string; variant?: string }[],
   facts: readonly Fact[],
 ) => ({
   question,

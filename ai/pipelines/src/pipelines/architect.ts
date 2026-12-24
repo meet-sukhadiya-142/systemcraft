@@ -25,6 +25,7 @@ import { bindFacts, changedVariants } from '../claims/bindings.js';
 import {
   changesText,
   EXPLANATION_UNAVAILABLE,
+  renderBudgetObstacle,
   renderOutside,
   renderSearch,
   type SearchFinding,
@@ -281,7 +282,11 @@ async function explain(
     proposed: found.found.status === 'INCOMPLETE' ? 'Best design so far' : 'Proposed design',
   };
   const input: RenderInput = { issued, runs, facts: [], names };
-  const lead = renderSearch(findingOf(deps, found, issued), input);
+  const obstacle = improved ? [] : renderBudgetObstacle(baseline.result, legal, input);
+  const lead = [
+    ...renderSearch(findingOf(deps, found, issued), input),
+    ...(obstacle.length > 0 ? [{ kind: 'text' as const, text: ' ' }, ...obstacle] : []),
+  ];
 
   // An idea outside the space is worth a line only when it beats what the search can offer.
   const { outside } = found;
@@ -360,8 +365,9 @@ async function explain(
                 claims,
               },
             ],
-            [...new Map(docs.flatMap((d) => d.doc.nodes.map((n) => [n.id, n.label])))].map(
-              ([id, label]) => ({ id, label }),
+            // With its variant, so a note is about the gateway that is there and not about gateways in general.
+            [...new Map(docs.flatMap((d) => d.doc.nodes.map((n) => [n.id, n])))].map(
+              ([id, { label, variant }]) => ({ id, label, variant }),
             ),
             facts,
           ),

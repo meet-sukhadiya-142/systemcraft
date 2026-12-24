@@ -618,7 +618,7 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01 and AID-02. `report` and `architect` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect only with fixtures. AID-03 to AID-05 and all APR slices are not built.
+**Built:** AID-01 and AID-02. `report` and `architect` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16). AID-03 to AID-05 and all APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
@@ -643,6 +643,9 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 13. A failed explanation ends the job `degraded`; a proven proposal can still be applied.
 14. The rationale of a change is not stored or shown, so its fact IDs are not checked.
 15. **Open:** a design with a dozen components often uses up its 256 evaluations and ends `INCOMPLETE`; "Continue search" goes on from there. Its budget may also be out of reach while the traffic shares of module 11 (item 28) are missing.
+16. **Live run (2026-12-26, `openai` preset, seven jobs, $0.14 in all).** I1 with the full space was proven in 7 to 10 s five times out of five, for $0.02 to $0.03: $729.40 a month without the gateway. The model picked that change every time, in 63 to 190 of its 600 tokens. One of seven first answers did not match the schema and was repaired; its cause was not seen. A 12-component AI draft ended `INCOMPLETE` after 256 of 11,664 designs, twice.
+17. When a budget is missed and nothing is proposed, code names the largest cost, says when that part alone is over the budget, and says when no allowed change is about it. This reads the stored run; it is not a proof.
+18. **Open, for module 12: no cost bound for designs with sinks.** In that draft an email provider costs $13,716 against a $2,500 budget, yet no branch is pruned. `BranchModel` (`core/optimizer/src/bounds/bounds.ts`) gives up on a branch that holds a component outside `SEPARABLE`, such as an email or payment sink, or a queue whose consumer is sized. A sound floor for charges no size can change would prove such a search `INFEASIBLE` at once. It changes what counts as proven, so it needs that module's review and the independent oracle.
 
 ## 4. Testing
 

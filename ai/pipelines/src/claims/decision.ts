@@ -58,6 +58,35 @@ export function renderLargestCost(result: ValidResult, input: RenderInput): Rend
 const spaced = (segments: RenderedSegment[]): RenderedSegment[] =>
   segments.length === 0 ? [] : [{ kind: 'text', text: ' ' }, ...segments];
 
+/**
+ * Why a missed budget may be out of reach: the largest cost, whether it alone is over the budget, and whether any
+ * allowed change is about it. Plain readings of the stored run, not a proof.
+ */
+export function renderBudgetObstacle(
+  result: ValidResult,
+  legal: readonly Move[],
+  input: RenderInput,
+): RenderedSegment[] {
+  const missed = result.verdict.checks.some((c) => c.check === 'budget' && c.status === 'FAIL');
+  if (!missed || result.cost.status !== 'AVAILABLE') return [];
+  const largest = Object.entries(result.cost.byNode).sort(
+    ([a, x], [b, y]) => y - x || (a < b ? -1 : 1),
+  )[0];
+  if (!largest) return [];
+  const [nodeId, cost] = largest;
+  const over = cost > result.inputs.constraints.monthlyBudgetUsd * 1_000_000;
+  const touched = legal.some((m) => m.targetIds.includes(nodeId));
+  const say = [
+    ...(over ? ['That part alone is over the budget.'] : []),
+    ...(touched ? [] : ['None of the changes the Architect can make is about that part.']),
+    ...(over && !touched ? ['Check how much traffic really reaches it, or raise the budget.'] : []),
+  ];
+  return [
+    ...renderLargestCost(result, input),
+    ...(say.length > 0 ? [{ kind: 'text' as const, text: ` ${say.join(' ')}` }] : []),
+  ];
+}
+
 /** The engine's own answer to "what breaks first". */
 export const renderFirstLimit = (result: ValidResult, input: RenderInput): RenderedSegment[] => {
   const nodeId = result.ceilings.breaksAtNodeId;

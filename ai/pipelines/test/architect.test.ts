@@ -267,6 +267,24 @@ describe('AID-02 the proof', () => {
     expect(text).not.toMatch(/Proven|lowest cost/);
   });
 
+  it('names the cost no allowed change is about, and says when it alone breaks the budget', async () => {
+    const doc = structuredClone(i1);
+    doc.constraints.monthlyBudgetUsd = 100;
+    const { text } = await architect({
+      doc,
+      stopAfter: 1,
+      input: { space: { locks: [{ nodeId: 'gw', what: 'variant' }] } },
+    });
+    expect(text).toContain(
+      'The largest cost is API Gateway. This design, API Gateway: monthly cost is $2,395.20.',
+    );
+    expect(text).toContain('That part alone is over the budget.');
+    expect(text).toContain('None of the changes the Architect can make is about that part.');
+    // With the gateway free to go, that sentence would be wrong.
+    const open = await architect({ doc, stopAfter: 1 });
+    expect(open.text).not.toContain('None of the changes');
+  });
+
   it('no design in the space: says so with what stands in the way, and proposes nothing', async () => {
     const doc = structuredClone(i1);
     doc.constraints.monthlyBudgetUsd = 10;
