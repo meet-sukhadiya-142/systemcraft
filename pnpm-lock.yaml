@@ -359,7 +359,20 @@ importers:
         specifier: 4.23.16
         version: 4.23.16
 
-  core/optimizer: {}
+  core/optimizer:
+    dependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../catalog
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@systemcraft/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
 
   core/quality:
     dependencies:
@@ -374,7 +387,23 @@ importers:
         specifier: workspace:*
         version: link:../catalog
 
-  core/scenarios: {}
+  core/scenarios:
+    dependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../catalog
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@systemcraft/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../knowledge
+      '@systemcraft/optimizer':
+        specifier: workspace:*
+        version: link:../optimizer
 
   database:
     dependencies:

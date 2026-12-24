@@ -1706,7 +1706,7 @@ interface PreviewWorkerApi {
 | `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (10) | ai draft, server project view, worker |
 | `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (10; engine-facing rules reviewed by 03) | worker, server saves, ai |
 | `ground(claims, ctx): GroundingReport` (G6, G7, G8) | quality (11; G8 by 13) | ai pipelines |
-| `sizeAll(input, target, bundles, policy): SizingResult` — always returns a valid `asBuilt` | optimizer (12) | scenarios, ai draft, Architect, sample builder |
+| `sizeAll(input, target, bundles, policy, space?): SizingResult` — always returns a valid `asBuilt`; `space` limits the choices to an explicit list (`SearchSpace.sizing`) | optimizer (12) | scenarios, ai draft, Architect, sample builder |
 | `applyMove(doc, move): ArchitectureDoc \| MoveError` — new edges from `edgeId()` | optimizer (12) | optimizer, ai Architect merge, scenarios swap |
 | `declareSpace(baseline, request, bundles, policy): Omit<SearchSpace, 'scopeId'>` (pure: the server assigns `scopeId`) | optimizer (12) | server (`declareScope` port) |
 | `enumerate(input, space, bundles, policy, resume?: ContinuationRecord): Generator<SearchEvent, SearchSummary>` (pure) | optimizer (12) | server `search` port in Piscina (Architect, alternatives, continue) |
@@ -1730,7 +1730,8 @@ interface PreviewWorkerApi {
 declare function evaluate(input: EngineInput, bundles: Bundles): EngineResult;
 declare function validate(doc: ArchitectureDoc, bundles: Bundles): Issue[];
 declare function explain(result: ValidResult, pointer: string): Derivation;
-declare function sizeAll(input: EngineInput, target: SizingTarget, bundles: Bundles, policy: PolicyContext): SizingResult;
+declare function sizeAll(input: EngineInput, target: SizingTarget, bundles: Bundles, policy: PolicyContext,
+                         space?: SearchSpace['sizing']): SizingResult;
 declare function applyMove(doc: ArchitectureDoc, move: Move): ArchitectureDoc | MoveError;
 declare function declareSpace(baseline: EngineInput, request: SpaceRequest, bundles: Bundles, policy: PolicyContext): Omit<SearchSpace, 'scopeId'>;
 declare function enumerate(input: EngineInput, space: SearchSpace, bundles: Bundles, policy: PolicyContext,
