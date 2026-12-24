@@ -261,6 +261,9 @@ importers:
       '@systemcraft/quality':
         specifier: workspace:*
         version: link:../../core/quality
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       zod:
         specifier: 4.6.7
         version: 4.6.7

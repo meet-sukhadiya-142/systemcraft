@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** the pure parts AIA-01, AIA-02 and AIA-06 are built; no pipeline, route or screen uses them yet. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-06 are built and tested with fixtures; the draft and Advisor pipelines (AIA-07 to AIA-09) are not, so no route or screen uses them yet. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -552,11 +552,14 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01, AIA-02 and AIA-06, as pure code tested without a model. No pipeline, route or screen uses them yet; AIA-03 to AIA-05 and AIA-07 to AIA-09 are not built.
+**Built:** AIA-01 to AIA-06, tested with fixtures and without a real model. No draft pipeline, route or screen uses them yet; AIA-07 to AIA-09 are not built.
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
 - **AIA-02**: `ai/pipelines/src/context/dsl.ts` (`printDsl`, `parseDsl`).
+- **AIA-03**: `ai/pipelines/src/proposal/` (`inputs.ts`: G0's values as a workload with origins; `match.ts`: pattern edges and roles; `map.ts`), the `topology@v1` prompt and its context (`src/context/topology.ts`).
+- **AIA-04**: `src/pipelines/repair.ts` (`ask`, `RepairBudget`), `src/pipelines/topology.ts` (`draftTopology`: stages E and F) and `src/templates/reference.ts`.
+- **AIA-05**: `src/layout/elk.ts` and `src/proposal/propose.ts`.
 - **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
 
 **Deviations and decisions**
@@ -572,6 +575,15 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 9. G6 also withholds direction words about a metric ("cheaper", "lower latency") when they agree with the delta, because the renderer writes them (A§2.6). When they contradict it, the code is `reversed_direction`.
 10. `ground()` fills `g8` with which sides of the trade-off each option has; the consequences are AID-01's.
 11. The prompt files are read from a directory the caller names. AIA-07 must copy `ai/pipelines/prompts` into the image.
+12. The mapped B.3–B.6 edges equal the reference ones in ID, ends, mode, class, batch unit and class map. The references also set shares, weights and one payload that no reviewed pattern card presets (for example B.5's poison share); a draft leaves those at the engine's defaults rather than inventing them.
+13. No pattern card presets `rateLimitRps`, so the mapper asks for it on every provider whose catalog entry requires it. Whose limit it is follows from the component: `external.payment` is `payments.checkout` or `billing.subscriptions`, `external.api` is `integration.third_party` or `integration.webhooks`, whichever is confirmed first. Two providers with the same subject share one value.
+14. A pattern edge is matched by the roles of its ends and its mode; component type, then class map and class, separate edges whose roles are equal. Anything but one match is a G1 error.
+15. Mapping returns the missing inputs as `requiredInputs`; running G0 again with them raises the clarification, so there is one place that asks.
+16. **Open:** G0 has no input for batch size, window or runs, so a draft from B.5's text has file edges but no batch workload. Adding them needs a contract change.
+17. A repair's round number is part of its `contextHash`; otherwise the same error twice would be answered from the cache with the same wrong graph. A refusal or a cut-off answer is never repaired.
+18. A reference template uses the user's workload and targets. Settings its notation has and the catalog does not (`autoscaling`, `prewarm`, `excessMode`) are dropped, its own numbers are `assumed`, and a provider limit nobody gave is asked for.
+19. The rationale texts of a topology are checked for their IDs but not stored or shown, so G6 does not run on them yet.
+20. `elkjs` is the version the editor already uses. The layout repeats the editor's Tidy options, because `ai` cannot import `frontend`.
 
 ## 4. Testing
 

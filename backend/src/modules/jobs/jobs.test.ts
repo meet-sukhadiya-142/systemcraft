@@ -92,7 +92,7 @@ const drafting: Pipeline = async function* (job, deps) {
     proposedVersionDoc: I1,
     diffSummary: 'Drafted from the requirement',
     versionOrigin: 'ai_draft',
-    inputOrigins: {},
+    inputOrigins: { '/workload/rps': 'user', '/workload/payloadKB': 'assumed' },
     baseVersionId: job.baseVersionId,
     baselineRunId: null,
     destinationHeadVersionId: job.destinationHeadVersionId,
@@ -600,6 +600,11 @@ describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () =
     const applied = await call('POST', `/api/jobs/${job.jobId}/apply`, body);
     expect(applied.statusCode).toBe(201);
     expect(applied.json()).toMatchObject({ origin: 'ai_draft', requirementRev: null });
+    // AIA-05: an assumed 2 KB stays apart from a confirmed one.
+    const version = await call('GET', `/api/versions/${applied.json().versionId}`);
+    expect(version.json()).toMatchObject({
+      inputOrigins: { '/workload/rps': 'user', '/workload/payloadKB': 'assumed' },
+    });
     const again = await call('POST', `/api/jobs/${job.jobId}/apply`, {
       ...body,
       expectedHeadVersionId: applied.json().versionId,
