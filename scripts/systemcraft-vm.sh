@@ -202,12 +202,26 @@ db_up() {
   die "PostgreSQL is not accepting connections." "systemcraft logs db"
 }
 
+# The tables force row-level security (0002_tenancy), so even their owner, the app's role, cannot read
+# every row. Backups and restores run as the PostgreSQL superuser over the local socket, which bypasses
+# RLS; the dump still names `systemcraft` as the owner, so a restore hands the tables back to that role.
+as_postgres() { # as_postgres <program> <args...>: with --port and --dbname from DATABASE_URL
+  local program="$1"
+  shift
+  with_env / bash -c 'port=${DATABASE_URL##*:}; port=${port%%/*}; db=${DATABASE_URL##*/}; db=${db%%\?*}
+    p="$1"; shift; exec sudo -u postgres "$p" --port="$port" --dbname="$db" "$@"' _ "$PG_BIN/$program" "$@"
+}
+
 do_backup() {
   local f
   mkdir -p "$BACKUPS"
   f="$BACKUPS/systemcraft-$(date -u +%Y%m%dT%H%M%SZ).dump"
-  (umask 077 && with_env "$BASE" bash -c '"$1/pg_dump" --format=custom --file="$2" "$DATABASE_URL"' _ "$PG_BIN" "$f") ||
+  # Written by this user (the redirect), so the file is ours, mode 600, never the postgres user's.
+  (umask 077 && as_postgres pg_dump --format=custom >"$f.partial") || {
+    rm -f "$f.partial"
     die "Backup failed (pg_dump, see above)."
+  }
+  mv "$f.partial" "$f"
   "$PG_BIN/pg_restore" --list "$f" >/dev/null || die "The backup $f cannot be read back."
   find "$BACKUPS" -name 'systemcraft-*.dump' -mtime +"$KEEP_DAYS" -delete
   ui_ok "Backup $f ($(du -h "$f" | cut -f1))"
@@ -276,6 +290,16 @@ cmd_deploy() {
   ui_step "Unpacking $(basename "$zip")"
   mkdir -p "$REL"
   unpack "$zip"
+  # The deploy steps come from the zip being deployed, so a fix to them applies to this very deploy even
+  # when the installed command is older (it is replaced only after a successful deploy).
+  if [ -z "${SC_DEPLOY_FROM_ZIP:-}" ] && ! cmp -s "$RELEASE/scripts/systemcraft-vm.sh" "$SELF"; then
+    local steps
+    steps="$(mktemp -d)"
+    cp "$RELEASE/scripts/systemcraft-vm.sh" "$steps/"
+    cp -R "$RELEASE/scripts/lib" "$steps/"
+    ui_info "Using the deploy steps from this zip"
+    exec env SC_DEPLOY_FROM_ZIP=1 bash "$steps/systemcraft-vm.sh" deploy "$zip"
+  fi
   ui_step "Node and pnpm (nodejs.org, registry.npmjs.org)"
   toolchain
   ui_step "Installing packages and building (a few minutes the first time)"
@@ -332,8 +356,8 @@ cmd_restore() {
   db_up
   do_backup
   sudo systemctl stop "$APP_UNIT"
-  with_env "$BASE" bash -c '"$1/pg_restore" --clean --if-exists --no-owner --exit-on-error -d "$DATABASE_URL" "$2"' \
-    _ "$PG_BIN" "$dump" || die "pg_restore failed; the app is stopped." "Restore the backup above, then systemcraft start"
+  as_postgres pg_restore --clean --if-exists --exit-on-error <"$dump" ||
+    die "pg_restore failed; the app is stopped." "Restore the backup above, then systemcraft start"
   sudo systemctl start "$APP_UNIT"
   wait_ready || die "Restored, but the app is not ready." "systemcraft logs app"
   ui_ok "Restored $(basename "$dump"); the app is ready"

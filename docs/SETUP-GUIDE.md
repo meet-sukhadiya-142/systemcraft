@@ -340,7 +340,7 @@ systemcraft deploy               # the newest ~/systemcraft-*.zip; or: systemcra
 
 From a Windows laptop with SSH access, the copy and the deploy are two commands: `scp systemcraft-<commit>.zip devuser@<vm-address>:~/`, then `ssh -t devuser@<vm-address> systemcraft deploy`.
 
-`deploy` runs these steps and stops at the first failure with the next command to run:
+`deploy` always runs the deploy steps from the zip it deploys, so a fix to them takes effect at once, even when the installed command is older. It runs these steps and stops at the first failure with the next command to run:
 
 1. **Tests the zip** (a damaged copy is refused) and unpacks it into `releases/<commit>`.
 2. **Installs Node and pnpm** if `.nvmrc` or `packageManager` changed. Node comes from nodejs.org and is SHA-256 checked.
@@ -366,7 +366,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 
 ### 6.6 Backups and restore
 
-Every deploy backs up before it migrates, and `systemcraft-backup.timer` backs up nightly at 02:30. Both write `pg_dump` custom-format files to `/srv/systemcraft/native/backups/` and keep them for 7 days. Copy important ones off the VM; a backup on the same disk does not survive losing the VM.
+Every deploy backs up before it migrates, and `systemcraft-backup.timer` backs up nightly at 02:30. Both write `pg_dump` custom-format files to `/srv/systemcraft/native/backups/` and keep them for 7 days. Backups and restores run as the PostgreSQL superuser over the local socket, because the tables force row-level security, which even their owner cannot read past; a restore keeps `systemcraft` as the owner. Copy important ones off the VM; a backup on the same disk does not survive losing the VM.
 
 **Restore a backup.** This replaces all SystemCraft data with the dump. It backs up the current state first and asks you to type `yes`:
 
