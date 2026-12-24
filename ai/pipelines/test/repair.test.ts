@@ -12,7 +12,7 @@ import { RepairBudget, repairList } from '../src/pipelines/repair.js';
 import { draftTopology } from '../src/pipelines/topology.js';
 import { loadPrompts } from '../src/prompts.js';
 import { templateFor } from '../src/templates/reference.js';
-import { bundles, fixtureLlm, seed } from './helpers.js';
+import { bundles, draftJob, fixtureLlm, seed } from './helpers.js';
 
 const loaded = loadDefaultKnowledge();
 if (!loaded.ok) throw new Error('knowledge failed to load');
@@ -46,10 +46,11 @@ const context = retrieve(
 const draft = (scenario: string, repairs = 2, examples = context.examples) => {
   const { llm, requests } = fixtureLlm(scenario);
   const outcome = draftTopology(
-    { projectId: 'prj_aaaaaaaaaaaaaaaa' },
+    draftJob('A web app'),
     { llm, engine, bundles },
     prompts,
     new RepairBudget(repairs),
+    { summary: 'A web app', unmapped: [] },
     policy,
     { ...withComponentFacts(context, k.cards, bundles.catalog), examples },
     {

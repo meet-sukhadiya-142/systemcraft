@@ -84,7 +84,12 @@ function renderClaim(claim: IssuedClaim, input: RenderInput): RenderedSegment[] 
     ...(claim.optionId === undefined ? [] : [name(claim.optionId)]),
     ...(claim.subject === 'design' ? [] : [name(claim.subject)]),
   ].join(', ');
-  const regime = claim.regime === 'peak' ? ' at the peak' : '';
+  const regime =
+    claim.regime === undefined || claim.regime === 'baseline'
+      ? ''
+      : claim.regime === 'peak'
+        ? ' at the peak'
+        : ` in the ${claim.regime} period`;
   const start = `${owner === '' ? '' : `${owner}: `}${metricName(claim.metric)}${regime} is `;
   const sentence = [text(capitalise(start)), metric(value, [link])];
   if (claim.comparator !== 'meets' && claim.comparator !== 'violates') {

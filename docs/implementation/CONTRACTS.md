@@ -665,7 +665,7 @@ type PatternCard = { cardId: string; kind: 'pattern'; title: string; aliases: st
                      author: string; reviewer: string; version: string; lastChecked: string };
 // [GD] Every number a pattern contributes (finding 18). Keys name the fragment's own roles: edges as '<sourceRole>-><targetRole>'
 // (e.g. 'caller->provider'), sinks by role ('provider'). A proposal edge carrying that patternId is matched to exactly one
-// fragment edge by its node roles; zero or two matches is a G1 error. A constant becomes the doc value with input origin
+// fragment edge by its node roles; with zero or two matches the label is ignored and adds no numbers (errata 2026-12-24). A constant becomes the doc value with input origin
 // 'assumed' (an "Assumed" chip the user can confirm). An { input } value must come from G0 or the user, otherwise the draft
 // returns a `missing_required` clarification. The model never supplies any of these numbers.
 type PatternInput = 'rateLimitRps' | 'sendRatePerSec' | 'recordsPerFile';

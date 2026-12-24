@@ -54,6 +54,7 @@ export function fixtureLlm(scenario: string) {
       );
       const meta = { origin: 'fixture', cached: false, attempt, costMicroUsd: 0 } as const;
       const used = usage && { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+      if (status === 'invalid') request.schema.safeParse(response);
       if (status !== 'ok') return { ...meta, usage: used, status, code: `E_TEST_${status}` };
       const parsed = request.schema.safeParse(response);
       return parsed.success
@@ -156,8 +157,8 @@ export const draftJob = (
     baseline: null,
     destinationHeadVersionId: 'ver_aaaaaaaaaaaaaaaa',
     attempt: 1,
-    attemptDeadline: '2026-12-24T00:00:00.000Z',
-    jobDeadline: '2026-12-24T00:00:00.000Z',
+    attemptDeadline: '2099-01-01T00:00:00.000Z',
+    jobDeadline: '2099-01-01T00:00:00.000Z',
     remaining: { llmCalls: 3, repairs: 2, searchEvaluations: 0 },
     checkpoint: {},
     config: {},

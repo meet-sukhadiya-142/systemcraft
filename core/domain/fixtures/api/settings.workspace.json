@@ -9,7 +9,7 @@
     "editor.autosaveIdleMs": 2000,
     "editor.recentProjects": 8,
     "preview.typingDebounceMs": 50,
-    "jobs.draft.maxDurationSec": 60,
+    "jobs.draft.maxDurationSec": 120,
     "jobs.architect.maxDurationSec": 60,
     "jobs.review.maxDurationSec": 45,
     "jobs.advise.maxDurationSec": 30,

@@ -160,7 +160,7 @@ export const SETTINGS = {
     description: 'Delay before a typed value is sent to the preview engine; a commit flushes it',
     readBy: '05 Results',
   }),
-  'jobs.draft.maxDurationSec': jobDuration(60),
+  'jobs.draft.maxDurationSec': jobDuration(120),
   'jobs.architect.maxDurationSec': jobDuration(60),
   'jobs.review.maxDurationSec': jobDuration(45),
   'jobs.advise.maxDurationSec': jobDuration(30),

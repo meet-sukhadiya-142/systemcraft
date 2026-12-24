@@ -57,7 +57,7 @@ AI drafts, Advisor answers, decision reports, reviews, the AI Architect and the 
 |---|---|---|
 | JOB-NFR-01 | Reliability: no lost or duplicated job | A crash at any point between insert and send still completes exactly one job |
 | JOB-NFR-02 | Reliability: bounded work | A recovered job never makes more LLM calls, repairs or search evaluations than an uninterrupted one |
-| JOB-NFR-03 | Reliability: bounded time | A job's wall-clock window is at most 2 × attempt deadline + 60 s lease (180 s for draft and Architect) |
+| JOB-NFR-03 | Reliability: bounded time | A job's wall-clock window is at most 2 × attempt deadline + 60 s lease (300 s for a draft, 180 s for the Architect) |
 | JOB-NFR-04 | Reliability: SSE delivery | Every committed event is delivered exactly once per stream, at the latest by the next 15 s heartbeat |
 | JOB-NFR-05 | Observability: crash evidence | A crash loses at most the last unflushed second of buffered spans; LLM and job-stage spans, events and ledger rows are never lost |
 | JOB-NFR-06 | Security: isolation | A prompt record or cache entry of project A is never readable by project B (`404`) |
@@ -87,7 +87,7 @@ AI drafts, Advisor answers, decision reports, reviews, the AI Architect and the 
 | `LLM_TRANSPORT` | env var (owned by [09](./09-ai-gateway-and-providers.md)) | `fixture` | `fixture`, `direct` | `fixture` turns on fixture tags |
 | Lease length | code constant (ARCHITECTURE §7.4) | 60 s | — | Never extends past the attempt deadline |
 | Attempts per job | code constant (GD-17) | 2 | — | — |
-| Attempt deadlines per kind | code constant (ARCHITECTURE §7.4, §10.8) | draft, architect 60 s; review 45 s; advise, report 30 s; alternatives 10 s | — | Platform setting `jobs.<kind>.maxDurationSec` in M1 ([07](./07-settings-and-administration.md)) |
+| Attempt deadlines per kind | code constant (ARCHITECTURE §7.4, §10.8) | draft 120 s; architect 60 s; review 45 s; advise, report 30 s; alternatives 10 s | — | Platform setting `jobs.<kind>.maxDurationSec` in M1 ([07](./07-settings-and-administration.md)) |
 | SSE heartbeat | code constant (CONTRACTS §6) | 15 s | — | `: ping` and a re-query |
 | Budget thresholds | code constant (CONTRACTS `BudgetSummary`) | warn 60%; non-demo block 85%; demo reserve 1,500,000 micro-USD | — | Ledger states |
 | Job input text limit | code constant (CONTRACTS §5.8) | 2,000 code points | — | Zod check at submission |
@@ -201,13 +201,14 @@ Check the option names against the pinned pg-boss version.
 **Time and work limits** (GD-17).
 
 - The 60 s limit of ARCHITECTURE §7.4 and §10.8 applies **per attempt** (ARCHITECTURE errata 2026-12-18, recheck).
-- A job has at most **2 attempts**, so a draft or Architect job's wall-clock window is at most 180 s: one 60 s attempt, up to 60 s until its lease expires, and one 60 s recovery attempt. NFR-3's "Architect under 60 s" is the normal, unrecovered case.
+- A job has at most **2 attempts**, so an Architect job's wall-clock window is at most 180 s (a draft's 300 s): one 60 s attempt, up to 60 s until its lease expires, and one 60 s recovery attempt. NFR-3's "Architect under 60 s" is the normal, unrecovered case.
 - The work allowance (`remaining`: LLM calls, repairs, search evaluations) is charged when work is dispatched and kept across attempts, so a recovered job never does more total work than an uninterrupted one.
 - The lease is 60 s, renewed every 20 s, and never extends past the attempt deadline.
 
 | Kind | Attempt deadline (from claim) | Job deadline (set at first claim) |
 |---|---|---|
-| draft, architect (every mode, including `continue`) | 60 s | first claim + 2 × 60 s + 60 s lease |
+| draft | 120 s | first claim + 2 × 120 s + 60 s lease |
+| architect (every mode, including `continue`) | 60 s | first claim + 2 × 60 s + 60 s lease |
 | review | 45 s | first claim + 2 × 45 s + 60 s |
 | advise, report | 30 s | first claim + 2 × 30 s + 60 s |
 | alternatives | 10 s | first claim + 2 × 10 s + 60 s |

@@ -198,12 +198,6 @@ describe('AIA-03 proposal mapping', () => {
       'E_VALIDATION',
     ],
     [
-      'an edge that is no edge of its pattern',
-      (p) => void (p.edges[0]!.patternId = 'metering-pipeline'),
-      '/edges/0/patternId',
-      'E_VALIDATION',
-    ],
-    [
       'an unsupplied fact',
       (p) => void (p.nodes[0]!.rationale.factIds[0] = 'made-up'),
       '/nodes/0/rationale/factIds/0',
@@ -237,6 +231,17 @@ describe('AIA-03 proposal mapping', () => {
     expect(issuesOf(mapped('b6', change))).toEqual([
       expect.objectContaining({ field, code, ruleId: 'G1' }),
     ]);
+  });
+
+  it('a file unit without a batch source is dropped, not asked about', () => {
+    const uploads = mapped('b4', (p) => void (p.edges[0]!.batchUnit = 'file'));
+    expect(uploads).toEqual(docOf('b4'));
+  });
+
+  it('a pattern label that fits none of its edges is dropped, and adds no figures', () => {
+    const plain = docOf('b6');
+    const labelled = mapped('b6', (p) => void (p.edges[0]!.patternId = 'metering-pipeline'));
+    expect(labelled).toEqual(plain);
   });
 
   it('what a MUST rule requires is applied even when the model cites no pattern', () => {
@@ -291,6 +296,7 @@ describe('AIA-03 topology prompt', () => {
       k,
     );
     const data = topologyData(
+      requirement.spec,
       {
         capabilities: requirement.spec.capabilities.map((c) => ({ ...c, predicateId: 'p' })),
         traits: requirement.traits,

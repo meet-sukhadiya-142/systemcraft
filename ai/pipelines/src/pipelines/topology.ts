@@ -3,18 +3,33 @@ import {
   type InputOrigins,
   type Issue,
   type KnowledgeContext,
+  type JobContext,
+  LABEL_MAX,
   type LlmOrigin,
+  type LlmPort,
   type PipelineDeps,
   type PolicyContext,
+  type RequirementSpec,
   topologyProposalSchema,
 } from '@systemcraft/domain';
+import { z } from 'zod';
 import { topologyData } from '../context/topology.js';
 import type { PromptLibrary } from '../prompts.js';
-import { type MapContext, mapProposal, type RequiredInput } from '../proposal/map.js';
+import {
+  type MapContext,
+  mapProposal,
+  type MapResult,
+  type RequiredInput,
+} from '../proposal/map.js';
 import { templateFor } from '../templates/reference.js';
-import { ask, type AskResult, type RepairBudget } from './repair.js';
+import { ask, type AskResult, type Checked, type RepairBudget } from './repair.js';
+import { beforeWrapUp } from './wrap-up.js';
 
 // AIA-04: draft stages E and F (§2.9). Ask for a topology, map it (G1), validate it (G2), repair it, or fall back.
+
+/** A repair is only asked for when one that takes this much longer than the last answer still leaves time to explain. */
+const SLOWER = 1.3;
+const EXPLAIN_MS = 20_000;
 
 const NO_TEMPLATE = { status: 'none' } as const;
 
@@ -36,16 +51,36 @@ export type TopologyOutcome =
   | { status: 'invalid'; issues: Issue[]; repairs: number }
   | Extract<AskResult<never>, { status: 'stopped' }>;
 
+/** Long labels and reasons are trimmed, not refused: they carry no decision, and a refusal costs the whole graph. */
+const clipped = z.preprocess((answer) => {
+  const clip = (value: unknown, limits: Readonly<Record<string, number>>): unknown => {
+    if (Array.isArray(value)) return value.map((item) => clip(item, limits));
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [
+        key,
+        typeof inner === 'string' && limits[key] !== undefined
+          ? inner.slice(0, limits[key]).trim()
+          : clip(inner, limits),
+      ]),
+    );
+  };
+  return clip(answer, { label: LABEL_MAX, purpose: 200, text: 600 });
+}, topologyProposalSchema);
+
 export type TopologyInputs = Omit<MapContext, 'catalog' | 'retrieved' | 'capabilities'>;
 
 export async function draftTopology(
-  job: { projectId: string },
+  job: Pick<JobContext, 'projectId' | 'signal' | 'attemptDeadline'>,
   deps: Pick<PipelineDeps, 'llm' | 'engine' | 'bundles'>,
   prompts: PromptLibrary,
   budget: RepairBudget,
+  requirement: Pick<RequirementSpec, 'summary' | 'unmapped'>,
   policy: Pick<PolicyContext, 'capabilities' | 'traits'>,
   retrieved: KnowledgeContext,
   inputs: TopologyInputs,
+  /** The must-haves a valid graph does not provide. */
+  shortfallsOf: (doc: ArchitectureDoc) => Promise<Issue[]> = () => Promise.resolve([]),
   /** Reads the requirement again for inputs the graph turned out to need; null when the user must be asked. */
   resupply: (required: RequiredInput[]) => TopologyInputs | null = () => null,
 ): Promise<TopologyOutcome> {
@@ -67,22 +102,71 @@ export async function draftTopology(
     return more ? step(supply(more)) : first;
   };
   const validate = (doc: ArchitectureDoc) => deps.engine.validate(doc);
-  const answer = await ask(deps.llm, prompts, budget, {
+  /** The valid answer with the fewest shortfalls so far: a repair can only improve on it. */
+  const best: { graph: Graph; origin: LlmOrigin; codes: string }[] = [];
+  let fewest = Number.POSITIVE_INFINITY;
+  let asked = Date.now();
+  let lastOrigin: LlmOrigin = 'live';
+  const llm: LlmPort = {
+    async call(request) {
+      asked = Date.now();
+      const reply = await deps.llm.call(request);
+      lastOrigin = reply.origin;
+      return reply;
+    },
+  };
+  const timeForAnother = () => {
+    const took = Date.now() - asked;
+    return Date.now() + took * SLOWER + EXPLAIN_MS < Date.parse(job.attemptDeadline);
+  };
+  const asking = ask(llm, prompts, budget, {
     task: 'topology',
-    schema: topologyProposalSchema,
+    schema: clipped,
     projectId: job.projectId,
-    data: topologyData(policy, retrieved, inputs, catalog),
+    data: topologyData(requirement, policy, retrieved, inputs, catalog),
     manifest: retrieved.manifest,
-    check: async (proposal) => {
+    check: async (proposal): Promise<Checked<Exclude<MapResult, { status: 'invalid' }>>> => {
       const result = await supplied((c) => mapProposal(proposal, c));
       if (result.status === 'invalid') return { ok: false, issues: result.issues };
       if (result.status === 'ok') {
         const errors = (await validate(result.doc)).filter((i) => i.severity === 'error');
         if (errors.length > 0) return { ok: false, issues: errors };
+        const shortfalls = await shortfallsOf(result.doc);
+        if (shortfalls.length === 0) return { ok: true, value: result };
+        const codes = shortfalls.map((i) => i.code).join();
+        const repeated = best.some((b) => b.codes === codes);
+        if (shortfalls.length < fewest) {
+          fewest = shortfalls.length;
+          best.unshift({
+            graph: { doc: result.doc, inputOrigins: result.inputOrigins },
+            origin: lastOrigin,
+            codes,
+          });
+        }
+        // The same gaps again would be paid for a third time; and a repair must not cost the design it improves.
+        if (!repeated && timeForAnother()) return { ok: false, issues: shortfalls };
+        const [kept] = best;
+        return { ok: true, value: kept ? { status: 'ok', ...kept.graph } : result };
       }
       return { ok: true, value: result };
     },
   });
+  const answer = await beforeWrapUp(asking, job.signal);
+  const [kept] = best;
+  if (kept && answer?.status !== 'ok') {
+    const { graph, origin } = kept;
+    const repairs = answer?.repairs ?? 1;
+    return { status: 'drafted', versionOrigin: 'ai_draft', ...graph, origin, repairs };
+  }
+  if (!answer) {
+    return {
+      status: 'stopped',
+      reason: 'error',
+      code: 'E_DEADLINE',
+      origin: lastOrigin,
+      repairs: 0,
+    };
+  }
   if (answer.status === 'stopped') return answer;
   const { repairs } = answer;
   if (answer.status === 'ok') {

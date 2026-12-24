@@ -4,6 +4,7 @@ import type {
   Knowledge,
   KnowledgeContext,
   PolicyContext,
+  RequirementSpec,
   Workload,
 } from '@systemcraft/domain';
 import { allowedValues, settingsOf } from '../proposal/map.js';
@@ -53,11 +54,15 @@ export function withComponentFacts(
 
 /** What the `topology` prompt sees, and nothing else (§2.4). */
 export const topologyData = (
+  /** What the system is, as the extraction read it; without it a requirement with no listed capability says nothing. */
+  requirement: Pick<RequirementSpec, 'summary' | 'unmapped'>,
   policy: Pick<PolicyContext, 'capabilities' | 'traits'>,
   retrieved: KnowledgeContext,
   inputs: { workload: Workload; constraints: Constraints },
   catalog: Pick<CatalogBundle, 'variants' | 'edgeRules'>,
 ) => ({
+  requirement: requirement.summary,
+  alsoAskedFor: requirement.unmapped,
   capabilities: policy.capabilities.map(({ id, level }) => ({ id, level })),
   traits: policy.traits,
   workload: inputs.workload,

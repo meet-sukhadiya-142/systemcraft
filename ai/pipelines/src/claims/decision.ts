@@ -32,15 +32,34 @@ function figuresOf(claimIds: readonly string[], input: RenderInput): RenderedSeg
 }
 
 /** A draft's verdict in code's words: what it misses, with each figure and its target linked to the check run. */
-export function renderVerdict(result: ValidResult, input: RenderInput): RenderedSegment[] {
+export function renderVerdict(
+  result: ValidResult,
+  input: RenderInput,
+  /** Needed components that get almost no traffic, so no figure includes them. */
+  idle: readonly string[] = [],
+): RenderedSegment[] {
   const failed = input.issued.filter((c) => c.comparator === 'violates').map((c) => c.claimId);
   const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
+  const names = idle.map((id) => input.names?.[id] ?? id).join(', ');
+  const caution =
+    idle.length === 0
+      ? []
+      : say(
+          ` Almost no customer traffic reaches ${names}, so the real load and cost may be higher than shown.`,
+        );
   if (failed.length > 0) {
-    return [...say('This draft does not meet every target.'), ...figuresOf(failed, input)];
+    return [
+      ...say('This draft does not meet every target.'),
+      ...figuresOf(failed, input),
+      ...caution,
+    ];
   }
-  return result.verdict.overall === 'FEASIBLE'
-    ? say('This draft meets every target the engine checks.')
-    : say('A price is missing, so the budget could not be checked.');
+  return [
+    ...(result.verdict.overall === 'FEASIBLE'
+      ? say('This draft meets every target the engine checks.')
+      : say('A price is missing, so the budget could not be checked.')),
+    ...caution,
+  ];
 }
 
 /** `/comparison/deltas/6` → the claim of that stored delta. */

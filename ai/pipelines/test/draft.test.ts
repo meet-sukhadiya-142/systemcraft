@@ -6,6 +6,7 @@ import {
   type LlmCallResult,
   type LlmPort,
   type PipelineEvent,
+  type TopologyProposal,
 } from '@systemcraft/domain';
 import { evaluate, validate } from '@systemcraft/engine';
 import { describe, expect, it } from 'vitest';
@@ -125,7 +126,13 @@ describe('AIA-07 draft pipeline', () => {
     async (scenario) => {
       const { outcome, proposals, requests } = await drafted(scenario);
       expect(outcome).toMatchObject({ status: 'succeeded', result: { type: 'report' } });
-      expect(requests.map((r) => r.task)).toEqual(['extract', 'topology', 'draft_explain']);
+      // The booking design's first payment path breaks TR-04, so it is the one that needs a repair.
+      expect(requests.map((r) => `${r.task}${r.repair ? ' repair' : ''}`)).toEqual([
+        'extract',
+        'topology',
+        ...(scenario === 'b4-booking' ? ['topology repair'] : []),
+        'draft_explain',
+      ]);
       expect(proposals).toHaveLength(1);
       const [proposal] = proposals;
       const errors = validate({ doc: proposal!.proposedVersionDoc }, bundles).filter(
@@ -138,7 +145,133 @@ describe('AIA-07 draft pipeline', () => {
       expect(proposal?.inputOrigins['/workload/payloadKB']).toBe('profile_default');
       expect((await drafted(scenario)).proposals).toEqual(proposals);
     },
+    // Two full sizings of up to half a second each, on a machine that may be busy.
+    60_000,
   );
+
+  /** The flash sale whose payment queue is filled by a schedule instead of the checkout, as a live answer once did. */
+  const unpaid = (port: LlmPort, repaired: boolean): LlmPort => {
+    let first: unknown;
+    return {
+      call: <T>(request: LlmCallRequest<T>) => {
+        if (request.task !== 'topology') return port.call(request);
+        const broken = !request.repair || !repaired;
+        const schema = {
+          safeParse: (value: unknown) => {
+            const answer = structuredClone(value) as TopologyProposal;
+            if (broken) {
+              const [client] = answer.nodes;
+              answer.nodes.push(
+                { ...client!, id: 'cron', type: 'scheduler', variant: 'scheduler.eventbridge' },
+                { ...client!, id: 'jobs', type: 'worker', variant: 'worker.lambda' },
+              );
+              for (const edge of answer.edges) {
+                if (edge.target === 'orderq') edge.source = 'jobs';
+              }
+              answer.edges.push({
+                source: 'cron',
+                target: 'jobs',
+                mode: 'async',
+                carries: 'writes',
+                purpose: 'Runs jobs.',
+              });
+            }
+            return request.schema.safeParse(answer);
+          },
+        };
+        // The fixture has one answer; a repair gets the same one, broken again or not.
+        if (request.repair && first) {
+          const parsed = schema.safeParse(first);
+          if (parsed.success) {
+            return Promise.resolve({
+              origin: 'fixture' as const,
+              cached: false,
+              attempt: 2,
+              usage: null,
+              costMicroUsd: 0,
+              status: 'ok' as const,
+              value: parsed.data,
+            });
+          }
+        }
+        return port.call({
+          ...request,
+          schema: {
+            safeParse: (value) => {
+              first = value;
+              return schema.safeParse(value);
+            },
+          },
+        });
+      },
+    };
+  };
+  const repairsOf = (requests: LlmCallRequest<unknown>[]) =>
+    requests.filter((r) => r.task === 'topology').length;
+
+  it('a payment no customer reaches goes back to the model, and the repaired design is used', async () => {
+    const sent: LlmCallRequest<unknown>[] = [];
+    const { outcome, events, proposals, reports } = await drafted('flash-sale', (port) => {
+      const inner = unpaid(port, true);
+      return { call: (request) => (sent.push(request), inner.call(request)) };
+    });
+    expect(outcome.status).toBe('succeeded');
+    const repair = sent.find((r) => r.task === 'topology' && r.repair);
+    expect(repair?.messages[1]?.content).toContain('no customer request leads to pay, only cron');
+    expect(gates(events)['G1']?.status).toBe('repaired');
+    expect(gates(events)['G4']?.status).toBe('pass');
+    expect(proposals[0]?.proposedVersionDoc.nodes.some((n) => n.id === 'cron')).toBe(false);
+    expect(JSON.stringify(reports[0]?.narrative)).not.toContain('Almost no customer traffic');
+  });
+
+  it('a gap that stays keeps the valid design, says so, and is not paid for a third time', async () => {
+    const sent: LlmCallRequest<unknown>[] = [];
+    const { outcome, events, proposals, reports } = await drafted('flash-sale', (port) => {
+      sent.length = 0;
+      const inner = unpaid(port, false);
+      return { call: (request) => (sent.push(request), inner.call(request)) };
+    });
+    expect(outcome.status).toBe('succeeded');
+    expect(proposals).toHaveLength(1);
+    expect(repairsOf(sent)).toBe(2);
+    expect(gates(events)['G4']?.details.map((d) => d.code)).toContain('payments.checkout');
+    expect(gates(events)['G3']?.details.map((d) => d.code)).toContain('low_traffic');
+    const text = reports[0]!.narrative.segments
+      .flatMap((s) => (s.kind === 'text' ? [s.text] : []))
+      .join('');
+    expect(text).toMatch(/Almost no customer traffic reaches .*, so the real load and cost may be/);
+  });
+
+  it('a repair that is cut off does not cost the valid design it was to improve', async () => {
+    const { outcome, proposals } = await drafted('flash-sale', (port) => {
+      const inner = unpaid(port, false);
+      return {
+        call: (request) =>
+          request.task === 'topology' && request.repair
+            ? status('error', 'E_GATEWAY_UNAVAILABLE')()
+            : inner.call(request),
+      };
+    });
+    expect(outcome.status).toBe('succeeded');
+    expect(proposals).toHaveLength(1);
+  });
+
+  it('no repair is started that the attempt has no time for', async () => {
+    const { llm, requests } = fixtureLlm('b4-booking');
+    const harness = draftHarness(llm);
+    const soon = new Date(Date.now() + 10_000).toISOString();
+    const asked = await drive(pipeline, draftJob(TEXT['b4-booking']), harness.deps);
+    const job = draftJob(TEXT['b4-booking'], {
+      answers: answersTo(asked.outcome),
+      attemptDeadline: soon,
+    });
+    harness.deps.llm = fixtureLlm('b4-booking').llm;
+    const { outcome, events } = await drive(pipeline, job, harness.deps);
+    expect(outcome.status).toBe('succeeded');
+    expect(gates(events)['G4']?.status).toBe('warn');
+    expect(requests.some((r) => r.repair)).toBe(false);
+    expect(harness.proposals).toHaveLength(1);
+  });
 
   it('two budgets are a question, and no design is composed from them', async () => {
     const { llm, requests } = fixtureLlm('i1');
@@ -202,6 +335,34 @@ describe('AIA-07 draft pipeline', () => {
       'topology repair',
     ]);
     expect(harness.proposals).toHaveLength(1);
+  });
+
+  it('a label that is too long is trimmed instead of costing the design', async () => {
+    const long = `${'Payment and booking service '.repeat(3)}end`;
+    const { outcome, proposals, requests } = await drafted('i1', (port) => ({
+      call: (request) =>
+        port.call({
+          ...request,
+          schema: {
+            safeParse: (value) => {
+              const answer = structuredClone(value) as { nodes?: { label: string }[] };
+              if (answer.nodes?.[0]) answer.nodes[0].label = long;
+              return request.schema.safeParse(answer);
+            },
+          },
+        }),
+    }));
+    expect(outcome.status).toBe('succeeded');
+    expect(requests).toHaveLength(3);
+    expect(proposals[0]?.proposedVersionDoc.nodes[0]?.label).toBe(long.slice(0, 60).trim());
+  });
+
+  it('a repair of a malformed answer says where it was wrong, not what it said', async () => {
+    const { llm, requests } = fixtureLlm('edge-repair');
+    const harness = draftHarness(answering('draft_explain', status('refused', 'E_REFUSED'))(llm));
+    const text = 'Booking site with payments at 300 RPS for $900 a month';
+    await drive(pipeline, draftJob(text), harness.deps);
+    expect(requests[1]?.messages[1]?.content).toContain('"field":"/domain"');
   });
 
   it('a blocked call ends the job blocked, with a reason and no proposal', async () => {

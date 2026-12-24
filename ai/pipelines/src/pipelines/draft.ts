@@ -32,9 +32,11 @@ import type { PromptLibrary } from '../prompts.js';
 import { draftInputs } from '../proposal/inputs.js';
 import type { RequiredInput } from '../proposal/map.js';
 import { draftSummary, propose } from '../proposal/propose.js';
+import { type IdleProvider, idleProviders } from '../proposal/traffic.js';
 import { askGrounded } from './grounded.js';
 import { ask, type AskResult, RepairBudget } from './repair.js';
 import { draftTopology, type TopologyInputs } from './topology.js';
+import { beforeWrapUp } from './wrap-up.js';
 
 // AIA-07 (module 11 §2.9, A§10.5 stages A–K): one requirement becomes one checked proposal, or one question. The model
 // chooses words and structure; G0, the mapper, the sizer and the engine decide every number and every verdict.
@@ -134,16 +136,6 @@ function sizedOrigins(
   return out;
 }
 
-/** The value, or null once the job is asked to wrap up. The proposal is stored by then, so nothing is lost. */
-function beforeWrapUp<T>(work: Promise<T>, signal: JobContext['signal']): Promise<T | null> {
-  return new Promise((resolve, reject) => {
-    const stop = () => resolve(null);
-    if (signal.aborted) stop();
-    else signal.addEventListener('abort', stop);
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
-}
-
 export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
   async function* runDraft(job, deps): AsyncGenerator<PipelineEvent, JobOutcome, void> {
     if (job.input.kind !== 'draft') throw new Error('Not a draft job');
@@ -233,6 +225,17 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       bundles.catalog,
     );
 
+    // G, H · Sizes a valid graph and runs every check on it, once per graph: an answer that misses a must-have goes back
+    // to the model before it is accepted, on the same evidence the user would see.
+    const assessed = new Map<ArchitectureDoc, Promise<Assessment>>();
+    const assess = (graph: ArchitectureDoc): Promise<Assessment> => {
+      const known = assessed.get(graph);
+      if (known) return known;
+      const fresh = assessment(graph, deps, spec, policy, subset);
+      assessed.set(graph, fresh);
+      return fresh;
+    };
+
     // E, F · A valid graph from the model, or a labelled template.
     yield stage(2, 'compose');
     const graph = await draftTopology(
@@ -240,9 +243,14 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       deps,
       prompts,
       budget,
+      spec,
       policy,
       retrieved,
       inputs,
+      async (doc) => {
+        const found = await assess(doc);
+        return found.ok ? found.shortfalls : [];
+      },
       (requiredInputs) => {
         report = reconcile(requiredInputs);
         return inputsOf(report);
@@ -261,61 +269,16 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       graph.status === 'template' ? 'degraded' : graph.repairs > 0 ? 'repaired' : 'pass';
     yield gate('G1', structure, graph.status === 'template' ? graph.issues : []);
 
-    // G · The sizer's configuration is the draft, whether or not it meets the targets.
+    // The sizer's configuration is the draft, whether or not it meets the targets.
     yield stage(3, 'size');
-    const sizing = await deps.optimizer.sizeAll(
-      { doc: graph.doc },
-      {
-        regimes: [],
-        feasibilityMode: graph.doc.constraints.feasibilityMode,
-        enforceBudget: true,
-        locks: [],
-      },
-      policy,
-    );
-    const { doc } = sizing.asBuilt.input;
-
-    // H · Every check again on the sized graph, all under the draft's policy.
+    const checked = await assess(graph.doc);
     yield stage(4, 'check');
-    const issues = (await deps.engine.validate(doc)).filter((i) => i.severity === 'error');
-    const checked =
-      issues.length > 0 ? { ok: false as const, issues } : await deps.engine.run({ doc });
     if (!checked.ok) {
       yield gate('G2', 'fail', checked.issues);
       return failed('E_GRAPH_INVALID', 'The sized design is not valid.');
     }
     yield gate('G2', 'pass');
-    const { run } = checked;
-    const misses = run.result.verdict.checks.flatMap((c) =>
-      c.status === 'FAIL'
-        ? [
-            {
-              code: c.check,
-              message: `${c.check}${c.regime ? ` at ${c.regime}` : ''}${c.limiting ? `: ${c.limiting.nodeId}` : ''} misses its target`,
-            },
-          ]
-        : c.status === 'UNAVAILABLE'
-          ? [{ code: c.check, message: `${c.check} could not be checked` }]
-          : [],
-    );
-    const covered = coverage(spec, doc, run.result, subset, policy, bundles);
-    const gaps = [
-      ...covered.capabilities.flatMap((c) =>
-        c.status === 'gap' ? [{ code: c.id, message: c.reason ?? 'Not covered' }] : [],
-      ),
-      ...(covered.rules ?? []).flatMap((r) =>
-        r.status === 'violated' ? [{ code: r.ruleId, message: r.reason ?? 'Violated' }] : [],
-      ),
-    ];
-    const findings = checklist(doc, run.result, policy, subset, bundles).map((f) => ({
-      code: f.item,
-      message: typeof f.message === 'string' ? f.message : f.item,
-    }));
-    const results = [
-      { gate: 'G3' as const, details: misses },
-      { gate: 'G4' as const, details: gaps },
-      { gate: 'G5' as const, details: findings },
-    ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
+    const { doc, run, covered, idle, results } = checked;
     for (const g of results) yield gate(g.gate, g.status, g.details);
 
     // I · One stored proposal. From here on, nothing can take it back.
@@ -343,6 +306,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       spec,
       policy,
       covered,
+      idle,
       doc,
       run,
       retrieved,
@@ -355,6 +319,116 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       result: { type: 'report', id: explained.reportId },
     };
   };
+
+type Detail = { code: string; message: string };
+type Assessment =
+  | { ok: false; issues: Issue[] }
+  | {
+      ok: true;
+      doc: ArchitectureDoc;
+      run: RunRef;
+      covered: ReturnType<typeof coverage>;
+      idle: IdleProvider[];
+      /** Must-haves the graph does not provide, for a repair. */
+      shortfalls: Issue[];
+      results: { gate: 'G3' | 'G4' | 'G5'; status: 'pass' | 'warn'; details: Detail[] }[];
+    };
+
+/** Rules about sizes and time windows: drawing the system differently is not what fixes them. */
+const NOT_STRUCTURAL = new Set(['TR-10']);
+
+/** Stages G and H (§2.9) on one graph: the sizer's as-built design, then G2 to G5 on it, under the draft's policy. */
+async function assessment(
+  graph: ArchitectureDoc,
+  deps: PipelineDeps,
+  spec: RequirementSpec,
+  policy: PolicyContext,
+  subset: ReturnType<typeof knowledgeSubset>,
+): Promise<Assessment> {
+  const { bundles } = deps;
+  const sizing = await deps.optimizer.sizeAll(
+    { doc: graph },
+    {
+      regimes: [],
+      feasibilityMode: graph.constraints.feasibilityMode,
+      enforceBudget: true,
+      locks: [],
+    },
+    policy,
+  );
+  const { doc } = sizing.asBuilt.input;
+  const issues = (await deps.engine.validate(doc)).filter((i) => i.severity === 'error');
+  if (issues.length > 0) return { ok: false, issues };
+  const checked = await deps.engine.run({ doc });
+  if (!checked.ok) return checked;
+  const { run } = checked;
+
+  const misses = run.result.verdict.checks.flatMap((c): Detail[] =>
+    c.status === 'FAIL'
+      ? [
+          {
+            code: c.check,
+            message: `${c.check}${c.regime ? ` at ${c.regime}` : ''}${c.limiting ? `: ${c.limiting.nodeId}` : ''} misses its target`,
+          },
+        ]
+      : c.status === 'UNAVAILABLE'
+        ? [{ code: c.check, message: `${c.check} could not be checked` }]
+        : [],
+  );
+  const idle = idleProviders(doc, run.result, policy, bundles);
+  const unused = idle.map(({ nodeId, capability }): Detail => ({
+    code: 'low_traffic',
+    message: `${nodeId} gets almost none of the customers' traffic although ${capability} needs it: load and cost may be understated`,
+  }));
+  const covered = coverage(spec, doc, run.result, subset, policy, bundles);
+  const missing = covered.capabilities.filter((c) => c.status === 'gap');
+  const violated = (covered.rules ?? []).filter((r) => r.status === 'violated');
+  const gaps = [
+    ...missing.map((c): Detail => ({ code: c.id, message: c.reason ?? 'Not covered' })),
+    ...violated.map((r): Detail => ({ code: r.ruleId, message: r.reason ?? 'Violated' })),
+  ];
+  const findings = checklist(doc, run.result, policy, subset, bundles).map((f): Detail => ({
+    code: f.item,
+    message: typeof f.message === 'string' ? f.message : f.item,
+  }));
+
+  const shortfall = (code: string, reason: string, needs: string): Issue => ({
+    code,
+    severity: 'error',
+    ruleId: 'G4',
+    message: reason,
+    field: '/edges',
+    hint: `${reason}. Needed: ${needs}`,
+  });
+  const capability = (id: string) => subset.capabilities.find((c) => c.id === id)?.description;
+  const shortfalls = [
+    ...missing
+      .filter((c) => c.level === 'must')
+      .map((c) => shortfall(c.id, c.reason ?? 'not provided', capability(c.id) ?? c.id)),
+    ...violated
+      .filter((r) => !NOT_STRUCTURAL.has(r.ruleId))
+      .map((r) =>
+        shortfall(
+          r.ruleId,
+          r.reason ?? 'not kept',
+          subset.rules.find((rule) => rule.ruleId === r.ruleId)?.then ?? r.ruleId,
+        ),
+      ),
+    ...idle.map((i) =>
+      shortfall(
+        'low_traffic',
+        `${i.nodeId} is not on the path of customer requests`,
+        `connect the service that handles the customers' requests so that their work reaches ${i.nodeId}`,
+      ),
+    ),
+  ];
+  const results = [
+    { gate: 'G3' as const, details: [...misses, ...unused] },
+    { gate: 'G4' as const, details: gaps },
+    { gate: 'G5' as const, details: findings },
+  ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
+  return { ok: true, doc, run, covered, idle, shortfalls, results };
+}
 
 function* asking(report: G0Report): Generator<PipelineEvent, void, void> {
   yield gate(
@@ -382,6 +456,7 @@ async function explain(
     spec: RequirementSpec;
     policy: PolicyContext;
     covered: ReturnType<typeof coverage>;
+    idle: IdleProvider[];
     doc: ArchitectureDoc;
     run: RunRef;
     retrieved: ReturnType<typeof withComponentFacts>;
@@ -392,7 +467,7 @@ async function explain(
   reportId: string;
   details: { code: string; message: string }[];
 }> {
-  const { spec, policy, covered, doc, run, retrieved } = draft;
+  const { spec, policy, covered, idle, doc, run, retrieved } = draft;
   const { catalog } = deps.bundles;
   const runs = [{ runId: run.runId, result: run.result }];
   const issued = issueClaims(runs);
@@ -419,12 +494,16 @@ async function explain(
     facts,
     names: Object.fromEntries(doc.nodes.map((n) => [n.id, n.label])),
   };
+  // The verdict already states the failed checks, and the budget check states the cost.
+  const open = issued.filter(
+    (c) => c.comparator !== 'violates' && !(c.subject === 'design' && c.metric === 'monthlyCost'),
+  );
   const data = draftExplainData(
     spec,
     policy,
     covered,
     doc.nodes.map(({ id, label, variant }) => ({ id, label, variant })),
-    claimCatalog(issued, spec.summary, doc.nodes, run.result),
+    claimCatalog(open, spec.summary, doc.nodes, run.result),
     facts,
   );
   const answer = await beforeWrapUp(
@@ -440,12 +519,19 @@ async function explain(
   const grounded = answer?.grounded ?? null;
   const origin = answer?.origin ?? draft.origin;
   const explanation: RenderedAnswer = grounded
-    ? renderAnswer(grounded, input, origin)
+    ? renderAnswer(grounded, { ...input, issued: open }, origin)
     : { segments: [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }], withheldClaims: 0, origin };
   const reportId = await deps.store.saveReport({
     scenarioSetId: 'none',
     question: spec.summary,
-    narrative: withDecision(renderVerdict(run.result, input), explanation),
+    narrative: withDecision(
+      renderVerdict(
+        run.result,
+        input,
+        idle.map((i) => i.nodeId),
+      ),
+      explanation,
+    ),
     status: grounded ? 'complete' : 'degraded',
     versions: { ...run.result.versions, knowledge: retrieved.manifest.knowledgeDigest },
   });

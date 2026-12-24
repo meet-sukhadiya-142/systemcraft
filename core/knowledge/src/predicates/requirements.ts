@@ -15,6 +15,7 @@ import {
   isDistributedCache,
   isDurable,
   isEmailSink,
+  isEntry,
   isFilter,
   isGateway,
   isInstancePool,
@@ -102,6 +103,10 @@ function upstream(g: DesignGraph, nodeId: string): Set<string> {
   }
   return seen;
 }
+
+/** The clients, schedules and batch sources whose traffic can reach `nodeId`: what starts the work there. */
+const startersOf = (g: DesignGraph, nodeId: string): GNode[] =>
+  [...upstream(g, nodeId)].map((id) => g.node(id)!).filter((n) => isEntry(n) && n.id !== nodeId);
 
 /** A strongly consistent system of record written by the caller or by compute upstream of it (order state). */
 function orderStore(g: DesignGraph, caller: GNode): { store: GNode; edge: GEdge } | null {
@@ -214,6 +219,13 @@ export const paymentCheckout: Check = ({ g, policy }) => {
   const syncRequired = policy.traits.includes('requires_sync_confirmation');
   const evidence = new Evidence();
   const problems: string[] = [];
+  // Checkout is the customer's own request. A charge only a schedule starts is billing, whatever queue sits before it.
+  if (!sinks.some((sink) => startersOf(g, sink.id).some(isPublicEntry))) {
+    const others = new Set(sinks.flatMap((sink) => startersOf(g, sink.id).map((n) => n.id)));
+    problems.push(
+      `no customer request leads to ${sinks.map((s) => s.id).join(', ')}${others.size > 0 ? `, only ${[...others].sort().join(', ')}` : ''}`,
+    );
+  }
   for (const sink of sinks) {
     evidence.node(sink);
     const calls = g.in(sink.id);

@@ -102,6 +102,33 @@ describe('payments.checkout and TR-18 (KNW-07)', () => {
     expect(run('sync_confirmation_path', syncCheckout(), p).status).toBe('pass');
   });
 
+  it('a payment only a schedule starts is a gap: no customer can pay', () => {
+    const scheduled = design(
+      [
+        ['client', 'client.web'],
+        ['api', 'compute.fargate'],
+        ['cron', 'scheduler.eventbridge'],
+        ['jobs', 'worker.lambda'],
+        ['orders', 'queue.sqs'],
+        ['worker', 'worker.fargate', {}, guarded],
+        ['db', 'rdbms.postgres', { deployment: 'multiAzInstance' }],
+        ['pay', 'external.payment'],
+      ],
+      [
+        'client->api sync both',
+        'api->db sync both',
+        'cron->jobs async writes',
+        'jobs->orders async writes',
+        'orders->worker async writes',
+        'worker->db sync writes',
+        'worker->pay sync writes',
+      ],
+    );
+    const outcome = run('payment_checkout', scheduled);
+    expect(outcome.status).toBe('fail');
+    expect(outcome.reason).toBe('no customer request leads to pay, only cron');
+  });
+
   it('missing retries or circuit breaker on the caller is a gap', () => {
     const outcome = run(
       'payment_checkout',

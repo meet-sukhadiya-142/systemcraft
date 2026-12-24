@@ -279,7 +279,7 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     await client(p).complete({ ...ask, task: 'topology' });
     expect(double.requests.at(-1)!.body).toMatchObject({
       reasoning_effort: 'medium',
-      max_tokens: 2000,
+      max_tokens: 4000,
     });
     await client(p).complete(ask);
     expect(double.requests.at(-1)!.body).not.toHaveProperty('reasoning_effort');

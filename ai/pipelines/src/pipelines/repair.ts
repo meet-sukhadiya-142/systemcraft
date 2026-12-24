@@ -7,7 +7,9 @@ import {
   type OutputSchema,
   type RetrievalManifest,
   type TaskId,
+  toPointer,
 } from '@systemcraft/domain';
+import { z } from 'zod';
 import type { PromptLibrary } from '../prompts.js';
 
 // AIA-04 (A§10.12): one paid call, its checks, and at most two repairs per job across every stage.
@@ -28,6 +30,35 @@ export class RepairBudget {
 }
 
 export type Checked<R> = { ok: true; value: R } | { ok: false; issues: Issue[] };
+
+/** The schema, remembering where the last answer broke it: the port reports only that it did. */
+function explaining<T>(schema: OutputSchema<T>): OutputSchema<T> & { issues: Issue[] } {
+  const out = {
+    issues: new Array<Issue>(),
+    safeParse(value: unknown) {
+      const parsed = schema.safeParse(value);
+      const { error } = { error: undefined, ...parsed };
+      const found = zodIssues.safeParse(error);
+      out.issues = found.success
+        ? found.data.issues.slice(0, 20).map(({ path, message }) => ({
+            code: 'schema',
+            severity: 'error',
+            message: 'The answer does not match the output schema',
+            field: toPointer(path),
+            // Zod names the expected type, limit or values, never what the answer said.
+            hint: message,
+          }))
+        : [];
+      return parsed;
+    },
+  };
+  return out;
+}
+const zodIssues = z.object({
+  issues: z.array(
+    z.object({ path: z.array(z.union([z.string(), z.number()])), message: z.string() }),
+  ),
+});
 
 export interface AskRequest<T, R> {
   task: TaskId;
@@ -73,7 +104,8 @@ export async function ask<T, R>(
   budget: RepairBudget,
   request: AskRequest<T, R>,
 ): Promise<AskResult<R>> {
-  const { task, schema, projectId, manifest } = request;
+  const { task, projectId, manifest } = request;
+  const schema = explaining(request.schema);
   let data = request.data;
   for (let repairs = 0; ; repairs += 1) {
     const answer = await llm.call({
@@ -93,15 +125,19 @@ export async function ask<T, R>(
       if (checked.ok) return { status: 'ok', value: checked.value, origin, repairs };
       issues = checked.issues;
     } else if (answer.status === 'invalid') {
-      issues = [
-        {
-          code: answer.code,
-          severity: 'error',
-          message: 'The answer does not match the output schema',
-          field: '',
-          hint: 'One JSON object that matches the output schema',
-        },
-      ];
+      issues = schema.issues;
+      issues =
+        issues.length > 0
+          ? issues
+          : [
+              {
+                code: answer.code,
+                severity: 'error',
+                message: 'The answer does not match the output schema',
+                field: '',
+                hint: 'One JSON object that matches the output schema',
+              },
+            ];
     } else {
       return { status: 'stopped', reason: answer.status, code: answer.code, origin, repairs };
     }

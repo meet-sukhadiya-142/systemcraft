@@ -252,6 +252,20 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     mapped.push(entry);
   });
 
+  // A graph can be valid and still do nothing: something has to handle the requests, and something has to keep data.
+  const roles = new Set(mapped.map(({ variant }) => variant.role));
+  for (const [what, some] of [
+    ['service', ['compute', 'orchestrator', 'batch']],
+    ['data store or buffer', ['store', 'buffer']],
+  ] as const) {
+    if (some.some((role) => roles.has(role))) continue;
+    const types = ctx.catalog.variants.filter((v) => some.some((r) => r === v.role));
+    bad(['nodes'], `The design has no ${what}`, {
+      code: 'incomplete_design',
+      hint: `Add a ${what}, one of: ${[...new Set(types.map((v) => v.family))].join(', ')}`,
+    });
+  }
+
   /** A preset constant is assumed; an `{ input }` is G0's value, or a question. */
   const number = (preset: PresetNumber, pointer: string, subject?: string): number | undefined => {
     if ('value' in preset) {
@@ -264,6 +278,8 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     if (given) inputOrigins[pointer] = given.origin;
     return given?.value;
   };
+
+  const hasBatchSource = mapped.some(({ node }) => node.variant === 'source.batch');
 
   // 2 · Edges: IDs, batch units and class maps, and the numbers of the pattern each one names.
   const edges: EdgeSpec[] = [];
@@ -292,6 +308,8 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     const pointer = (...rest: string[]) => toPointer(['edges', edges.length, ...rest]);
     let { batchUnit, classMap } = raw;
     if (raw.patternId !== undefined) {
+      // A label that fits no single edge of the pattern adds nothing, so it is dropped: live answers put them on
+      // neighbouring edges, and refusing the whole graph for that cost two repairs a draft.
       const fragment = fragments.get(raw.patternId);
       const match = fragment && matchEdge(fragment, raw, source.variant, target.variant);
       if (!fragment) {
@@ -299,12 +317,7 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
           edgeId: name,
           hint: `Allowed: ${patternList}`,
         });
-      } else if (!match) {
-        bad(at('patternId'), 'The edge is not exactly one edge of this pattern', {
-          edgeId: name,
-          hint: `Its edges: ${fragment.edges.map((e) => e.key).join(', ')}`,
-        });
-      } else {
+      } else if (match) {
         const { defaults } = fragment.card;
         source.roles.set(raw.patternId, match.source);
         target.roles.set(raw.patternId, match.target);
@@ -339,6 +352,8 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
       if (!source.roles.get(id)) source.roles.set(id, match.source);
       if (!target.roles.get(id)) target.roles.set(id, match.target);
     }
+    // Files are counted per batch run, so without a batch source the unit means nothing (a user's upload is a request).
+    if (!hasBatchSource) batchUnit = undefined;
     if (batchUnit !== undefined) edge.batchUnit = batchUnit;
     if (classMap !== undefined) edge.classMap = CLASS_MAPS[classMap];
     if (batchUnit === 'file') need({ name: 'recordsPerFile' });
