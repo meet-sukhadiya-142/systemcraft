@@ -1111,6 +1111,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `I_WEIGHTS_NORMALISED`, `E_ROUTING` [A] | Info / error | engine V9 | Weights normalised; missing route |
 | `E_LIMIT` [A] | Error | engine V11 | Payload above service maximum |
 | `I_CACHE_ASIDE` [A] | Info | engine R-CA | Implied cache-aside routing applied |
+| `I_FAILURE_EFFECT` [A] | Info | engine A§9.4 | What a failure test changed: one message per affected component, plus the placement assumption of a zone loss |
 | `E_NUMERIC_RANGE` [A] | Error | engine | Overflow; never hash NaN/Infinity |
 | `E_PRICE_MISSING` [A] | Result state | engine cost | Missing rate → cost/budget `UNAVAILABLE` |
 | `E_BUNDLE_MISSING` [A] | 422 / startup failure | server, import | Pinned bundle absent or digest mismatch |

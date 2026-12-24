@@ -3,7 +3,7 @@
   "projectId": "prj_aaaaaaaaaaaaaaaa",
   "versionId": "ver_aaaaaaaaaaaaaaaa",
   "basis": {
-    "basisId": "bas_b6zdcnmf2zhafa7sfr2kpbmrx3lxeazlu5233x7jxi6oytlnr72a",
+    "basisId": "bas_hjxzdxglljaq6qkfzzjbxgyeace2mawt5och6xaeonujgad7ljua",
     "versionId": "ver_aaaaaaaaaaaaaaaa",
     "docHash": "4323c19028fff7a435213ce7966a1fb801e71ce9fdf7360ac425378513e05942",
     "requirementRev": 1,
@@ -179,7 +179,7 @@
       "feasibilityMode": "no_critical"
     },
     "versions": {
-      "engine": "0.3.0",
+      "engine": "0.4.0",
       "catalog": "cat-2026-12-23",
       "pricingSnapshot": "org-chart-2026-12-18",
       "assumptions": "asm-2026-12-23",
@@ -207,8 +207,8 @@
       "versionId": "ver_aaaaaaaaaaaaaaaa",
       "patch": null,
       "runId": "run_aaaaaaaaaaaaaaaa",
-      "inputHash": "1e6382a86f14558bfadc7ea5a84d25be9274a2a1a460c6b87c0549f491d87f89",
-      "resultHash": "563b1eb8e833fa273537ad161e21c13ed12c33c50d915d7d5b85591c462922a2",
+      "inputHash": "d1f32fe85d796189dc82d6256fae88505b467d77a35275cba4c4b9e52a474b78",
+      "resultHash": "2e4e2cc59dc817e61e7d106f0aec8d2744e67545b8b60219565759805316e8e3",
       "verdict": "FEASIBLE",
       "totalMicroUsd": 946140879,
       "systemMaxRps": 1250,
@@ -222,8 +222,8 @@
       "versionId": "ver_bbbbbbbbbbbbbbbb",
       "patch": null,
       "runId": "run_bbbbbbbbbbbbbbbb",
-      "inputHash": "10a2638672fada6c8cfa8f5907ef388572e5eb6a39226caf8d8a540e098bbf68",
-      "resultHash": "5006e4cecfa1ba6dcd5f929ae8fece2cd83c180cf0e4dfa6ea7cff2ace240328",
+      "inputHash": "b80910f6f8dd21bfb279bab04b7b3e7fa06a56267b01fd62473fa0c72e5bdb4d",
+      "resultHash": "7ef9c05b38674535b11f3417474a95fc68191fe227e61dfef251db8d26ecbc3b",
       "verdict": "FEASIBLE",
       "totalMicroUsd": 1005590879,
       "systemMaxRps": 1250,
@@ -233,7 +233,7 @@
   ],
   "comparison": {
     "basis": {
-      "basisId": "bas_b6zdcnmf2zhafa7sfr2kpbmrx3lxeazlu5233x7jxi6oytlnr72a",
+      "basisId": "bas_hjxzdxglljaq6qkfzzjbxgyeace2mawt5och6xaeonujgad7ljua",
       "regimes": ["baseline"],
       "snapshotId": "org-chart-2026-12-18",
       "constraints": {

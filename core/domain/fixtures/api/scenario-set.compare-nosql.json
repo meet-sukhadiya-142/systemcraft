@@ -3,7 +3,7 @@
   "projectId": "prj_aaaaaaaaaaaaaaaa",
   "versionId": "ver_aaaaaaaaaaaaaaaa",
   "basis": {
-    "basisId": "bas_c3zgmmli6psucniqi3ccd7y2nowapo2z6ocpduu2rt5jrygrnm5q",
+    "basisId": "bas_zv72ka2bfkbww3zowo6zuzs4e2pnhxy2phsunb7ahrkil5bszu3a",
     "versionId": "ver_aaaaaaaaaaaaaaaa",
     "docHash": "4323c19028fff7a435213ce7966a1fb801e71ce9fdf7360ac425378513e05942",
     "requirementRev": null,
@@ -188,7 +188,7 @@
       "feasibilityMode": "no_critical"
     },
     "versions": {
-      "engine": "0.3.0",
+      "engine": "0.4.0",
       "catalog": "cat-2026-12-23",
       "pricingSnapshot": "org-chart-2026-12-18",
       "assumptions": "asm-2026-12-23",
@@ -237,8 +237,8 @@
         ]
       },
       "runId": "run_aaaaaaaaaaaaaaaa",
-      "inputHash": "8091db2154d9c35cbbb66590e6f531bc442a1cfb9338a46e6160f4ea50d3d0f5",
-      "resultHash": "fdf01452cfe9e68ebf39d2382c3a38500cd9b25326b3ec87455723b5cb37137b",
+      "inputHash": "258682405f35d1a963ac511193c7f8832e6a08172ba35995e2f932a5a71b3688",
+      "resultHash": "9046d6034d6d16d67247a55c7b98e2937a8f4ce8cbb67708d858a8894fa2049f",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 8859782490,
       "systemMaxRps": 2000,
@@ -261,8 +261,8 @@
         ]
       },
       "runId": "run_bbbbbbbbbbbbbbbb",
-      "inputHash": "4572b8f471148f8dba73eae0ba52471528b0c3c550e70871006ea4bde0d6b445",
-      "resultHash": "2512ed2ee55de66e62f6f4bf7eb2c53264563b2ef7891ca4e583346f20e40a30",
+      "inputHash": "436c5c2a0b6c84cb5c2f967ddb3815e71c57f45add498e71c231f5172b638968",
+      "resultHash": "379da6fedf6176ffcba2722510ed6817b2d645a0500693bfcc2079ad3d1d00cf",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 8907232490,
       "systemMaxRps": 2000,
@@ -296,8 +296,8 @@
         ]
       },
       "runId": "run_cccccccccccccccc",
-      "inputHash": "9006731b8d345b0646bce5ef02272a9fd55bcc8378454761d351892f33386e06",
-      "resultHash": "72096e8dc3e3e78e12a25b8f574dbfd598dcf04980dbfdf5c07fd689ad9cf484",
+      "inputHash": "ce94ab8a8a771960dcd01807efebfc977ab2fd52d740f8938e3aae03a0460319",
+      "resultHash": "96c9bcccb0c5e0ad34bc15fc89e04dfc243684af3bece382af58e2a99eb8fc54",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 9941006490,
       "systemMaxRps": 3250,
@@ -328,8 +328,8 @@
         ]
       },
       "runId": "run_dddddddddddddddd",
-      "inputHash": "6f793d1b241fe3bda0151a6e3cf77d53dfc634dd4c5e8f6f5e63b8429839e0f1",
-      "resultHash": "20044f64303151e156ae3a14625dd3f16e5d919b0012dc59f44570dea6129db6",
+      "inputHash": "1b4cbebd4594ed46163e881ed50f09725ce0bf9f4c4c1c1e4ea0d416faa818ab",
+      "resultHash": "92a0cf4331b46fdf6559f6fd9e9052f7f7793ca75e1e527070cc5dd3d13cc29c",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 11019602490,
       "systemMaxRps": 3250,
@@ -368,8 +368,8 @@
         ]
       },
       "runId": "run_eeeeeeeeeeeeeeee",
-      "inputHash": "2101df2707d8c167f08b7d974b996c22160c29ad031773fa92febbf42174cb88",
-      "resultHash": "8330cb9d573395fdd94579445ee13afded37b130f244af82e114f1a3cc3466a0",
+      "inputHash": "a54357e1e4224720003067ecb48e728f0f0f89252224fe731d9f3d13c11f4855",
+      "resultHash": "6aab876099208c1244c3d6057259c6393206feaf6be0e01ec5b9889f698d12c9",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 2815406490,
       "systemMaxRps": 3250,
@@ -379,7 +379,7 @@
   ],
   "comparison": {
     "basis": {
-      "basisId": "bas_c3zgmmli6psucniqi3ccd7y2nowapo2z6ocpduu2rt5jrygrnm5q",
+      "basisId": "bas_zv72ka2bfkbww3zowo6zuzs4e2pnhxy2phsunb7ahrkil5bszu3a",
       "regimes": ["baseline"],
       "snapshotId": "org-chart-2026-12-18",
       "constraints": {

@@ -1,4 +1,5 @@
 import type { Health } from '@systemcraft/domain';
+import { surviving } from './failure.js';
 import { isDeadLetter, isSource, type Model, type Propagation, type RNode } from './model.js';
 import {
   addFrac,
@@ -30,7 +31,7 @@ export interface NodeLoad {
   opsPerSec?: number;
   dims: Dimension[];
   binding?: Dimension;
-  /** Effective replicas of an autoscaled pool at this load (A§8.7). */
+  /** Serving replicas when they differ from the configured count: autoscaling (A§8.7) or a failure test (A§9.4). */
   replicas?: number;
   /** Concurrent executions N of a function pool. */
   concurrency?: number;
@@ -129,7 +130,7 @@ function consumerRate(model: Model, edge: { target: string }): number {
   let rate = Number.POSITIVE_INFINITY;
   if (target.archetype === 'pool.instances') {
     const p = poolShape(target);
-    rate = (target.spec.policies?.autoscaling?.max ?? p.replicas) * p.perInstance;
+    rate = surviving(target, target.spec.policies?.autoscaling?.max ?? p.replicas) * p.perInstance;
   } else if (target.archetype === 'pool.concurrency') {
     const f = functionShape(model, target);
     rate = f.durationMs > 0 ? (f.limit * f.batch * 1000) / f.durationMs : rate;
@@ -176,6 +177,8 @@ export interface StoreShape {
   replicaBaseMs: number;
   applyFactor: number;
   writeExtraMs: number;
+  /** False when a failure test took the only primary (A§9.4). */
+  primaryUp: boolean;
 }
 
 export function storeShape(node: RNode, model: Model): StoreShape {
@@ -183,8 +186,10 @@ export function storeShape(node: RNode, model: Model): StoreShape {
   const chart = capacityValue(node, 'ops');
   const muRead = chart ?? vcpu * model.assumption('rdbms.readsPerVcpu', 500);
   const muWrite = chart ?? vcpu * model.assumption('rdbms.writesPerVcpu', 150);
-  const standbys = Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1);
-  const replicas = num(node, 'readReplicas', 0);
+  // A promoted reader stops reading (A§9.4).
+  const promoted = node.fault?.primary === 'promoted' ? 1 : 0;
+  const standbys = Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1 - promoted);
+  const replicas = surviving(node, num(node, 'readReplicas', 0));
   return {
     vcpu,
     muRead,
@@ -197,6 +202,7 @@ export function storeShape(node: RNode, model: Model): StoreShape {
     replicaBaseMs: model.assumption('rdbms.replicaBaseMs', 5),
     applyFactor: model.assumption('rdbms.replicaApplyFactor', 0.25),
     writeExtraMs: (node.deployment?.writeLatencyExtraMs ?? 0) + (node.latency.lfWriteExtraMs ?? 0),
+    primaryUp: node.fault?.primary !== 'lost',
   };
 }
 
@@ -236,10 +242,12 @@ export interface CacheShape {
 }
 
 export function cacheShape(node: RNode): CacheShape {
+  // Each surviving node of a shard holds all of its keys; with none left the cache serves nothing (A§9.4).
+  const copies = surviving(node, 1 + num(node, 'replicasPerShard', 0));
   return {
-    shards: num(node, 'shards', 1),
+    shards: copies > 0 ? num(node, 'shards', 1) : 0,
     opsPerShard: capacityValue(node, 'ops') ?? 0,
-    replicas: num(node, 'replicasPerShard', 0),
+    replicas: Math.max(0, copies - 1),
     readFromReplica: node.config['readFromReplica'] === true,
     hitRatio: num(node, 'hitRatio', 0),
   };
@@ -338,7 +346,7 @@ function bufferDims(
   }
   const broker = capacityValue(node, 'brokerRequests');
   if (broker !== undefined) {
-    const brokers = num(node, 'brokers', 2);
+    const brokers = surviving(node, num(node, 'brokers', 2));
     quota(
       'brokerRequests',
       m,
@@ -374,8 +382,8 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
     case 'pool.instances': {
       const p = poolShape(node);
       const scaled = autoscaledReplicas(node, lambda, p.perInstance, prop.unit);
-      const replicas = scaled ?? p.replicas;
-      if (scaled !== undefined) load.replicas = scaled;
+      const replicas = surviving(node, scaled ?? p.replicas);
+      if (scaled !== undefined || node.fault?.loss) load.replicas = replicas;
       const cap = replicas * p.perInstance;
       dims.push({
         dim: 'cpu',
@@ -477,16 +485,19 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
     case 'store.primaryReplica': {
       const s = storeShape(node, model);
       const readsOnPrimary = s.readers > 0 ? 0 : inflow.read;
-      const primary =
-        s.muRead === s.muWrite
+      const primary = !s.primaryUp
+        ? frac(inflow.write + readsOnPrimary, 0)
+        : s.muRead === s.muWrite
           ? frac(inflow.write + readsOnPrimary, s.muWrite)
           : addFrac(frac(inflow.write, s.muWrite), frac(readsOnPrimary, s.muRead));
       dims.push({
         dim: 'cpu',
-        capacity: s.muWrite,
+        capacity: s.primaryUp ? s.muWrite : 0,
         util: primary,
         formulaId: 'util.primaryReplica',
-        expression: `λw ÷ μw + λr,primary ÷ μr = ${fmt(inflow.write)} ÷ ${fmt(s.muWrite)} + ${fmt(readsOnPrimary)} ÷ ${fmt(s.muRead)}`,
+        expression: !s.primaryUp
+          ? `the primary is lost: ${fmt(inflow.write + readsOnPrimary)} ops/s ÷ 0`
+          : `λw ÷ μw + λr,primary ÷ μr = ${fmt(inflow.write)} ÷ ${fmt(s.muWrite)} + ${fmt(readsOnPrimary)} ÷ ${fmt(s.muRead)}`,
         inputs: {
           writeRps: inflow.write,
           primaryReadRps: readsOnPrimary,
@@ -733,13 +744,59 @@ export interface NodeLatency {
   inputs: Record<string, number | string>;
 }
 
-/** `latency.node`: L = L_f + S + W_q (M/M/c) or L = L_f (delay). Infinity stands for unstable. */
+const IDLE: NodeLoad = { read: 0, write: 0, bytes: 0, dims: [] };
+
+/** What a failure test leaves unable to answer: a tier with no serving unit, or a lost primary's traffic (A§9.4). */
+function stoppedBy(model: Model, node: RNode, load: NodeLoad): { read: boolean; write: boolean } {
+  if (!node.fault || load.read + load.write <= 0) return { read: false, write: false };
+  if (node.archetype === 'store.primaryReplica') {
+    const s = storeShape(node, model);
+    return {
+      read: !s.primaryUp && s.readers === 0 && load.read > 0,
+      write: !s.primaryUp && load.write > 0,
+    };
+  }
+  const down = node.fault.loss !== undefined && load.dims.some((d) => d.capacity === 0);
+  return { read: down, write: down };
+}
+
+/** `latency.node` with a failure test's effect: a stopped tier never answers, a slowed one adds a fixed delay. */
 export function nodeLatency(model: Model, node: RNode, load: NodeLoad): NodeLatency {
+  const stopped = stoppedBy(model, node, load);
+  if (stopped.read && stopped.write)
+    return {
+      read: Number.POSITIVE_INFINITY,
+      write: Number.POSITIVE_INFINITY,
+      expression: 'No instance is left to serve: unstable',
+      inputs: { offeredRps: load.read + load.write },
+    };
+  const normal = servedLatency(model, node, load);
+  if (stopped.read || stopped.write)
+    return {
+      ...normal,
+      read: stopped.read ? Number.POSITIVE_INFINITY : normal.read,
+      write: stopped.write ? Number.POSITIVE_INFINITY : normal.write,
+      expression: `${normal.expression}; the primary is lost, so its traffic is unstable`,
+    };
+  const factor = node.fault?.slowdown;
+  if (factor === undefined) return normal;
+  const unloaded = servedLatency(model, node, IDLE);
+  return {
+    ...normal,
+    read: normal.read + (factor - 1) * unloaded.read,
+    write: normal.write + (factor - 1) * unloaded.write,
+    expression: `${normal.expression}; plus ${factor - 1} × unloaded latency (${fmt(unloaded.read)} read, ${fmt(unloaded.write)} write)`,
+    inputs: { ...normal.inputs, slowdownFactor: factor },
+  };
+}
+
+/** `latency.node`: L = L_f + S + W_q (M/M/c) or L = L_f (delay). Infinity stands for unstable. */
+function servedLatency(model: Model, node: RNode, load: NodeLoad): NodeLatency {
   const lf = node.latency.lfMs;
   if (node.archetype === 'pool.instances') {
     const p = poolShape(node);
     const io = num(node, 'ioOverheadMs', 0);
-    const replicas = load.replicas ?? p.replicas;
+    const replicas = Math.max(1, load.replicas ?? p.replicas);
     const lambda = (load.read + load.write) / replicas;
     const serviceMs = (1000 * p.servers) / p.perInstance;
     const q = erlangC(p.servers, lambda, serviceMs);

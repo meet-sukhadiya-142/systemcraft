@@ -2,7 +2,7 @@
 
 > **In one line:** one-click what-ifs and the deterministic search behind the AI Architect. It covers traffic surge (1×, 3×, 5×), vertical and horizontal scaling, component swaps, compare and rank, five failure tests and an N+1 sweep, the sizer, the enumerator with its proof certificates (G9) and cheaper-design check (G10), and the screens that show them: the scenario bar, the bottleneck banner with "Breaks at", the scale and swap dialogs, the compare view and the failure controls.
 >
-> **Status:** SCN-01 to SCN-06 are built (sizer, surge, routes, scenario bar and bottleneck banner, scaling, swaps and compare); the other slices are not. See [build status](#build-status).
+> **Status:** SCN-01 to SCN-06, SCN-08, SCN-10 and SCN-11 are built (sizer, surge, routes, scenario bar and bottleneck banner, scaling, swaps and compare); the other slices are not. See [build status](#build-status).
 >
 > Area: Modelling · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
