@@ -238,6 +238,8 @@ export const jobSchema = z
     basis: basisRequestSchema.nullable(),
     baselineRunId: idSchema('run').nullable(),
     destinationHeadVersionId: idSchema('ver').nullable(),
+    /** `advise` only: the thread the answer is written to, which submission makes for a first question. */
+    threadId: idSchema('thr').optional(),
     attempt: z.number().int().min(0),
     cancelRequested: z.boolean(),
     tags: z.array(z.string()),

@@ -1,0 +1,137 @@
+import type { BasisRequest, ClarificationAnswers, ScenarioSpec } from '@systemcraft/domain';
+import { create } from 'zustand';
+
+// AIA-09: the Assistant panel's own state. Jobs, threads and the requirement are server state (TanStack Query).
+
+/** What this feature needs from the editor, passed in because the editor already imports this feature. */
+export interface AssistantPort {
+  projectId: string;
+  /** Viewers read answers and proposals; they cannot ask, draft, apply or edit. */
+  canEdit: boolean;
+  /** Saves pending edits and returns the head version, or null when they could not be saved. */
+  save: () => Promise<string | null>;
+  /** The saved design at the load on screen. */
+  basis: (versionId: string) => BasisRequest;
+  /** The editor's own revision, to notice typing during a server call. */
+  revision: () => number;
+  /** Shows a version the server has just made the head, as one step that Undo takes back. */
+  adopt: (versionId: string, revision: number) => Promise<void>;
+  /** Moves the head back to an earlier version. */
+  restore: (versionId: string) => Promise<void>;
+  runScenario: (spec: ScenarioSpec) => void;
+}
+
+export type AssistantTab = 'ask' | 'draft' | 'requirements';
+
+interface Draft {
+  text: string;
+  /** The job on screen, and the text it was sent with. */
+  jobId: string | null;
+  sentText: string;
+  answers: ClarificationAnswers | null;
+  /** "Describe it": the project is new, so the text is sent as soon as its editor is open. */
+  autoSend: boolean;
+}
+
+interface AssistantState {
+  projectId: string | null;
+  open: boolean;
+  tab: AssistantTab;
+  draft: Draft;
+  threadId: string | null;
+  /** The question being answered. */
+  asked: { jobId: string; question: string } | null;
+  set: (patch: Partial<Omit<AssistantState, 'set' | 'draft'>>) => void;
+  setDraft: (patch: Partial<Draft>) => void;
+}
+
+const NO_DRAFT: Draft = { text: '', jobId: null, sentText: '', answers: null, autoSend: false };
+
+export const useAssistant = create<AssistantState>((set) => ({
+  projectId: null,
+  open: false,
+  tab: 'ask',
+  draft: NO_DRAFT,
+  threadId: null,
+  asked: null,
+  set: (patch) => set(patch),
+  setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
+}));
+
+const threadKey = (projectId: string) => `systemcraft.advisor.${projectId}`;
+
+/** This browser's conversation about the project; storage may be blocked, and then it lasts until a reload. */
+function storedThread(projectId: string): string | null {
+  try {
+    return localStorage.getItem(threadKey(projectId));
+  } catch {
+    return null;
+  }
+}
+
+export function rememberThread(projectId: string, threadId: string | null) {
+  useAssistant.setState({ threadId });
+  try {
+    if (threadId) localStorage.setItem(threadKey(projectId), threadId);
+    else localStorage.removeItem(threadKey(projectId));
+  } catch {
+    // Kept in memory only.
+  }
+}
+
+const draftKey = (projectId: string) => `systemcraft.draft.${projectId}`;
+
+/** The draft on screen survives a reload of this tab: its job is stored on the server, only the link to it is not. */
+export function rememberDraft(patch: Pick<Draft, 'jobId' | 'sentText' | 'answers'>) {
+  const { projectId, setDraft } = useAssistant.getState();
+  setDraft({ ...patch, text: patch.sentText || useAssistant.getState().draft.text });
+  if (!projectId) return;
+  try {
+    if (patch.jobId) {
+      const { jobId, sentText } = patch;
+      sessionStorage.setItem(draftKey(projectId), JSON.stringify({ jobId, sentText }));
+    } else sessionStorage.removeItem(draftKey(projectId));
+  } catch {
+    // Kept in memory only.
+  }
+}
+
+function storedDraft(projectId: string): Draft {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(draftKey(projectId)) ?? 'null');
+    if (typeof saved === 'object' && saved !== null && 'jobId' in saved && 'sentText' in saved) {
+      const sentText = String(saved.sentText);
+      return { ...NO_DRAFT, text: sentText, sentText, jobId: String(saved.jobId) };
+    }
+  } catch {
+    // Nothing usable was stored.
+  }
+  return NO_DRAFT;
+}
+
+/** Opening another project starts clean; the project "Describe it" has just made keeps its text. */
+export function enterProject(projectId: string) {
+  if (useAssistant.getState().projectId === projectId) return;
+  useAssistant.setState({
+    projectId,
+    open: false,
+    tab: 'ask',
+    draft: storedDraft(projectId),
+    threadId: storedThread(projectId),
+    asked: null,
+  });
+}
+
+/** "Describe it" on the start screen: the new project opens with its draft under way. */
+export function describeProject(projectId: string, text: string) {
+  useAssistant.setState({
+    projectId,
+    open: true,
+    tab: 'draft',
+    draft: { ...NO_DRAFT, text, autoSend: true },
+    threadId: null,
+    asked: null,
+  });
+}
+
+export const openAssistant = (tab: AssistantTab) => useAssistant.setState({ open: true, tab });

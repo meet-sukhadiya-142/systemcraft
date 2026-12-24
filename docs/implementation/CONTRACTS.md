@@ -936,6 +936,7 @@ type Job = {
   basisId: string | null; requirementRev: number | null;            // pinned at submission [GD-22]
   basis: BasisRequest | null;   // the wire basis the job was submitted with (input.basis), so a reopened editor can compare it with its view
   baselineRunId: string | null; destinationHeadVersionId: string | null;   // Architect baseline and apply target (JobContext)
+  threadId?: string;            // [GD, errata 2026-12-26] advise only: where the answer is written; submission makes one for a first question
   attempt: number;                                                  // current attempt (part of the ownership check, modules/08-jobs-events-and-tracing.md, job system)
   search?: SearchResult;
   error: { code: string; message: string } | null;

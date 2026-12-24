@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** AIA-01 to AIA-08 are built: draft and Advisor jobs run on the server. Both were also run with a real model. The screens (AIA-09) are not built. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-09 are built: drafts, the Advisor and their screens work in the app. Both were also run with a real model. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -552,7 +552,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01 to AIA-08. `draft` and `advise` jobs run on the server through `POST /api/jobs`; AIA-09 is not built, so there is no screen yet. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
+**Built:** AIA-01 to AIA-09. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
@@ -562,6 +562,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **AIA-05**: `src/layout/elk.ts` and `src/proposal/propose.ts`.
 - **AIA-07**: `ai/pipelines/src/pipelines/draft.ts` (stages A–K) and `grounded.ts` (an explanation with G6, G7 and repairs, shared with the report), the `draft_explain@v1` prompt, and on the server the registration (`backend/src/main.ts`), the answers of a clarification (`modules/jobs/submit.ts`), the cheaper-design job (`modules/jobs/follow-ups.ts`) and the prompt digest in `bundles.manifest.json`. End-to-end test: `backend/src/modules/jobs/ai-pipelines.test.ts`.
 - **AIA-08**: `ai/pipelines/src/pipelines/advise.ts` and `plan.ts` (the whole-plan check), `src/context/advise.ts` and `history.ts`, the prompts `advisor_plan@v1` and `advisor_answer@v1`, and on the server the pinned baseline (`modules/jobs/submit.ts`) and the thread history (`runner.ts`).
+- **AIA-09**: `frontend/src/features/ai/` (the Assistant panel with the tabs Ask, Draft a design and Requirements), "Describe it" on the start screen (`features/projects/DescribeDialog.tsx`) and the editor's side of it (`features/editor/EditorAssistant.tsx`). Journeys: `tests/e2e/assistant.spec.ts`.
 - **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
 
 **Deviations and decisions**
@@ -611,6 +612,14 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 43. `ai.advisor.historyMessages` is a code constant until P-3 is decided.
 44. **Live run of the six B8 questions (2026-12-25, `openai` preset, $0.13 in all, 2 to 21 s each).** Every plan was valid and used an acceptable intent. Concept, out-of-scope, metric and replica questions were answered at once. The comparison was cut off at the 1,500-token `report` cap; with a shorter prompt it needed 621. Fixed after it: code states the band and its colour, says why an option cannot fix the problem (from the scenario's own findings), gives one decision when alternatives are judged under a surge, and does not repeat a figure. B8's labels are drafts, and not every mandatory fact was cited (B8-2, B8-3 and B8-4 used others).
 45. **Advisor plan cap raised (errata 2026-12-25).** The gateway question was cut off at 300 tokens (A§10.2) and needed 514 when asked again with 600; other plans used 63 to 338. The cap is now 800. A cut-off plan still ends the job without an answer.
+46. **One panel.** The draft, the Advisor and the requirements are three tabs of one non-modal side sheet, so the canvas stays usable. The conversation is kept per project and browser, the draft per browser tab.
+47. `Job.threadId` is new (CONTRACTS §3.8): a first question has no thread yet, and nothing told the browser which one was made.
+48. The proposal's figures are computed by the browser's engine from the stored document (same input, same bits) and link to the check run while its event is known; after a reload they are plain text.
+49. **Undo.** The toast moves the head back, which restores the requirement too. ⌘Z also takes the applied design back, as an ordinary edit that keeps the requirement. Typing during the apply call is merged onto the applied version by autosave.
+50. A person's edit of a confirmed requirement stays confirmed; edits of a draft's requirement stay unconfirmed until Confirm.
+51. "Open as report" shows the decision and the cited pros and cons; the full report view is AID-04.
+52. **Not built here:** "View diff" (there is no diff view yet), and "Find the lowest cost" and "Run review" next to a proposal, which come with AID-05. The result of the automatic cheaper-design search appears in **AI runs** only.
+53. The journeys were run in an installed Chrome against the built server with simulated AI. A real model has not been used through the screens.
 
 ## 4. Testing
 

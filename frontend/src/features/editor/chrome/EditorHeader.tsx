@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { useStore } from 'zustand';
+import { AssistantButton } from '@/features/ai';
 import { JobsButton } from '@/features/jobs';
 import { useRenameProject } from '@/shared/api/queries';
 import { Button, EnvBadge, Kbd, Logo, Tooltip, UserMenu, cn } from '@/shared/ui';
@@ -164,6 +165,7 @@ export function EditorHeader({
           <EnvBadge />
         </span>
         <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+        <AssistantButton />
         <JobsButton projectId={projectId} versionId={headVersionId} readOnly={readOnly} />
         <ShareButton projectId={projectId} name={name} role={role} />
         <UserMenu tour="editor" beforeSignOut={saveBeforeSignOut} />

@@ -160,6 +160,7 @@ export function createReadModels(core: JobsCore) {
       basis: 'basis' in input && input.basis ? basisRequestSchema.parse(input.basis) : null,
       baselineRunId: row.baselineRunId,
       destinationHeadVersionId: row.destinationHeadId,
+      ...('threadId' in input && input.threadId ? { threadId: input.threadId } : {}),
       attempt: row.attempt,
       cancelRequested: row.cancelRequestedAt !== null,
       tags: row.tags,

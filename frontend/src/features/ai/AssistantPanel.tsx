@@ -1,0 +1,109 @@
+import type { ArchitectureDoc, KnowledgeSubset } from '@systemcraft/domain';
+import { ListChecks, MessageCircleQuestion, PencilRuler, X } from 'lucide-react';
+import { Dialog as D, Tabs } from 'radix-ui';
+import type { ReactNode } from 'react';
+import { usePreviewBundle, useProject } from '@/shared/api/queries';
+import { Skeleton } from '@/shared/ui';
+import { AdvisorChat } from './AdvisorChat';
+import { DraftPanel } from './DraftPanel';
+import { RequirementsChecklist } from './RequirementsChecklist';
+import { type AssistantPort, type AssistantTab, useAssistant } from './store';
+
+export interface AssistantPanelProps {
+  port: AssistantPort;
+  doc: ArchitectureDoc;
+}
+
+function PanelTab({
+  value,
+  icon,
+  children,
+}: {
+  value: AssistantTab;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Tabs.Trigger
+      value={value}
+      className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-tile data-[state=active]:text-text"
+    >
+      {icon}
+      {children}
+    </Tabs.Trigger>
+  );
+}
+
+const body = 'min-h-0 flex-1 overflow-y-auto outline-none data-[state=inactive]:hidden';
+
+/** The non-modal side sheet: the canvas stays usable beside it. */
+export function AssistantPanel({ port, doc }: AssistantPanelProps) {
+  const { open, tab, set } = useAssistant();
+  const project = useProject(port.projectId).data;
+  const knowledge: KnowledgeSubset | undefined = usePreviewBundle().data?.knowledge;
+  const requirement = project?.requirement ?? null;
+  return (
+    <D.Root open={open} onOpenChange={(next) => set({ open: next })} modal={false}>
+      <D.Portal>
+        <D.Content
+          onInteractOutside={(event) => event.preventDefault()}
+          className="fixed inset-y-0 right-0 z-40 flex w-[min(100vw,440px)] flex-col border-l border-line bg-surface shadow-panel motion-safe:animate-[slide-in_180ms_ease-out]"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+            <div className="min-w-0">
+              <D.Title className="text-base font-semibold text-text">Assistant</D.Title>
+              <D.Description className="mt-1 text-sm text-muted">
+                AI explains and proposes; the engine does every calculation.
+              </D.Description>
+            </div>
+            <D.Close
+              aria-label="Close"
+              className="rounded-md p-1 text-muted hover:bg-tile-hover hover:text-text"
+            >
+              <X className="size-4" />
+            </D.Close>
+          </div>
+          <Tabs.Root
+            value={tab}
+            onValueChange={(value) => set({ tab: value as AssistantTab })}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <Tabs.List
+              aria-label="Assistant views"
+              className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2"
+            >
+              <PanelTab value="ask" icon={<MessageCircleQuestion className="size-3.5" />}>
+                Ask
+              </PanelTab>
+              <PanelTab value="draft" icon={<PencilRuler className="size-3.5" />}>
+                Draft a design
+              </PanelTab>
+              <PanelTab value="requirements" icon={<ListChecks className="size-3.5" />}>
+                Requirements
+              </PanelTab>
+            </Tabs.List>
+            {/* Kept mounted, so an answer or a draft in progress survives a look at another tab. */}
+            <Tabs.Content value="ask" forceMount className={body}>
+              <AdvisorChat port={port} doc={doc} />
+            </Tabs.Content>
+            <Tabs.Content value="draft" forceMount className={body}>
+              <DraftPanel port={port} requirementRev={requirement?.rev ?? null} />
+            </Tabs.Content>
+            <Tabs.Content value="requirements" className={body}>
+              {project && knowledge ? (
+                <RequirementsChecklist
+                  projectId={port.projectId}
+                  requirement={requirement}
+                  knowledge={knowledge}
+                  canEdit={port.canEdit}
+                />
+              ) : (
+                <Skeleton className="m-4 h-40" />
+              )}
+            </Tabs.Content>
+          </Tabs.Root>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  );
+}

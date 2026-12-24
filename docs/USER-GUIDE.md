@@ -56,7 +56,9 @@ Every AI answer is labelled **Simulated**, **Live** or **Replayed** (a recorded 
 
 Built without a screen yet: the search for a proven cheaper design. It runs through the jobs API (`alternatives`) and appears in **AI runs**; "Optimise this design" comes with the AI Architect.
 
-Not built yet: the AI features that start runs, the requirements checklist screen (requirements reach a project only through the samples or the API today), password recovery, account deletion, templates, the checklist and live collaboration.
+- **Assistant.** Start a project with "Describe it", or open **Assistant** in the editor. It drafts a design from a description and asks about anything important that is missing, answers questions about the design with figures you can open, and holds the requirements checklist. A draft changes the canvas only when you choose Apply, and you can undo it.
+
+Not built yet: the AI Architect, the AI reviewer, password recovery, account deletion, templates, the checklist and live collaboration.
 
 ## 1. Concepts
 
@@ -302,7 +304,7 @@ What to know:
 
 ## 6. Requirements
 
-**Availability:** Proposed (M1, module 14, D-38), except [6.5](#65-describe-it-the-ai-draft), which is Planned (hackathon).
+**Availability:** Proposed (M1, module 14, D-38), except [6.5](#65-describe-it-the-ai-draft), which exists.
 
 Everything in a project is visible to every member of its workspace. M1 adds no per-project access lists; restricted projects are open decision OD-2 ([PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions)). Owners, admins and editors write; viewers read.
 
@@ -347,7 +349,7 @@ Viewers can respond to reviews while `workspace.viewersCanComment` is on (the de
 
 ### 6.5 Describe it: the AI draft
 
-**Availability:** Planned (hackathon). Owners, admins and editors.
+**Availability:** Existing, in the developer build. Owners, admins and editors.
 
 1. On the start screen choose Describe it, which creates a blank project and drafts into it, or open the AI draft inside a project.
 2. Type the requirement (up to 2,000 characters), or start from an example chip.
@@ -471,7 +473,7 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 
 **Availability:** Planned (hackathon). Owners, admins and editors start AI jobs; every member can read the results. Details: [ARCHITECTURE §6.8](./ARCHITECTURE.md#68-ai-panels), [§10.6](./ARCHITECTURE.md#106-advisor) and [§10.7](./ARCHITECTURE.md#107-decision-report-d-08).
 
-- **Ask the Advisor.** Open the Advisor in the dock and ask about the open design (up to 2,000 characters). Answers carry number chips that open Explain this number, and citations from reviewed knowledge cards. "n claims withheld" counts statements that failed the grounding checks. Suggested scenario buttons run in one click, and "Open as report" turns an answer into a report. The Advisor never edits your design.
+- **Ask the Advisor.** Open **Assistant** in the editor header, choose **Ask** and ask about the open design (up to 2,000 characters). Answers carry number chips that open Explain this number, and citations from reviewed knowledge cards. "n claims withheld" counts statements that failed the grounding checks. Suggested scenario buttons run in one click, and "Open as report" turns an answer into a report. The Advisor never edits your design.
 - **Decision report.** In the compare view, choose "Generate decision report". It shows the verdict for each option, cited pros and cons, the deterministic recommendation or no-fit action, risks and sources. Use Copy report, or include the report in the PDF export of that version. If the AI explanation fails, it shows "AI explanation unavailable — deterministic comparison shown".
 - **Review.** "Run review" asks the advisory reviewer for findings. "Fix" starts the Architect with that move pinned; "Dismiss" sets a finding aside. Findings never change a verdict.
 - **Origin.** Every AI panel shows whether its answer is Simulated, Live or Replayed, and what the job cost. On local installs and the preview, AI answers are simulated from labelled fixtures. Every number comes from the engine; the AI never calculates.

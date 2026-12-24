@@ -17586,6 +17586,10 @@
               }
             ]
           },
+          "threadId": {
+            "type": "string",
+            "pattern": "^thr_[a-z2-7]{16}$"
+          },
           "attempt": {
             "type": "integer",
             "minimum": 0,
@@ -37106,6 +37110,10 @@
                 "type": "null"
               }
             ]
+          },
+          "threadId": {
+            "type": "string",
+            "pattern": "^thr_[a-z2-7]{16}$"
           },
           "attempt": {
             "type": "integer",

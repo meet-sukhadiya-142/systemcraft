@@ -32,6 +32,7 @@ import {
   SurgeSummary,
   useScenarios,
 } from '@/features/scenarios';
+import { enterProject } from '@/features/ai';
 import { SwitchWorkspaceOffer, workspaceOfMissing } from '@/features/identity';
 import type { Role } from '@systemcraft/domain';
 import {
@@ -60,6 +61,7 @@ import { CatalogContext } from './model/context';
 import { undo, useEditor } from './model/store';
 import { useView } from './model/view';
 import { EditorPanels } from './EditorPanels';
+import { EditorAssistant } from './EditorAssistant';
 import { ScenarioOptions } from './ScenarioOptions';
 import { flush, schedule, setAutosaveIdleMs } from './sync/autosave';
 import { useAutosave } from './sync/useAutosave';
@@ -92,6 +94,7 @@ const computeInputsChanged = (a: ArchitectureDoc, b: ArchitectureDoc) =>
 
 export function EditorPage() {
   const { projectId = '' } = useParams();
+  useEffect(() => enterProject(projectId), [projectId]);
   const project = useProject(projectId);
   const { data: me } = useMe();
   const userId = me?.user.userId ?? null;
@@ -444,6 +447,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
       <ScenarioOptions editor={editor} labelOf={labelOf} />
+      <EditorAssistant editor={editor} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />
       {leaving && (

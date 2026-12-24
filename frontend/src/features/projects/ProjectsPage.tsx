@@ -11,6 +11,7 @@ import {
   FilePlus2,
   FileUp,
   FolderOpen,
+  PencilRuler,
   Search,
   Sparkles,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ import {
   UserMenu,
 } from '@/shared/ui';
 import { ImportError, ImportSummary, bundleMismatches } from './ImportSummary';
+import { DescribeDialog } from './DescribeDialog';
 import { HOME_TOUR } from './tour';
 
 /** The Appendix B samples (EDT-08): seeded documents with their own workloads and budgets. */
@@ -80,6 +82,7 @@ export function ProjectsPage() {
   const importer = useImportProject();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<null | 'blank' | 'import' | SampleId>(null);
+  const [describing, setDescribing] = useState(false);
   const [imported, setImported] = useState<ArchitectureExport | null>(null);
   const [importError, setImportError] = useState<unknown>(null);
   const meta = useMeta();
@@ -184,13 +187,20 @@ export function ProjectsPage() {
         )}
         {!viewer && (
           <>
-            <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StartCard
                 tour="new-project"
                 icon={<FilePlus2 className="h-5 w-5" />}
                 title="New blank project"
                 body="Start from an empty canvas with a typical web-app workload as editable defaults."
                 onClick={() => open('blank')}
+              />
+              <StartCard
+                icon={<PencilRuler className="h-5 w-5" />}
+                title="Describe it"
+                body="Write what you need in plain words. AI drafts a design, and the engine sizes and checks it."
+                badge="AI"
+                onClick={() => setDescribing(true)}
               />
               <StartCard
                 tour="sample"
@@ -316,6 +326,7 @@ export function ProjectsPage() {
           </div>
         </form>
       </Dialog>
+      <DescribeDialog open={describing} onOpenChange={setDescribing} />
       <Tour id="home" steps={HOME_TOUR} ready={Boolean(me)} />
     </div>
   );

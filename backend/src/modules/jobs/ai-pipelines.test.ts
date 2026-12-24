@@ -249,6 +249,8 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     answer.segments.map((x) => x.text ?? x.display ?? '').join('');
 
   it('the Advisor answers in one thread: a comparison, a what-if, a search and a concept', async () => {
+    // Its own user: five questions and the drafts above are over one user's AI job limit.
+    ({ cookie } = await signUp(t.app));
     const project = await newProject('Advisor');
     let threadId: string | undefined;
     const ask = async (key: string, question: string) => {
@@ -263,15 +265,17 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
         status: 'succeeded',
         result: { type: 'advisor_message' },
       });
-      if (!threadId) {
-        const [row] = await t.asSystem((tx) =>
-          tx.select({ input: jobs.input }).from(jobs).where(eq(jobs.id, job.jobId)),
-        );
-        threadId = (row!.input as { threadId: string }).threadId;
-      }
+      // The job says which thread it writes to, so a first question can be followed up.
+      threadId ??= job.threadId;
+      expect(job.threadId).toBe(threadId);
       const thread = (await call('GET', `/api/advisor/threads/${threadId}`)).json();
       return thread.messages.at(-1);
     };
+
+    const amber = await ask('advisor-0', 'Why is the database amber?');
+    expect(textOf(amber.answer)).toMatch(
+      /^PostgreSQL is in the Warning band, shown in amber.*utilisation is 80%/,
+    );
 
     const compared = await ask('advisor-1', 'Should we move the database to NoSQL for a 3× surge?');
     expect(textOf(compared.answer)).toMatch(/^No option meets every target\./);
@@ -294,7 +298,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
 
     const thread = (await call('GET', `/api/advisor/threads/${threadId}`)).json();
     expect(thread.messages.map((m: { role: string }) => m.role)).toEqual(
-      Array.from({ length: 4 }, () => ['user', 'assistant']).flat(),
+      Array.from({ length: 5 }, () => ['user', 'assistant']).flat(),
     );
     // The last planner call saw the thread, without a figure in it.
     const calls = await t.asSystem((tx) =>

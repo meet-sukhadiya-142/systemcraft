@@ -1,4 +1,10 @@
-import type { ArchitectureDoc, EdgeSpec, InputOrigins, NodeSpec } from '@systemcraft/domain';
+import type {
+  ArchitectureDoc,
+  EdgeSpec,
+  InputOrigins,
+  NodeSpec,
+  VersionDetail,
+} from '@systemcraft/domain';
 import { type Draft, enableMapSet } from 'immer';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
@@ -73,6 +79,8 @@ export interface EditorState extends SyncState {
   duplicateSelection: () => void;
   setBrief: (pointer: BriefPointer, value: number | string | boolean) => void;
   setDocField: (recipe: (doc: ArchitectureDoc) => void, origins?: Record<string, 'user'>) => void;
+  /** Shows a version the server has made the head, as one undo step: it is saved already. */
+  adoptVersion: (version: VersionDetail) => void;
   /** Makes a computed design current in one undo step; the name, workload and targets stay. */
   applyDoc: (doc: ArchitectureDoc) => void;
 }
@@ -325,6 +333,25 @@ export const useEditor = create<EditorState>()(
             target[field] = value;
             s.inputOrigins[pointer] = 'user';
             s.rev += 1;
+          }),
+
+        adoptVersion: (version) =>
+          edit((s) => {
+            s.doc = version.doc;
+            s.inputOrigins = version.inputOrigins;
+            s.selection = { nodes: [], edges: [] };
+            s.rev += 1;
+            s.savedRev = s.rev;
+            s.saveError = null;
+            s.headVersionId = version.versionId;
+            s.baseDoc = version.doc;
+            s.baseInputOrigins = version.inputOrigins;
+            s.serverState = version.state;
+            s.serverHashes =
+              version.inputHash && version.resultHash
+                ? { inputHash: version.inputHash, resultHash: version.resultHash }
+                : null;
+            s.savedAt = version.createdAt;
           }),
 
         applyDoc: (doc) =>
