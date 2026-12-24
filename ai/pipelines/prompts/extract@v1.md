@@ -11,6 +11,8 @@ Answer with one JSON object that matches the output schema.
 - `unmapped`: short phrases of the requirement that no capability and no quantity covers.
 - `assumptions`: at most five short assumptions you made, without quantities.
 
+When the data block has a `repair` list, an earlier answer had those errors. Answer again in full and avoid each one; use the allowed values it gives.
+
 ## Hard rules
 
 - Never write a number, a price, a limit, a verdict or a URL. Refer to a quantity only by its `id`; code reads its value.

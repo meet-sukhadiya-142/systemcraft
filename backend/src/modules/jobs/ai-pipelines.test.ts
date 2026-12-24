@@ -1,0 +1,246 @@
+import { schema } from '@systemcraft/db';
+import { testDatabaseUrl } from '@systemcraft/db/testing';
+import { createDraftPipeline, createReportPipeline } from '@systemcraft/ai';
+import {
+  architectureDocSchema,
+  type Clarification,
+  clarificationSchema,
+  createJobResponseSchema,
+  createProjectResponseSchema,
+  decisionReportSchema,
+  errorEnvelopeSchema,
+  type Job,
+  jobSchema,
+  projectDetailSchema,
+  scenarioSetSchema,
+  sha256Hex,
+} from '@systemcraft/domain';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadPromptFiles } from '#core/config/bundles.js';
+import { dbTestApp, signUp } from '#core/testing.js';
+
+// AIA-07 and AID-01 through the real server: PostgreSQL, the job runner, the stores and the committed fixtures, with
+// the pipelines main.ts registers. Only the model is simulated.
+
+const { graphVersions, jobs, proposals } = schema;
+const FLASH = 'Flash-sale checkout, 2,000 RPS normally, 10× peaks, $3,000/month';
+const TERMINAL = ['succeeded', 'degraded', 'failed', 'blocked', 'cancelled'];
+
+describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
+  let t: Awaited<ReturnType<typeof dbTestApp>>;
+  let cookie: string;
+  beforeAll(async () => {
+    const prompts = loadPromptFiles();
+    t = await dbTestApp({
+      jobs: {
+        runner: true,
+        pipelines: {
+          draft: createDraftPipeline(prompts),
+          report: createReportPipeline(prompts),
+        },
+        timings: { dispatchIntervalMs: 100, sweepIntervalMs: 60_000, traceFlushMs: 50 },
+      },
+    });
+    ({ cookie } = await signUp(t.app));
+  }, 60_000);
+  afterAll(async () => t?.close());
+
+  const call = (method: 'GET' | 'POST', url: string, payload?: object) =>
+    t.app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
+  const newProject = async (name: string) =>
+    createProjectResponseSchema.parse(
+      (await call('POST', '/api/projects', { name, sample: 'I1' })).json(),
+    ).project;
+  const submit = (
+    projectId: string,
+    key: string,
+    input: { kind: string } & Record<string, unknown>,
+  ) => call('POST', '/api/jobs', { kind: input.kind, projectId, idempotencyKey: key, input });
+  const settled = async (jobId: string): Promise<Job> => {
+    for (let i = 0; i < 300; i++) {
+      const job = jobSchema.parse((await call('GET', `/api/jobs/${jobId}`)).json());
+      if (TERMINAL.includes(job.status)) return job;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`job ${jobId} did not finish`);
+  };
+  const run = async (
+    projectId: string,
+    key: string,
+    input: { kind: string } & Record<string, unknown>,
+  ) => {
+    const response = await submit(projectId, key, input);
+    expect(response.statusCode, response.body).toBe(202);
+    return settled(createJobResponseSchema.parse(response.json()).jobId);
+  };
+  const answersFor = (job: Job, question: Clarification) => ({
+    clarificationId: question.clarificationId,
+    sourceJobId: job.jobId,
+    textHash: question.textHash,
+    items: question.items.map((item) => ({ itemId: item.itemId, optionIndex: 0, value: 6000 })),
+  });
+
+  it('a requirement is asked about, answered, drafted, applied once and searched for a cheaper design', async () => {
+    const project = await newProject('Flash sale');
+    const asked = await run(project.projectId, 'draft-round-1', {
+      kind: 'draft',
+      requirement: FLASH,
+    });
+    expect(asked).toMatchObject({ status: 'succeeded', result: { type: 'clarification' } });
+    expect(asked.proposal ?? null).toBeNull();
+    const question = clarificationSchema.parse(asked.result?.clarification);
+    const answers = answersFor(asked, question);
+
+    const partial = await submit(project.projectId, 'draft-partial', {
+      kind: 'draft',
+      requirement: FLASH,
+      answers: { ...answers, items: answers.items.slice(1) },
+    });
+    expect(partial.statusCode).toBe(422);
+    expect(errorEnvelopeSchema.parse(partial.json()).code).toBe('E_VALIDATION');
+    const elsewhere = await submit(project.projectId, 'draft-elsewhere', {
+      kind: 'draft',
+      requirement: `${FLASH}, please`,
+      answers,
+    });
+    expect(elsewhere.statusCode).toBe(422);
+
+    const drafted = await run(project.projectId, 'draft-round-2', {
+      kind: 'draft',
+      requirement: FLASH,
+      answers,
+    });
+    expect(drafted).toMatchObject({
+      status: 'succeeded',
+      origin: 'fixture',
+      result: { type: 'report' },
+      proposal: { state: 'checked', readyToApply: { versionOrigin: 'ai_draft' } },
+    });
+    const report = decisionReportSchema.parse(
+      (await call('GET', `/api/reports/${drafted.result!.id}`)).json(),
+    );
+    expect(report.status).toBe('complete');
+    expect(report.narrative.segments.some((s) => s.kind === 'metric')).toBe(true);
+
+    // G10 was queued with the proposal, on the same draft, once.
+    const search = await t.asSystem((tx) =>
+      tx
+        .select({ id: jobs.id, proposalId: jobs.proposalId })
+        .from(jobs)
+        .where(and(eq(jobs.projectId, project.projectId), eq(jobs.kind, 'alternatives'))),
+    );
+    expect(search).toEqual([
+      { id: expect.any(String), proposalId: drafted.proposal!.readyToApply.proposalId },
+    ]);
+    expect(TERMINAL).toContain((await settled(search[0]!.id)).status);
+
+    const applied = await call('POST', `/api/jobs/${drafted.jobId}/apply`, {
+      expectedHeadVersionId: project.headVersionId,
+      requirementRev: null,
+      dirty: false,
+    });
+    expect(applied.statusCode, applied.body).toBe(201);
+    const detail = projectDetailSchema.parse(
+      (await call('GET', `/api/projects/${project.projectId}`)).json(),
+    );
+    expect(detail.project.headVersionId).toBe(applied.json().versionId);
+    const stored = await t.asSystem(async (tx) => ({
+      versions: await tx
+        .select({ id: graphVersions.id })
+        .from(graphVersions)
+        .where(eq(graphVersions.projectId, project.projectId)),
+      proposals: await tx
+        .select({ doc: proposals.doc })
+        .from(proposals)
+        .where(eq(proposals.projectId, project.projectId)),
+    }));
+    expect(stored.versions).toHaveLength(2);
+    expect(stored.proposals).toHaveLength(1);
+    const { doc } = stored.proposals[0]!;
+    expect(Object.keys(architectureDocSchema.parse(doc).layout)).toHaveLength(16);
+  }, 60_000);
+
+  it('answers to a second question keep the ones already given', async () => {
+    const project = await newProject('Two rounds');
+    const requirement = 'Flash-sale checkout at 2,000 RPS';
+    const first = await submit(project.projectId, 'rounds-1', { kind: 'draft', requirement });
+    const { jobId } = createJobResponseSchema.parse(first.json());
+    await settled(jobId);
+    // The text has no fixture, so the two raised questions are written in place of a model's.
+    const item = (field: string) => ({
+      itemId: `missing_required:${field}`,
+      field,
+      kind: 'missing_required',
+      spans: [],
+      message: field,
+      options: [{ kind: 'typed', unit: 'usd', min: 1, max: 100_000, label: field }],
+    });
+    const raise = async (id: string, clarificationId: string, field: string) => {
+      const clarification = {
+        clarificationId,
+        textHash: sha256Hex(requirement),
+        items: [item(field)],
+      };
+      await t.asSystem((tx) =>
+        tx
+          .update(jobs)
+          .set({
+            resultRef: { result: { type: 'clarification', id: clarificationId, clarification } },
+          })
+          .where(eq(jobs.id, id)),
+      );
+      return { clarification, id };
+    };
+    const reply = ({ clarification, id }: Awaited<ReturnType<typeof raise>>, value: number) => ({
+      kind: 'draft',
+      requirement,
+      answers: {
+        clarificationId: clarification.clarificationId,
+        sourceJobId: id,
+        textHash: clarification.textHash,
+        items: [{ itemId: clarification.items[0]!.itemId, optionIndex: 0, value }],
+      },
+    });
+    const one = await raise(jobId, 'clr_aaaaaaaaaaaaaaaa', 'budgetUsd');
+    const second = await submit(project.projectId, 'rounds-2', reply(one, 900));
+    const secondId = createJobResponseSchema.parse(second.json()).jobId;
+    await settled(secondId);
+    const two = await raise(secondId, 'clr_bbbbbbbbbbbbbbbb', 'sendRatePerSec');
+    const third = await submit(project.projectId, 'rounds-3', reply(two, 50));
+    const [row] = await t.asSystem((tx) =>
+      tx
+        .select({ input: jobs.input })
+        .from(jobs)
+        .where(eq(jobs.id, createJobResponseSchema.parse(third.json()).jobId)),
+    );
+    expect(row?.input).toMatchObject({
+      answers: {
+        clarificationId: 'clr_bbbbbbbbbbbbbbbb',
+        items: [
+          { itemId: 'missing_required:budgetUsd', value: 900 },
+          { itemId: 'missing_required:sendRatePerSec', value: 50 },
+        ],
+      },
+    });
+  }, 60_000);
+
+  it('a stored surge comparison becomes a report that passes G8', async () => {
+    const project = await newProject('Report');
+    const surge = await call('POST', '/api/scenarios/surge', {
+      projectId: project.projectId,
+      basis: { versionId: project.headVersionId },
+      multiplier: 3,
+      mode: 'sustained',
+    });
+    const set = scenarioSetSchema.parse(surge.json());
+    const job = await run(project.projectId, 'report-1', {
+      kind: 'report',
+      scenarioSetId: set.scenarioSetId,
+    });
+    expect(job).toMatchObject({ status: 'succeeded', tags: ['fixture:surge-3x'] });
+    const report = (await call('GET', `/api/reports/${job.result!.id}`)).json();
+    expect(report).toMatchObject({ status: 'complete', comparison: { outcome: 'no_fit' } });
+    expect(report.prosCons).toHaveLength(8);
+  }, 60_000);
+});

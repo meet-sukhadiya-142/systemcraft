@@ -1,0 +1,34 @@
+{
+  "description": "Synthetic explanation of the flash-sale draft: claims by ID and cited notes, no figures.",
+  "match": {
+    "task": "draft_explain",
+    "scenarioId": "flash-sale",
+    "promptVersion": "draft_explain@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["c1", "c2"],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "Orders go through a queue, so checkout can accept them while the workers process at their own pace.",
+        "factIds": ["sqs-decouple"]
+      },
+      {
+        "kind": "explain",
+        "text": "Stock changes only when its condition still holds, which prevents overselling.",
+        "factIds": ["nosql-conditional-update"]
+      },
+      {
+        "kind": "consider",
+        "text": "A call to the payment provider needs a timeout, because the provider may never answer.",
+        "factIds": ["ext-timeout-bounds-wait"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 260
+  }
+}

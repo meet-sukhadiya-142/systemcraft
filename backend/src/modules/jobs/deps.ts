@@ -17,7 +17,7 @@ import {
   type ScenarioPort,
   type SpanFactory,
 } from '@systemcraft/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
@@ -28,6 +28,7 @@ import {
   searchEvaluationsLeft,
   takeSearchEvaluations,
 } from './checkpoint.js';
+import { scheduleAlternatives } from './follow-ups.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
 import { knowledgePort, storedPolicyDigest } from './policy.js';
 import type { Own } from './types.js';
@@ -348,7 +349,10 @@ export function buildDeps(
           .where(and(eq(proposals.jobId, job.jobId), eq(proposals.inputHash, inputHash)));
         if (saved) return saved.id;
         const [check] = await o.tx
-          .select({ id: engineRuns.id })
+          .select({
+            id: engineRuns.id,
+            cost: sql<string | null>`${engineRuns.result} -> 'cost' ->> 'status'`,
+          })
           .from(engineRuns)
           .where(
             and(
@@ -386,6 +390,15 @@ export function buildDeps(
           versionOrigin: record.versionOrigin,
           state: 'checked',
         });
+        // An unpriced design has no cost to beat.
+        if (job.kind === 'draft' && check.cost === 'AVAILABLE') {
+          await scheduleAlternatives(o.tx, job.jobId, {
+            id: proposalId,
+            docHash: hashCanonical(record.proposedVersionDoc),
+            inputHash,
+            runId: record.checkRunId,
+          });
+        }
         // A job that names a proposal keeps that pin; its own one is found by its job.
         if (!job.proposalId)
           await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));

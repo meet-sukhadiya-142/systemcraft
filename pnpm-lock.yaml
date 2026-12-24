@@ -271,6 +271,9 @@ importers:
       '@systemcraft/engine':
         specifier: workspace:*
         version: link:../../core/engine
+      '@systemcraft/optimizer':
+        specifier: workspace:*
+        version: link:../../core/optimizer
       '@systemcraft/scenarios':
         specifier: workspace:*
         version: link:../../core/scenarios
@@ -289,6 +292,9 @@ importers:
       '@fastify/swagger':
         specifier: 9.10.0
         version: 9.10.0(supports-color@7.2.0)
+      '@systemcraft/ai':
+        specifier: workspace:*
+        version: link:../ai/pipelines
       '@systemcraft/catalog':
         specifier: workspace:*
         version: link:../core/catalog
@@ -319,6 +325,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       fastify:
         specifier: 5.12.10
         version: 5.12.10

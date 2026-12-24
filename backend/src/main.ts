@@ -1,5 +1,6 @@
+import { createDraftPipeline, createReportPipeline } from '@systemcraft/ai';
 import { createDb } from '@systemcraft/db';
-import { BundleError, verifyBundles } from '#core/config/bundles.js';
+import { BundleError, loadPromptFiles, verifyBundles } from '#core/config/bundles.js';
 import { ConfigError, providerConfig, readEnv } from '#core/config/env.js';
 import { paths } from '#core/config/paths.js';
 import { createComputePool } from '#core/compute/pool.js';
@@ -16,9 +17,11 @@ const fail = (lines: string[]): never => {
 
 let env: ReturnType<typeof readEnv>;
 let bundles: ReturnType<typeof verifyBundles>;
+let prompts: ReturnType<typeof loadPromptFiles>;
 try {
   env = readEnv();
-  bundles = verifyBundles(paths.bundlesManifest);
+  prompts = loadPromptFiles();
+  bundles = verifyBundles(paths.bundlesManifest, undefined, undefined, prompts);
 } catch (error) {
   if (error instanceof ConfigError) {
     fail(error.problems.map((p) => `${p.variable}: ${p.message} (rule ${p.rule})`));
@@ -33,8 +36,8 @@ if (process.argv.includes('--check-config')) {
       `LLM_PRESET=${env.llm.preset} ` +
       `bundles=verified catalog=${bundles.manifest.catalog} pricing=${bundles.manifest.pricingSnapshot} ` +
       `knowledge=${bundles.manifest.knowledge} (${bundles.knowledge.knowledge.cards.length} cards approved, ` +
-      `${bundles.knowledge.excluded.length} awaiting review)` +
-      `${bundles.stub ? ' (prompts: stub)' : ''}\n`,
+      `${bundles.knowledge.excluded.length} awaiting review) ` +
+      `prompts=${bundles.manifest.prompts}\n`,
   );
   process.exit(0);
 }
@@ -54,7 +57,13 @@ const app = await buildApp({
   lifecycle,
   compute,
   ai: discovery,
-  jobs: { runner: env.role !== 'api', pipelines: {} },
+  jobs: {
+    runner: env.role !== 'api',
+    pipelines: {
+      draft: createDraftPipeline(prompts),
+      report: createReportPipeline(prompts),
+    },
+  },
 });
 
 // In-flight requests finish inside app.close(); SSE streams (module 08) close first via the `sse` phase.

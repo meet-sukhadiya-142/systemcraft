@@ -1,6 +1,7 @@
 import type {
   CatalogBundle,
   Constraints,
+  Knowledge,
   KnowledgeContext,
   PolicyContext,
   Workload,
@@ -9,6 +10,46 @@ import { allowedValues, settingsOf } from '../proposal/map.js';
 
 /** The builder shows at most two of the ranked examples (module 10 §1.5). */
 const EXAMPLES = 2;
+
+/** Facts supplied for each variant the model may pick, in the order the card's authors put them. */
+const VARIANT_FACTS = 2;
+
+const delivered = (catalog: Pick<CatalogBundle, 'variants'>) =>
+  catalog.variants.filter((v) => v.priority === 'P0' || v.priority === 'P0-lite');
+
+/**
+ * Retrieval follows rules and patterns, so it may return nothing about a plain component such as a load balancer. The
+ * model has to cite evidence for every component it picks, so each variant's first facts are always supplied too: its
+ * family card's, or, for a family without a card, the pattern facts that name it.
+ */
+export function withComponentFacts(
+  retrieved: KnowledgeContext,
+  cards: Knowledge['cards'],
+  catalog: Pick<CatalogBundle, 'variants'>,
+): KnowledgeContext {
+  const facts = new Map(retrieved.facts.map((f) => [f.factId, f]));
+  for (const { id, family } of delivered(catalog)) {
+    const own = cards.find((c) => c.kind === 'component' && c.family === family);
+    const about = own
+      ? own.facts.filter((f) => f.variants === 'all' || f.variants.includes(id))
+      : cards.flatMap((c) =>
+          c.facts.filter(
+            (f) =>
+              (f.variants !== 'all' && f.variants.includes(id)) ||
+              (f.variants === 'all' &&
+                c.kind === 'pattern' &&
+                new RegExp(`\\s${id.replace('.', '\\.')}\\b`).test(c.fragmentDsl)),
+          ),
+        );
+    for (const fact of about.slice(0, VARIANT_FACTS)) facts.set(fact.factId, fact);
+  }
+  const all = [...facts.values()].sort((a, b) => (a.factId < b.factId ? -1 : 1));
+  return {
+    ...retrieved,
+    facts: all,
+    manifest: { ...retrieved.manifest, factIds: all.map((f) => f.factId) },
+  };
+}
 
 /** What the `topology` prompt sees, and nothing else (§2.4). */
 export const topologyData = (
@@ -40,20 +81,18 @@ export const topologyData = (
     statement,
     variants,
   })),
-  components: catalog.variants
-    .filter((v) => v.priority === 'P0' || v.priority === 'P0-lite')
-    .map((v) => ({
-      type: v.family,
-      variant: v.id,
-      label: v.label,
-      role: v.role,
-      qualitative: Object.fromEntries(
-        Object.keys(settingsOf(v)).flatMap((setting) => {
-          const allowed = allowedValues(v, setting);
-          return allowed === null ? [] : [[setting, allowed]];
-        }),
-      ),
-    })),
+  components: delivered(catalog).map((v) => ({
+    type: v.family,
+    variant: v.id,
+    label: v.label,
+    role: v.role,
+    qualitative: Object.fromEntries(
+      Object.keys(settingsOf(v)).flatMap((setting) => {
+        const allowed = allowedValues(v, setting);
+        return allowed === null ? [] : [[setting, allowed]];
+      }),
+    ),
+  })),
   connections: catalog.edgeRules.map(({ from, to, modes, fromVariants, toVariants }) => ({
     from,
     to,

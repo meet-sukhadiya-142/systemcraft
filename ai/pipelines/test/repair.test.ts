@@ -7,6 +7,7 @@ import {
 import { validate } from '@systemcraft/engine';
 import { loadDefaultKnowledge, retrieve } from '@systemcraft/knowledge';
 import { describe, expect, it } from 'vitest';
+import { withComponentFacts } from '../src/context/topology.js';
 import { RepairBudget, repairList } from '../src/pipelines/repair.js';
 import { draftTopology } from '../src/pipelines/topology.js';
 import { loadPrompts } from '../src/prompts.js';
@@ -50,7 +51,7 @@ const draft = (scenario: string, repairs = 2, examples = context.examples) => {
     prompts,
     new RepairBudget(repairs),
     policy,
-    { ...context, examples, facts: k.cards.flatMap((c) => c.facts) },
+    { ...withComponentFacts(context, k.cards, bundles.catalog), examples },
     {
       base: { id: i1.id, name: i1.name, settings: i1.settings },
       workload: { rps: 700, readShare: 0.6, payloadKB: 2 },

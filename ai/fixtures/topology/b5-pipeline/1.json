@@ -154,7 +154,7 @@
         "rationale": {
           "text": "Coordinates multi-step work with retries.",
           "patternIds": [],
-          "factIds": ["os-step-functions-orchestrator"]
+          "factIds": ["outbox-atomic-publish"]
         }
       },
       {

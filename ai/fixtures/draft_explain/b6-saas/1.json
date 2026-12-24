@@ -1,0 +1,29 @@
+{
+  "description": "Synthetic explanation of the b6-saas draft: claims by ID and cited notes, no figures.",
+  "match": {
+    "task": "draft_explain",
+    "scenarioId": "b6-saas",
+    "promptVersion": "draft_explain@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["c1", "c2"],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "Usage events are kept in a stream, so metering can catch up after a problem.",
+        "factIds": ["kinesis-retention"]
+      },
+      {
+        "kind": "consider",
+        "text": "A webhook call needs a timeout, because the receiver may never answer.",
+        "factIds": ["ext-timeout-bounds-wait"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 260
+  }
+}

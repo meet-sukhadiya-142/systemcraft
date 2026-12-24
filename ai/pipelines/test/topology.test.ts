@@ -11,7 +11,7 @@ import { validate } from '@systemcraft/engine';
 import { loadDefaultKnowledge, retrieve, SAMPLE_REQUIREMENTS } from '@systemcraft/knowledge';
 import { crossCheckExtraction } from '@systemcraft/quality';
 import { describe, expect, it } from 'vitest';
-import { topologyData } from '../src/context/topology.js';
+import { topologyData, withComponentFacts } from '../src/context/topology.js';
 import { loadPrompts } from '../src/prompts.js';
 import { draftInputs } from '../src/proposal/inputs.js';
 import { mapProposal, type MapContext } from '../src/proposal/map.js';
@@ -41,10 +41,14 @@ const given = (
 });
 const GIVEN: Record<SystemId, G0Report['resolved']> = {
   i1: [],
-  b3: [given('rateLimitRps', 5000, 'payments.checkout')],
+  b3: [
+    given('rateLimitRps', 5000, 'payments.checkout'),
+    given('sendRatePerSec', 6000, 'notifications.email'),
+  ],
   b4: [
     given('rateLimitRps', 1000, 'payments.checkout'),
     given('rateLimitRps', 20, 'integration.third_party'),
+    given('sendRatePerSec', 500, 'notifications.email'),
   ],
   b5: [given('recordsPerFile', 10_000)],
   b6: [
@@ -78,8 +82,8 @@ const contextOf = (id: SystemId, resolved = GIVEN[id]): MapContext => {
     resolved,
     capabilities: requirement?.spec.capabilities.map((c) => c.id) ?? [],
     catalog: bundles.catalog,
-    // The fixtures cite component facts beyond these patterns; what a call supplies is tested on its own below.
-    retrieved: { patterns: context.patterns, facts: k.cards.flatMap((c) => c.facts) },
+    // Exactly what a call supplies, so an answer citing anything else fails here as it would in a job.
+    retrieved: withComponentFacts(context, k.cards, bundles.catalog),
   };
 };
 
@@ -233,6 +237,19 @@ describe('AIA-03 proposal mapping', () => {
     expect(issuesOf(mapped('b6', change))).toEqual([
       expect.objectContaining({ field, code, ruleId: 'G1' }),
     ]);
+  });
+
+  it('what a MUST rule requires is applied even when the model cites no pattern', () => {
+    const { doc } = docOf('b4');
+    const node = (id: string) => doc.nodes.find((n) => n.id === id);
+    expect(node('hotelw')?.policies).toMatchObject({
+      circuitBreaker: true,
+      idempotent: true,
+      retries: { max: 2, backoff: true },
+    });
+    expect(node('ses')?.config['sendRateLimit']).toBe(500);
+    // Only policies and limits: a pattern's traffic figures need the model to name it.
+    expect(doc.edges.every((e) => e.retry === undefined)).toBe(true);
   });
 
   it('IDs become slugs, stay unique and keep their edges', () => {

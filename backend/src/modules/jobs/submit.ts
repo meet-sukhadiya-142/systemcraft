@@ -1,21 +1,25 @@
-import { createHash } from 'node:crypto';
 import { schema, type Tx } from '@systemcraft/db';
 import {
   AppError,
   type BasisRequest,
+  clarificationSchema,
+  type ClarificationAnswers,
   type createJobRequestSchema,
   hashCanonical,
   type JobInput,
   type JobStatus,
+  jobInputSchema,
   jobStatusSchema,
+  sha256Hex,
 } from '@systemcraft/domain';
+import { checkAnswers as answerIssues } from '@systemcraft/quality';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
 import { callerKey, rateLimited } from '#core/security/rate-limit.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
-import { fixtureTag, normaliseText } from './fixture-tags.js';
+import { fixtureTag } from './fixture-tags.js';
 import { allowanceOf, countsAsAiJob, isReplay, pipelineOf, priorityOf } from './kinds.js';
 import type { JobsCore } from './core.js';
 
@@ -53,10 +57,6 @@ const fieldError = (
   message: string,
   field: string,
 ) => new AppError(code, message, { details: [{ field }] });
-
-const resultRefSchema = z.looseObject({
-  result: z.looseObject({ type: z.string(), id: z.string() }).nullable().optional(),
-});
 
 async function versionOf(tx: Tx, projectId: string, versionId: string, field: string) {
   const [row] = await tx
@@ -136,7 +136,6 @@ async function resolvePins(
   switch (input.kind) {
     case 'draft':
       await pinVersion(body.versionId, '/versionId');
-      if (input.answers) await checkAnswers(tx, project.id, input.requirement, input.answers);
       break;
     case 'advise':
       await pinVersion(body.versionId ?? input.basis?.versionId, '/versionId');
@@ -250,25 +249,32 @@ async function copyPins(core: JobsCore, tx: Tx, projectId: string, resumeOf: str
   });
 }
 
-/** Draft answers must belong to the clarification that job returned for this exact text (CONTRACTS §5.8). */
-async function checkAnswers(
+const clarifiedSchema = z.looseObject({
+  result: z.looseObject({
+    type: z.literal('clarification'),
+    clarification: clarificationSchema,
+  }),
+});
+
+/**
+ * Draft answers must fit the clarification that job raised for this exact text (CONTRACTS §5.8). A clarification can
+ * follow another one, so the answers its own job was given come along: the user never answers a question twice.
+ */
+async function withEarlierAnswers(
   tx: Tx,
   projectId: string,
   requirement: string,
-  answers: NonNullable<Extract<JobInput, { kind: 'draft' }>['answers']>,
-) {
+  answers: ClarificationAnswers,
+): Promise<ClarificationAnswers> {
   const [source] = await tx
-    .select({ kind: jobs.kind, resultRef: jobs.resultRef })
+    .select({ kind: jobs.kind, input: jobs.input, resultRef: jobs.resultRef })
     .from(jobs)
     .where(and(eq(jobs.id, answers.sourceJobId), eq(jobs.projectId, projectId)));
-  const ref = source ? resultRefSchema.safeParse(source.resultRef) : null;
-  const result = ref?.success ? ref.data.result : null;
-  const textHash = createHash('sha256').update(normaliseText(requirement), 'utf8').digest('hex');
+  const raised = clarifiedSchema.safeParse(source?.resultRef);
   if (
     source?.kind !== 'draft' ||
-    result?.type !== 'clarification' ||
-    result.id !== answers.clarificationId ||
-    answers.textHash !== textHash
+    !raised.success ||
+    raised.data.result.clarification.textHash !== sha256Hex(requirement.normalize('NFC'))
   ) {
     throw fieldError(
       'E_VALIDATION',
@@ -276,6 +282,22 @@ async function checkAnswers(
       '/input/answers',
     );
   }
+  const issues = answerIssues(raised.data.result.clarification, answers);
+  if (issues.length > 0) {
+    throw new AppError('E_VALIDATION', 'The answers do not fit the questions.', {
+      details: issues.map(({ field, message }) => ({
+        field: `/input/answers${field ?? ''}`,
+        message,
+      })),
+    });
+  }
+  const before = jobInputSchema.parse(source.input);
+  const earlier = before.kind === 'draft' ? (before.answers?.items ?? []) : [];
+  const answered = new Set(answers.items.map((i) => i.itemId));
+  return {
+    ...answers,
+    items: [...earlier.filter((i) => !answered.has(i.itemId)), ...answers.items],
+  };
 }
 
 export interface Submitted {
@@ -289,18 +311,17 @@ export async function submitJob(
   c: RequestContext,
   body: ParsedRequest,
 ): Promise<Submitted> {
-  const input = body.input;
-  const replay = isReplay(input);
-  if (!replay && !pipelineOf(core.pipelines, input)) {
+  const replay = isReplay(body.input);
+  if (!replay && !pipelineOf(core.pipelines, body.input)) {
     throw new AppError(
       'E_UNAVAILABLE',
-      `${input.kind} jobs are not available in this release yet.`,
+      `${body.input.kind} jobs are not available in this release yet.`,
       {
         details: [{ field: '/kind' }],
       },
     );
   }
-  const aiJob = countsAsAiJob(input);
+  const aiJob = countsAsAiJob(body.input);
   if (aiJob) {
     const retry = core.ctx.limiters.aiJobs.check(callerKey(c), c.workspace.id, {
       perUser: c.config['limits.aiJobsPerUserPer10Min'],
@@ -316,6 +337,18 @@ export async function submitJob(
     c,
   )(async (tx): Promise<Submitted> => {
     const { project } = await requireProject(tx, c, body.projectId, 'run_job');
+    const input: JobInput =
+      body.input.kind === 'draft' && body.input.answers
+        ? {
+            ...body.input,
+            answers: await withEarlierAnswers(
+              tx,
+              project.id,
+              body.input.requirement,
+              body.input.answers,
+            ),
+          }
+        : body.input;
     const pins = await resolvePins(core, tx, project, body);
     const inputHash = hashCanonical({
       input,

@@ -1,5 +1,4 @@
 import type { ArchitectureDoc, EdgeSpec } from '@systemcraft/domain';
-import elk from 'elkjs/lib/elk.bundled.js';
 
 // AIA-05 (§2.7): the same graph always gets the same coordinates. Nodes and edges go in by ID, the options are fixed,
 // and elkjs layered layout uses no randomness. Sizes and spacing match the editor's Tidy.
@@ -30,6 +29,8 @@ function layeringEdges(edges: readonly EdgeSpec[]): EdgeSpec[] {
 export async function layoutOf(
   doc: Pick<ArchitectureDoc, 'nodes' | 'edges'>,
 ): Promise<ArchitectureDoc['layout']> {
+  // Loaded on first use: it is large, and only a draft needs it.
+  const { default: elk } = await import('elkjs/lib/elk.bundled.js');
   const graph = await new elk.default().layout({
     id: 'root',
     layoutOptions: OPTIONS,

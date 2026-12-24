@@ -9,7 +9,7 @@ import {
 } from '@systemcraft/domain';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BundleError, verifyBundles } from '#core/config/bundles.js';
+import { BundleError, loadPromptFiles, verifyBundles } from '#core/config/bundles.js';
 import { paths } from '#core/config/paths.js';
 import { catalogBodies } from './routes.js';
 import { testDatabaseUrl } from '@systemcraft/db/testing';
@@ -156,7 +156,15 @@ describe('verifyBundles', () => {
   };
 
   it('accepts the committed manifest', () => {
-    expect(verifyBundles(paths.bundlesManifest).stub).toBe(true);
+    const { manifest } = verifyBundles(paths.bundlesManifest);
+    expect(manifest.digests['prompts']).toBe(loadPromptFiles().digest);
+  });
+
+  it('refuses prompt files its release was not built with', () => {
+    const changed = { ...loadPromptFiles(), digest: '0'.repeat(64) };
+    expect(() => verifyBundles(paths.bundlesManifest, undefined, undefined, changed)).toThrow(
+      /"prompts"/,
+    );
   });
 
   it('refuses a changed digest, version or missing file', () => {

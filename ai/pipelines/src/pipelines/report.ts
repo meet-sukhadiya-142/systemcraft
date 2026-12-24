@@ -1,10 +1,6 @@
 import {
-  type ClaimSet,
-  claimSetSchema,
   type DecisionReportDetail,
   type GroundingContext,
-  type GroundingReport,
-  type Issue,
   type JobOutcome,
   type Pipeline,
   type PipelineDeps,
@@ -17,7 +13,6 @@ import {
   allowList,
   comparisonsOf,
   factDimensions,
-  ground,
   requiredDimensions,
   type TradeOffOption,
   tradeOffs,
@@ -28,7 +23,8 @@ import { issueClaims } from '../claims/issue.js';
 import { renderAnswer, renderCited, type RenderInput } from '../claims/render.js';
 import { reportData } from '../context/report.js';
 import type { PromptLibrary } from '../prompts.js';
-import { ask, RepairBudget } from './repair.js';
+import { askGrounded } from './grounded.js';
+import { RepairBudget } from './repair.js';
 
 // AID-01 (module 13 §2.3, A§10.7): a stored comparison becomes a report. Its decision and figures are the stored ones;
 // the model adds cited pros, cons and notes, and nothing it says can change the decision.
@@ -58,16 +54,6 @@ const stage = (name: string, label: string, index: number): PipelineEvent => ({
   type: 'stage',
   data: { stage: name, label, index, total: STEPS },
 });
-
-/** Withheld items as repair errors: a path and a code, never the text. */
-const groundingIssues = ({ withheld }: GroundingReport): Issue[] =>
-  withheld.map(({ path, code }) => ({
-    code,
-    severity: 'error',
-    ruleId: 'G7',
-    message: 'The item was withheld',
-    field: path,
-  }));
 
 export const createReportPipeline = (prompts: PromptLibrary): Pipeline =>
   async function* runReport(job, deps): AsyncGenerator<PipelineEvent, JobOutcome, void> {
@@ -132,28 +118,19 @@ export const createReportPipeline = (prompts: PromptLibrary): Pipeline =>
 
     // 3–4 · The model's trade-offs, checked by G6, G7 and G8 and repaired while the job's allowance lasts.
     yield stage('explain', 'Explaining the trade-offs', 2);
-    let accepted: GroundingReport | null = null;
-    const check = (claims: ClaimSet) => {
-      const report = ground(claims, context);
-      const coverage = tradeOffs(report, context.requiredDimensions);
-      if (coverage.ok) accepted = report;
-      return coverage.ok && report.status === 'pass'
-        ? { ok: true as const, value: report }
-        : { ok: false as const, issues: [...groundingIssues(report), ...coverage.issues] };
-    };
     const answer =
       options.length === 0
         ? null
-        : await ask(deps.llm, prompts, new RepairBudget(job.remaining.repairs), {
+        : await askGrounded(deps.llm, prompts, new RepairBudget(job.remaining.repairs), {
             task: 'report',
-            schema: claimSetSchema,
             projectId: job.projectId,
             data: reportData(question, set, options, catalog, facts, context, dimensions),
             manifest: retrieved.manifest,
-            check,
+            context,
+            also: (report) => tradeOffs(report, context.requiredDimensions).issues,
           });
     // With G8 met, a statement still withheld after the repairs is left out and counted, not a reason to degrade.
-    const grounded: GroundingReport | null = answer?.status === 'ok' ? answer.value : accepted;
+    const grounded = answer?.grounded ?? null;
     const complete = grounded !== null;
     const problems = answer?.status === 'exhausted' ? answer.issues : [];
     yield {

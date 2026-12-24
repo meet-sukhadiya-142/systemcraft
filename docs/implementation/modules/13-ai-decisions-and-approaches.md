@@ -618,12 +618,12 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01, tested with fixtures and without a real model. The pipeline is not registered on the server yet, and its view is AID-04. AID-02 to AID-05 and all APR slices are not built.
+**Built:** AID-01, tested with fixtures and without a real model. `report` jobs run on the server; the view is AID-04. AID-02 to AID-05 and all APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
 - **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps its looser schema until AID-04.
-- **Fixtures:** `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). They are not in `index.json`, so no submitted job is answered by them yet.
+- **Fixtures:** `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). The I1 sample's saved design is indexed to `surge-3x`, so a report on its 3× surge works with simulated AI; other comparisons of it end `degraded` with the decision.
 
 **Deviations and decisions**
 

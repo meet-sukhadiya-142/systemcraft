@@ -1,0 +1,464 @@
+import {
+  type ArchitectureDoc,
+  type ClarificationAnswers,
+  type G0Report,
+  type GroundingContext,
+  type InputOrigins,
+  type Issue,
+  type JobContext,
+  type JobOutcome,
+  type Pipeline,
+  type PipelineDeps,
+  type PipelineEvent,
+  type PolicyContext,
+  type ProposalRecord,
+  type RenderedAnswer,
+  type RequirementSpec,
+  requirementSpecSchema,
+  type RunRef,
+  toPointer,
+} from '@systemcraft/domain';
+import { deriveTraits, knowledgeSubset, proposedPolicy } from '@systemcraft/knowledge';
+import { allowList, checklist, coverage, crossCheckExtraction } from '@systemcraft/quality';
+import { bindFacts } from '../claims/bindings.js';
+import { claimCatalog } from '../claims/catalog.js';
+import { EXPLANATION_UNAVAILABLE, renderVerdict, withDecision } from '../claims/decision.js';
+import { issueClaims } from '../claims/issue.js';
+import { renderAnswer, type RenderInput } from '../claims/render.js';
+import { draftExplainData } from '../context/explain.js';
+import { extractData } from '../context/extract.js';
+import { withComponentFacts } from '../context/topology.js';
+import type { PromptLibrary } from '../prompts.js';
+import { draftInputs } from '../proposal/inputs.js';
+import type { RequiredInput } from '../proposal/map.js';
+import { draftSummary, propose } from '../proposal/propose.js';
+import { askGrounded } from './grounded.js';
+import { ask, type AskResult, RepairBudget } from './repair.js';
+import { draftTopology, type TopologyInputs } from './topology.js';
+
+// AIA-07 (module 11 §2.9, A§10.5 stages A–K): one requirement becomes one checked proposal, or one question. The model
+// chooses words and structure; G0, the mapper, the sizer and the engine decide every number and every verdict.
+
+const STAGES = [
+  'Reading the requirement',
+  'Composing the design',
+  'Sizing',
+  'Checking',
+  'Explaining',
+];
+const stage = (index: 1 | 2 | 3 | 4 | 5, name: string): PipelineEvent => ({
+  type: 'stage',
+  data: { stage: name, label: STAGES[index - 1] ?? name, index, total: STAGES.length },
+});
+
+type Gate = Extract<PipelineEvent, { type: 'gate' }>['data'];
+/** At most 50 details of 500 characters each fit an event. */
+const gate = (
+  name: Gate['gate'],
+  status: Gate['status'],
+  details: readonly { code: string; message: string }[] = [],
+): PipelineEvent => ({
+  type: 'gate',
+  data: {
+    gate: name,
+    status,
+    details: details
+      .slice(0, 50)
+      .map(({ code, message }) => ({ code, message: message.slice(0, 500) })),
+  },
+});
+
+/** One draft raises at most one clarification, so its ID is the job's own: a retry raises the same one. */
+const clarificationIdOf = (jobId: string): string => jobId.replace(/^job_/, 'clr_');
+
+/** Reference ranking only: the bands of the reviewed reference systems, by their highest traffic. */
+const scaleBand = ({ rps, peak }: ArchitectureDoc['workload']): 'S' | 'M' | 'L' => {
+  const highest = rps * (peak?.multiplier ?? 1);
+  return highest >= 10_000 ? 'L' : highest >= 200 ? 'M' : 'S';
+};
+
+const failed = (code: string, message: string): JobOutcome => ({
+  status: 'failed',
+  result: null,
+  error: { code, message },
+});
+
+/** A model step that gave nothing usable: a blocked budget is not a failure of the requirement. */
+function unavailable(answer: Extract<AskResult<never>, { status: 'stopped' }>, step: string) {
+  const status = answer.reason === 'blocked' ? ('blocked' as const) : ('failed' as const);
+  const why = {
+    refused: 'the model declined to answer',
+    incomplete: 'the answer was cut off',
+    blocked: 'the call was not allowed',
+    error: 'the AI service did not answer',
+  }[answer.reason];
+  return {
+    status,
+    result: null,
+    error: { code: answer.code, message: `${step} stopped: ${why}.` },
+  } satisfies JobOutcome;
+}
+
+/** IDs the schema cannot check: only the bundle's capabilities exist. */
+function extractionIssues(spec: RequirementSpec, known: ReadonlySet<string>): Issue[] {
+  const bad = (field: string): Issue => ({
+    code: 'unknown_capability',
+    severity: 'error',
+    ruleId: 'G1',
+    message: 'Not a capability of the data block',
+    field,
+    hint: 'An id from capabilities',
+  });
+  return [
+    ...spec.capabilities.flatMap((c, i) => (known.has(c.id) ? [] : [bad(`/capabilities/${i}/id`)])),
+    ...spec.stated.flatMap((s, i) =>
+      s.subject === undefined || known.has(s.subject) ? [] : [bad(`/stated/${i}/subject`)],
+    ),
+  ];
+}
+
+/** Everything the sizer changed is the draft's choice. */
+function sizedOrigins(
+  before: ArchitectureDoc,
+  after: ArchitectureDoc,
+  origins: InputOrigins,
+): InputOrigins {
+  const out = { ...origins };
+  after.nodes.forEach((node, index) => {
+    const old = before.nodes.find((n) => n.id === node.id);
+    if (node.tier !== old?.tier) out[toPointer(['nodes', index, 'tier'])] = 'draft';
+    for (const [key, value] of Object.entries(node.config)) {
+      if (old?.config[key] !== value) out[toPointer(['nodes', index, 'config', key])] = 'draft';
+    }
+  });
+  return out;
+}
+
+/** The value, or null once the job is asked to wrap up. The proposal is stored by then, so nothing is lost. */
+function beforeWrapUp<T>(work: Promise<T>, signal: JobContext['signal']): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const stop = () => resolve(null);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop);
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
+export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
+  async function* runDraft(job, deps): AsyncGenerator<PipelineEvent, JobOutcome, void> {
+    if (job.input.kind !== 'draft') throw new Error('Not a draft job');
+    const { requirement } = job.input;
+    const answers: ClarificationAnswers | null = job.input.answers ?? null;
+    const { k } = deps.knowledge;
+    const { bundles } = deps;
+    const budget = new RepairBudget(job.remaining.repairs);
+
+    // A · The model picks IDs from what code parsed.
+    yield stage(1, 'extract');
+    const known = new Set<string>(k.capabilities.map((c) => c.id));
+    const extraction = await ask(deps.llm, prompts, budget, {
+      task: 'extract',
+      schema: requirementSpecSchema,
+      projectId: job.projectId,
+      data: extractData(requirement, k.capabilities),
+      manifest: null,
+      check: (spec) => {
+        const issues = extractionIssues(spec, known);
+        return issues.length > 0 ? { ok: false, issues } : { ok: true, value: spec };
+      },
+    });
+    if (extraction.status === 'stopped') return unavailable(extraction, 'Reading the requirement');
+    if (extraction.status === 'exhausted') {
+      return failed('E_SCHEMA_INVALID', 'The requirement could not be read. Try rephrasing it.');
+    }
+    const spec = extraction.value;
+
+    // B, C · Every value is resolved, defaulted or asked about by code.
+    const profile =
+      k.profiles.find((p) => p.domain === spec.domain) ??
+      k.profiles.find((p) => p.domain === 'generic');
+    if (!profile) return failed('E_INTERNAL', 'The knowledge bundle has no domain profile.');
+    const reconcile = (requiredInputs: RequiredInput[]): G0Report =>
+      crossCheckExtraction(requirement, spec, {
+        answers,
+        profile,
+        requiredInputs,
+        clarificationId: clarificationIdOf(job.jobId),
+      });
+    const base: TopologyInputs['base'] = {
+      id: 'doc',
+      name: 'AI draft',
+      settings: {
+        provider: 'aws',
+        region: 'us-east-1',
+        pricingSnapshotId: bundles.pricing.snapshotId,
+        availabilityZones: 2,
+        freeTier: false,
+        purchaseOption: 'onDemand',
+      },
+    };
+    let report = reconcile([]);
+    const inputsOf = (from: G0Report): TopologyInputs | null => {
+      const inputs = draftInputs(from);
+      return inputs && { ...inputs, base, resolved: from.resolved };
+    };
+    const inputs = inputsOf(report);
+    if (!inputs) {
+      yield* asking(report);
+      return clarify(report);
+    }
+    yield gate('G0', 'pass');
+
+    // D · The draft's own policy, and the evidence for it. Confirmed rules stay; extracted ones are added.
+    const empty = { schemaVersion: '1.0' as const, ...base, nodes: [], edges: [], layout: {} };
+    const traits = deriveTraits(
+      spec,
+      { ...empty, workload: inputs.workload, constraints: inputs.constraints },
+      inputs.workload,
+    );
+    const subset = knowledgeSubset(k);
+    const policy = proposedPolicy(job.policy, { spec, traits }, subset);
+    const retrieved = withComponentFacts(
+      deps.knowledge.retrieve({
+        task: 'topology',
+        traits: policy.traits,
+        capabilities: policy.capabilities.map((c) => c.id),
+        domain: spec.domain,
+        scaleBand: scaleBand(inputs.workload),
+        variants: [],
+        dimensions: [],
+        cardIds: [],
+      }),
+      k.cards,
+      bundles.catalog,
+    );
+
+    // E, F · A valid graph from the model, or a labelled template.
+    yield stage(2, 'compose');
+    const graph = await draftTopology(
+      job,
+      deps,
+      prompts,
+      budget,
+      policy,
+      retrieved,
+      inputs,
+      (requiredInputs) => {
+        report = reconcile(requiredInputs);
+        return inputsOf(report);
+      },
+    );
+    if (graph.status === 'stopped') return unavailable(graph, 'Composing the design');
+    if (graph.status === 'missing_inputs') {
+      yield* asking(report);
+      return clarify(report);
+    }
+    if (graph.status === 'invalid') {
+      yield gate('G2', 'fail', graph.issues);
+      return failed('E_GRAPH_INVALID', 'No valid design came back, and no reference system fits.');
+    }
+    const structure =
+      graph.status === 'template' ? 'degraded' : graph.repairs > 0 ? 'repaired' : 'pass';
+    yield gate('G1', structure, graph.status === 'template' ? graph.issues : []);
+
+    // G · The sizer's configuration is the draft, whether or not it meets the targets.
+    yield stage(3, 'size');
+    const sizing = await deps.optimizer.sizeAll(
+      { doc: graph.doc },
+      {
+        regimes: [],
+        feasibilityMode: graph.doc.constraints.feasibilityMode,
+        enforceBudget: true,
+        locks: [],
+      },
+      policy,
+    );
+    const { doc } = sizing.asBuilt.input;
+
+    // H · Every check again on the sized graph, all under the draft's policy.
+    yield stage(4, 'check');
+    const issues = (await deps.engine.validate(doc)).filter((i) => i.severity === 'error');
+    const checked =
+      issues.length > 0 ? { ok: false as const, issues } : await deps.engine.run({ doc });
+    if (!checked.ok) {
+      yield gate('G2', 'fail', checked.issues);
+      return failed('E_GRAPH_INVALID', 'The sized design is not valid.');
+    }
+    yield gate('G2', 'pass');
+    const { run } = checked;
+    const misses = run.result.verdict.checks.flatMap((c) =>
+      c.status === 'FAIL'
+        ? [
+            {
+              code: c.check,
+              message: `${c.check}${c.regime ? ` at ${c.regime}` : ''}${c.limiting ? `: ${c.limiting.nodeId}` : ''} misses its target`,
+            },
+          ]
+        : c.status === 'UNAVAILABLE'
+          ? [{ code: c.check, message: `${c.check} could not be checked` }]
+          : [],
+    );
+    const covered = coverage(spec, doc, run.result, subset, policy, bundles);
+    const gaps = [
+      ...covered.capabilities.flatMap((c) =>
+        c.status === 'gap' ? [{ code: c.id, message: c.reason ?? 'Not covered' }] : [],
+      ),
+      ...(covered.rules ?? []).flatMap((r) =>
+        r.status === 'violated' ? [{ code: r.ruleId, message: r.reason ?? 'Violated' }] : [],
+      ),
+    ];
+    const findings = checklist(doc, run.result, policy, subset, bundles).map((f) => ({
+      code: f.item,
+      message: typeof f.message === 'string' ? f.message : f.item,
+    }));
+    const results = [
+      { gate: 'G3' as const, details: misses },
+      { gate: 'G4' as const, details: gaps },
+      { gate: 'G5' as const, details: findings },
+    ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
+    for (const g of results) yield gate(g.gate, g.status, g.details);
+
+    // I · One stored proposal. From here on, nothing can take it back.
+    const origin = graph.status === 'template' ? undefined : graph.origin;
+    const checks: ProposalRecord['checks'] = [
+      { gate: 'G1', status: graph.status === 'template' ? 'warn' : 'pass' },
+      { gate: 'G2', status: 'pass' },
+      ...results.map((g) => ({ gate: g.gate, status: g.status })),
+    ];
+    const { event } = await propose(job, deps, {
+      doc,
+      inputOrigins: sizedOrigins(graph.doc, doc, graph.inputOrigins),
+      versionOrigin: graph.versionOrigin,
+      diffSummary: draftSummary(doc, graph.status === 'template' ? graph : undefined),
+      checks,
+      checkRunId: run.runId,
+      policy,
+      proposedRequirement: { spec, traits },
+    });
+    yield event;
+
+    // J · An explanation is extra: whatever happens to it, the proposal stands.
+    yield stage(5, 'explain');
+    const explained = await explain(job, deps, prompts, budget, {
+      spec,
+      policy,
+      covered,
+      doc,
+      run,
+      retrieved,
+      origin: origin ?? extraction.origin,
+    });
+    yield gate('G7', explained.complete ? 'pass' : 'degraded', explained.details);
+    yield { type: 'partial_result', data: { kind: 'claims', ref: explained.reportId } };
+    return {
+      status: explained.complete ? 'succeeded' : 'degraded',
+      result: { type: 'report', id: explained.reportId },
+    };
+  };
+
+function* asking(report: G0Report): Generator<PipelineEvent, void, void> {
+  yield gate(
+    'G0',
+    'warn',
+    (report.clarification?.items ?? []).map((i) => ({ code: i.kind, message: i.message })),
+  );
+}
+
+/** The question is the whole result: no graph is made from an open one. */
+function clarify({ clarification }: G0Report): JobOutcome {
+  if (!clarification) return failed('E_INTERNAL', 'The requirement has no usable values.');
+  return {
+    status: 'succeeded',
+    result: { type: 'clarification', id: clarification.clarificationId, clarification },
+  };
+}
+
+async function explain(
+  job: JobContext,
+  deps: PipelineDeps,
+  prompts: PromptLibrary,
+  budget: RepairBudget,
+  draft: {
+    spec: RequirementSpec;
+    policy: PolicyContext;
+    covered: ReturnType<typeof coverage>;
+    doc: ArchitectureDoc;
+    run: RunRef;
+    retrieved: ReturnType<typeof withComponentFacts>;
+    origin: RenderedAnswer['origin'];
+  },
+): Promise<{
+  complete: boolean;
+  reportId: string;
+  details: { code: string; message: string }[];
+}> {
+  const { spec, policy, covered, doc, run, retrieved } = draft;
+  const { catalog } = deps.bundles;
+  const runs = [{ runId: run.runId, result: run.result }];
+  const issued = issueClaims(runs);
+  const bindings = bindFacts(
+    retrieved.facts,
+    [{ optionId: 'draft', doc }],
+    catalog,
+    deps.knowledge.k.cards,
+  );
+  const bound = new Set(bindings.map((b) => b.factId));
+  const facts = retrieved.facts.filter((f) => bound.has(f.factId));
+  const context: GroundingContext = {
+    issuedClaims: issued,
+    bindings,
+    requiredDimensions: [],
+    allowList: allowList(
+      catalog,
+      doc.nodes.map((n) => n.id),
+    ),
+  };
+  const input: RenderInput = {
+    issued,
+    runs,
+    facts,
+    names: Object.fromEntries(doc.nodes.map((n) => [n.id, n.label])),
+  };
+  const data = draftExplainData(
+    spec,
+    policy,
+    covered,
+    doc.nodes.map(({ id, label, variant }) => ({ id, label, variant })),
+    claimCatalog(issued, spec.summary, doc.nodes, run.result),
+    facts,
+  );
+  const answer = await beforeWrapUp(
+    askGrounded(deps.llm, prompts, budget, {
+      task: 'draft_explain',
+      projectId: job.projectId,
+      data,
+      manifest: retrieved.manifest,
+      context,
+    }).catch(() => null),
+    job.signal,
+  );
+  const grounded = answer?.grounded ?? null;
+  const origin = answer?.origin ?? draft.origin;
+  const explanation: RenderedAnswer = grounded
+    ? renderAnswer(grounded, input, origin)
+    : { segments: [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }], withheldClaims: 0, origin };
+  const reportId = await deps.store.saveReport({
+    scenarioSetId: 'none',
+    question: spec.summary,
+    narrative: withDecision(renderVerdict(run.result, input), explanation),
+    status: grounded ? 'complete' : 'degraded',
+    versions: { ...run.result.versions, knowledge: retrieved.manifest.knowledgeDigest },
+  });
+  return {
+    complete: grounded !== null,
+    reportId,
+    details: grounded
+      ? []
+      : [
+          {
+            code: answer?.status === 'stopped' ? answer.code : 'E_EXPLANATION',
+            message: 'The explanation is unavailable; the proposal is not affected',
+          },
+        ],
+  };
+}

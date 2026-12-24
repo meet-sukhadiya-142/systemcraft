@@ -37,7 +37,8 @@ export interface MapContext {
   capabilities: readonly string[];
   catalog: Pick<CatalogBundle, 'variants'>;
   /** What this call retrieved: only its patterns and facts may be cited. */
-  retrieved: Pick<KnowledgeContext, 'patterns' | 'facts'>;
+  retrieved: Pick<KnowledgeContext, 'patterns' | 'facts'> &
+    Partial<Pick<KnowledgeContext, 'rules'>>;
 }
 
 export type MapResult =
@@ -154,8 +155,23 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
   const fragments = new Map<string, Fragment>(
     ctx.retrieved.patterns.map((card) => [card.cardId, fragmentOf(card, ctx.catalog)]),
   );
+  const required = [
+    ...new Set(
+      (ctx.retrieved.rules ?? []).flatMap((r) => (r.level === 'MUST' ? r.patternIds : [])),
+    ),
+  ].sort();
   const patternList = [...fragments.keys()].join(', ') || 'none';
   const factIds = new Set(ctx.retrieved.facts.map((f) => f.factId));
+  /** A few supplied facts that name the variant or its family, for a repair. */
+  const factsAbout = (variantId: string) =>
+    ctx.retrieved.facts
+      .filter(
+        (f) =>
+          (f.variants !== 'all' && f.variants.includes(variantId)) ||
+          f.cardId === variantId.split('.')[0],
+      )
+      .slice(0, 5)
+      .map((f) => f.factId);
 
   // 1 · Nodes: slugs, labels, catalog defaults and enum settings.
   type Mapped = { node: NodeSpec; variant: VariantDef; roles: Map<string, string | null> };
@@ -215,7 +231,7 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
       if (factIds.has(id)) return;
       bad(at('rationale', 'factIds', i), 'The fact was not supplied to this call', {
         nodeId: raw.id,
-        hint: 'Use only fact IDs from the data block',
+        hint: `Allowed: ${factsAbout(variant.id).join(', ') || 'any id in facts'}`,
       });
     });
     const id = slugFor(raw.id, nodeIds);
@@ -313,6 +329,15 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
           }
         }
       }
+    }
+    // What a MUST rule requires does not depend on the model naming the pattern: its policies and provider limits
+    // (never its traffic figures) reach every edge of the design that is one of its edges.
+    for (const id of required) {
+      const fragment = id === raw.patternId ? undefined : fragments.get(id);
+      const match = fragment && matchEdge(fragment, raw, source.variant, target.variant);
+      if (!match) continue;
+      if (!source.roles.get(id)) source.roles.set(id, match.source);
+      if (!target.roles.get(id)) target.roles.set(id, match.target);
     }
     if (batchUnit !== undefined) edge.batchUnit = batchUnit;
     if (classMap !== undefined) edge.classMap = CLASS_MAPS[classMap];

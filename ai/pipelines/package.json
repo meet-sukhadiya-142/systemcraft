@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@systemcraft/engine": "workspace:*",
+    "@systemcraft/optimizer": "workspace:*",
     "@systemcraft/scenarios": "workspace:*"
   }
 }

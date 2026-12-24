@@ -1,0 +1,34 @@
+{
+  "description": "Synthetic explanation of the b4-booking draft: claims by ID and cited notes, no figures.",
+  "match": {
+    "task": "draft_explain",
+    "scenarioId": "b4-booking",
+    "promptVersion": "draft_explain@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["c1", "c2"],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "Hotel requests wait in a queue, so a slow provider does not hold up the booking.",
+        "factIds": ["sqs-decouple"]
+      },
+      {
+        "kind": "explain",
+        "text": "The cache is checked before the database, which keeps repeated reads away from it.",
+        "factIds": ["cache-lazy-loading"]
+      },
+      {
+        "kind": "consider",
+        "text": "A call to a provider needs a timeout, because the provider may never answer.",
+        "factIds": ["ext-timeout-bounds-wait"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 260
+  }
+}

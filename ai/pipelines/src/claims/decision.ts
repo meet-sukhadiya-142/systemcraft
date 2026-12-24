@@ -4,6 +4,7 @@ import type {
   RenderedAnswer,
   RenderedSegment,
   ScenarioSet,
+  ValidResult,
 } from '@systemcraft/domain';
 import { renderAnswer, type RenderInput } from './render.js';
 
@@ -21,8 +22,26 @@ const MOVES: Partial<Record<MoveId, string>> = {
 const moveText = (moveId: MoveId, node: string): string =>
   (MOVES[moveId] ?? `${moveId.replaceAll('_', ' ')} on {node}`).replace('{node}', () => node);
 
-export const EXPLANATION_UNAVAILABLE =
-  'AI explanation unavailable: the deterministic comparison is shown.';
+export const EXPLANATION_UNAVAILABLE = 'AI explanation unavailable: the checked results are shown.';
+
+/** Claims by ID as sentences, each value linked; empty when none can be read. */
+function figuresOf(claimIds: readonly string[], input: RenderInput): RenderedSegment[] {
+  const accepted = { claimIds: [...claimIds], prosCons: [], notes: [] };
+  const { segments } = renderAnswer({ accepted, withheld: [] }, input, 'fixture');
+  return segments.length === 0 ? [] : [{ kind: 'text', text: ' ' }, ...segments];
+}
+
+/** A draft's verdict in code's words: what it misses, with each figure and its target linked to the check run. */
+export function renderVerdict(result: ValidResult, input: RenderInput): RenderedSegment[] {
+  const failed = input.issued.filter((c) => c.comparator === 'violates').map((c) => c.claimId);
+  const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
+  if (failed.length > 0) {
+    return [...say('This draft does not meet every target.'), ...figuresOf(failed, input)];
+  }
+  return result.verdict.overall === 'FEASIBLE'
+    ? say('This draft meets every target the engine checks.')
+    : say('A price is missing, so the budget could not be checked.');
+}
 
 /** `/comparison/deltas/6` → the claim of that stored delta. */
 function effectClaim(
@@ -44,11 +63,7 @@ export function renderDecision(set: ScenarioSet, input: RenderInput): RenderedSe
   const { comparison } = set;
   const name = (id: string) => input.names?.[id] ?? id;
   const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
-  const figures = (claimIds: string[]): RenderedSegment[] => {
-    const accepted = { claimIds, prosCons: [], notes: [] };
-    const { segments } = renderAnswer({ accepted, withheld: [] }, input, 'fixture');
-    return segments.length === 0 ? [] : [...say(' '), ...segments];
-  };
+  const figures = (claimIds: readonly string[]) => figuresOf(claimIds, input);
   const checks = (optionId: string, comparator?: 'violates') =>
     input.issued
       .filter(

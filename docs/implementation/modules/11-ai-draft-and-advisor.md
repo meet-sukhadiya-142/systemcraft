@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** AIA-01 to AIA-06 are built and tested with fixtures; the draft and Advisor pipelines (AIA-07 to AIA-09) are not, so no route or screen uses them yet. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-07 are built and tested with fixtures: draft jobs run on the server. The Advisor (AIA-08) and the screens (AIA-09) are not built, and no real model has been used yet. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -552,7 +552,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01 to AIA-06, tested with fixtures and without a real model. No draft pipeline, route or screen uses them yet; AIA-07 to AIA-09 are not built.
+**Built:** AIA-01 to AIA-07, tested with fixtures and without a real model. `draft` jobs run on the server through `POST /api/jobs`; AIA-08 and AIA-09 are not built, so there is no screen yet.
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
@@ -560,6 +560,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **AIA-03**: `ai/pipelines/src/proposal/` (`inputs.ts`: G0's values as a workload with origins; `match.ts`: pattern edges and roles; `map.ts`), the `topology@v1` prompt and its context (`src/context/topology.ts`).
 - **AIA-04**: `src/pipelines/repair.ts` (`ask`, `RepairBudget`), `src/pipelines/topology.ts` (`draftTopology`: stages E and F) and `src/templates/reference.ts`.
 - **AIA-05**: `src/layout/elk.ts` and `src/proposal/propose.ts`.
+- **AIA-07**: `ai/pipelines/src/pipelines/draft.ts` (stages A–K) and `grounded.ts` (an explanation with G6, G7 and repairs, shared with the report), the `draft_explain@v1` prompt, and on the server the registration (`backend/src/main.ts`), the answers of a clarification (`modules/jobs/submit.ts`), the cheaper-design job (`modules/jobs/follow-ups.ts`) and the prompt digest in `bundles.manifest.json`. End-to-end test: `backend/src/modules/jobs/ai-pipelines.test.ts`.
 - **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
 
 **Deviations and decisions**
@@ -574,7 +575,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 8. The DSL prints every setting, so a design round-trips; the document's ID, name, settings, groups and layout come from the caller.
 9. G6 also withholds direction words about a metric ("cheaper", "lower latency") when they agree with the delta, because the renderer writes them (A§2.6). When they contradict it, the code is `reversed_direction`.
 10. `ground()` fills `g8` with which sides of the trade-off each option has; the consequences are AID-01's.
-11. The prompt files are read from a directory the caller names. AIA-07 must copy `ai/pipelines/prompts` into the image.
+11. The prompt files are read from a directory the caller names. The build copies them to `dist/prompts`.
 12. The mapped B.3–B.6 edges equal the reference ones in ID, ends, mode, class, batch unit and class map. The references also set shares, weights and one payload that no reviewed pattern card presets (for example B.5's poison share); a draft leaves those at the engine's defaults rather than inventing them.
 13. No pattern card presets `rateLimitRps`, so the mapper asks for it on every provider whose catalog entry requires it. Whose limit it is follows from the component: `external.payment` is `payments.checkout` or `billing.subscriptions`, `external.api` is `integration.third_party` or `integration.webhooks`, whichever is confirmed first. Two providers with the same subject share one value.
 14. A pattern edge is matched by the roles of its ends and its mode; component type, then class map and class, separate edges whose roles are equal. Anything but one match is a G1 error.
@@ -584,6 +585,15 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 18. A reference template uses the user's workload and targets. Settings its notation has and the catalog does not (`autoscaling`, `prewarm`, `excessMode`) are dropped, its own numbers are `assumed`, and a provider limit nobody gave is asked for.
 19. The rationale texts of a topology are checked for their IDs but not stored or shown, so G6 does not run on them yet.
 20. `elkjs` is the version the editor already uses. The layout repeats the editor's Tidy options, because `ai` cannot import `frontend`.
+21. **Evidence for every component.** Retrieval follows rules and patterns, so a draft call got no fact about clients, load balancers or workers although each component must cite one. Every variant's first two facts are now always supplied (`withComponentFacts`). The topology prompt is about 9,000 to 15,000 tokens (four characters a token).
+22. **MUST rules do not depend on the model.** The policies and provider limits of the patterns behind the MUST rules are applied to every matching edge, cited or not. A pattern's traffic figures still need the model to name it.
+23. A pattern with a provider limit makes the draft ask for it, so email needs a send rate; the catalog's default quota would otherwise throttle every design with notifications.
+24. The clarification ID is the job's own (`job_…` → `clr_…`): a draft raises at most one, and a retry raises the same one. Answers to a second question carry the earlier ones, and `checkAnswers` runs at submission (`422`). This replaces the plan in item 6.
+25. A draft's result is a report (`result.type: 'report'`) with code's verdict first, then the explanation; its `scenarioSetId` is `none`. The proposal is on the job. `partial_result` announces the proposal, then the claims.
+26. The cheaper-design search (G10) is inserted in the transaction that stores the proposal. The review (stage K) is not queued until AID-03 registers its pipeline.
+27. **Open:** a contradiction between a confirmed and an extracted rule is not raised as a G0 conflict; retrieval drops the excluded pattern.
+28. **Open, needs reviewed values:** no pattern card presets the share of traffic a side call takes, so sign-in, search, payments and dead-letter queues get every request in a draft. On B.6 that puts Cognito at 1,250% of its quota. Appendix B has shares for its own systems; adding them to the cards needs an author and a second reviewer (module 10).
+29. **Open, needs a live check:** the largest reference answer (B.4) is about 1,900 tokens at four characters a token, and the `topology` output cap is 2,000 (A§10.2). JSON usually needs more tokens than that estimate, so a large draft may be cut off. The prompt asks for short texts and compact JSON; the cap is a team decision.
 
 ## 4. Testing
 
