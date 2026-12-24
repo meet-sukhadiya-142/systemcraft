@@ -1,4 +1,10 @@
-import type { BasisRequest, ClarificationAnswers, ScenarioSpec } from '@systemcraft/domain';
+import type {
+  ArchitectureDoc,
+  BasisRequest,
+  ClarificationAnswers,
+  JobInput,
+  ScenarioSpec,
+} from '@systemcraft/domain';
 import { create } from 'zustand';
 
 // AIA-09: the Assistant panel's own state. Jobs, threads and the requirement are server state (TanStack Query).
@@ -19,9 +25,15 @@ export interface AssistantPort {
   /** Moves the head back to an earlier version. */
   restore: (versionId: string) => Promise<void>;
   runScenario: (spec: ScenarioSpec) => void;
+  /** Puts a design on the canvas as the user's own edit, one undo step, and saves it. */
+  edit: (doc: ArchitectureDoc) => Promise<void>;
+  /** Selects a component and brings it into view. */
+  focusNode: (nodeId: string) => void;
 }
 
-export type AssistantTab = 'ask' | 'draft' | 'requirements';
+export type AssistantTab = 'ask' | 'draft' | 'optimise' | 'review' | 'requirements';
+
+export type ArchitectInput = Extract<JobInput, { kind: 'architect' }>;
 
 interface Draft {
   text: string;
@@ -31,6 +43,8 @@ interface Draft {
   answers: ClarificationAnswers | null;
   /** "Describe it": the project is new, so the text is sent as soon as its editor is open. */
   autoSend: boolean;
+  /** "From a description": the Architect starts on this draft as soon as it is checked. */
+  thenOptimise: boolean;
 }
 
 interface AssistantState {
@@ -41,11 +55,21 @@ interface AssistantState {
   threadId: string | null;
   /** The question being answered. */
   asked: { jobId: string; question: string } | null;
+  /** The Architect job on screen, and one that still has to be sent. */
+  optimise: { jobId: string | null; request: ArchitectInput | null };
   set: (patch: Partial<Omit<AssistantState, 'set' | 'draft'>>) => void;
   setDraft: (patch: Partial<Draft>) => void;
 }
 
-const NO_DRAFT: Draft = { text: '', jobId: null, sentText: '', answers: null, autoSend: false };
+const NO_DRAFT: Draft = {
+  text: '',
+  jobId: null,
+  sentText: '',
+  answers: null,
+  autoSend: false,
+  thenOptimise: false,
+};
+const NO_SEARCH = { jobId: null, request: null };
 
 export const useAssistant = create<AssistantState>((set) => ({
   projectId: null,
@@ -54,6 +78,7 @@ export const useAssistant = create<AssistantState>((set) => ({
   draft: NO_DRAFT,
   threadId: null,
   asked: null,
+  optimise: NO_SEARCH,
   set: (patch) => set(patch),
   setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
 }));
@@ -109,6 +134,33 @@ function storedDraft(projectId: string): Draft {
   return NO_DRAFT;
 }
 
+const searchKey = (projectId: string) => `systemcraft.architect.${projectId}`;
+
+/** The search on screen survives a reload of this tab, like a draft. */
+export function rememberSearch(jobId: string | null) {
+  const { projectId } = useAssistant.getState();
+  useAssistant.setState({ optimise: { jobId, request: null } });
+  if (!projectId) return;
+  try {
+    if (jobId) sessionStorage.setItem(searchKey(projectId), jobId);
+    else sessionStorage.removeItem(searchKey(projectId));
+  } catch {
+    // Kept in memory only.
+  }
+}
+
+function storedSearch(projectId: string): string | null {
+  try {
+    return sessionStorage.getItem(searchKey(projectId));
+  } catch {
+    return null;
+  }
+}
+
+/** Asks for an Architect job from anywhere: the Optimise tab opens and sends it. */
+export const requestSearch = (request: ArchitectInput) =>
+  useAssistant.setState({ open: true, tab: 'optimise', optimise: { jobId: null, request } });
+
 /** Opening another project starts clean; the project "Describe it" has just made keeps its text. */
 export function enterProject(projectId: string) {
   if (useAssistant.getState().projectId === projectId) return;
@@ -119,6 +171,7 @@ export function enterProject(projectId: string) {
     draft: storedDraft(projectId),
     threadId: storedThread(projectId),
     asked: null,
+    optimise: { jobId: storedSearch(projectId), request: null },
   });
 }
 
@@ -131,6 +184,7 @@ export function describeProject(projectId: string, text: string) {
     draft: { ...NO_DRAFT, text, autoSend: true },
     threadId: null,
     asked: null,
+    optimise: NO_SEARCH,
   });
 }
 

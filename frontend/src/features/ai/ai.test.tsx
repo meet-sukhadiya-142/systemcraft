@@ -62,6 +62,8 @@ const portOf = (over: Partial<AssistantPort> = {}): AssistantPort => ({
   adopt: vi.fn(() => Promise.resolve()),
   restore: vi.fn(() => Promise.resolve()),
   runScenario: vi.fn(),
+  edit: vi.fn(() => Promise.resolve()),
+  focusNode: vi.fn(),
   ...over,
 });
 

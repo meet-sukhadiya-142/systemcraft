@@ -614,3 +614,20 @@ export const advisorThreadResponseSchema = z
   })
   .meta({ id: 'AdvisorThreadResponse' });
 export type AdvisorThreadResponse = z.infer<typeof advisorThreadResponseSchema>;
+
+// ── Findings of a design and the state of its review (§5.9; here because they carry a job status) ──
+
+export const findingsResponseSchema = z
+  .strictObject({
+    findings: z.array(findingSchema),
+    /** The newest review of this design in any state: without one, no reviewer finding means "not reviewed". */
+    review: z.strictObject({ jobId: idSchema('job'), status: jobStatusSchema }).nullable(),
+  })
+  .meta({ id: 'FindingsResponse' });
+export type FindingsResponse = z.infer<typeof findingsResponseSchema>;
+
+/** Setting a reviewer finding aside, or taking that back. It never changes a verdict. */
+export const patchFindingRequestSchema = z
+  .strictObject({ status: z.enum(['open', 'dismissed']) })
+  .meta({ id: 'PatchFindingRequest' });
+export type PatchFindingRequest = z.infer<typeof patchFindingRequestSchema>;

@@ -11,6 +11,9 @@ const MOVE_LABEL: Partial<Record<MoveId, string>> = {
   scale_horizontal: 'run more of {node}',
   scale_vertical: 'use a larger size for {node}',
   add_cache: 'add a cache in front of {node}',
+  enable_multi_az: 'run {node} in several availability zones',
+  dynamo_capacity_mode: 'give {node} provisioned capacity',
+  to_graviton: 'run {node} on Graviton',
 };
 export const moveText = (moveId: MoveId, node: string) =>
   (MOVE_LABEL[moveId] ?? `${moveId.replaceAll('_', ' ')} on {node}`).replace('{node}', () => node);

@@ -1,12 +1,14 @@
 import type { ArchitectureDoc, KnowledgeSubset } from '@systemcraft/domain';
-import { ListChecks, MessageCircleQuestion, PencilRuler, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Dialog as D, Tabs } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { usePreviewBundle, useProject } from '@/shared/api/queries';
 import { Skeleton } from '@/shared/ui';
 import { AdvisorChat } from './AdvisorChat';
 import { DraftPanel } from './DraftPanel';
+import { OptimisePanel } from './OptimisePanel';
 import { RequirementsChecklist } from './RequirementsChecklist';
+import { ReviewPanel } from './ReviewerFindings';
 import { type AssistantPort, type AssistantTab, useAssistant } from './store';
 
 export interface AssistantPanelProps {
@@ -14,21 +16,12 @@ export interface AssistantPanelProps {
   doc: ArchitectureDoc;
 }
 
-function PanelTab({
-  value,
-  icon,
-  children,
-}: {
-  value: AssistantTab;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
+function PanelTab({ value, children }: { value: AssistantTab; children: ReactNode }) {
   return (
     <Tabs.Trigger
       value={value}
-      className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-tile data-[state=active]:text-text"
+      className="flex h-7 shrink-0 items-center rounded-md px-2 text-xs text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-tile data-[state=active]:text-text"
     >
-      {icon}
       {children}
     </Tabs.Trigger>
   );
@@ -72,15 +65,11 @@ export function AssistantPanel({ port, doc }: AssistantPanelProps) {
               aria-label="Assistant views"
               className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2"
             >
-              <PanelTab value="ask" icon={<MessageCircleQuestion className="size-3.5" />}>
-                Ask
-              </PanelTab>
-              <PanelTab value="draft" icon={<PencilRuler className="size-3.5" />}>
-                Draft a design
-              </PanelTab>
-              <PanelTab value="requirements" icon={<ListChecks className="size-3.5" />}>
-                Requirements
-              </PanelTab>
+              <PanelTab value="ask">Ask</PanelTab>
+              <PanelTab value="draft">Draft a design</PanelTab>
+              <PanelTab value="optimise">Optimise</PanelTab>
+              <PanelTab value="review">Review</PanelTab>
+              <PanelTab value="requirements">Requirements</PanelTab>
             </Tabs.List>
             {/* Kept mounted, so an answer or a draft in progress survives a look at another tab. */}
             <Tabs.Content value="ask" forceMount className={body}>
@@ -88,6 +77,12 @@ export function AssistantPanel({ port, doc }: AssistantPanelProps) {
             </Tabs.Content>
             <Tabs.Content value="draft" forceMount className={body}>
               <DraftPanel port={port} requirementRev={requirement?.rev ?? null} />
+            </Tabs.Content>
+            <Tabs.Content value="optimise" forceMount className={body}>
+              <OptimisePanel port={port} doc={doc} requirement={requirement} />
+            </Tabs.Content>
+            <Tabs.Content value="review" className={body}>
+              <ReviewPanel port={port} doc={doc} headVersionId={project?.head?.versionId ?? null} />
             </Tabs.Content>
             <Tabs.Content value="requirements" className={body}>
               {project && knowledge ? (

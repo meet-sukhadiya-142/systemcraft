@@ -33,7 +33,13 @@ function runScenario(spec: ScenarioSpec, editor: EditorPort) {
 }
 
 /** The Assistant panel, fed from the editor so the workspace need not follow every edit. */
-export function EditorAssistant({ editor }: { editor: EditorPort }) {
+export function EditorAssistant({
+  editor,
+  onFocusNode,
+}: {
+  editor: EditorPort;
+  onFocusNode: (nodeId: string) => void;
+}) {
   const doc = useEditor((s) => s.doc);
   const client = useQueryClient();
   const port = useMemo<AssistantPort>(() => {
@@ -58,7 +64,13 @@ export function EditorAssistant({ editor }: { editor: EditorPort }) {
         await refresh();
       },
       runScenario: (spec) => runScenario(spec, editor),
+      async edit(next) {
+        useEditor.getState().applyDoc(next);
+        await flush();
+        await refresh();
+      },
+      focusNode: onFocusNode,
     };
-  }, [client, editor]);
+  }, [client, editor, onFocusNode]);
   return <Assistant port={port} doc={doc} />;
 }

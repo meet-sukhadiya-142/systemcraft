@@ -448,7 +448,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
       <ScenarioOptions editor={editor} labelOf={labelOf} />
-      <EditorAssistant editor={editor} />
+      <EditorAssistant editor={editor} onFocusNode={focusNode} />
       <ReportDialog projectId={projectId} readOnly={readOnly} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />

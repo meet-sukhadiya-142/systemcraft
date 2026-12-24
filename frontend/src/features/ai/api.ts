@@ -1,6 +1,12 @@
 import type {
   AdvisorThreadResponse,
+  Certificate,
+  CoverageRecord,
+  Finding,
+  FindingsResponse,
+  PatchFindingRequest,
   ScenarioSet,
+  SearchScope,
   ApplyJobRequest,
   ApplyJobResponse,
   DecisionReport,
@@ -9,6 +15,7 @@ import type {
 } from '@systemcraft/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
+import { keys } from '@/shared/api/queries';
 
 const enc = encodeURIComponent;
 
@@ -42,6 +49,38 @@ export const useScenarioSet = (scenarioSetId: string | null) =>
     enabled: scenarioSetId !== null,
     staleTime: Infinity,
   });
+
+/** What a review was made of. */
+export type ReviewTarget = { versionId: string } | { proposalId: string };
+
+/** The design's findings and the state of its newest review. */
+export const useFindings = (projectId: string, target: ReviewTarget | null) => {
+  const id = !target ? 'none' : 'versionId' in target ? target.versionId : target.proposalId;
+  const name = target && 'proposalId' in target ? 'proposalId' : 'versionId';
+  return useQuery({
+    queryKey: keys.findings(projectId, id),
+    queryFn: () =>
+      api<FindingsResponse>('GET', `/api/findings?projectId=${enc(projectId)}&${name}=${enc(id)}`),
+    enabled: target !== null,
+  });
+};
+
+export const patchFinding = (findingId: string, body: PatchFindingRequest) =>
+  api<Finding>('PATCH', `/api/findings/${enc(findingId)}`, body);
+
+/** What a search covered; each record never changes. */
+const searchRecord = <T>(kind: 'scopes' | 'coverage' | 'certificates', id: string | null) => ({
+  queryKey: ['search', kind, id ?? 'none'],
+  queryFn: () => api<T>('GET', `/api/search/${kind}/${enc(id!)}`),
+  enabled: id !== null,
+  staleTime: Infinity,
+});
+export const useSearchScope = (id: string | null) =>
+  useQuery(searchRecord<SearchScope>('scopes', id));
+export const useCoverage = (id: string | null) =>
+  useQuery(searchRecord<CoverageRecord>('coverage', id));
+export const useCertificate = (id: string | null) =>
+  useQuery(searchRecord<Certificate>('certificates', id));
 
 export const applyJob = (jobId: string, body: ApplyJobRequest) =>
   api<ApplyJobResponse>('POST', `/api/jobs/${enc(jobId)}/apply`, body);

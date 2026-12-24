@@ -23,7 +23,7 @@ import {
   versionStateSchema,
 } from './engine.js';
 import { architectureDocSchema, inputOriginsSchema, scenarioSpecSchema } from './graph.js';
-import { confirmedRequirementSchema, coverageReportSchema, findingSchema } from './ai.js';
+import { confirmedRequirementSchema, coverageReportSchema } from './ai.js';
 import { knowledgeCardSchema, knowledgeSubsetSchema } from './knowledge.js';
 import { personSchema, roleSchema } from './identity.js';
 
@@ -402,8 +402,3 @@ export const findingsQuerySchema = z.strictObject({
   proposalId: idSchema('prp').optional(),
 });
 export type FindingsQuery = z.infer<typeof findingsQuerySchema>;
-
-export const findingsResponseSchema = z
-  .strictObject({ findings: z.array(findingSchema) })
-  .meta({ id: 'FindingsResponse' });
-export type FindingsResponse = z.infer<typeof findingsResponseSchema>;

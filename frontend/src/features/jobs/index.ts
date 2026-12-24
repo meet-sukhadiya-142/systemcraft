@@ -19,6 +19,7 @@ export {
   mergeJobRecord,
   reduceJobEvent,
   useJobState,
+  type JobCandidate,
   type JobGate,
   type JobHandle,
   type JobState,

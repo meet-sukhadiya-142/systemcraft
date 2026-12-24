@@ -12508,21 +12508,6 @@
         ],
         "additionalProperties": false
       },
-      "FindingsResponseInput": {
-        "type": "object",
-        "properties": {
-          "findings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FindingInput"
-            }
-          }
-        },
-        "required": [
-          "findings"
-        ],
-        "additionalProperties": false
-      },
       "IssuedClaimInput": {
         "type": "object",
         "properties": {
@@ -19431,6 +19416,71 @@
           "threadId",
           "projectId",
           "messages"
+        ],
+        "additionalProperties": false
+      },
+      "FindingsResponseInput": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingInput"
+            }
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "pattern": "^job_[a-z2-7]{16}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "queued",
+                      "running",
+                      "succeeded",
+                      "degraded",
+                      "failed",
+                      "blocked",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "findings",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "PatchFindingRequestInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "status"
         ],
         "additionalProperties": false
       },
@@ -32037,21 +32087,6 @@
         ],
         "additionalProperties": false
       },
-      "FindingsResponse": {
-        "type": "object",
-        "properties": {
-          "findings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Finding"
-            }
-          }
-        },
-        "required": [
-          "findings"
-        ],
-        "additionalProperties": false
-      },
       "IssuedClaim": {
         "type": "object",
         "properties": {
@@ -38964,6 +38999,71 @@
         ],
         "additionalProperties": false
       },
+      "FindingsResponse": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "review": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "pattern": "^job_[a-z2-7]{16}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "queued",
+                      "running",
+                      "succeeded",
+                      "degraded",
+                      "failed",
+                      "blocked",
+                      "cancelled"
+                    ]
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "findings",
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "PatchFindingRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
       "EffectiveSettings": {
         "type": "object",
         "properties": {
@@ -40543,6 +40643,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FindingsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/findings/{id}": {
+      "patch": {
+        "tags": [
+          "knowledge"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchFindingRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^fnd_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
                 }
               }
             }

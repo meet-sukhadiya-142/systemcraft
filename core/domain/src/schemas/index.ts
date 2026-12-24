@@ -22,7 +22,6 @@ import {
   createProjectResponseSchema,
   engineRunRequestSchema,
   engineRunResponseSchema,
-  findingsResponseSchema,
   listProjectsResponseSchema,
   previewBundleSchema,
   projectDetailSchema,
@@ -45,6 +44,7 @@ import {
   projectTracesResponseSchema,
   promptRecordResponseSchema,
   traceResponseSchema,
+  findingsResponseSchema,
 } from './jobs.js';
 import { effectiveSettingsResponseSchema } from './settings.js';
 import { knowledgeCardSchema, policyContextSchema, retrievalManifestSchema } from './knowledge.js';

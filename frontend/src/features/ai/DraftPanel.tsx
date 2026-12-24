@@ -9,8 +9,15 @@ import { ClarificationForm } from './ClarificationForm';
 import { DRAFT_EXAMPLES } from './examples';
 import { ProposalCard } from './ProposalCard';
 import { Rendered } from './Rendered';
+import { ReviewerFindings } from './ReviewerFindings';
 import { RequirementBox, sendable } from './RequirementBox';
-import { type AssistantPort, openAssistant, rememberDraft, useAssistant } from './store';
+import {
+  type AssistantPort,
+  openAssistant,
+  rememberDraft,
+  requestSearch,
+  useAssistant,
+} from './store';
 
 // AIA-FR-17 to 19: describe a system, answer what is missing, then review and apply the checked design.
 
@@ -76,6 +83,15 @@ export function DraftPanel({
     }
   }, [client, draft.jobId, proposalRef, known]);
 
+  // "From a description" on the Optimise tab: the Architect takes over once the draft is finished and checked.
+  const ready = state?.done && record?.proposal?.state === 'checked' ? record.proposal : null;
+  const next = draft.thenOptimise && ready ? ready.proposalId : null;
+  useEffect(() => {
+    if (!next) return;
+    setDraft({ thenOptimise: false });
+    requestSearch({ kind: 'architect', mode: 'from_proposal', proposalId: next });
+  }, [next, setDraft]);
+
   const result = state?.done ? state.result : null;
   const clarification = result?.type === 'clarification' ? result.clarification : undefined;
   const report = useReport(result?.type === 'report' ? result.id : null);
@@ -128,6 +144,14 @@ export function DraftPanel({
       ) : (
         <p className="text-sm text-muted">Viewers can read drafts but not start or apply them.</p>
       )}
+      {draft.thenOptimise && (
+        <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          When this draft is ready, the search for its lowest cost starts by itself.
+          <Button size="sm" variant="ghost" onClick={() => setDraft({ thenOptimise: false })}>
+            Only draft it
+          </Button>
+        </p>
+      )}
       {problem && (
         <p role="alert" className="text-xs text-critical">
           {problem}
@@ -162,6 +186,20 @@ export function DraftPanel({
           requirementRev={requirementRev}
         />
       )}
+      {ready && port.canEdit && (
+        <Button
+          size="sm"
+          onClick={() =>
+            requestSearch({
+              kind: 'architect',
+              mode: 'from_proposal',
+              proposalId: ready.proposalId,
+            })
+          }
+        >
+          Find the lowest cost
+        </Button>
+      )}
       {record?.proposal && (
         <section aria-label="Explanation" className="space-y-1.5">
           <h3 className="text-sm font-semibold text-text">Why this design</h3>
@@ -180,6 +218,14 @@ export function DraftPanel({
             </Button>
           )}
         </section>
+      )}
+      {record?.proposal && state?.done && (
+        <ReviewerFindings
+          port={port}
+          doc={record.proposal.readyToApply.proposedVersionDoc}
+          target={{ proposalId: record.proposal.proposalId }}
+          appliedVersionId={record.proposal.appliedVersionId}
+        />
       )}
     </div>
   );

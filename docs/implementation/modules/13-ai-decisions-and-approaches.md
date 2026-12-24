@@ -618,13 +618,14 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01 to AID-04. `report`, `architect` and `review` jobs run on the server; the report has its screen, the other two get theirs with AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer on three designs (item 26). AID-05 and all APR slices are not built.
+**Built:** AID-01 to AID-05: `report`, `architect` and `review` jobs with their screens. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer on three designs (item 26); the screens of AID-04 and AID-05 only with simulated AI. All APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
 - **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps a looser schema, because other jobs store their text as a report too; the view parses the full one and shows only the text of the others.
 - **Architect:** `ai/pipelines/src/pipelines/architect.ts` (the modes and the result), `architect-rounds.ts` (the model's rounds), `src/context/architect.ts`, the prompts `architect_moves@v1` and `architect_explain@v1`, and `renderSearch` in `src/claims/decision.ts`. In module 12: `legalMoves` and `positionOf` (`core/optimizer/src/space/`). On the server: the generic design of `from_numbers` (`modules/editor/samples.ts`, `modules/jobs/runner.ts`).
 - **Report view:** `frontend/src/features/ai/ReportDialog.tsx` (asks for the report and follows its job), `ReportView.tsx` (the sections) and `reportText.ts` (Copy report). It reuses `CompareTable` and `ComparisonOutcome` of module 12. "Generate decision report" is in the scale, swap and compare dialog and in the surge summary.
+- **Architect and reviewer screens:** the Optimise and Review tabs of the Assistant: `frontend/src/features/ai/OptimisePanel.tsx` (start and jobs), `ArchitectTimeline.tsx` (live view, result, Apply), `architect.ts` (words, differences, the pin check), `DesignSketch.tsx` and `ReviewerFindings.tsx` (also under a draft and an Architect result).
 - **Reviewer:** `ai/pipelines/src/pipelines/review.ts`, its blind context in `src/context/review.ts` and the prompt `review@v1`. On the server: the automatic review in `modules/jobs/follow-ups.ts`, and `GET /api/findings` (module 10).
 - **Fixtures:** `ai/fixtures/review/` has one review per sample draft, one for the I1 sample and one for its Architect result, and `edge-unknown-node`. `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). The I1 sample's saved design is indexed to `surge-3x`, so a report on its 3× surge works with simulated AI; other comparisons of it end `degraded` with the decision.
 
@@ -665,6 +666,12 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 30. The read route adds `jobId`, from which the view shows origin and charge. A report the Advisor wrote shows the charge of the whole answer.
 31. "What would change this decision" lists where the recommended (or closest) option breaks and its checks beside their targets, from its stored run. A break-even stays unshown (§3.2, no separate sensitivity display).
 32. **Open:** the report cannot be added to the PDF export yet, only copied. In simulated mode only the checkout sample's 3× surge has a written explanation.
+33. **Apply checks the load too.** Besides the design and the requirement, the traffic on screen has to be the one the proof was made at; otherwise the user gets the two choices of §2.5. "Save as my edit" goes through the editor and autosave, not a call of its own, so it is one undo step and keeps the current workload and targets.
+34. **Best cost as steps, not a chart.** The live view lists each lower cost it reached. A chart of two to four points said no more.
+35. **Two more parts of the findings route:** `review` names the newest review and its status, so "not reviewed", "running" and "nothing found" look different, and `PATCH /api/findings/:id` stores Dismiss. A new review starts with open findings again.
+36. "Fix" is offered only for a finding with a change that applies. In the live run the model never suggested one, so with a real model it may be rare.
+37. A finished job is not streamed again (module 08), so after a reload the list of designs tried is gone; the counts, scope and certificate stay.
+38. **Open:** the comparison's "Try the Architect" hint and the import summary do not link to the Optimise tab yet; two browsers at once wait for module 16.
 
 ## 4. Testing
 

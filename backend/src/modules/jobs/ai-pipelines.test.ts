@@ -386,6 +386,29 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
       // "Run review" on the same proposal is answered in simulated mode too.
       const again = await run(project.projectId, 'review-again', { kind: 'review', proposalId });
       expect(again).toMatchObject({ status: 'succeeded', tags: drafted.tags });
+      // One of them is set aside and stays so; the checks of the design are not for the user to dismiss.
+      const patch = (id: string, status: string) =>
+        t.app.inject({
+          method: 'PATCH',
+          url: `/api/findings/${id}`,
+          headers: { cookie },
+          payload: { status },
+        });
+      const { findings: open, review: state } = findingsResponseSchema.parse(
+        (
+          await call('GET', `/api/findings?projectId=${project.projectId}&versionId=${versionId}`)
+        ).json(),
+      );
+      expect(state).toEqual({ jobId: again.jobId, status: 'succeeded' });
+      const [first] = open.filter((f) => f.source === 'reviewer');
+      const dismissed = await patch(first!.findingId, 'dismissed');
+      expect(dismissed.json()).toMatchObject({ findingId: first!.findingId, status: 'dismissed' });
+      const after = await findingsOf(project.projectId, `versionId=${versionId}`);
+      expect(after.find((f) => f.findingId === first!.findingId)?.status).toBe('dismissed');
+      const computed = open.find((f) => f.source === 'checklist')!;
+      expect((await patch(computed.findingId, 'dismissed')).statusCode).toBe(422);
+      expect((await patch('fnd_zzzzzzzzzzzzzzzz', 'open')).statusCode).toBe(404);
+
       // Only the latest review of a design is listed, also through the version it became.
       for (const target of [`proposalId=${proposalId}`, `versionId=${versionId}`]) {
         const listed = await findingsOf(project.projectId, target);
