@@ -310,6 +310,8 @@ export type AdvisorMessage = z.infer<typeof advisorMessageSchema>;
 export const decisionReportSchema = z
   .looseObject({
     reportId: idSchema('rpt'),
+    /** The job that wrote it, added when it is read: its origin and charge are the job's. */
+    jobId: idSchema('job').optional(),
     scenarioSetId: z.string(),
     question: z.string(),
     narrative: renderedAnswerSchema,

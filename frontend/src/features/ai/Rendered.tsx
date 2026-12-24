@@ -30,7 +30,18 @@ function Metric({ segment }: { segment: Extract<RenderedSegment, { kind: 'metric
   );
 }
 
-const cardName = (cardId: string) => {
+/** Cards whose ID does not read as a name. */
+const CARD_NAME: Readonly<Record<string, string>> = {
+  apiGateway: 'API Gateway',
+  cdn: 'CDN',
+  'cdn-cacheable-reads': 'CDN for cacheable reads',
+  nosql: 'NoSQL database',
+  rdbms: 'Relational database',
+};
+
+export const cardName = (cardId: string) => {
+  const known = CARD_NAME[cardId];
+  if (known) return known;
   const words = cardId.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('-', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
 };
@@ -73,11 +84,25 @@ function Citation({
   );
 }
 
-export function Rendered({ answer, className }: { answer: RenderedAnswer; className?: string }) {
+/** Numbers the sources in reading order; a source cited twice keeps its number. */
+export function sourceNumbers(answers: readonly RenderedAnswer[]): Map<string, number> {
   const numbers = new Map<string, number>();
-  for (const s of answer.segments) {
+  for (const s of answers.flatMap((a) => a.segments)) {
     if (s.kind === 'citation' && !numbers.has(s.factId)) numbers.set(s.factId, numbers.size + 1);
   }
+  return numbers;
+}
+
+export function Rendered({
+  answer,
+  numbers = sourceNumbers([answer]),
+  className,
+}: {
+  answer: RenderedAnswer;
+  /** The numbers of a page with several texts and one list of sources. */
+  numbers?: ReadonlyMap<string, number>;
+  className?: string;
+}) {
   return (
     <div className={cn('text-[13px] leading-6 text-text', className)}>
       <p className="break-words whitespace-pre-line">

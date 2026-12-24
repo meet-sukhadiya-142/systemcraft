@@ -1,4 +1,5 @@
 import {
+  type ClaimSet,
   type DecisionReportDetail,
   type GroundingContext,
   type JobContext,
@@ -58,7 +59,7 @@ const stage = (name: string, label: string, index: number): PipelineEvent => ({
 
 export interface ExplainedSet {
   report: Omit<DecisionReportDetail, 'reportId'>;
-  /** The report's text, for an answer that shows it. */
+  /** The report's text with its risks, for an answer that shows only text. */
   narrative: RenderedAnswer;
   complete: boolean;
   /** The G8 result. */
@@ -115,7 +116,9 @@ export async function explainSet(
   for (const { run } of options) {
     for (const node of run.input.doc.nodes) names[node.id] = node.label;
   }
-  for (const { optionId, label } of set.options) names[optionId] = label;
+  // The checked next step is labelled with its move's ID; the decision has already said what it does.
+  for (const { optionId, kind, label } of set.options)
+    names[optionId] = kind === 'next_action' ? 'The next step' : label;
   const input: RenderInput = { issued, runs, facts, names };
 
   // 3–4 · The model's trade-offs, checked by G6, G7 and G8 and repaired while the job's allowance lasts.
@@ -151,19 +154,22 @@ export async function explainSet(
   const origin: RenderedAnswer['origin'] =
     answer?.origin ?? (job.tags.some((t) => t.startsWith('fixture:')) ? 'fixture' : 'live');
   const decision = renderDecision(set, input);
-  const explanation: RenderedAnswer = grounded
-    ? renderAnswer(
-        {
-          ...grounded,
-          accepted: {
-            ...grounded.accepted,
-            claimIds: unstated(grounded.accepted.claimIds, input, decision),
+  /** The text after the decision, with these notes. */
+  const explain = (notes: ClaimSet['notes']): RenderedAnswer =>
+    grounded
+      ? renderAnswer(
+          {
+            ...grounded,
+            accepted: {
+              ...grounded.accepted,
+              notes,
+              claimIds: unstated(grounded.accepted.claimIds, input, decision),
+            },
           },
-        },
-        input,
-        origin,
-      )
-    : { segments: [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }], withheldClaims: 0, origin };
+          input,
+          origin,
+        )
+      : { segments: [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }], withheldClaims: 0, origin };
   const prosCons: DecisionReportDetail['prosCons'] = (grounded?.accepted.prosCons ?? []).flatMap(
     ({ optionId, dimension, polarity, text, factIds }) => {
       const segments = renderCited({ text, factIds }, facts);
@@ -171,20 +177,28 @@ export async function explainSet(
       return [{ optionId, dimension, polarity, rendered: { segments, withheldClaims: 0, origin } }];
     },
   );
+  const notes = grounded?.accepted.notes ?? [];
+  const risks = notes
+    .filter((n) => n.kind === 'consider')
+    .flatMap((n) => {
+      const segments = renderCited(n, facts);
+      return segments ? [{ segments, withheldClaims: 0, origin }] : [];
+    });
   const none = { accepted: { claimIds: [], prosCons: [], notes: [] }, g8: [] };
-  const narrative = withDecision(decision, explanation);
   const report: Omit<DecisionReportDetail, 'reportId'> = {
     scenarioSetId,
     question,
     options: set.options,
     comparison: set.comparison,
     prosCons,
-    narrative,
+    // The view shows the risks in a section of their own, so they are not in this text too.
+    narrative: withDecision(decision, explain(notes.filter((n) => n.kind !== 'consider'))),
+    risks,
     missingDimensions: tradeOffs(grounded ?? none, context.requiredDimensions).missingDimensions,
     status: complete ? 'complete' : 'degraded',
     versions: { ...set.basis.versions, knowledge: retrieved.manifest.knowledgeDigest },
   };
-  return { report, narrative, complete, event };
+  return { report, narrative: withDecision(decision, explain(notes)), complete, event };
 }
 
 export const createReportPipeline = (prompts: PromptLibrary): Pipeline =>

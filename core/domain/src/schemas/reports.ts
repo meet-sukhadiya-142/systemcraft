@@ -17,6 +17,8 @@ export const decisionReportDetailSchema = decisionReportSchema.extend({
       rendered: renderedAnswerSchema,
     }),
   ),
+  /** What to watch and how to reduce it: the cited "consider" notes, apart from the narrative. */
+  risks: z.array(renderedAnswerSchema).optional(),
   /** Applicable dimensions no accepted pro or con covers (G8). */
   missingDimensions: z.array(z.strictObject({ optionId: z.string(), dimension: z.string() })),
 });

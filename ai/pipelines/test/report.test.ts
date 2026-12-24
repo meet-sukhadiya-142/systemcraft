@@ -194,6 +194,13 @@ describe('AID-01 decision report', () => {
       }
     }
     expect(narrative.withheldClaims).toBe(0);
+    // A risk has its own place, so the text does not say it again.
+    const risk = {
+      kind: 'text',
+      text: 'Keep the service stateless, so that tasks can be added without moving sessions.',
+    };
+    expect(detail().risks).toMatchObject([{ segments: [risk, { kind: 'citation' }] }]);
+    expect(narrative.segments).not.toContainEqual(risk);
     // What nobody covered is named, not passed over.
     expect(missingDimensions).toContainEqual({ optionId: 'C', dimension: 'costStep' });
     expect(missingDimensions).not.toContainEqual({ optionId: 'C', dimension: 'resizeDowntime' });
@@ -203,7 +210,7 @@ describe('AID-01 decision report', () => {
     const { detail } = await report('surge-3x');
     const value = detail();
     expect(plain(value)).toMatch(
-      /^No option meets every target\. The closest is 3× resized\..*Next step: replace API Gateway with an Application Load Balancer\. .*saves \$7,125\.60 a month compared with 3× resized\./,
+      /^No option meets every target\. The closest is 3× resized\..*Next step: replace API Gateway with an Application Load Balancer\. The next step saves \$7,125\.60 a month compared with 3× resized\./,
     );
     const saving = value.narrative.segments.find(
       (s) => s.kind === 'metric' && s.display === '$7,125.60',

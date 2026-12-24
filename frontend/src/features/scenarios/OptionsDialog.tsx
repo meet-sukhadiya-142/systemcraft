@@ -2,7 +2,6 @@ import type {
   ArchitectureDoc,
   Bundles,
   ConfirmedRequirement,
-  MoveId,
   PolicyContext,
   PreviewBundle,
   ScenarioOption,
@@ -10,13 +9,14 @@ import type {
   SwapTarget,
 } from '@systemcraft/domain';
 import { policyFor, swapGuard } from '@systemcraft/knowledge';
-import { Ban, Plus, RotateCw, X } from 'lucide-react';
+import { Ban, FileText, Plus, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { usePreviewBundle, useVersions } from '@/shared/api/queries';
 import { rps } from '@/shared/format';
 import { Button, Dialog, EmptyState, Select, Spinner } from '@/shared/ui';
 import { applyOption } from './apply';
-import { CompareTable, DeltaValue } from './CompareTable';
+import { CompareTable } from './CompareTable';
+import { ComparisonOutcome } from './ComparisonOutcome';
 import { loadLabel } from './load';
 import {
   changesDesign,
@@ -46,6 +46,8 @@ export interface OptionsDialogProps {
   savedHead: string | null;
   labelOf: (nodeId: string) => string;
   editor: EditorPort;
+  /** Asks for the decision report of a stored comparison (module 13). */
+  onReport?: ((set: ScenarioSet) => void) | undefined;
 }
 
 /** Scale one component, swap it, or compare chosen options, all at the load the user is viewing (SCN-10, SCN-11). */
@@ -55,6 +57,7 @@ export function OptionsDialog({
   savedHead,
   labelOf,
   editor,
+  onReport,
 }: OptionsDialogProps) {
   const { subject, status, set, error, picked } = useOptions();
   const load = useScenarios((s) => s.load);
@@ -126,6 +129,7 @@ export function OptionsDialog({
             bundle={bundle}
             labelOf={labelOf}
             editor={editor}
+            onReport={onReport}
           />
         )}
       </div>
@@ -250,6 +254,7 @@ function Options({
   bundle,
   labelOf,
   editor,
+  onReport,
 }: {
   set: ScenarioSet;
   subject: Subject;
@@ -258,6 +263,7 @@ function Options({
   bundle: PreviewBundle | undefined;
   labelOf: (nodeId: string) => string;
   editor: EditorPort;
+  onReport: OptionsDialogProps['onReport'];
 }) {
   const picked = useOptions((s) => s.picked);
   const [applying, setApplying] = useState(false);
@@ -297,7 +303,12 @@ function Options({
           {recompute('Recompute')}
         </div>
       )}
-      <Outcome set={set} labelOf={labelOf} applyButton={applyButton} />
+      <ComparisonOutcome set={set} labelOf={labelOf} applyButton={applyButton} />
+      {onReport && (
+        <Button size="sm" onClick={() => onReport(set)}>
+          <FileText className="size-3.5" aria-hidden /> Generate decision report
+        </Button>
+      )}
       <CompareTable
         set={set}
         node={
@@ -359,109 +370,6 @@ function Options({
           ` The ${loadLabel(loadOf(set))} surge is a scenario and is not saved.`}{' '}
         You can undo it.
       </p>
-    </div>
-  );
-}
-
-const MOVE_LABEL: Partial<Record<MoveId, string>> = {
-  apigw_to_alb: 'replace {node} with an Application Load Balancer',
-  apigw_rest_to_http: 'move {node} to the HTTP API',
-  add_read_replicas: 'add a read replica to {node}',
-  make_async_via_queue: 'put a queue in front of the writes to {node}',
-  scale_horizontal: 'run more of {node}',
-  scale_vertical: 'use a larger size for {node}',
-  add_cache: 'add a cache in front of {node}',
-};
-const moveText = (moveId: MoveId, node: string) =>
-  (MOVE_LABEL[moveId] ?? `${moveId.replaceAll('_', ' ')} on {node}`).replace('{node}', () => node);
-
-/** Why nothing is recommended, and the checked next step when there is one (SCN-FR-18). */
-function Outcome({
-  set,
-  labelOf,
-  applyButton,
-}: {
-  set: ScenarioSet;
-  labelOf: (nodeId: string) => string;
-  applyButton: (option: ScenarioOption, name?: string) => ReactNode;
-}) {
-  const { comparison, options } = set;
-  const { outcome, noFit, withheld } = comparison;
-  if (outcome === 'recommended') return null;
-  const label = (optionId: string) => {
-    const option = options.find((o) => o.optionId === optionId);
-    return option && nameOf(set, option);
-  };
-  return (
-    <section
-      aria-label="Comparison result"
-      className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-text"
-    >
-      {outcome === 'all_blocked' && (
-        <p className="font-medium">Every option is blocked by your confirmed requirements.</p>
-      )}
-      {withheld && (
-        <>
-          <p className="font-medium">
-            No recommendation: a price is missing, so the options cannot be ranked by cost.
-          </p>
-          <ul className="list-inside list-disc text-muted">
-            {withheld.priceIssues.map((issue) => (
-              <li key={`${issue.nodeId ?? ''} ${issue.item}`}>
-                {issue.nodeId ? `${labelOf(issue.nodeId)}: ` : ''}
-                {issue.message}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {noFit && (
-        <>
-          <p className="font-medium">
-            No option meets every target. The closest is {label(noFit.closestOptionId)}.
-          </p>
-          {noFit.action.kind === 'run_architect' ? (
-            <p className="text-muted">None of the checked changes fits your targets.</p>
-          ) : (
-            <NextStep
-              action={noFit.action}
-              comparison={comparison}
-              option={options.find((o) => o.kind === 'next_action')}
-              labelOf={labelOf}
-              applyButton={applyButton}
-            />
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function NextStep({
-  action,
-  comparison,
-  option,
-  labelOf,
-  applyButton,
-}: {
-  action: Extract<NonNullable<ScenarioSet['comparison']['noFit']>['action'], { kind: 'try_move' }>;
-  comparison: ScenarioSet['comparison'];
-  option: ScenarioOption | undefined;
-  labelOf: (nodeId: string) => string;
-  applyButton: (option: ScenarioOption, name?: string) => ReactNode;
-}) {
-  const move = moveText(action.moveId, labelOf(action.nodeId));
-  const effect = comparison.deltas[Number(action.effectPointer.split('/').at(-1))];
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span>
-        <span className="text-muted">Try:</span> {move}
-      </span>
-      <DeltaValue delta={effect} />
-      {option?.verdict === 'INFEASIBLE' && (
-        <span className="text-muted">Closer, but still misses a target.</span>
-      )}
-      {option && applyButton(option, `the next step: ${move}`)}
     </div>
   );
 }

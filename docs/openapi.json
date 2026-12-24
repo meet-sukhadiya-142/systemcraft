@@ -7316,6 +7316,10 @@
             "type": "string",
             "pattern": "^rpt_[a-z2-7]{16}$"
           },
+          "jobId": {
+            "type": "string",
+            "pattern": "^job_[a-z2-7]{16}$"
+          },
           "scenarioSetId": {
             "type": "string"
           },
@@ -26837,6 +26841,10 @@
           "reportId": {
             "type": "string",
             "pattern": "^rpt_[a-z2-7]{16}$"
+          },
+          "jobId": {
+            "type": "string",
+            "pattern": "^job_[a-z2-7]{16}$"
           },
           "scenarioSetId": {
             "type": "string"

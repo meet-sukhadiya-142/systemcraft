@@ -618,12 +618,13 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AID-01 to AID-03. `report`, `architect` and `review` jobs run on the server; their screens are AID-04 and AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer on three designs (item 26). AID-04, AID-05 and all APR slices are not built.
+**Built:** AID-01 to AID-04. `report`, `architect` and `review` jobs run on the server; the report has its screen, the other two get theirs with AID-05. The report has been used with a real model through the Advisor; the Architect on two designs (item 16); the reviewer on three designs (item 26). AID-05 and all APR slices are not built.
 
 - **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
 - **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
-- **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps its looser schema until AID-04.
+- **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps a looser schema, because other jobs store their text as a report too; the view parses the full one and shows only the text of the others.
 - **Architect:** `ai/pipelines/src/pipelines/architect.ts` (the modes and the result), `architect-rounds.ts` (the model's rounds), `src/context/architect.ts`, the prompts `architect_moves@v1` and `architect_explain@v1`, and `renderSearch` in `src/claims/decision.ts`. In module 12: `legalMoves` and `positionOf` (`core/optimizer/src/space/`). On the server: the generic design of `from_numbers` (`modules/editor/samples.ts`, `modules/jobs/runner.ts`).
+- **Report view:** `frontend/src/features/ai/ReportDialog.tsx` (asks for the report and follows its job), `ReportView.tsx` (the sections) and `reportText.ts` (Copy report). It reuses `CompareTable` and `ComparisonOutcome` of module 12. "Generate decision report" is in the scale, swap and compare dialog and in the surge summary.
 - **Reviewer:** `ai/pipelines/src/pipelines/review.ts`, its blind context in `src/context/review.ts` and the prompt `review@v1`. On the server: the automatic review in `modules/jobs/follow-ups.ts`, and `GET /api/findings` (module 10).
 - **Fixtures:** `ai/fixtures/review/` has one review per sample draft, one for the I1 sample and one for its Architect result, and `edge-unknown-node`. `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). The I1 sample's saved design is indexed to `surge-3x`, so a report on its 3× surge works with simulated AI; other comparisons of it end `degraded` with the decision.
 
@@ -659,6 +660,11 @@ Any editor can optimise any version of a shared architecture: the head, an appro
     - Two rounds showed two faults: a serious finding hid another real one, and settings the design does not show were stated as facts. The prompt now covers both, and the third round had neither.
     - That round lists more findings (3 or 4 instead of 1 or 2), most of them `info` checks. A few are general advice, such as a separate connection pool or query monitoring. The model never suggested a change.
 27. **Open, T-18.** One person judged these findings and also planted the flaw, so this says nothing about T-18. The prompt was written without the B5 cases.
+28. **One report per comparison.** The job's idempotency key is the comparison's ID, so opening the report again finds the same one and costs nothing. "Try again" on a degraded or failed report is a new, paid job, and so is a report asked for after the requirement changed.
+29. **Risks have their own field.** `risks` holds the cited "consider" notes and the narrative no longer repeats them; the Advisor's answer still shows both together. Reports stored before have no `risks` and show them in the text.
+30. The read route adds `jobId`, from which the view shows origin and charge. A report the Advisor wrote shows the charge of the whole answer.
+31. "What would change this decision" lists where the recommended (or closest) option breaks and its checks beside their targets, from its stored run. A break-even stays unshown (§3.2, no separate sensitivity display).
+32. **Open:** the report cannot be added to the PDF export yet, only copied. In simulated mode only the checkout sample's 3× surge has a written explanation.
 
 ## 4. Testing
 

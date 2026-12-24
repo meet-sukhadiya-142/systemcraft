@@ -349,7 +349,8 @@ export function createReadModels(core: JobsCore) {
         await requireProject(tx, c, row.projectId, 'read').catch(() => {
           throw new AppError('E_NOT_FOUND', 'No such report.');
         });
-        return decisionReportSchema.parse(row.report);
+        const report = decisionReportSchema.parse(row.report);
+        return row.jobId === null ? report : { ...report, jobId: row.jobId };
       });
     },
 

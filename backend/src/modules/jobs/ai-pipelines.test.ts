@@ -250,7 +250,11 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     });
     expect(job).toMatchObject({ status: 'succeeded', tags: ['fixture:surge-3x'] });
     const report = (await call('GET', `/api/reports/${job.result!.id}`)).json();
-    expect(report).toMatchObject({ status: 'complete', comparison: { outcome: 'no_fit' } });
+    expect(report).toMatchObject({
+      jobId: job.jobId,
+      status: 'complete',
+      comparison: { outcome: 'no_fit' },
+    });
     expect(report.prosCons).toHaveLength(8);
   }, 60_000);
 

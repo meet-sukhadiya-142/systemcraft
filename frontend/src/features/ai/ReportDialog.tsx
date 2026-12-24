@@ -1,67 +1,150 @@
-import { type ScenarioOption, decisionReportDetailSchema } from '@systemcraft/domain';
-import { Dialog, Skeleton } from '@/shared/ui';
+import { decisionReportDetailSchema } from '@systemcraft/domain';
+import { useEffect, useState } from 'react';
+import { JobStateChip, useJobState, useSubmitJob } from '@/features/jobs';
+import { isApiError } from '@/shared/api/client';
+import { Button, Dialog, Skeleton } from '@/shared/ui';
 import { useReport } from './api';
 import { Rendered } from './Rendered';
+import { closeReport, type ReportTarget, useReportTarget } from './reportStore';
+import { ReportView } from './ReportView';
 
-/** "Open as report": the stored comparison's decision and the cited trade-offs of each option. */
-export function ReportDialog({
-  reportId,
-  onClose,
-}: {
-  reportId: string | null;
-  onClose: () => void;
-}) {
-  const report = useReport(reportId);
-  const detail = decisionReportDetailSchema.safeParse(report.data);
-  const sides = (option: ScenarioOption, polarity: 'pro' | 'con') =>
-    detail.success
-      ? detail.data.prosCons.filter(
-          (p) => p.optionId === option.optionId && p.polarity === polarity,
-        )
-      : [];
+export interface ReportDialogProps {
+  projectId: string;
+  readOnly: boolean;
+}
+
+/** The report on screen: one an answer wrote, or the one of a comparison, written now if there is none yet. */
+export function ReportDialog(props: ReportDialogProps) {
+  const target = useReportTarget((s) => s.target);
+  const [question, setQuestion] = useState<string>();
+  if (!target) return null;
+  const key = target.kind === 'stored' ? target.reportId : target.scenarioSetId;
   return (
     <Dialog
-      open={reportId !== null}
-      onOpenChange={(open) => !open && onClose()}
+      open
+      onOpenChange={(open) => !open && closeReport()}
       title="Decision report"
-      description={report.data?.question}
-      className="max-h-[85vh] w-[min(94vw,760px)] overflow-y-auto"
+      description={question ?? 'What the comparison decides, and why.'}
+      className="flex max-h-[min(90vh,900px)] w-[min(96vw,1100px)] flex-col"
       closeOnOutsideClick={false}
     >
-      {report.isPending && <Skeleton className="h-40" />}
-      {report.isError && (
-        <p role="alert" className="text-sm text-critical">
-          {report.error.message}
-        </p>
-      )}
-      {report.data && <Rendered answer={report.data.narrative} />}
-      {detail.success && (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {detail.data.options.map((option) => (
-            <section
-              key={option.optionId}
-              aria-label={option.label}
-              className="rounded-xl border border-line p-3"
-            >
-              <h3 className="text-sm font-semibold text-text">{option.label}</h3>
-              {(['pro', 'con'] as const).map((polarity) => (
-                <div key={polarity} className="mt-2">
-                  <h4 className="text-xs font-medium text-muted">
-                    {polarity === 'pro' ? 'For' : 'Against'}
-                  </h4>
-                  {sides(option, polarity).length === 0 ? (
-                    <p className="text-xs text-subtle">No reviewed evidence.</p>
-                  ) : (
-                    sides(option, polarity).map((p, i) => (
-                      <Rendered key={i} answer={p.rendered} className="text-xs leading-5" />
-                    ))
-                  )}
-                </div>
-              ))}
-            </section>
-          ))}
-        </div>
-      )}
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+        {target.kind === 'stored' ? (
+          <Stored key={key} reportId={target.reportId} onQuestion={setQuestion} {...props} />
+        ) : (
+          <Written
+            key={`${key} ${target.attempt}`}
+            target={target}
+            onQuestion={setQuestion}
+            {...props}
+          />
+        )}
+      </div>
     </Dialog>
   );
+}
+
+type Inner = ReportDialogProps & { onQuestion: (question: string) => void };
+
+/** Asks for the comparison's report. The same comparison finds the same job, so opening it again costs nothing. */
+function Written({
+  target,
+  ...props
+}: Inner & { target: Extract<ReportTarget, { kind: 'comparison' }> }) {
+  const { projectId, scenarioSetId, attempt } = target;
+  const { mutateAsync } = useSubmitJob();
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let left = false;
+    const ask = (idempotencyKey: string) =>
+      mutateAsync({
+        kind: 'report',
+        projectId,
+        idempotencyKey,
+        input: { kind: 'report', scenarioSetId },
+      });
+    const base = `report:${scenarioSetId}`;
+    ask(attempt === 1 ? base : `${base}:${crypto.randomUUID()}`)
+      .catch((error: unknown) => {
+        // The requirement changed since the first report, so this one is a new report.
+        if (isApiError(error) && error.code === 'E_IDEMPOTENCY_CONFLICT')
+          return ask(`${base}:${crypto.randomUUID()}`);
+        throw error;
+      })
+      .then(
+        (job) => !left && setJobId(job.jobId),
+        (error: unknown) =>
+          !left &&
+          setProblem(error instanceof Error ? error.message : 'The report could not be started.'),
+      );
+    return () => {
+      left = true;
+    };
+  }, [mutateAsync, projectId, scenarioSetId, attempt]);
+
+  const handle = useJobState(jobId);
+  const { state } = handle;
+  const reportId = state?.done && state.result?.type === 'report' ? state.result.id : null;
+  const again = () => useReportTarget.setState({ target: { ...target, attempt: attempt + 1 } });
+  const failure =
+    problem ??
+    handle.error?.message ??
+    (state?.done && !reportId ? (state.error?.message ?? 'The report was not written.') : null);
+  if (reportId) return <Stored reportId={reportId} onAgain={again} {...props} />;
+  return (
+    <div className="space-y-4 py-2">
+      {jobId && <JobStateChip job={handle} readOnly={props.readOnly} />}
+      {failure ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-critical">
+            {failure}
+          </p>
+          <Button size="sm" onClick={again}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <>
+          <p role="status" className="text-sm text-muted">
+            Writing the report from the stored comparison…
+          </p>
+          <Skeleton className="h-40" />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Stored({
+  reportId,
+  projectId,
+  readOnly,
+  onQuestion,
+  onAgain,
+}: Inner & { reportId: string; onAgain?: () => void }) {
+  const report = useReport(reportId);
+  const question = report.data?.question;
+  useEffect(() => {
+    if (question) onQuestion(question);
+  }, [question, onQuestion]);
+  if (report.isPending) return <Skeleton className="h-40" />;
+  if (report.isError)
+    return (
+      <p role="alert" className="text-sm text-critical">
+        {report.error.message}
+      </p>
+    );
+  const { jobId } = report.data;
+  const job = jobId ? <JobStateChip jobId={jobId} readOnly={readOnly} /> : null;
+  const detail = decisionReportDetailSchema.safeParse(report.data);
+  // Other jobs store plain text as a report; there is no comparison to show with it.
+  if (!detail.success)
+    return (
+      <div className="space-y-4">
+        {job}
+        <Rendered answer={report.data.narrative} />
+      </div>
+    );
+  return <ReportView report={detail.data} projectId={projectId} job={job} onAgain={onAgain} />;
 }

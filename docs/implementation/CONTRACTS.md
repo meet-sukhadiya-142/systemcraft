@@ -835,10 +835,12 @@ type RenderedSegment = { kind: 'text'; text: string }
                         & ({ origin: 'organiser_chart'; chartId: string } | { origin: 'aws_reference'; sku: string }))
                      | { kind: 'citation'; factId: string; cardId: string; sourceUrl: string };
 type RenderedAnswer = { segments: RenderedSegment[]; withheldClaims: number; origin: LLMResult<unknown>['origin'] };
-type DecisionReport = { reportId: string; scenarioSetId: string; question: string;
+type DecisionReport = { reportId: string; jobId?: string;       // the read route adds the job: its origin and charge (module 13 AID-04)
+                        scenarioSetId: string; question: string;
                         options: ScenarioOption[]; comparison: Comparison;
                         prosCons: { optionId: string; dimension: string; polarity: 'pro' | 'con'; rendered: RenderedAnswer }[];
-                        narrative: RenderedAnswer; missingDimensions: { optionId: string; dimension: string }[];
+                        narrative: RenderedAnswer; risks?: RenderedAnswer[];   // the cited "consider" notes, not repeated in the narrative
+                        missingDimensions: { optionId: string; dimension: string }[];
                         status: 'complete' | 'degraded'; versions: Record<string, string> };
 type AdvisorMessage = { messageId: string; threadId: string; versionId: string; role: 'user' | 'assistant';
                         question?: string; plan?: AdvisorPlan; toolResults?: { tool: string; ref: string }[];

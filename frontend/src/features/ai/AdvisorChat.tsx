@@ -13,8 +13,8 @@ import { Button, Skeleton, Spinner } from '@/shared/ui';
 import { aiKeys, useThread } from './api';
 import { QUESTION_EXAMPLES } from './examples';
 import { Rendered } from './Rendered';
-import { ReportDialog } from './ReportDialog';
 import { RequirementBox, sendable } from './RequirementBox';
+import { openStoredReport } from './reportStore';
 import { type AssistantPort, rememberThread, useAssistant } from './store';
 
 // AIA-FR-21: questions and answers about the saved design. A figure opens its run, a suggestion runs in one click.
@@ -112,7 +112,6 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [reportId, setReportId] = useState<string | null>(null);
   const handle = useJobState(asked?.jobId ?? null);
   const { state, record } = handle;
   const thread = useThread(threadId);
@@ -220,7 +219,7 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
                 message={message}
                 doc={doc}
                 port={port}
-                onReport={setReportId}
+                onReport={openStoredReport}
               />
             ),
           )}
@@ -304,7 +303,6 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
           Viewers can read answers but not ask questions.
         </p>
       )}
-      <ReportDialog reportId={reportId} onClose={() => setReportId(null)} />
     </div>
   );
 }

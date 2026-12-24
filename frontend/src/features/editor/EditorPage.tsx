@@ -32,7 +32,7 @@ import {
   SurgeSummary,
   useScenarios,
 } from '@/features/scenarios';
-import { enterProject } from '@/features/ai';
+import { enterProject, openReport, ReportDialog } from '@/features/ai';
 import { SwitchWorkspaceOffer, workspaceOfMissing } from '@/features/identity';
 import type { Role } from '@systemcraft/domain';
 import {
@@ -415,6 +415,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
         currentVersionId={savedHead}
         labelOf={labelOf}
         onFocusNode={focusNode}
+        onReport={openReport}
       />
       <FailureStrip labelOf={labelOf} nodeToFix={nodeToFix} />
       <PreviewAlerts />
@@ -448,6 +449,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       <HistoryPanel projectId={projectId} />
       <ScenarioOptions editor={editor} labelOf={labelOf} />
       <EditorAssistant editor={editor} />
+      <ReportDialog projectId={projectId} readOnly={readOnly} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />
       {leaving && (

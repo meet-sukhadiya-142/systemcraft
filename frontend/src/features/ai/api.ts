@@ -1,5 +1,6 @@
 import type {
   AdvisorThreadResponse,
+  ScenarioSet,
   ApplyJobRequest,
   ApplyJobResponse,
   DecisionReport,
@@ -30,6 +31,15 @@ export const useReport = (reportId: string | null) =>
     queryKey: aiKeys.report(reportId ?? 'none'),
     queryFn: () => api<DecisionReport>('GET', `/api/reports/${enc(reportId!)}`),
     enabled: reportId !== null,
+    staleTime: Infinity,
+  });
+
+/** A stored comparison never changes. */
+export const useScenarioSet = (scenarioSetId: string | null) =>
+  useQuery({
+    queryKey: ['scenario-sets', scenarioSetId ?? 'none'],
+    queryFn: () => api<ScenarioSet>('GET', `/api/scenarios/${enc(scenarioSetId!)}`),
+    enabled: scenarioSetId !== null,
     staleTime: Infinity,
   });
 
