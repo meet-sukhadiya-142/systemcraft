@@ -208,6 +208,30 @@ export const renameProjectResponseSchema = z.strictObject({ project: projectSumm
 
 // ── §5.5 Versions and head ──────────────────────────────────────────────────────────────────────
 
+/**
+ * The browser's preview evaluations since the last acknowledged batch (CONTRACTS §5.5, A§12.4). Stored
+ * as `trace_spans` with the version; `seq` counts per `editorSessionId` (one per page load).
+ */
+export const previewSpansSchema = z
+  .strictObject({
+    editorSessionId: z.uuid(),
+    fromSeq: z.number().int().min(0),
+    spans: z
+      .array(
+        z.strictObject({
+          seq: z.number().int().min(0),
+          inputHash: z.string().max(128),
+          resultHash: z.string().max(128).nullable(),
+          durationMs: z.number().min(0).max(600_000),
+          startedAt: z.iso.datetime(),
+        }),
+      )
+      .max(200),
+    dropped: z.number().int().min(0),
+  })
+  .meta({ id: 'PreviewSpans' });
+export type PreviewSpans = z.infer<typeof previewSpansSchema>;
+
 export const saveVersionRequestSchema = z
   .strictObject({
     parentId: idSchema('ver').nullable(),
@@ -215,7 +239,7 @@ export const saveVersionRequestSchema = z
     doc: architectureDocSchema,
     inputOrigins: inputOriginsSchema,
     changeSummary: z.string().max(200).optional(),
-    previewSpans: z.unknown().optional(),
+    previewSpans: previewSpansSchema.optional(),
   })
   .meta({ id: 'SaveVersionRequest' });
 export type SaveVersionRequest = z.infer<typeof saveVersionRequestSchema>;

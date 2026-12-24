@@ -193,6 +193,9 @@ describe('readEnv', () => {
   it('applies the preview rules', () => {
     const preview = { ...base, APP_ENV: 'preview', APP_ACCESS_CODE: longCode };
     expect(readEnv(preview)).toMatchObject({ host: '0.0.0.0', trustProxy: true, logLevel: 'info' });
+    expect(readEnv({ ...preview, TRUST_PROXY: 'false' }).trustProxy).toBe(false);
+    expect(readEnv({ ...base, TRUST_PROXY: 'true' }).trustProxy).toBe(true);
+    expect(problems({ ...preview, TRUST_PROXY: 'yes' })).toContain('invalid-value:TRUST_PROXY');
     expect(problems({ ...preview, APP_ACCESS_CODE: 'short-code' })).toContain(
       'access-code-length:APP_ACCESS_CODE',
     );

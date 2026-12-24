@@ -261,6 +261,8 @@ export const ServiceNode = memo(function ServiceNode({
         )}
         {data.monthlyMicroUsd !== null && (
           <span
+            // Images leave prices out: they would lose their source links (EDT-10).
+            data-export-omit=""
             className={cn(
               'ml-auto shrink-0 pl-0.5 text-[11px] text-muted',
               data.stale && 'opacity-60',

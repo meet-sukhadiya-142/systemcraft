@@ -98,6 +98,7 @@ const schema = z.object({
   PROMPT_RETENTION_DAYS: int(1, 30).default(7),
   BUILD_SHA: z.string().default('dev'),
   BUILD_TIME: z.iso.datetime().optional(),
+  TRUST_PROXY: z.enum(['true', 'false']).optional(),
 });
 
 type Raw = z.infer<typeof schema>;
@@ -154,7 +155,10 @@ export interface Env {
    */
   settingDefaults: Readonly<Record<string, string | undefined>>;
   build: { sha: string; builtAt: string };
-  /** Caddy is the only ingress on preview and T1, so the client IP comes from X-Forwarded-For. */
+  /**
+   * Behind Caddy (the Compose preview and T1) the client IP comes from X-Forwarded-For. A host with no
+   * proxy in front (the native VM, D-45) sets TRUST_PROXY=false so the header cannot be spoofed.
+   */
   trustProxy: boolean;
 }
 
@@ -386,6 +390,6 @@ export function readEnv(input: NodeJS.ProcessEnv = process.env): Env {
       LLM_MODEL_ROUTES: source.LLM_MODEL_ROUTES,
     },
     build: { sha: raw.BUILD_SHA, builtAt: raw.BUILD_TIME ?? new Date().toISOString() },
-    trustProxy: raw.APP_ENV !== 'local',
+    trustProxy: raw.TRUST_PROXY ? raw.TRUST_PROXY === 'true' : raw.APP_ENV !== 'local',
   };
 }

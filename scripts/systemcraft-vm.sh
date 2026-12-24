@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# The `systemcraft` command on the VM (native, no Docker; D-45, SETUP-GUIDE §6). setup-installation.sh
+# installs it once; every deploy refreshes it from the zip it deploys.
+#
+#   systemcraft deploy [zip]       deploy a make-zip.sh zip (default: the newest ~/systemcraft-*.zip)
+#   systemcraft status             services, running release and the health check
+#   systemcraft logs [app|db] [-f] recent logs (follow with -f)
+#   systemcraft code               print the team access code (used only if sign-up is gated)
+#   systemcraft backup             pg_dump now (deploys and the nightly timer also back up)
+#   systemcraft restore <dump>     replace the data with a backup (backs up the current data first)
+#   systemcraft rollback           back to the previous release (migrations are not undone)
+#   systemcraft releases           list the releases on disk
+#   systemcraft restart | stop | start
+#
+# Downloads only from nodejs.org (Node, SHA-256 checked) and registry.npmjs.org (packages). Releases live
+# in /srv/systemcraft/native; the secrets in /etc/systemcraft/app.env (root, mode 600) are never printed.
+set -euo pipefail
+# Releases and the toolchain must stay readable by the service user even when the login umask is 027 or
+# 077; secrets, backups and dumps get 600/700 explicitly.
+umask 022
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+# shellcheck source=lib/ui.sh
+. "$(dirname "$SELF")/lib/ui.sh"
+
+CONF="${SC_CONF:-/etc/systemcraft/vm.conf}"
+[ -f "$CONF" ] && . "$CONF"
+BASE="${SC_BASE:-/srv/systemcraft/native}"
+PORT="${SC_PORT:-8080}"
+APP_USER="${SC_APP_USER:-systemcraft}"
+ENV_FILE="${SC_ENV_FILE:-/etc/systemcraft/app.env}"
+PG_BIN="${SC_PG_BIN:-/usr/lib/postgresql/16/bin}"
+DB_UNIT="${SC_DB_UNIT:-postgresql@16-main}"
+DB_LOG="${SC_DB_LOG:-/var/log/postgresql/postgresql-16-main.log}"
+UNIT_DIR="${SC_UNIT_DIR:-/etc/systemd/system}"
+TC="$BASE/toolchain"
+REL="$BASE/releases"
+CUR="$BASE/current"
+BACKUPS="$BASE/backups"
+APP_UNIT=systemcraft-app
+REGISTRY="https://registry.npmjs.org/"
+URL="http://127.0.0.1:$PORT"
+KEEP_DAYS=7
+
+die() { ui_fail "$@"; }
+
+tc_env() {
+  export PATH="$TC/node/bin:$TC/pnpm/bin:$PATH"
+  export npm_config_userconfig="$TC/npmrc" npm_config_registry="$REGISTRY" pnpm_config_registry="$REGISTRY"
+  export npm_config_cache="$TC/npm-cache" pnpm_config_store_dir="$TC/pnpm-store"
+  export pnpm_config_cache_dir="$TC/pnpm-cache" pnpm_config_state_dir="$TC/pnpm-state"
+  export PNPM_HOME="$TC/pnpm-home" TURBO_TELEMETRY_DISABLED=1 CI=true
+}
+
+installed() {
+  [ -d "$BASE" ] && sudo test -f "$ENV_FILE" ||
+    die "This VM is not set up yet." "Run setup-installation.sh once (SETUP-GUIDE §6.2)"
+}
+
+lock() { # one deploy, backup or restore at a time
+  exec 9>"$BASE/.lock"
+  flock -n 9 || die "Another systemcraft command is running." "Wait for it to finish, then try again"
+}
+
+# with_env <dir> <command...>: runs the command in <dir> with app.env (read through sudo) exported.
+with_env() {
+  local dir="$1"
+  shift
+  local envs
+  envs="$(sudo cat "$ENV_FILE")" || die "Cannot read $ENV_FILE."
+  (cd "$dir" && set -a && eval "$envs" && { [ ! -f "$CUR/.build.env" ] || . "$CUR/.build.env"; } &&
+    { [ -z "${RELEASE:-}" ] || [ ! -f "$RELEASE/.build.env" ] || . "$RELEASE/.build.env"; } && set +a && "$@")
+}
+
+newest_zip() { ls -1t "$HOME"/systemcraft-*.zip 2>/dev/null | head -n 1 || true; }
+
+unpack() {
+  local zip="$1" tmp full
+  unzip -tq "$zip" >/dev/null 2>&1 || die "$zip is damaged or not a zip." "Copy it to the VM again"
+  tmp="$(mktemp -d "$REL/.unpack.XXXXXX")"
+  unzip -q "$zip" -d "$tmp"
+  [ -f "$tmp/package.json" ] && [ -f "$tmp/pnpm-lock.yaml" ] && [ -f "$tmp/scripts/systemcraft-vm.sh" ] || {
+    rm -rf "$tmp"
+    die "$zip is not a SystemCraft zip." "Make it on the laptop with ./scripts/make-zip.sh"
+  }
+  full="$(sed -n 's/^commit=//p' "$tmp/SOURCE_VERSION" 2>/dev/null | head -n 1)"
+  [ -n "$full" ] || full="zip-$(sha256sum "$zip" | cut -c1-40)"
+  SHA="${full:0:12}"
+  RELEASE="$REL/$SHA"
+  if [ -f "$RELEASE/.built" ]; then
+    rm -rf "$tmp"
+    ui_ok "Commit $SHA is already built; reusing it"
+  else
+    rm -rf "$RELEASE"
+    mv "$tmp" "$RELEASE"
+    printf 'BUILD_SHA=%s\nBUILD_TIME=%s\n' "$full" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RELEASE/.build.env"
+    ui_ok "Unpacked commit $SHA"
+  fi
+  # mktemp -d makes the folder 700; the app runs as the service user, which must be able to enter it.
+  chmod 755 "$RELEASE"
+}
+
+toolchain() {
+  local major pnpm_ver base sums line file tmp
+  major="$(tr -d '[:space:]v' <"$RELEASE/.nvmrc")"
+  pnpm_ver="$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' "$RELEASE/package.json")"
+  mkdir -p "$TC"
+  if [ -x "$TC/node/bin/node" ] && [ "$("$TC/node/bin/node" -p 'process.versions.node.split(".")[0]')" = "$major" ]; then
+    ui_ok "Node $("$TC/node/bin/node" --version)"
+  else
+    base="https://nodejs.org/dist/latest-v${major}.x"
+    sums="$(curl -fsSL --retry 2 "$base/SHASUMS256.txt")" || die "Cannot download $base/SHASUMS256.txt"
+    line="$(printf '%s\n' "$sums" | grep -E " node-v[0-9.]+-linux-x64\.tar\.gz$" | head -n 1 || true)"
+    [ -n "$line" ] || die "No Node $major build for linux-x64 on nodejs.org."
+    file="${line##* }"
+    tmp="$(mktemp -d "$TC/.node.XXXXXX")"
+    curl -fsSL --retry 2 -o "$tmp/$file" "$base/$file" || die "Cannot download $file"
+    printf '%s  %s\n' "${line%% *}" "$tmp/$file" | sha256sum -c --quiet - || die "Checksum mismatch for $file"
+    tar -xzf "$tmp/$file" -C "$tmp"
+    rm -rf "$TC/node"
+    mv "$tmp/${file%.tar.gz}" "$TC/node"
+    rm -rf "$tmp"
+    ui_ok "Installed Node $("$TC/node/bin/node" --version) (SHA-256 verified)"
+  fi
+  printf 'registry=%s\n' "$REGISTRY" >"$TC/npmrc"
+  tc_env
+  if [ "$(pnpm --version 2>/dev/null || true)" = "$pnpm_ver" ]; then
+    ui_ok "pnpm $pnpm_ver"
+  else
+    npm install --global --prefix "$TC/pnpm" --no-audit --no-fund --loglevel=error "pnpm@$pnpm_ver" ||
+      die "Could not install pnpm $pnpm_ver from $REGISTRY"
+    ui_ok "Installed pnpm $pnpm_ver"
+  fi
+}
+
+build() {
+  tc_env
+  if [ -f "$RELEASE/.built" ]; then
+    ui_ok "Already built"
+    return
+  fi
+  (cd "$RELEASE" && pnpm install --frozen-lockfile) || die "pnpm install failed (see above)."
+  (cd "$RELEASE" && pnpm build) || die "pnpm build failed (see above)."
+  [ -f "$RELEASE/frontend/dist/index.html" ] && [ -f "$RELEASE/backend/dist/main.js" ] ||
+    die "The build finished but backend/dist or frontend/dist is missing."
+  touch "$RELEASE/.built"
+  ui_ok "Built the server and the web app"
+}
+
+check_config() {
+  with_env "$RELEASE/backend" "$TC/node/bin/node" dist/main.js --check-config >/dev/null ||
+    die "The server rejected its configuration (rule names above, never values)." "Fix $ENV_FILE (sudo) and deploy again"
+  ui_ok "Configuration accepted (--check-config)"
+}
+
+app_unit() { # (re)writes the app's systemd unit; reloads systemd only when it changed
+  local tmp
+  tmp="$(mktemp)"
+  cat >"$tmp" <<EOF
+# Written by systemcraft deploy (scripts/systemcraft-vm.sh); edits are overwritten on the next deploy.
+[Unit]
+Description=SystemCraft (port $PORT)
+Wants=$DB_UNIT.service
+After=network-online.target $DB_UNIT.service
+
+[Service]
+Type=simple
+User=$APP_USER
+WorkingDirectory=$CUR/backend
+EnvironmentFile=$ENV_FILE
+EnvironmentFile=$CUR/.build.env
+ExecStart=$TC/node/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  if sudo cmp -s "$tmp" "$UNIT_DIR/$APP_UNIT.service"; then
+    rm -f "$tmp"
+    return
+  fi
+  sudo install -m 644 "$tmp" "$UNIT_DIR/$APP_UNIT.service"
+  rm -f "$tmp"
+  sudo systemctl daemon-reload
+  sudo systemctl enable "$APP_UNIT" >/dev/null 2>&1
+  ui_ok "systemd service $APP_UNIT updated (starts at boot)"
+}
+
+db_up() {
+  sudo systemctl start "$DB_UNIT"
+  local i
+  for i in $(seq 1 30); do
+    with_env "$BASE" bash -c '"$1/pg_isready" -q -d "$DATABASE_URL"' _ "$PG_BIN" && return 0
+    sleep 1
+  done
+  die "PostgreSQL is not accepting connections." "systemcraft logs db"
+}
+
+# The tables force row-level security (0002_tenancy), so even their owner, the app's role, cannot read
+# every row. Backups and restores run as the PostgreSQL superuser over the local socket, which bypasses
+# RLS; the dump still names `systemcraft` as the owner, so a restore hands the tables back to that role.
+as_postgres() { # as_postgres <program> <args...>: with --port and --dbname from DATABASE_URL
+  local program="$1"
+  shift
+  with_env / bash -c 'port=${DATABASE_URL##*:}; port=${port%%/*}; db=${DATABASE_URL##*/}; db=${db%%\?*}
+    p="$1"; shift; exec sudo -u postgres "$p" --port="$port" --dbname="$db" "$@"' _ "$PG_BIN/$program" "$@"
+}
+
+do_backup() {
+  local f
+  mkdir -p "$BACKUPS"
+  f="$BACKUPS/systemcraft-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  # Written by this user (the redirect), so the file is ours, mode 600, never the postgres user's.
+  (umask 077 && as_postgres pg_dump --format=custom >"$f.partial") || {
+    rm -f "$f.partial"
+    die "Backup failed (pg_dump, see above)."
+  }
+  mv "$f.partial" "$f"
+  "$PG_BIN/pg_restore" --list "$f" >/dev/null || die "The backup $f cannot be read back."
+  find "$BACKUPS" -name 'systemcraft-*.dump' -mtime +"$KEEP_DAYS" -delete
+  ui_ok "Backup $f ($(du -h "$f" | cut -f1))"
+}
+
+migrate() {
+  with_env "$RELEASE/backend" "$TC/node/bin/node" dist/core/migrate.js ||
+    die "Migrations failed; the running release was not changed." \
+      "The backup above is the state before migrating: systemcraft restore <file>"
+  ui_ok "Migrations applied"
+}
+
+wait_ready() {
+  local i
+  for i in $(seq 1 60); do
+    curl -fsS -o /dev/null "$URL/readyz" 2>/dev/null && return 0
+    sleep 1
+  done
+  return 1
+}
+
+activate() { # $1 = release dir: points current at it, restarts the app, waits for /readyz
+  ln -sfn "$1" "$CUR.new"
+  mv -T "$CUR.new" "$CUR"
+  sudo systemctl restart "$APP_UNIT"
+  wait_ready
+}
+
+prune() { # keeps the current and previous release and one more
+  local keep_cur keep_prev d n=0
+  keep_cur="$(readlink "$CUR" 2>/dev/null || true)"
+  keep_prev="$(cat "$BASE/previous" 2>/dev/null || true)"
+  for d in $(ls -1dt "$REL"/*/ 2>/dev/null); do
+    d="${d%/}"
+    [ "$d" = "$keep_cur" ] || [ "$d" = "$keep_prev" ] && continue
+    n=$((n + 1))
+    [ "$n" -gt 1 ] && rm -rf "$d"
+  done
+  find "$HOME" -maxdepth 1 -name 'systemcraft-*.zip' -mtime +"$KEEP_DAYS" -delete 2>/dev/null || true
+}
+
+refresh_command() { # installs this release's systemcraft command (atomic rename; the running copy is unaffected)
+  local bin="$BASE/bin"
+  mkdir -p "$bin/lib"
+  install -m 755 "$RELEASE/scripts/systemcraft-vm.sh" "$bin/.systemcraft.new" && mv -f "$bin/.systemcraft.new" "$bin/systemcraft"
+  install -m 644 "$RELEASE/scripts/lib/ui.sh" "$bin/lib/.ui.sh.new" && mv -f "$bin/lib/.ui.sh.new" "$bin/lib/ui.sh"
+  install -m 755 "$RELEASE/scripts/setup-installation.sh" "$bin/.setup.new" && mv -f "$bin/.setup.new" "$bin/setup-installation.sh"
+}
+
+vm_ip() {
+  hostname -I 2>/dev/null | awk '{print $1}' || true
+}
+
+cmd_deploy() {
+  local zip="${1:-}" prev
+  UI_TOTAL=7
+  ui_banner "Deploy" "$BASE on port $PORT"
+  installed
+  lock
+  if [ -z "$zip" ]; then
+    zip="$(newest_zip)"
+    [ -n "$zip" ] || die "No ~/systemcraft-*.zip found." "Copy the zip from ./scripts/make-zip.sh to $HOME, or pass its path"
+  fi
+  [ -f "$zip" ] || die "No zip at $zip."
+  zip="$(readlink -f "$zip")"
+  ui_step "Unpacking $(basename "$zip")"
+  mkdir -p "$REL"
+  unpack "$zip"
+  # The deploy steps come from the zip being deployed, so a fix to them applies to this very deploy even
+  # when the installed command is older (it is replaced only after a successful deploy).
+  if [ -z "${SC_DEPLOY_FROM_ZIP:-}" ] && ! cmp -s "$RELEASE/scripts/systemcraft-vm.sh" "$SELF"; then
+    local steps
+    steps="$(mktemp -d)"
+    cp "$RELEASE/scripts/systemcraft-vm.sh" "$steps/"
+    cp -R "$RELEASE/scripts/lib" "$steps/"
+    ui_info "Using the deploy steps from this zip"
+    exec env SC_DEPLOY_FROM_ZIP=1 bash "$steps/systemcraft-vm.sh" deploy "$zip"
+  fi
+  ui_step "Node and pnpm (nodejs.org, registry.npmjs.org)"
+  toolchain
+  ui_step "Installing packages and building (a few minutes the first time)"
+  build
+  check_config
+  ui_step "Backup before migrating"
+  db_up
+  do_backup
+  ui_step "Migrations"
+  migrate
+  ui_step "Starting commit $SHA"
+  app_unit
+  prev="$(readlink "$CUR" 2>/dev/null || true)"
+  if activate "$RELEASE"; then
+    [ -n "$prev" ] && [ "$prev" != "$RELEASE" ] && echo "$prev" >"$BASE/previous"
+    ui_ok "Ready on $URL"
+  elif [ -n "$prev" ] && [ "$prev" != "$RELEASE" ] && [ -d "$prev" ]; then
+    ui_error "Commit $SHA did not become ready; rolling back to $(basename "$prev")"
+    sudo journalctl -u "$APP_UNIT" -n 30 --no-pager >&2 || true
+    activate "$prev" || die "The previous release is not ready either." "systemcraft logs app"
+    die "Deploy failed; $(basename "$prev") is running again." \
+      "Migrations are not undone; if the schema changed, restore the backup above" "systemcraft logs app"
+  else
+    die "The app did not become ready on $URL/readyz." "systemcraft logs app"
+  fi
+  ui_step "Health check"
+  bash "$RELEASE/scripts/health-check.sh" "$URL" || die "Health check failed." "systemcraft logs app"
+  refresh_command
+  prune
+  ui_box "Deployed $SHA" "Open http://$(vm_ip):$PORT from the VPN and create an account (email and password)"
+}
+
+cmd_status() {
+  local s
+  for s in "$DB_UNIT" "$APP_UNIT"; do
+    if systemctl is-active --quiet "$s"; then ui_ok "$s running"; else ui_warn "$s $(systemctl is-active "$s" 2>/dev/null || true)"; fi
+  done
+  ui_info "Release $(basename "$(readlink "$CUR" 2>/dev/null || echo none)"), previous $(basename "$(cat "$BASE/previous" 2>/dev/null || echo none)")"
+  ui_info "Latest backup: $(ls -1t "$BACKUPS"/systemcraft-*.dump 2>/dev/null | head -n 1 || echo none)"
+  [ -f "$CUR/scripts/health-check.sh" ] && bash "$CUR/scripts/health-check.sh" "$URL"
+}
+
+cmd_restore() {
+  local dump="${1:-}" yes="${2:-}"
+  [ -n "$dump" ] && [ -f "$dump" ] || die "Usage: systemcraft restore <file.dump>" "Backups: ls -lt $BACKUPS"
+  dump="$(readlink -f "$dump")"
+  "$PG_BIN/pg_restore" --list "$dump" >/dev/null || die "$dump is not a readable pg_dump file."
+  if [ "$yes" != "--yes" ]; then
+    printf '  This replaces all SystemCraft data with %s. Type yes to continue: ' "$(basename "$dump")"
+    read -r answer
+    [ "$answer" = yes ] || die "Cancelled; nothing changed."
+  fi
+  lock
+  db_up
+  do_backup
+  sudo systemctl stop "$APP_UNIT"
+  as_postgres pg_restore --clean --if-exists --exit-on-error <"$dump" ||
+    die "pg_restore failed; the app is stopped." "Restore the backup above, then systemcraft start"
+  sudo systemctl start "$APP_UNIT"
+  wait_ready || die "Restored, but the app is not ready." "systemcraft logs app"
+  ui_ok "Restored $(basename "$dump"); the app is ready"
+}
+
+cmd_rollback() {
+  local prev cur
+  prev="$(cat "$BASE/previous" 2>/dev/null || true)"
+  cur="$(readlink "$CUR" 2>/dev/null || true)"
+  [ -n "$prev" ] && [ -d "$prev" ] || die "No previous release to go back to."
+  lock
+  ui_warn "Migrations are not undone; if the schema changed, restore a backup from $BACKUPS"
+  activate "$prev" || die "$(basename "$prev") did not become ready." "systemcraft logs app"
+  [ -n "$cur" ] && echo "$cur" >"$BASE/previous"
+  ui_ok "Running $(basename "$prev") (previous is now $(basename "$cur"))"
+}
+
+case "${1:-}" in
+  deploy) shift && cmd_deploy "$@" ;;
+  status) cmd_status ;;
+  logs)
+    follow=0
+    for a in "${@:2}"; do [ "$a" = -f ] && follow=1; done
+    if [ "${2:-app}" = db ]; then
+      if [ "$follow" = 1 ]; then sudo tail -n 100 -f "$DB_LOG"; else sudo tail -n 200 "$DB_LOG"; fi
+    elif [ "$follow" = 1 ]; then
+      sudo journalctl -u "$APP_UNIT" -n 100 -f
+    else
+      sudo journalctl -u "$APP_UNIT" -n 200 --no-pager
+    fi
+    ;;
+  code) sudo sed -n 's/^APP_ACCESS_CODE=//p' "$ENV_FILE" ;;
+  backup)
+    installed
+    lock
+    db_up
+    do_backup
+    ;;
+  restore) shift && cmd_restore "$@" ;;
+  rollback) cmd_rollback ;;
+  releases)
+    for d in $(ls -1dt "$REL"/*/ 2>/dev/null); do
+      d="${d%/}"
+      mark=''
+      [ "$d" = "$(readlink "$CUR" 2>/dev/null)" ] && mark=' (current)'
+      [ "$d" = "$(cat "$BASE/previous" 2>/dev/null)" ] && mark=' (previous)'
+      printf '  %s  %s%s\n' "$(basename "$d")" "$(sed -n 's/^BUILD_TIME=//p' "$d/.build.env" 2>/dev/null)" "$mark"
+    done
+    ;;
+  restart | start)
+    sudo systemctl start "$DB_UNIT"
+    sudo systemctl "$1" "$APP_UNIT"
+    wait_ready && ui_ok "Ready on $URL" || die "Not ready." "systemcraft logs app"
+    ;;
+  stop) sudo systemctl stop "$APP_UNIT" && ui_ok "Stopped the app (PostgreSQL and data kept)" ;;
+  *) sed -n '2,13p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+esac

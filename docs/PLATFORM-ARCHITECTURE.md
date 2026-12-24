@@ -142,7 +142,7 @@ A platform administrator who needs to see a workspace's content must be invited 
 
 ```text
  /signup ─▶ POST /api/auth/signup {email, password, name, accessCode?}
-   ├─ the sign-up gate: open locally; elsewhere an invitation or the team access code (D-31)
+   ├─ the sign-up gate: open by default; an administrator may require an invitation or the team access code (D-31, D-46)
    ├─ scrypt hash · user row · own workspace "<name>'s workspace" (owner) · session · cookie
    ├─ if auth.requireEmailVerification: send a verification link; the banner stays until it is verified
    └─ onboarding: welcome step (D-33)
@@ -799,7 +799,7 @@ A setting is added only when a real operator or tenant decision needs it.
 
 | Key | Tier | Default | Bounds | Notes |
 |---|---|---|---|---|
-| `auth.signup` | Platform | `invite_or_code` (D-31 behaviour; open locally) | `open` only where `APP_ENV=local`; otherwise `invite_or_code` or `invite_only` | Sign-up gate. Open sign-up on a public deployment is OD-8 |
+| `auth.signup` | Platform | `open` (D-46) | `open`, `invite_or_code` or `invite_only` on every deployment | Sign-up gate. OD-8 is decided by D-46 |
 | `auth.sessionHours` | Platform | 12 | 1–24 | Absolute session lifetime |
 | `auth.passwordMinLength` | Platform | 10 | 10–64 | Never below the code floor of 10 |
 | `auth.requireEmailVerification` | Platform | false | true or false | Verified email needed before inviting others |
@@ -1108,7 +1108,7 @@ Modules 16–22 come after the hackathon's modules 01–15, in this order ([modu
 | OD-5 | Should the M1 checklist and tour mention requirements and approaches? | Unchanged (D-33); later ONB slice | Unchanged for M1 |
 | OD-6 | Real provider limits and pricing for M1 | Unknown | Confirm before OPS-03 and the load tests |
 | OD-7 | When to add a second API process | When M-02 is at risk | After COL-08's relay |
-| OD-8 | Should a public deployment allow open self-service sign-up? | Invitation or code only (D-31, M1); open sign-up with abuse controls | Keep the D-31 gate until a public launch is decided |
+| OD-8 | Should a public deployment allow open self-service sign-up? | **Decided (D-46, 2026-12-24):** open by default on every deployment; an administrator may require an invitation or the team code | — |
 | OD-9 | Should the judges' guest path outlive the hackathon? | Keep it (M1 leaves it unchanged); retire it and invite judges as members | Retire it once judging ends |
 | OD-10 | Should workspace AI provider keys arrive before `release-1`? | In M1 (proposed); a hackathon slice on T1 only | In M1: the hackathon's budget rules assume the team key, and the preview makes no live calls |
 

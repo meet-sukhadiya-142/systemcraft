@@ -1085,7 +1085,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | HTTP | When | Codes |
 |---|---|---|
 | 400 | Malformed JSON, wrong content type, bad query parameter | `E_BAD_REQUEST` |
-| 401 | No or expired session; wrong email or password; wrong team access code at sign-up | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
+| 401 | No or expired session; wrong email or password; wrong team access code at sign-up (when an administrator set that gate) | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
 | 403 | The caller's workspace role is not enough (a viewer saving, an editor managing members); judge access changing a workspace or publishing a recording | `E_FORBIDDEN_ROLE`, `E_ACCESS_DENIED` |
 | 404 | Unknown ID **or** an ID outside the session's active workspace (never reveal existence); an unknown, expired, used or revoked invitation | `E_NOT_FOUND`, `E_INVITE_INVALID` |
 | 409 | Email already registered at sign-up; stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs; removing or demoting a workspace's last owner | `E_EMAIL_TAKEN`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE`, `E_LAST_OWNER` |
@@ -1164,7 +1164,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 ```
 
 - Validation: names 1–60 code points after trimming; email lower-cased, at most 254 characters; password at least `auth.passwordMinLength` (10 by default, never below 10) and at most 128 code points, not equal to the email (`422 E_WEAK_PASSWORD`). Passwords are hashed with scrypt (N=2^15, r=8, p=3, 32 MiB).
-- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (only where `APP_ENV=local`, the default there), `invite_or_code` (the default on `preview` and `crest`: an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
+- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (the default on every deployment, D-46), `invite_or_code` (an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`; an administrator may choose any of them. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
 - **Without an invitation** the account gets its own workspace, "<first name>'s workspace", as owner. **With `invitationToken`** it joins that workspace with the invitation's role instead (a bad token is `404 E_INVITE_INVALID`); either way the new session's active workspace is that one.
 - `Secure` is set only when the browser used HTTPS (directly, or through the proxy's `X-Forwarded-Proto`), because browsers drop a `Secure` cookie on plain HTTP, which the VM uses inside the VPN.
 - Errors: `409 E_EMAIL_TAKEN`; after 5 failures per IP in 10 minutes `429 E_RATE_LIMITED` with `Retry-After`.
@@ -1221,8 +1221,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
   "digests": { "catalog": "5d1e…", "pricing": "90aa…", "assumptions": "41c0…", "knowledge": "c7f2…" },
-  "signup": { "accessCodeRequired": true }, "judgeAccess": false }
+  "signup": { "accessCodeRequired": false, "invitationRequired": false }, "judgeAccess": false,
+  "editor": { "autosaveIdleMs": 2000, "recentProjects": 8, "typingDebounceMs": 50 } }
 ```
+
+- **`editor`** carries the platform's browser settings (module 04 P-6, adopted 2026-12-24): `editor.autosaveIdleMs` (500–10,000), `editor.recentProjects` (3–20) and `preview.typingDebounceMs` (0–250), resolved from the settings registry (module 07) like every other platform value.
 
 `aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
 
@@ -1320,11 +1323,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 - **`clientRev`** is the editor's local revision of this snapshot. The server echoes it, so the client acknowledges exactly the edits up to that revision ([Editor: state and data flow](./modules/04-canvas-editor-and-projects.md#state-and-data-flow)).
 - **`inputOrigins`** are stored with the version (`graph_versions.input_origins`). They are excluded from the engine hash.
-- **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4).
+- **`previewSpans`** is optional: the browser's preview evaluations since the last acknowledged batch, at most 200 per request (A§12.4). Schema `PreviewSpans`: `editorSessionId` (UUID), `fromSeq`, `spans[]` (`seq`, `inputHash`, `resultHash` or `null` for an invalid preview, `durationMs`, `startedAt`) and `dropped`; anything else is `422 E_VALIDATION`. A dropped evaluation takes no `seq`.
   - **Durable before acknowledged** (finding 24). The spans are inserted as `trace_spans` (kind `engine`, `attrs.site = "browser"`) **in the same transaction** as the version, so a `201` always means they are stored. A crash before the commit loses the whole save, and the client resends it.
   - **Sequence per editor session.** `editorSessionId` is a random ID per page load, and `seq` counts within it. A span already stored for `(project, editorSessionId, seq)` is skipped, so a retried batch is never duplicated.
   - **Gaps.** `dropped > 0`, or a `fromSeq` that does not follow the last stored `seq` of that editor session, is stored in the same transaction as a "preview evaluations not recorded" span, never silently.
-  - A preview–canonical mismatch is counted when a span's `inputHash` equals the canonical run's but its `resultHash` differs (target: zero).
+  - A preview–canonical mismatch is counted when a span's `inputHash` equals the canonical run's but its `resultHash` differs (target: zero). The span carries `attrs.mismatch: true` and the server logs `metric: preview_canonical_mismatch` with the count.
   - The client clears a batch only after the `201`.
 
 ```json

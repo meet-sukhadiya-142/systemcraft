@@ -13,6 +13,8 @@ registry: https://registry.npmjs.org/
 # esbuild's postinstall only verifies its binary, which ships as an optional dependency
 allowBuilds:
   esbuild: false
+  # core-js (through jspdf, the PDF export) only prints a funding banner after install
+  core-js: false
   # embedded-postgres (local database without Docker) restores the symlinks of its PostgreSQL libraries
   '@embedded-postgres/darwin-arm64': true
   '@embedded-postgres/darwin-x64': true

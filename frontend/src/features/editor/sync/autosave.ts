@@ -3,6 +3,7 @@ import { canonicalJson } from '@systemcraft/domain';
 import { create } from 'zustand';
 import { api, isApiError } from '@/shared/api/client';
 import { fetchVersion } from '@/shared/api/queries';
+import { acknowledgePreviewSpans, takePreviewSpans } from '@/features/results';
 import { type Conflict, type Resolution, rebase } from '../model/rebase';
 import { useEditor } from '../model/store';
 
@@ -13,8 +14,15 @@ import { useEditor } from '../model/store';
 // a component someone else deleted that this draft changed. A save that got no answer may still have
 // landed; when the next stale parent turns out to be exactly that save, it is adopted, not rebased.
 
+/** `editor.autosaveIdleMs`: the code default until `/api/meta` delivers the platform's (P-6). */
 export const IDLE_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
+let idleMs = IDLE_MS;
+
+/** Applies the platform's `editor.autosaveIdleMs` (500–10,000 ms) to the next scheduled save. */
+export function setAutosaveIdleMs(ms: number) {
+  idleMs = Math.min(10_000, Math.max(500, ms));
+}
 
 interface ConflictPrompt {
   conflicts: Conflict[];
@@ -33,7 +41,7 @@ let unconfirmed: { projectId: string; rev: number; doc: string; inputOrigins: st
 /** Registers a callback after each successful save (used to refresh cached project queries). */
 export const setOnSaved = (callback: typeof onSaved) => void (onSaved = callback);
 
-export function schedule(delay = IDLE_MS) {
+export function schedule(delay = idleMs) {
   clearTimeout(timer);
   timer = setTimeout(() => void flush(), delay);
 }
@@ -58,13 +66,17 @@ async function saveOnce(): Promise<void> {
   if (!s.projectId || s.rev === s.savedRev) return;
   const { projectId, rev, doc, inputOrigins, headVersionId } = s;
   s.patchSync({ saving: true, saveError: null });
+  const previewSpans = takePreviewSpans();
   try {
     const saved = await api<SavedVersion>('POST', `/api/projects/${projectId}/versions`, {
       parentId: headVersionId,
       clientRev: rev,
       doc,
       inputOrigins,
+      ...(previewSpans ? { previewSpans } : {}),
     });
+    // The spans are stored with the version, so the 201 acknowledges them (CONTRACTS §5.5).
+    if (previewSpans) acknowledgePreviewSpans(previewSpans);
     failures = 0;
     unconfirmed = [];
     if (useEditor.getState().projectId !== projectId) return;
@@ -75,6 +87,10 @@ async function saveOnce(): Promise<void> {
       baseInputOrigins: inputOrigins,
       savedRev: rev,
       serverState: saved.state,
+      serverHashes:
+        saved.state === 'verified'
+          ? { inputHash: saved.inputHash, resultHash: saved.resultHash }
+          : null,
       savedAt: new Date().toISOString(),
     });
     onSaved?.(projectId);
@@ -115,7 +131,7 @@ function fail(error: unknown) {
     !isApiError(error) || error.status === 0 || error.status >= 500 || error.status === 429;
   if (retriable) {
     failures += 1;
-    schedule(Math.min(MAX_BACKOFF_MS, IDLE_MS * 2 ** failures));
+    schedule(Math.min(MAX_BACKOFF_MS, idleMs * 2 ** failures));
   }
 }
 
@@ -129,13 +145,18 @@ export async function verifyHead(): Promise<boolean> {
   const { projectId, headVersionId } = s;
   s.patchSync({ verifying: true });
   try {
-    await api<EngineRunResponse>('POST', '/api/engine/runs', {
+    const run = await api<EngineRunResponse>('POST', '/api/engine/runs', {
       projectId,
       versionId: headVersionId,
     });
     const now = useEditor.getState();
     if (now.projectId !== projectId) return false;
-    if (now.headVersionId === headVersionId) now.patchSync({ serverState: 'verified' });
+    if (now.headVersionId === headVersionId) {
+      now.patchSync({
+        serverState: 'verified',
+        serverHashes: { inputHash: run.inputHash, resultHash: run.resultHash },
+      });
+    }
     onSaved?.(projectId);
     return true;
   } catch {
@@ -164,6 +185,10 @@ async function rebaseOnto(projectId: string, headId: string) {
       baseInputOrigins: theirs.inputOrigins,
       savedRev: Math.max(s.savedRev, mine.rev),
       serverState: theirs.state,
+      serverHashes:
+        theirs.inputHash && theirs.resultHash
+          ? { inputHash: theirs.inputHash, resultHash: theirs.resultHash }
+          : null,
       savedAt: theirs.createdAt,
     });
     onSaved?.(projectId);

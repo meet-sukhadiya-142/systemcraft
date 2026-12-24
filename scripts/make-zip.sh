@@ -23,4 +23,4 @@ rm -f "$out"
 git -C "$ROOT" archive --format=zip -o "$out" --add-virtual-file="SOURCE_VERSION:commit=$sha
 " "$sha"
 ui_box "Zip ready" "$out ($(du -h "$out" | cut -f1 | tr -d ' '), commit ${sha:0:12})" \
-  "On the VM: SETUP-GUIDE §6.2, 'Without Git'"
+  "On the VM: copy it to ~/, then systemcraft deploy (first time: SETUP-GUIDE §6.2)"

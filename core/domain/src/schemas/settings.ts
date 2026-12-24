@@ -119,10 +119,11 @@ export const SETTINGS = {
   'auth.signup': enumDef(
     'platform',
     ALL_SIGNUP,
-    (env) => (env.appEnv === 'local' ? 'open' : 'invite_or_code'),
-    // Open sign-up only where APP_ENV=local: the environment narrows, never widens (§2.2).
-    (env) => (env.appEnv === 'local' ? ALL_SIGNUP : ['invite_or_code', 'invite_only']),
-    { description: 'Who may create an account', readBy: '06 Accounts' },
+    // D-46: email and password only, on every deployment; an administrator may still require an
+    // invitation or the team access code.
+    constant('open'),
+    constant(ALL_SIGNUP),
+    { description: 'Who may create an account (open by default, D-46)', readBy: '06 Accounts' },
   ),
   'auth.sessionHours': intDef('platform', 12, 1, 24, {
     description: 'Absolute session lifetime in hours',
@@ -145,6 +146,19 @@ export const SETTINGS = {
   'limits.aiJobsPerWorkspacePer10Min': intDef('platform', 30, 1, 300, {
     description: 'AI jobs per workspace per 10 minutes',
     readBy: '06 Accounts',
+  }),
+  // Browser values, sent to the web app through `GET /api/meta` (module 04 P-6, adopted).
+  'editor.autosaveIdleMs': intDef('platform', 2000, 500, 10_000, {
+    description: 'Idle time after the last edit before the editor saves',
+    readBy: '04 Editor',
+  }),
+  'editor.recentProjects': intDef('platform', 8, 3, 20, {
+    description: 'Recent projects listed in the project menu',
+    readBy: '04 Editor',
+  }),
+  'preview.typingDebounceMs': intDef('platform', 50, 0, 250, {
+    description: 'Delay before a typed value is sent to the preview engine; a commit flushes it',
+    readBy: '05 Results',
   }),
   'jobs.draft.maxDurationSec': jobDuration(60),
   'jobs.architect.maxDurationSec': jobDuration(60),

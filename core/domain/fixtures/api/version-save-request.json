@@ -166,5 +166,19 @@
     "/constraints/monthlyBudgetUsd": "sample",
     "/constraints/maxLatencyMs": "assumed"
   },
-  "changeSummary": "cache hit 75% → 60%"
+  "changeSummary": "cache hit 75% → 60%",
+  "previewSpans": {
+    "editorSessionId": "6f1d2c8e-4b1a-4c3e-9f2d-7a5b8c9d0e1f",
+    "fromSeq": 37,
+    "spans": [
+      {
+        "seq": 37,
+        "inputHash": "a9f2c41e",
+        "resultHash": "b7c4e019",
+        "durationMs": 6.2,
+        "startedAt": "2026-12-18T10:04:01.120Z"
+      }
+    ],
+    "dropped": 0
+  }
 }

@@ -1,11 +1,14 @@
 {
   "values": {
-    "auth.signup": "invite_or_code",
+    "auth.signup": "open",
     "auth.sessionHours": 12,
     "auth.passwordMinLength": 10,
     "limits.apiPerUserPerMin": 300,
     "limits.aiJobsPerUserPer10Min": 10,
     "limits.aiJobsPerWorkspacePer10Min": 30,
+    "editor.autosaveIdleMs": 2000,
+    "editor.recentProjects": 8,
+    "preview.typingDebounceMs": 50,
     "jobs.draft.maxDurationSec": 60,
     "jobs.architect.maxDurationSec": 60,
     "jobs.review.maxDurationSec": 45,
@@ -21,6 +24,9 @@
     "limits.apiPerUserPerMin": "env",
     "limits.aiJobsPerUserPer10Min": "code",
     "limits.aiJobsPerWorkspacePer10Min": "code",
+    "editor.autosaveIdleMs": "code",
+    "editor.recentProjects": "code",
+    "preview.typingDebounceMs": "code",
     "jobs.draft.maxDurationSec": "code",
     "jobs.architect.maxDurationSec": "code",
     "jobs.review.maxDurationSec": "code",
@@ -31,7 +37,7 @@
   },
   "bounds": {
     "auth.signup": {
-      "allowed": ["invite_or_code", "invite_only"]
+      "allowed": ["open", "invite_or_code", "invite_only"]
     },
     "auth.sessionHours": {
       "min": 1,
@@ -52,6 +58,18 @@
     "limits.aiJobsPerWorkspacePer10Min": {
       "min": 1,
       "max": 300
+    },
+    "editor.autosaveIdleMs": {
+      "min": 500,
+      "max": 10000
+    },
+    "editor.recentProjects": {
+      "min": 3,
+      "max": 20
+    },
+    "preview.typingDebounceMs": {
+      "min": 0,
+      "max": 250
     },
     "jobs.draft.maxDurationSec": {
       "min": 10,

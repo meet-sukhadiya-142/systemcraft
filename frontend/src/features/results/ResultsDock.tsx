@@ -35,11 +35,13 @@ export interface ResultsDockProps {
   onHighlightPath: (pathId: string | null) => void;
   /** Findings stored for the saved head version (module 10). */
   savedFindings?: readonly Finding[];
+  /** Fill the parent's height (inside the editor's resizable panel) instead of a fixed body height. */
+  fill?: boolean;
 }
 
 /** The results dock (RES-03): cost, latency, the peak timeline and messages, with the key metrics. */
 export function ResultsDock(props: ResultsDockProps) {
-  const { open, onOpenChange, tab, onTab, regime, labelOf } = props;
+  const { open, onOpenChange, tab, onTab, regime, labelOf, fill = false } = props;
   const result = usePreview((s) => s.result);
   const shown = usePreview((s) => s.lastValid);
   const doc = usePreview((s) => s.lastValidInput?.doc);
@@ -67,7 +69,7 @@ export function ResultsDock(props: ResultsDockProps) {
         onOpenChange(true);
       }}
       data-tour="results"
-      className="flex min-h-0 flex-col border-t border-line bg-surface"
+      className={cn('flex min-h-0 flex-col border-t border-line bg-surface', fill && 'h-full')}
     >
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         {/* Clicking the active tab of a collapsed dock opens it too (Radix reports no change then). The padding
@@ -132,7 +134,12 @@ export function ResultsDock(props: ResultsDockProps) {
         </Button>
       </div>
       {open && (
-        <div className="flex h-64 min-h-0 flex-col overflow-auto border-t border-line sm:flex-row sm:overflow-hidden">
+        <div
+          className={cn(
+            'flex min-h-0 flex-col overflow-auto border-t border-line sm:flex-row sm:overflow-hidden',
+            fill ? 'flex-1' : 'h-64',
+          )}
+        >
           <div className="min-h-0 min-w-0 flex-1 sm:overflow-auto">
             <Tabs.Content value="cost" className="outline-none">
               {shown ? (
