@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/eval --passWithNoTests",
-    "data:check": "tsx src/data-check.ts"
+    "data:check": "tsx src/data-check.ts",
+    "oracle:gen": "tsx b10/generate.ts && prettier --write b4/oracle.json b10/oracle.json"
   },
   "dependencies": {
     "@systemcraft/catalog": "workspace:*",
