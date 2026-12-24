@@ -143,9 +143,10 @@ describe('resolveSettings (ADM-02)', () => {
     ).toEqual(override);
   });
 
-  it('narrows auth.signup outside local: open sign-up is never effective on a shared deployment', () => {
-    expect(resolveSettings({ platform: {} }, local).values['auth.signup']).toBe('open');
-    const stored = resolveSettings({ platform: { 'auth.signup': 'open' } }, preview);
+  it('D-46 opens auth.signup by default on every deployment; an administrator may tighten it', () => {
+    for (const env of envs)
+      expect(resolveSettings({ platform: {} }, env).values['auth.signup']).toBe('open');
+    const stored = resolveSettings({ platform: { 'auth.signup': 'invite_or_code' } }, preview);
     expect(stored.values['auth.signup']).toBe('invite_or_code');
   });
 });
@@ -165,9 +166,11 @@ describe('validateSettingsPatch (ADM-FR-04)', () => {
     ]);
   });
 
-  it('rejects a key of the other tier, and open sign-up outside local', () => {
+  it('rejects a key of the other tier, and accepts any sign-up gate on every deployment (D-46)', () => {
     expect(validateSettingsPatch('workspace', { 'auth.sessionHours': 12 }, local).ok).toBe(false);
-    expect(validateSettingsPatch('platform', { 'auth.signup': 'open' }, preview).ok).toBe(false);
+    for (const gate of ['open', 'invite_or_code', 'invite_only']) {
+      expect(validateSettingsPatch('platform', { 'auth.signup': gate }, preview).ok).toBe(true);
+    }
   });
 
   it('accepts valid values and null (clear)', () => {

@@ -251,7 +251,7 @@ Configuration is validated at startup by `backend/src/core/config/env.ts` ([Plat
 | `JOBS_LEASE_RENEW_SEC`, `JOBS_DEADLINE_MARGIN_SEC` | `20`, `5` | same | same | 5–30, 1–15. Lease renewal period (the lease is 60 s) and how early pipelines stop before an attempt deadline |
 | `TRACE_FLUSH_MS`, `TRACE_FLUSH_MAX_SPANS` | `1000`, `100` | same | same | 100–5,000, 10–1,000. Batch flush of buffered engine, gate, candidate and render spans |
 | `PROMPT_RETENTION_DAYS` | `7` | `7` | `7` | 1–30. Redacted prompt records expire after this; the sweeper purges them daily |
-| `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | The team code that sign-up asks for on `preview` and `crest` (sign-up is open on `local`); rotated before the demo (A§12.1) |
+| `APP_ACCESS_CODE` | `<any 8+ chars>` | `<≥ 20 random chars>` | `<new ≥ 20 random chars>` | The team code; sign-up asks for it only when an administrator sets `auth.signup` to `invite_or_code` (open by default everywhere, D-46); rotated before the demo (A§12.1) |
 | `JUDGE_ACCESS_CODE` | absent | absent | `<≥ 20 random chars>` | T1 only: `POST /api/session` with it opens the shared Judges guest session in the `demo` workspace (06 IAM-FR-13) |
 | `SESSION_SECRET` | `<openssl rand -base64 32>` | same command, new value | same command, new value | 32 bytes, base64 |
 | `LLM_TRANSPORT` | `fixture`, or `direct` with a developer's **own** OpenAI-compatible key | `fixture` | `direct` | Startup rules below (A§4.7) |

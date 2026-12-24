@@ -1085,7 +1085,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | HTTP | When | Codes |
 |---|---|---|
 | 400 | Malformed JSON, wrong content type, bad query parameter | `E_BAD_REQUEST` |
-| 401 | No or expired session; wrong email or password; wrong team access code at sign-up | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
+| 401 | No or expired session; wrong email or password; wrong team access code at sign-up (when an administrator set that gate) | `E_UNAUTHENTICATED`, `E_INVALID_CREDENTIALS`, `E_ACCESS_DENIED` |
 | 403 | The caller's workspace role is not enough (a viewer saving, an editor managing members); judge access changing a workspace or publishing a recording | `E_FORBIDDEN_ROLE`, `E_ACCESS_DENIED` |
 | 404 | Unknown ID **or** an ID outside the session's active workspace (never reveal existence); an unknown, expired, used or revoked invitation | `E_NOT_FOUND`, `E_INVITE_INVALID` |
 | 409 | Email already registered at sign-up; stale parent on save; head, base or confirmed requirement changed before apply; stale requirement revision; idempotency key reused with a different input; unsaved local edits at apply; a proof that no longer matches its inputs; removing or demoting a workspace's last owner | `E_EMAIL_TAKEN`, `E_STALE_PARENT`, `E_HEAD_CHANGED`, `E_STALE_REQUIREMENT`, `E_IDEMPOTENCY_CONFLICT`, `E_JOB_STATE`, `E_UNSAVED_EDITS`, `E_PROOF_STALE`, `E_LAST_OWNER` |
@@ -1164,7 +1164,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 ```
 
 - Validation: names 1–60 code points after trimming; email lower-cased, at most 254 characters; password at least `auth.passwordMinLength` (10 by default, never below 10) and at most 128 code points, not equal to the email (`422 E_WEAK_PASSWORD`). Passwords are hashed with scrypt (N=2^15, r=8, p=3, 32 MiB).
-- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (only where `APP_ENV=local`, the default there), `invite_or_code` (the default on `preview` and `crest`: an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
+- **Who may sign up** is the platform setting `auth.signup` (module 07): `open` (the default on every deployment, D-46), `invite_or_code` (an invitation, or `accessCode` equal to `APP_ACCESS_CODE`, compared in constant time) or `invite_only`; an administrator may choose any of them. A refused sign-up is `401 E_ACCESS_DENIED`. `GET /api/meta` reports `signup: { accessCodeRequired, invitationRequired }`.
 - **Without an invitation** the account gets its own workspace, "<first name>'s workspace", as owner. **With `invitationToken`** it joins that workspace with the invitation's role instead (a bad token is `404 E_INVITE_INVALID`); either way the new session's active workspace is that one.
 - `Secure` is set only when the browser used HTTPS (directly, or through the proxy's `X-Forwarded-Proto`), because browsers drop a `Secure` cookie on plain HTTP, which the VM uses inside the VPN.
 - Errors: `409 E_EMAIL_TAKEN`; after 5 failures per IP in 10 minutes `429 E_RATE_LIMITED` with `Retry-After`.

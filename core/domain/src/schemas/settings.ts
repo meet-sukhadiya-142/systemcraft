@@ -119,10 +119,11 @@ export const SETTINGS = {
   'auth.signup': enumDef(
     'platform',
     ALL_SIGNUP,
-    (env) => (env.appEnv === 'local' ? 'open' : 'invite_or_code'),
-    // Open sign-up only where APP_ENV=local: the environment narrows, never widens (§2.2).
-    (env) => (env.appEnv === 'local' ? ALL_SIGNUP : ['invite_or_code', 'invite_only']),
-    { description: 'Who may create an account', readBy: '06 Accounts' },
+    // D-46: email and password only, on every deployment; an administrator may still require an
+    // invitation or the team access code.
+    constant('open'),
+    constant(ALL_SIGNUP),
+    { description: 'Who may create an account (open by default, D-46)', readBy: '06 Accounts' },
   ),
   'auth.sessionHours': intDef('platform', 12, 1, 24, {
     description: 'Absolute session lifetime in hours',

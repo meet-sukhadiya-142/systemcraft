@@ -193,7 +193,7 @@ The registry's first keys ([PLATFORM §13.4](../../PLATFORM-ARCHITECTURE.md#134-
 
 | Key | Tier | Default | Bounds | Read by · notes |
 |---|---|---|---|---|
-| `auth.signup` | Platform | `invite_or_code` (open locally) | `open` only where `APP_ENV=local`; otherwise `invite_or_code` or `invite_only` | 06 · sign-up gate; open sign-up on a public deployment is OD-8 |
+| `auth.signup` | Platform | `open` (D-46) | `open`, `invite_or_code` or `invite_only` on every deployment | 06 · sign-up gate (OD-8 decided by D-46) |
 | `auth.sessionHours` | Platform | 12 | 1–24 | 06 · absolute session lifetime |
 | `auth.passwordMinLength` | Platform | 10 | 10–64 | 06 · never below the code floor of 10 |
 | `auth.requireEmailVerification` | Platform | false | true or false | 06 · verified email needed before inviting |

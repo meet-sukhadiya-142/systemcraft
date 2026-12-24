@@ -1,6 +1,6 @@
 {
   "values": {
-    "auth.signup": "invite_or_code",
+    "auth.signup": "open",
     "auth.sessionHours": 12,
     "auth.passwordMinLength": 10,
     "limits.apiPerUserPerMin": 300,
@@ -31,7 +31,7 @@
   },
   "bounds": {
     "auth.signup": {
-      "allowed": ["invite_or_code", "invite_only"]
+      "allowed": ["open", "invite_or_code", "invite_only"]
     },
     "auth.sessionHours": {
       "min": 1,

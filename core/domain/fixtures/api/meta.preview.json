@@ -23,7 +23,7 @@
     "knowledge": "c7f2"
   },
   "signup": {
-    "accessCodeRequired": true,
+    "accessCodeRequired": false,
     "invitationRequired": false
   },
   "judgeAccess": false

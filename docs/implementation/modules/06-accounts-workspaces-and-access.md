@@ -38,8 +38,8 @@ SystemCraft is used by teams, so every diagram must belong to a team and stay pr
 |---|---|---|---|
 | IAM-FR-01 | Give every request a server-side request context (`req.ctx`: actor and active workspace with role), set before validation; no route reads a workspace ID from the client | Must | D-31, CONTRACTS §11.1 |
 | IAM-FR-02 | Make the workspace the tenant: every project belongs to exactly one workspace; seeded samples become global, read-only templates copied into a workspace by "Use template" | Must | D-31, PLATFORM §4.1 |
-| IAM-FR-03 | Let a person sign up with only an email, a name and a password (plus the team access code where the sign-up gate needs it and no invitation is present), and create their own workspace "<name>'s workspace" with them as owner, so they reach the start screen with no further set-up | Must | D-31, CONTRACTS §11.2, User request |
-| IAM-FR-04 | Gate sign-up: open on `local`; on the preview and T1 it needs an invitation or the team access code (`APP_ACCESS_CODE`) | Must | D-31 |
+| IAM-FR-03 | Let a person sign up with only an email, a name and a password (plus the team access code only if an administrator turned that gate on and no invitation is present), and create their own workspace "<name>'s workspace" with them as owner, so they reach the start screen with no further set-up | Must | D-31, CONTRACTS §11.2, User request |
+| IAM-FR-04 | Gate sign-up with the `auth.signup` setting: open by default on every deployment; an administrator may require an invitation or the team access code (`APP_ACCESS_CODE`) | Must | D-31, D-46 |
 | IAM-FR-05 | Sign in and sign out with email and password, using revocable server-side sessions that rotate their ID at sign-in | Must | D-31, PLATFORM §3.4 |
 | IAM-FR-06 | Give the same response and similar timing for a wrong password and an unknown email, and throttle failed sign-ins (5 per 10 minutes per IP and per email) | Must | D-31, PLATFORM §3.6 |
 | IAM-FR-07 | Let a user belong to several workspaces with one role each (owner, admin, editor, viewer), create another workspace with just a name, and switch the active workspace from the header | Must | D-31, PLATFORM §4.2, User request |
@@ -86,14 +86,14 @@ Environment variables are deployment configuration (set by operators, read at st
 | Setting | Kind | Default | Bounds | Effect |
 |---|---|---|---|---|
 | `APP_ENV` | Env var | `local` | `local`, `preview`, `crest` | Opens sign-up on `local`; `Secure` cookie flag off only on `local`; the judge code is accepted only on `crest` |
-| `APP_ACCESS_CODE` | Env var (secret) | none (required) | 8+ characters on `local`; 20+ random characters elsewhere | The team code: sign-up gate on preview and T1, and a guest session in Team |
+| `APP_ACCESS_CODE` | Env var (secret) | none (required) | 8+ characters on `local`; 20+ random characters elsewhere | The team code: used at sign-up only when `auth.signup` is `invite_or_code` (D-46), and a guest session in Team |
 | `JUDGE_ACCESS_CODE` | Env var (secret) | absent | 20+ random characters; T1 only | Opens a guest session in Judges |
 | `SESSION_SECRET` | Env var (secret) | none (required) | 32 bytes, base64 | Encrypts the session cookie |
 | `EMAIL_TRANSPORT` | Env var | none | `file` (only on `local`), `smtp` | *Extended.* Which email adapter is used; `file` elsewhere refuses start-up |
 | `SMTP_URL` | Env var (secret) | none | An SMTP URL | *Extended.* Without it, `auth.recovery` defaults to `admin_link` |
 | `EMAIL_FROM` | Env var | none | An address | *Extended.* Sender of account emails |
 | `PUBLIC_BASE_URL` | Env var | none | An origin | *Extended.* Base of every link in an email |
-| `auth.signup` | Platform setting | `invite_or_code` (open on `local`) | `open` only where `APP_ENV=local`; otherwise `invite_or_code` or `invite_only` | The sign-up gate |
+| `auth.signup` | Platform setting | `open` (D-46) | `open`, `invite_or_code` or `invite_only` on every deployment | The sign-up gate |
 | `auth.sessionHours` | Platform setting | 12 | 1–24 | Absolute session lifetime |
 | `auth.passwordMinLength` | Platform setting | 10 | 10–64 | Never below the code floor of 10 |
 | `auth.requireEmailVerification` | Platform setting | false | true or false | *Extended.* A verified email is needed before inviting others |
@@ -112,7 +112,7 @@ Environment variables are deployment configuration (set by operators, read at st
 
 ### 1.6 Acceptance criteria
 
-1. A person on the preview signs up with the team code and lands on the start screen in their own workspace, as owner, with no further step (IAM-FR-03, IAM-FR-04; AUTH-01).
+1. A person on the preview signs up with an email and a password only and lands on the start screen in their own workspace, as owner, with no further step (IAM-FR-03, IAM-FR-04; AUTH-01).
 2. An owner copies an invitation link; a teammate signs up through it in a second browser, lands in the workspace (and in the named project) with the invited role and no welcome step, and both see the shared project (IAM-FR-09; AUTH-02).
 3. A wrong password and an unknown email both give `401 E_INVALID_CREDENTIALS` with similar timing; five failures per IP or per email in 10 minutes give `429 E_RATE_LIMITED` (IAM-FR-06; AUTH-04, AUTH-05).
 4. Sign-out revokes the session; an expired or revoked session gives `401` (IAM-FR-05; AUTH-03, AUTH-06).
@@ -154,7 +154,7 @@ Environment variables are deployment configuration (set by operators, read at st
 | RLS | Row-level security: PostgreSQL policies that filter rows by `app.workspace_id` |
 | `withTenant` / `withSystem` | Transaction helpers that set the workspace context, or system mode for a few claim queries |
 | Template | A seeded sample project (I1, B3, B4, B5, B6, B10-01): global, read-only, copied into a workspace |
-| Sign-up gate | The rule that sign-up on the preview and T1 needs an invitation or the team code |
+| Sign-up gate | The `auth.signup` setting: open by default (D-46), or an invitation or the team code when an administrator chooses |
 | Membership event | `member_removed` or `role_changed`, used to close live connections |
 | Account token | *Extended.* A single-use token for password reset, email verification or email change |
 | Email port | *Extended.* `EmailTransport` with `file` and `smtp` adapters |
@@ -195,7 +195,7 @@ The full permission matrix for the extended release, including platform administ
 - **The session cookie** keeps the access-code form (`@fastify/secure-session`, HttpOnly, Secure, SameSite=Strict, 12 h), but carries only `{ sid, issuedAt }`. The `sessions` row holds the user, the active workspace, the expiry and the revocation, so sign-out, removal and role changes take effect at once.
 - **Rotation.** A new session ID at sign-in (and, extended, at password change and email change).
 - **Expiry in the app.** A request on an expired or revoked session returns `401 E_UNAUTHENTICATED`. The app keeps unsaved edits in memory (EDT-01), sends the user to sign-in with the current same-origin path, and returns there afterwards, in the active workspace. Any other return target is ignored, and the app opens the start screen.
-- **Sign-up is gated.** It is open on `local`. On the preview and T1 it needs an invitation or the team access code (`APP_ACCESS_CODE`), so strangers cannot use the public preview. No new environment variable.
+- **Sign-up is open by default** (D-46): email and password only on every deployment, so local and the VM behave the same. An administrator can require an invitation or the team access code (`APP_ACCESS_CODE`) through `auth.signup`. No new environment variable.
 - **Judges need no account.** The judge code (`JUDGE_ACCESS_CODE`, T1 only) opens a guest session in Judges. Its jobs keep the `demo` tag (GD-21), and replays follow GD-26 (see [§2.4](#access-sessions-and-scopes)).
 - **No email in the core release.** Invitations are links the inviter copies. A password reset is a one-time link issued without email ([IAM-09](#iam-09), Should). OAuth and SSO are Won't ([A§14.5](../../ARCHITECTURE.md#delivery-scope)).
 - **Why cookies, not JWT (JSON Web Tokens).** The only client is the same-origin single-page app. A cookie session revokes immediately (row lookup), is unreadable by scripts, and needs no signing keys or refresh endpoint. Tokens become appropriate only for a programmatic API, which will use personal access tokens ([ACC-07](#acc-07)) ([PLATFORM §3.4](../../PLATFORM-ARCHITECTURE.md#34-sessions-and-tokens-d-36)).
@@ -447,7 +447,7 @@ ID prefixes for GD-11: `usr_`, `wsp_`, `mbr_`, `inv_`, `ses_`, `aud_`; extended 
   - Five failures per IP or per email in 10 minutes → `429 E_RATE_LIMITED`.
   - Sign-out revokes the session; an expired or revoked session → `401`.
   - A password under 10 or over 128 code points → `422 E_WEAK_PASSWORD`; a duplicate email → `409 E_EMAIL_TAKEN`.
-  - Without the team code or an invitation, sign-up on `preview` → `401 E_ACCESS_DENIED`.
+  - With the default gate (`open`), sign-up on `preview` and `crest` needs no code (D-46). With `auth.signup` set to `invite_or_code`, sign-up without the team code or an invitation → `401 E_ACCESS_DENIED`.
 - **Done when.** Sign up, sign out and sign in again work on the preview, and the judge code still opens a guest session.
 
 <a id="iam-04"></a>

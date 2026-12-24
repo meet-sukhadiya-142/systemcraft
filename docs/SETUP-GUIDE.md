@@ -245,7 +245,7 @@ The team preview runs on the company VM **natively, without Docker** ([D-45](./A
 | Releases (one folder per commit), `current` and `previous` | `/srv/systemcraft/native/releases/`, `/srv/systemcraft/native/current` |
 | Node and pnpm (`.nvmrc`, `packageManager`) | `/srv/systemcraft/native/toolchain/` |
 | Database backups (`pg_dump`, kept 7 days) | `/srv/systemcraft/native/backups/` (mode 700) |
-| Secrets: team code, session secret, database password | `/etc/systemcraft/app.env` (root only, mode 600; never print or copy it) |
+| Secrets: session secret, database password, team code (used only if an administrator gates sign-up) | `/etc/systemcraft/app.env` (root only, mode 600; never print or copy it) |
 | Services | `systemcraft-app` (the server and web app, port 8080, user `systemcraft`), `postgresql@16-main` (127.0.0.1 only), `systemcraft-backup.timer` (02:30) |
 
 > **First VM run pending.** `scripts/setup-installation.sh` and `scripts/systemcraft-vm.sh` are syntax-checked only; an earlier draft of the same deploy steps was rehearsed on macOS with `sudo` and `systemctl` mocked. Report the first VM run in the pull request.
@@ -291,11 +291,10 @@ Running it again is safe: it keeps the secrets, data and releases.
 
 ### 6.3 Sign up and check
 
-1. **Read the team code on the VM:** `systemcraft code`. It has 32 characters. Share it only through the team password manager, never in chat or tickets.
-2. **Open `http://<vm-address>:8080` from a laptop on the VPN.** Choose **Create an account** and enter your first name, last name, email, a password (at least 10 characters) and the team code. You get your own workspace. Everyone signs up once; after that, sign in with email and password only.
-   - **To work together,** one person opens **Workspace settings** from the workspace menu at the top left, creates an invitation link under **Invitations** and sends it to a teammate. The teammate opens the link, signs up without the team code (or signs in), and joins that workspace. Everyone in a workspace sees all its projects.
-3. **Check the app works:** on the home page, choose **Load the checkout sample**, then **Create**. The project opens and the status bar shows **Verified**.
-4. **If the page does not open** but `systemcraft status` is green on the VM, check that the VPN is connected and that `sudo ufw status` lists `8080/tcp ALLOW`.
+1. **Open `http://<vm-address>:8080` from a laptop on the VPN.** Choose **Create an account** and enter your first name, last name, email and a password (at least 10 characters); sign-up is open, as it is locally (D-46). You get your own workspace. Everyone signs up once; after that, sign in with email and password only.
+   - **To work together,** one person opens **Workspace settings** from the workspace menu at the top left, creates an invitation link under **Invitations** and sends it to a teammate. The teammate opens the link, signs up (or signs in), and joins that workspace. Everyone in a workspace sees all its projects.
+2. **Check the app works:** on the home page, choose **Load the checkout sample**, then **Create**. The project opens and the status bar shows **Verified**.
+3. **If the page does not open** but `systemcraft status` is green on the VM, check that the VPN is connected and that `sudo ufw status` lists `8080/tcp ALLOW`.
 
 ### 6.4 T1, the Crest deployment
 
@@ -317,7 +316,7 @@ bash scripts/vm.sh t1 promote systemcraft:src-<hash12>    # the image vm.sh buil
 
 `promote` checks the Compose files and the server rules (`--check-config`) before anything starts, and names the broken rule (never its value). `bash scripts/vm.sh t1 config` runs the same checks on their own.
 
-- **The team code.** T1 has its own `APP_ACCESS_CODE` (in `t1/app.env`), so accounts are separate from the preview's.
+- **Accounts.** Sign-up is open on T1 too (D-46); T1 has its own database, so accounts are separate from the preview's. Its `APP_ACCESS_CODE` (in `t1/app.env`) is used only if an administrator gates sign-up.
 - **The gateway check.** `http://<vm-address>/api/meta` shows `aiMode: "live"`. `routesVerified: true` means the server reached the gateway's free model list. If it stays `false`, check the VPN, `GATEWAY_*` and the CA bundle (`bash scripts/vm.sh t1 logs app`). A failed check never stops the app.
 - **AI budget and the ledger opening.** The budget ledger (module 08) is the app-side cap for every paid AI call. On T1 the app stays not ready (`/readyz` reports `ledgerOpening: "missing"`) and refuses paid calls with `E_LEDGER_UNRECONCILED` until the one opening entry records the probe's spend. Record it once, after the migrations and before traffic ([PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step 5), from `/srv/systemcraft/src`:
 
@@ -358,7 +357,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 | Deploy a new zip | `systemcraft deploy [zip]` |
 | Services, running release, latest backup and the health check | `systemcraft status` |
 | Logs | `systemcraft logs [app\|db] [-f]` |
-| The team sign-up code | `systemcraft code` |
+| The team access code (asked for only if an administrator gates sign-up) | `systemcraft code` |
 | Back up now | `systemcraft backup` |
 | Go back to the previous release | `systemcraft rollback` (migrations are not undone; see [6.6](#66-backups-and-restore)) |
 | Releases on disk | `systemcraft releases` |
@@ -459,7 +458,7 @@ Run `pnpm run doctor` first: it names the problem and its fix.
 | VM: Docker Hub answers `toomanyrequests` | Sign in once with any Docker Hub account (`docker login`), then run the same command again |
 | VM: `port is already allocated` | Another service uses 8080 (preview) or 80/443 (T1). Stop it, or set `HTTP_PORT` (and on T1 `HTTPS_PORT`) in that project's `compose.env` and run `scripts/vm.sh <env> start` |
 | VM: the page does not open from your laptop | Is the VPN connected? Is `systemcraft status` green? Does `sudo ufw status` list `8080/tcp`? ([6.3](#63-sign-up-and-check)) |
-| VM: sign-up says the access code is not valid | Copy the whole code from `systemcraft code` (T1: `APP_ACCESS_CODE` in `t1/app.env`); preview and T1 have different codes. After five failures in 10 minutes, sign-up and sign-in from that address wait until the window passes |
+| VM: sign-up asks for an access code, or says it is not valid | An administrator set the `auth.signup` gate. Copy the whole code from `systemcraft code` (T1: `APP_ACCESS_CODE` in `t1/app.env`); preview and T1 have different codes. After five failures in 10 minutes, sign-up and sign-in from that address wait until the window passes |
 | `vm.sh` says placeholders are left | Fill every `<…>` value in `/srv/systemcraft/<env>/compose.env` and `app.env` with an editor |
 | `docker compose` names a missing variable | The `${VAR:?}` guard names it; add it to `compose.env` |
 | The server refuses to start | It names the broken rule (never the value); fix `.env` per [configuration and startup rules](./implementation/modules/01-platform-and-operations.md#configuration-and-startup-rules) |

@@ -5,7 +5,7 @@
 #   systemcraft deploy [zip]       deploy a make-zip.sh zip (default: the newest ~/systemcraft-*.zip)
 #   systemcraft status             services, running release and the health check
 #   systemcraft logs [app|db] [-f] recent logs (follow with -f)
-#   systemcraft code               print the team sign-up code
+#   systemcraft code               print the team access code (used only if sign-up is gated)
 #   systemcraft backup             pg_dump now (deploys and the nightly timer also back up)
 #   systemcraft restore <dump>     replace the data with a backup (backs up the current data first)
 #   systemcraft rollback           back to the previous release (migrations are not undone)
@@ -305,8 +305,7 @@ cmd_deploy() {
   bash "$RELEASE/scripts/health-check.sh" "$URL" || die "Health check failed." "systemcraft logs app"
   refresh_command
   prune
-  ui_box "Deployed $SHA" "Open http://$(vm_ip):$PORT from the VPN" \
-    "Team sign-up code: systemcraft code (share it only through the password manager)"
+  ui_box "Deployed $SHA" "Open http://$(vm_ip):$PORT from the VPN and create an account (email and password)"
 }
 
 cmd_status() {
