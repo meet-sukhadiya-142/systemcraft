@@ -1,0 +1,121 @@
+{
+  "spans": [
+    {
+      "inputId": "in-1",
+      "span": [0, 9],
+      "value": 2000,
+      "unit": "rps",
+      "candidateFields": ["rps"],
+      "binding": {
+        "field": "rps",
+        "by": "code"
+      }
+    },
+    {
+      "inputId": "in-2",
+      "span": [13, 25],
+      "value": 3000,
+      "unit": "usd",
+      "candidateFields": ["budgetUsd"],
+      "binding": null
+    },
+    {
+      "inputId": "in-3",
+      "span": [45, 51],
+      "value": 2500,
+      "unit": "usd",
+      "candidateFields": ["budgetUsd"],
+      "binding": null
+    }
+  ],
+  "resolved": [
+    {
+      "name": "rps",
+      "value": 2000,
+      "unit": "rps",
+      "span": [0, 9],
+      "origin": "draft"
+    }
+  ],
+  "assumed": [
+    {
+      "pointer": "/workload/peak/multiplier",
+      "value": 10,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/peak/durationSec",
+      "value": 900,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/peak/perMonth",
+      "value": 8,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/constraints/maxLatencyMs",
+      "value": 300,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/readShare",
+      "value": 0.7,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/payloadKB",
+      "value": 2,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/asyncTargetSec",
+      "value": 300,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/constraints/feasibilityMode",
+      "value": "no_critical",
+      "origin": "profile_default"
+    }
+  ],
+  "missing": [],
+  "conflicts": [
+    {
+      "name": "budgetUsd",
+      "spans": [
+        [13, 25],
+        [45, 51]
+      ]
+    }
+  ],
+  "status": "needs_confirmation",
+  "clarification": {
+    "clarificationId": "clr_aaaaaaaaaaaaaaaa",
+    "textHash": "5406a9f5e15ad345b6ef01f1dd611ba59b5e515875ea01b90267f3d74620ffdc",
+    "items": [
+      {
+        "itemId": "conflict:budgetUsd",
+        "field": "budgetUsd",
+        "kind": "conflict",
+        "message": "Different values were given for the monthly budget. Which one applies?",
+        "options": [
+          {
+            "kind": "use_span",
+            "spanIndex": 1,
+            "label": "Use $3,000/month"
+          },
+          {
+            "kind": "use_span",
+            "spanIndex": 2,
+            "label": "Use $2,500"
+          }
+        ],
+        "spans": [
+          [13, 25],
+          [45, 51]
+        ]
+      }
+    ]
+  }
+}

@@ -30,6 +30,8 @@ export const ID_PREFIXES = {
   ledger: 'led',
   /** A redacted prompt record behind an LLM span. */
   prompt: 'prm',
+  /** A raised requirement clarification (§3.7). */
+  clarification: 'clr',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

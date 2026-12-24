@@ -1,0 +1,21 @@
+{
+  "claimId": "c2",
+  "subject": "total",
+  "metric": "monthlyCost",
+  "optionId": "alb",
+  "unit": "microUSD",
+  "comparator": "lower",
+  "operand": {
+    "kind": "delta",
+    "scenarioSetId": "scn_aaaaaaaaaaaaaaaa",
+    "deltaId": "d1",
+    "from": {
+      "runId": "run_aaaaaaaaaaaaaaaa",
+      "pointer": "/cost/totalMicroUsd"
+    },
+    "to": {
+      "runId": "run_bbbbbbbbbbbbbbbb",
+      "pointer": "/cost/totalMicroUsd"
+    }
+  }
+}

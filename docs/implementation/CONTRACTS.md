@@ -16,7 +16,7 @@
 
 | Topic | Convention |
 |---|---|
-| IDs [GD-11] | Prefix + 16 lowercase base32 characters: `prj_` project, `ver_` version, `run_` engine run, `scn_` scenario set, `bas_` scenario basis (**the one exception:** content-addressed, so `bas_` + all 52 unpadded base32 characters of a SHA-256, §3.4), `job_` job, `prp_` proposal, `rec_` replay recording, `rpt_` report, `thr_` advisor thread, `msg_` advisor message, `fnd_` finding, `cnd_` candidate, `scp_` search scope, `cov_` coverage, `crt_` certificate, `spn_` span, `trc_` trace, `usr_` user, `ses_` session, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `aud_` audit event, `led_` budget-ledger row, `prm_` prompt record (modules 06 and 08). **Node IDs** inside a document are user-visible slugs `[a-z][a-z0-9_-]{0,39}`. **Edge IDs** use the same slug pattern and are produced only by `edgeId()` (§3.1) in the canvas, the DSL parser and every graph rewrite; `source → target` arrows are display text, never IDs |
+| IDs [GD-11] | Prefix + 16 lowercase base32 characters: `prj_` project, `ver_` version, `run_` engine run, `scn_` scenario set, `bas_` scenario basis (**the one exception:** content-addressed, so `bas_` + all 52 unpadded base32 characters of a SHA-256, §3.4), `job_` job, `prp_` proposal, `rec_` replay recording, `rpt_` report, `thr_` advisor thread, `msg_` advisor message, `fnd_` finding, `cnd_` candidate, `scp_` search scope, `cov_` coverage, `crt_` certificate, `spn_` span, `trc_` trace, `usr_` user, `ses_` session, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `aud_` audit event, `led_` budget-ledger row, `prm_` prompt record (modules 06 and 08), `clr_` requirement clarification (module 11). **Node IDs** inside a document are user-visible slugs `[a-z][a-z0-9_-]{0,39}`. **Edge IDs** use the same slug pattern and are produced only by `edgeId()` (§3.1) in the canvas, the DSL parser and every graph rewrite; `source → target` arrows are display text, never IDs |
 | Hashes | Lowercase hex SHA-256 (`@noble/hashes`). `inputHash`, `resultHash`, `docHash`, bundle digests. Never used as IDs |
 | Time | ISO 8601 UTC strings in APIs (`2026-12-17T10:23:00.000Z`); the engine never reads a clock |
 | Money | Integer micro-USD in results and APIs (`…MicroUsd`); decimal strings for unit prices (`unitPriceUsd: "0.0000010000"`); user budgets are `monthlyBudgetUsd` numbers (inputs, not prices) |
@@ -747,11 +747,12 @@ type ConfirmedRequirement = { rev: number; spec: RequirementSpec; traits: TraitI
 // and every value keeps its InputOrigin (§3.1).
 type ParsedSpan = { inputId: string; span: [number, number]; value: number; unit: string;
                     candidateFields: string[];                 // fields the surrounding words allow, e.g. ['budgetUsd']
+                    percentile?: number;                       // 'p99 300 ms' → 99; never bound on its own (mean only)
                     binding: { field: string; by: 'code' | 'model' } | { rejected: string } | null };
 // Every offered option is representable by the engine (finding 17). There is no "leave latency unconstrained": the engine
 // needs a numeric maxLatencyMs. A value fixed by an answer gets origin 'user', and a default never overwrites it.
 type ClarificationOption =
-  | { kind: 'use_span'; spanIndex: number; label: string }                  // bind that span's value to the item's field
+  | { kind: 'use_span'; spanIndex: number; field?: string; label: string }  // bind that span's value to `field`, else the item's field
   | { kind: 'use_value'; value: number; unit: string; label: string }       // e.g. "use 300 ms as the mean-latency target"
   | { kind: 'typed'; unit: string; min: number; max: number; label: string } // the user types the value
   | { kind: 'not_a_requirement'; spanIndex: number; label: string };        // reject a span (never offered for a required field)
@@ -854,7 +855,10 @@ type Finding = ComputedFinding & { findingId: string; status: 'open' | 'dismisse
 type Counterfactual = { ruleId: 'COST-04' | 'COST-06'; nodeId: string; change: 'swap_to_lambda' | 'dynamo_capacity_mode';
                         currentMicroUsd: number; alternativeMicroUsd: number | null; alternativeRunId: string };
 type G0Report = { spans: ParsedSpan[];                     // every parsed quantity, bound, rejected or queried
-                  resolved: { name: RequirementSpec['stated'][number]['name']; value: number; unit: string; span: [number, number] }[];
+                  resolved: { name: RequirementSpec['stated'][number]['name']; value: number; unit: string;
+                              span: [number, number] | null;      // null: typed as an answer
+                              subject?: CapabilityId; origin: InputOrigin }[];
+                  assumed: { pointer: string; value: number | string | boolean; origin: 'profile_default' }[];   // defaults, applied last
                   missing: string[]; conflicts: { name: string; spans: [number, number][] }[];
                   status: 'pass' | 'needs_confirmation'; clarification: Clarification | null };
 type CoverageReport = { capabilities: { id: CapabilityId; level: 'must' | 'should'; status: 'covered' | 'gap'; evidence: string[];
@@ -1706,7 +1710,7 @@ interface PreviewWorkerApi {
 | `canonicalise(input, bundles): { json: string; inputHash: string }` | engine (03) | server (run cache), eval |
 | `explain(result: ValidResult, pointer: string): Derivation` | engine (03) | server derivations route, worker |
 | `validate(doc, bundles): Issue[]` (G1, G2) | engine (03) | server saves, ai (draft repair), import |
-| `crossCheckExtraction(text, spec): G0Report` | quality (11) | ai draft/advisor |
+| `crossCheckExtraction(text, spec, ctx: { answers, profile, requiredInputs, clarificationId? }): G0Report` — G0 is pure: the caller passes the `clr_` ID a raised clarification carries | quality (11) | ai draft/advisor |
 | `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` | knowledge (10; the `apigw_to_alb` predicate by 12) | quality G4, scenarios eligibility, optimizer search, worker |
 | `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (10) | ai draft, server project view, worker |
 | `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (10; engine-facing rules reviewed by 03) | worker, server saves, ai |

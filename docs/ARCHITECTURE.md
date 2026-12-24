@@ -2960,7 +2960,7 @@ explain(result: ValidResult, pointer: string): Derivation;
 validate(doc: ArchitectureDoc, bundles: Bundles): Issue[];                       // G1, G2
 
 // quality (pure); errata 2026-12-18 (recheck): G4 and G5 read the knowledge subset the preview worker also holds, plus the policy
-crossCheckExtraction(text: string, spec: RequirementSpec): G0Report;
+crossCheckExtraction(text: string, spec: RequirementSpec, ctx: G0Context): G0Report;   // answers, domain profile, required inputs, clr_ ID
 coverage(spec: RequirementSpec, doc: ArchitectureDoc, result: ValidResult, k: KnowledgeSubset, policy: PolicyContext,
          bundles: Bundles): CoverageReport;                                     // G4: a report over knowledge predicates
 checklist(doc: ArchitectureDoc, result: ValidResult, policy: PolicyContext, k: KnowledgeSubset, bundles: Bundles,

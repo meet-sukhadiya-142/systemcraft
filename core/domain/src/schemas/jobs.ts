@@ -4,6 +4,7 @@ import { requirementTextSchema } from '../text.js';
 import {
   advisorMessageSchema,
   clarificationAnswersSchema,
+  clarificationSchema,
   confirmedRequirementSchema,
   coverageReportSchema,
   findingSchema,
@@ -209,7 +210,7 @@ export type Proposal = z.infer<typeof proposalSchema>;
 export const jobResultSchema = z.strictObject({
   type: z.enum(['version', 'advisor_message', 'report', 'findings', 'search', 'clarification']),
   id: z.string(),
-  clarification: z.unknown().optional(),
+  clarification: clarificationSchema.optional(),
 });
 export type JobResult = z.infer<typeof jobResultSchema>;
 

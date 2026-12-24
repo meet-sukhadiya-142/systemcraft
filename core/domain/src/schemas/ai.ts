@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { idSchema } from '../ids.js';
 import { REQUIREMENT_MAX, codePointLength } from '../text.js';
 import { ISSUE_CODE_PARAM } from '../errors.js';
-import { moveIdSchema } from './graph.js';
+import { inputOriginSchema, moveIdSchema } from './graph.js';
 
 // CONTRACTS §3.6–§3.7: the subset of the AI artefacts that modules 05 and 08 serve and render. The producers
 // (modules 10, 11 and 13) own their meaning; these schemas let routes and the preview worker carry them.
@@ -77,6 +77,118 @@ export const confirmedRequirementSchema = z
   })
   .meta({ id: 'ConfirmedRequirement' });
 export type ConfirmedRequirement = z.infer<typeof confirmedRequirementSchema>;
+
+// ── G0: parsed quantities and clarifications (§3.7, A§10.5) ────────────────────────────────────
+
+/** UTF-16 offsets into the NFC-normalised requirement text, end-exclusive. */
+const textSpanSchema = z
+  .tuple([z.number().int().min(0), z.number().int().min(0)])
+  .refine(([start, end]) => end > start, { message: 'A span ends after it starts' });
+const statedInputSchema = z.enum(STATED_INPUTS);
+const textHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const parsedSpanSchema = z.strictObject({
+  inputId: z.string().max(100),
+  span: textSpanSchema,
+  value: z.number(),
+  unit: z.string().max(40),
+  /** Fields the surrounding words allow, for example `budgetUsd`. */
+  candidateFields: z.array(z.string().max(40)).max(20),
+  /** `p99 300 ms` → 99. The engine checks mean latency, so such a span never binds on its own. */
+  percentile: z.number().min(0).max(100).optional(),
+  binding: z
+    .union([
+      z.strictObject({ field: z.string().max(40), by: z.enum(['code', 'model']) }),
+      z.strictObject({ rejected: z.string().max(200) }),
+    ])
+    .nullable(),
+});
+export type ParsedSpan = z.infer<typeof parsedSpanSchema>;
+
+const optionLabel = z.string().min(1).max(200);
+const spanIndex = z.number().int().min(0);
+
+/** Every offered option is representable by the engine: there is no "leave latency unconstrained". */
+export const clarificationOptionSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('use_span'),
+    spanIndex,
+    /** The field to bind when the span has several candidates; the item's own field otherwise. */
+    field: z.string().max(40).optional(),
+    label: optionLabel,
+  }),
+  z.strictObject({
+    kind: z.literal('use_value'),
+    value: z.number(),
+    unit: z.string().max(40),
+    label: optionLabel,
+  }),
+  z.strictObject({
+    kind: z.literal('typed'),
+    unit: z.string().max(40),
+    min: z.number(),
+    max: z.number(),
+    label: optionLabel,
+  }),
+  z.strictObject({ kind: z.literal('not_a_requirement'), spanIndex, label: optionLabel }),
+]);
+export type ClarificationOption = z.infer<typeof clarificationOptionSchema>;
+
+export const clarificationSchema = z
+  .strictObject({
+    clarificationId: idSchema('clr'),
+    textHash: textHashSchema,
+    items: z
+      .array(
+        z.strictObject({
+          itemId: z.string().max(100),
+          field: z.string().max(40),
+          subject: capabilityIdSchema.optional(),
+          spans: z.array(textSpanSchema).max(20),
+          kind: z.enum(['conflict', 'unbound_quantity', 'missing_required', 'unsupported_target']),
+          message: z.string().min(1).max(500),
+          options: z.array(clarificationOptionSchema).min(1).max(20),
+        }),
+      )
+      .min(1)
+      .max(50),
+  })
+  .meta({ id: 'Clarification' });
+export type Clarification = z.infer<typeof clarificationSchema>;
+
+export const g0ReportSchema = z
+  .strictObject({
+    spans: z.array(parsedSpanSchema),
+    resolved: z.array(
+      z.strictObject({
+        name: statedInputSchema,
+        value: z.number(),
+        unit: z.string().max(40),
+        /** Null for a value typed as an answer. */
+        span: textSpanSchema.nullable(),
+        subject: capabilityIdSchema.optional(),
+        origin: inputOriginSchema,
+      }),
+    ),
+    /** Domain-profile defaults, applied last and only to fields nothing else set; `pointer` is into the document. */
+    assumed: z.array(
+      z.strictObject({
+        pointer: z.string().max(100),
+        value: z.union([z.number(), z.string(), z.boolean()]),
+        origin: z.literal('profile_default'),
+      }),
+    ),
+    missing: z.array(z.string()),
+    conflicts: z.array(z.strictObject({ name: z.string(), spans: z.array(textSpanSchema) })),
+    status: z.enum(['pass', 'needs_confirmation']),
+    clarification: clarificationSchema.nullable(),
+  })
+  .refine((report) => report.clarification === null || report.status === 'needs_confirmation', {
+    message: 'A raised clarification needs confirmation',
+    path: ['status'],
+  })
+  .meta({ id: 'G0Report' });
+export type G0Report = z.infer<typeof g0ReportSchema>;
 
 // ── Rendered answers (G7: every number links to a stored run) ──────────────────────────────────
 

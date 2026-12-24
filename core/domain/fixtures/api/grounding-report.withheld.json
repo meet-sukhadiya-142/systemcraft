@@ -1,0 +1,21 @@
+{
+  "accepted": {
+    "claimIds": ["c1"],
+    "prosCons": [],
+    "notes": []
+  },
+  "withheld": [
+    {
+      "path": "/notes/0",
+      "code": "raw_number"
+    }
+  ],
+  "g8": [
+    {
+      "optionId": "alb",
+      "pro": true,
+      "con": false
+    }
+  ],
+  "status": "repairable"
+}

@@ -28,7 +28,13 @@ import {
   projectDetailSchema,
   saveVersionRequestSchema,
 } from './routes.js';
-import { confirmedRequirementSchema } from './ai.js';
+import { clarificationSchema, confirmedRequirementSchema, g0ReportSchema } from './ai.js';
+import {
+  claimCatalogEntrySchema,
+  groundingContextSchema,
+  groundingReportSchema,
+  issuedClaimSchema,
+} from './claims.js';
 import {
   budgetSummarySchema,
   createJobRequestSchema,
@@ -62,6 +68,7 @@ export * from './engine.js';
 export * from './routes.js';
 export * from './identity.js';
 export * from './ai.js';
+export * from './claims.js';
 export * from './jobs.js';
 export * from './settings.js';
 export * from './knowledge.js';
@@ -125,6 +132,13 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'policy-context': policyContextSchema,
   'retrieval-manifest': retrievalManifestSchema,
   findings: findingsResponseSchema,
+  // 11 AI draft and Advisor (AIA-01, AIA-06)
+  'g0-report': g0ReportSchema,
+  clarification: clarificationSchema,
+  'issued-claim': issuedClaimSchema,
+  'claim-catalog-entry': claimCatalogEntrySchema,
+  'grounding-context': groundingContextSchema,
+  'grounding-report': groundingReportSchema,
   // 12 Scenarios and optimisation
   'scenario-surge-request': surgeScenarioRequestSchema,
   'scenario-scaling-request': scalingScenarioRequestSchema,
