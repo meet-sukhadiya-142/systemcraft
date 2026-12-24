@@ -82,8 +82,9 @@ describe.skipIf(!testDatabaseUrl())('SCN-02 scenario routes', () => {
     const runs = await t.asSystem((tx) =>
       tx.select().from(schema.engineRuns).where(eq(schema.engineRuns.projectId, projectId)),
     );
-    // As built, 3×, 3× resized, and the verified next step at each load.
-    expect(runs).toHaveLength(5);
+    // As built, 3×, 3× resized, the verified next step at each load, and the COST-04 Lambda run of the first save.
+    const lambda = runs.filter((r) => JSON.stringify(r.result).includes('concurrency'));
+    expect([runs.length, lambda.length]).toEqual([6, 1]);
   });
 
   it('refuses a missing version, a bad load, an invalid design and another workspace', async () => {

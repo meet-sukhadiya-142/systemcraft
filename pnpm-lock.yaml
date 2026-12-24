@@ -281,6 +281,9 @@ importers:
       '@systemcraft/llm':
         specifier: workspace:*
         version: link:../ai/llm
+      '@systemcraft/optimizer':
+        specifier: workspace:*
+        version: link:../core/optimizer
       '@systemcraft/quality':
         specifier: workspace:*
         version: link:../core/quality

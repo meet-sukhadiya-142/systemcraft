@@ -9,12 +9,15 @@ import {
   type Counterfactual,
   type CoverageReport,
   type Finding,
+  isMoveError,
   type KnowledgeSubset,
   type PolicyContext,
   type ValidResult,
 } from '@systemcraft/domain';
-import { knowledgeSubset, policyFor, TRAIT_THRESHOLDS } from '@systemcraft/knowledge';
+import { knowledgeSubset, policyFor, swapGuard, TRAIT_THRESHOLDS } from '@systemcraft/knowledge';
+import { applyMove } from '@systemcraft/optimizer';
 import { checklist, compareFindings, coverage } from '@systemcraft/quality';
+import { swapMove } from '@systemcraft/scenarios';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { ModuleContext } from '#core/http/context.js';
@@ -27,8 +30,20 @@ const { engineRuns, findings, graphVersions, projects } = schema;
 
 // Module 10 §2.8 (KNW-09): G4 coverage and G5 findings on the server. Both are computed from the version's stored
 // engine run and the project's current requirement revision; G5 is stored per version on every verified save and
-// every requirement change, G4 is computed on read. Counterfactual runs (COST-06) are evaluated outside any
+// every requirement change, G4 is computed on read. Counterfactual runs (COST-04, COST-06) are evaluated outside any
 // transaction, like every other engine run, and stored as ordinary runs of the project.
+
+const LAMBDA = 'serverless.lambda';
+
+/** Failed throughput and latency checks. */
+const misses = (result: ValidResult): number =>
+  result.verdict.checks.filter((c) => c.check !== 'budget' && c.status === 'FAIL').length;
+
+/** COST-04's low load: the service stays Healthy in every regime. */
+const isLightlyLoaded = (result: ValidResult, nodeId: string): boolean =>
+  Object.values(result.regimes).every(({ nodes }) =>
+    ['idle', 'healthy'].includes(nodes[nodeId]?.health ?? 'idle'),
+  );
 
 /** What the checks read about one version: its document, its verified result and the requirement pointer. */
 interface Snapshot {
@@ -99,21 +114,42 @@ export function createChecks(ctx: ModuleContext, runs: RunService, log: () => Fa
     (doc.workload.peak?.multiplier ?? 1) < TRAIT_THRESHOLDS.steadyMultiplier;
 
   /**
-   * COST-06's precondition and break-even (module 10 §2.8): each on-demand DynamoDB table under steady load is
-   * priced again with provisioned capacity on a copy of the design, and the run is stored like any other, so the
-   * finding cites it. COST-04's Lambda swap needs module 12's swap mapping, so it has no counterfactual yet and
-   * the rule stays quiet.
+   * The COST-04 and COST-06 break-evens (module 10 §2.8): each lightly loaded service is priced again as a
+   * Lambda function, and each on-demand DynamoDB table under steady load with provisioned capacity. The changed copy's
+   * run is stored like any other, so the finding cites it.
    */
   async function counterfactuals(
     tenant: TenantDb,
     projectId: string,
     doc: ArchitectureDoc,
     result: ValidResult,
+    policy: PolicyContext,
   ): Promise<Counterfactual[]> {
-    if (result.cost.status !== 'AVAILABLE' || !isSteady(doc)) return [];
+    if (result.cost.status !== 'AVAILABLE') return [];
     const current = result.cost.byNode;
     const out: Counterfactual[] = [];
     for (const node of doc.nodes) {
+      const currentMicroUsd = current[node.id];
+      if (node.type !== 'compute' || currentMicroUsd === undefined) continue;
+      if (!isLightlyLoaded(result, node.id)) continue;
+      const guard = swapGuard(doc, node.id, LAMBDA, policy, bundles);
+      if (!guard || guard.blocker) continue;
+      const alternative = applyMove(doc, swapMove({ nodeId: node.id, target: LAMBDA }, policy));
+      if (isMoveError(alternative)) continue;
+      const outcome = await runs.run(tenant, projectId, { doc: alternative });
+      // A cheaper function that misses a target the service meets is no saving.
+      if (outcome.kind !== 'ok' || misses(outcome.result) > misses(result)) continue;
+      const cost = outcome.result.cost;
+      out.push({
+        ruleId: 'COST-04',
+        nodeId: node.id,
+        change: 'swap_to_lambda',
+        currentMicroUsd,
+        alternativeMicroUsd: cost.status === 'AVAILABLE' ? (cost.byNode[node.id] ?? null) : null,
+        alternativeRunId: outcome.run.runId,
+      });
+    }
+    for (const node of isSteady(doc) ? doc.nodes : []) {
       if (node.variant !== 'nosql.dynamodb') continue;
       const mode = node.config['capacityMode'] ?? dynamoDefaults?.['capacityMode'];
       const currentMicroUsd = current[node.id];
@@ -186,7 +222,7 @@ export function createChecks(ctx: ModuleContext, runs: RunService, log: () => Fa
     if (!s.result) return null;
     const verified = { ...s, result: s.result };
     const policy = policyOf(s.requirement);
-    const extra = await counterfactuals(tenant, projectId, s.doc, s.result);
+    const extra = await counterfactuals(tenant, projectId, s.doc, s.result, policy);
     const computed = checklist(s.doc, s.result, policy, subset, bundles, extra);
     if (options.onlyIfFindings && computed.length === 0) {
       return { coverage: coverageOf(verified), findings: [] };

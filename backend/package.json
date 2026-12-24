@@ -30,6 +30,7 @@
     "@systemcraft/engine": "workspace:*",
     "@systemcraft/knowledge": "workspace:*",
     "@systemcraft/llm": "workspace:*",
+    "@systemcraft/optimizer": "workspace:*",
     "@systemcraft/quality": "workspace:*",
     "@systemcraft/scenarios": "workspace:*",
     "drizzle-orm": "0.45.4",
