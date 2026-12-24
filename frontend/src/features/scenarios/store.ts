@@ -1,4 +1,4 @@
-import type { ScenarioSet, SurgeScenarioRequest } from '@systemcraft/domain';
+import type { ArchitectureDoc, ScenarioSet, SurgeScenarioRequest } from '@systemcraft/domain';
 import { create } from 'zustand';
 import { setPreviewSurge } from '@/features/results';
 import { api } from '@/shared/api/client';
@@ -14,6 +14,8 @@ export interface EditorPort {
   canStore: boolean;
   /** Saves pending edits and returns the head version, or null when they could not be saved. */
   save: () => Promise<string | null>;
+  /** Makes a design current in one undo step, keeping the name, workload and targets, and saves it. */
+  apply: (doc: ArchitectureDoc) => Promise<void>;
 }
 
 interface SurgeState {

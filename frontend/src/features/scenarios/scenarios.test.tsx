@@ -22,6 +22,7 @@ const editor = (over: Partial<EditorPort> = {}): EditorPort => ({
   projectId: 'prj_a',
   canStore: true,
   save: () => Promise.resolve(set.versionId),
+  apply: () => Promise.resolve(),
   ...over,
 });
 const at = (scenario: SurgeSpec) => valid(evaluate({ doc: i1(), scenario }, bundles));

@@ -601,18 +601,19 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 
 ### 3.5 Build status and recorded deviations
 
-**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, and [SCN-06](#scn-06) compare, ranking and no-fit action. The Playwright journey `tests/e2e/surge.spec.ts` runs S-I1 in Chromium against the built server.
+**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, [SCN-06](#scn-06) compare, ranking and no-fit action, [SCN-10](#scn-10) compare view and [SCN-11](#scn-11) scale and swap dialogs with apply and undo. The Playwright journeys `tests/e2e/surge.spec.ts` and `tests/e2e/options.spec.ts` run S-I1 in Chromium against the built server.
 
 | # | Deviation | Why |
 |---|---|---|
 | D1 | The preview client carries the chosen load through every edit instead of the bar calling `surgePreview`. While surged it also evaluates the design at 1×, which the save status compares with the server. | `surgePreview` has no burst duration, and an edit made during a surge must keep the load |
 | D2 | The bar shows the load ("At 3× sustained") without a version number. | Versions have no number |
-| D3 | The banner's "Fix…" menu waits for [SCN-11](#scn-11) and module 13; a banner entry selects the component on the canvas for now. | Its three actions do not exist yet |
+| D3 | The banner's "Fix…" menu offers Scale and Swap; its Architect action waits for module 13, and so does the compare view's report button. | Neither exists yet |
 | D4 | The PDF export is refused above 1×, and an image export states the load. | A report must show the saved workload |
 | D5 | A verified no-fit move is stored as one more option, `next` (kind `next_action`). It is never eligible, ranked or recommended. `effectPointer` is `/comparison/deltas/<index>`, the change against the closest option. | The effect must link two stored runs, and a set can only link the runs of its options |
 | D6 | `requiresMultiRowTransactions` cannot block a swap: no design or requirement records it, so the DynamoDB option carries a note instead. | A block needs evidence |
 | D7 | `swapped_sized` resizes only new, changed or overloaded components. It frees the rest only when a throughput or latency check still fails, and a note lists what else changed. | Like-for-like sizing must not credit the swap with savings from unrelated components |
 | D8 | The policy fixture is `core/domain/fixtures/api/scenario-set.compare-policy.json`, computed by the engine rather than by the oracle. | Fixtures are found by their schema name; its winner follows from the high-availability rule alone |
+| D9 | Scale, swap and compare share one dialog and one table, and a difference is shown only where the stored comparison has one. | The three show the same figures for the same kind of option |
 
 ## 4. Testing
 

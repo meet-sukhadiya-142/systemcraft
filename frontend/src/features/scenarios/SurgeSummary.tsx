@@ -108,7 +108,7 @@ function Outcome({
     (d) => d.metric === 'monthlyCost' && d.toOptionId === survivor?.optionId,
   );
   const [from, to] = delta?.operands ?? [];
-  const notes = [...new Set(set.options.flatMap((o) => o.notes))];
+  const notes = [...new Set(set.options.flatMap((o) => (o.kind === 'next_action' ? [] : o.notes)))];
   const { label, tone, hint } = SURVIVAL[survival.status];
 
   return (

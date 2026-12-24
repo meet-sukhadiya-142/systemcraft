@@ -307,7 +307,7 @@
     {
       "optionId": "D",
       "kind": "swapped_sized",
-      "label": "db → DynamoDB, resized",
+      "label": "PostgreSQL → DynamoDB, resized",
       "versionId": "ver_aaaaaaaaaaaaaaaa",
       "patch": {
         "moves": [

@@ -137,7 +137,7 @@ export function swap(
   const label =
     'edgeId' in target
       ? 'Queue-backed writes'
-      : `${target.nodeId} → ${bundles.catalog.variants.find((v) => v.id === target.target)?.label ?? target.target}`;
+      : `${doc.nodes.find((n) => n.id === target.nodeId)?.label ?? target.nodeId} → ${bundles.catalog.variants.find((v) => v.id === target.target)?.label ?? target.target}`;
   const block = (blocker: Pick<BlockedOption, 'ruleId' | 'message' | 'factIds'>) =>
     finish([
       {

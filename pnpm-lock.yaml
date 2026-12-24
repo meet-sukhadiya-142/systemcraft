@@ -456,6 +456,9 @@ importers:
       '@systemcraft/quality':
         specifier: workspace:*
         version: link:../core/quality
+      '@systemcraft/scenarios':
+        specifier: workspace:*
+        version: link:../core/scenarios
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)

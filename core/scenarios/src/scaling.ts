@@ -34,12 +34,14 @@ function notesFor(
   const result = validResult(option);
   if (!result || !option.input) return [];
   const mode = option.input.doc.constraints.feasibilityMode;
-  const node = option.input.doc.nodes.find((n) => n.id === nodeId);
+  const { nodes } = option.input.doc;
+  const labelOf = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
+  const node = nodes.find((n) => n.id === nodeId);
   const notes: string[] = [];
   const writes = writesAlone(result, nodeId);
   if (option.kind === 'horizontal' && writes !== null && overloaded(writes, mode))
     notes.push(`cannot fix: writes are bound to the primary (${writes.toFixed(2)})`);
-  else if (!clears) notes.push(`${nodeId} is still overloaded`);
+  else if (!clears) notes.push(`${labelOf(nodeId)} is still overloaded`);
   if (node?.policies?.autoscaling && option.kind !== 'baseline')
     notes.push('The count is the autoscaling maximum');
   const tier = node && currentSizing(node, bundles).tier;
@@ -51,7 +53,7 @@ function notesFor(
   const { breaksAtNodeId, breaksAtDimension } = result.ceilings;
   if (breaksAtNodeId !== undefined)
     notes.push(
-      `Next limit: ${breaksAtNodeId}${breaksAtDimension ? ` (${breaksAtDimension})` : ''}`,
+      `Next limit: ${labelOf(breaksAtNodeId)}${breaksAtDimension ? ` (${breaksAtDimension})` : ''}`,
     );
   if (overBudget(result)) notes.push('budget still exceeded');
   return notes;

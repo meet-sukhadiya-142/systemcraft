@@ -1,7 +1,8 @@
-import type { Regime, ValidResult } from '@systemcraft/domain';
+import type { NodeSpec, Regime, ValidResult } from '@systemcraft/domain';
 import { ceiling, dimension, ExplainNumber, HEALTH, percent } from '@/features/results';
 import { cn } from '@/shared/ui';
 import { busiestNodes } from './busiest';
+import { FixMenu } from './FixMenu';
 
 const TONE = {
   healthy: 'border-line bg-tile',
@@ -17,11 +18,14 @@ export function BottleneckBanner({
   regime,
   labelOf,
   onFocusNode,
+  nodeToFix,
 }: {
   result: ValidResult;
   regime: Regime;
   labelOf: (nodeId: string) => string;
   onFocusNode: (nodeId: string) => void;
+  /** The component to offer changes for; none for viewers. */
+  nodeToFix?: ((nodeId: string) => NodeSpec | undefined) | undefined;
 }) {
   const shown = result.regimes[regime] ? regime : 'baseline';
   const nodes = busiestNodes(result, shown);
@@ -36,6 +40,7 @@ export function BottleneckBanner({
       <ol className="flex flex-wrap items-center gap-1.5">
         {nodes.map((n) => {
           const { icon: Icon, label, color } = HEALTH[n.health];
+          const fixable = nodeToFix?.(n.nodeId);
           const load = n.rho === 'unbounded' ? 'No capacity' : percent(n.rho);
           return (
             <li
@@ -62,6 +67,7 @@ export function BottleneckBanner({
                 {load}
               </ExplainNumber>
               {n.dimension && <span className="text-muted">{dimension(n.dimension)}</span>}
+              {fixable && <FixMenu node={fixable} />}
             </li>
           );
         })}

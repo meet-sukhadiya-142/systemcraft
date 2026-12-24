@@ -22,7 +22,9 @@ import {
 } from '@/features/results';
 import {
   BottleneckBanner,
+  CompareButton,
   type EditorPort,
+  resetOptions,
   resetScenarios,
   ScenarioBar,
   SurgeSummary,
@@ -53,9 +55,10 @@ import { EditorKeys } from './EditorKeys';
 import { EditorSkeleton } from './EditorSkeleton';
 import { indexCatalog } from './model/catalog';
 import { CatalogContext } from './model/context';
-import { useEditor } from './model/store';
+import { undo, useEditor } from './model/store';
 import { useView } from './model/view';
 import { EditorPanels } from './EditorPanels';
+import { ScenarioOptions } from './ScenarioOptions';
 import { flush, schedule, setAutosaveIdleMs } from './sync/autosave';
 import { useAutosave } from './sync/useAutosave';
 import { EDITOR_TOUR, VIEWER_TOUR } from './tour';
@@ -67,6 +70,13 @@ async function saveHead(): Promise<string | null> {
   await flush();
   const s = useEditor.getState();
   return s.rev === s.savedRev ? s.headVersionId : null;
+}
+
+/** One undo step, saved at once, so the applied design is the version the next scenario starts from. */
+async function applyDoc(doc: ArchitectureDoc): Promise<void> {
+  useEditor.getState().applyDoc(doc);
+  await flush();
+  toast.success('Applied to your design', { action: { label: 'Undo', onClick: undo } });
 }
 
 /** Only these parts of the document change the engine's answer; moving a node never re-runs it. */
@@ -133,6 +143,7 @@ export function EditorPage() {
       setLoadedFor(projectId);
       resetPreview();
       resetScenarios();
+      resetOptions();
       requestPreview(local.doc);
       schedule(0);
       return;
@@ -155,6 +166,7 @@ export function EditorPage() {
     setLoadedFor(projectId);
     resetPreview();
     resetScenarios();
+    resetOptions();
     requestPreview(version.data.doc);
   }, [version.data, projectId, loadedFor, userId, role]);
 
@@ -295,7 +307,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
   const savedFindings = useVersionFindings(projectId, useProject(projectId).data?.head?.versionId);
 
   const editor = useMemo<EditorPort>(
-    () => ({ projectId, canStore: !readOnly, save: saveHead }),
+    () => ({ projectId, canStore: !readOnly, save: saveHead, apply: applyDoc }),
     [projectId, readOnly],
   );
   const savedHead = useEditor((s) => (s.rev === s.savedRev ? s.headVersionId : null));
@@ -380,12 +392,14 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
         className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/40 px-3 py-1.5"
       >
         <ScenarioBar editor={editor} />
+        {!readOnly && <CompareButton />}
         {result?.valid && (
           <BottleneckBanner
             result={result}
             regime={view.regime}
             labelOf={labelOf}
             onFocusNode={focusNode}
+            nodeToFix={readOnly ? undefined : (id) => nodes.find((n) => n.id === id)}
           />
         )}
       </div>
@@ -424,6 +438,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       <CommandPalette projectId={projectId} name={name} />
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
+      <ScenarioOptions editor={editor} labelOf={labelOf} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />
       {leaving && (
