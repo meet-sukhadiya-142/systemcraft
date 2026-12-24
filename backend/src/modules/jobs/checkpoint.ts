@@ -43,6 +43,11 @@ export async function restoreAllowance(tx: Tx, jobId: string, unit: AllowanceUni
     .where(eq(jobs.id, jobId));
 }
 
+export async function searchEvaluationsLeft(tx: Tx, jobId: string): Promise<number> {
+  const [row] = await tx.select({ remaining: jobs.remaining }).from(jobs).where(eq(jobs.id, jobId));
+  return row ? allowanceSchema.parse(row.remaining).searchEvaluations : 0;
+}
+
 /** Charges `count` search evaluations with a persisted search checkpoint; false when they do not fit. */
 export async function takeSearchEvaluations(
   tx: Tx,
@@ -60,6 +65,21 @@ export async function takeSearchEvaluations(
   return rows.length > 0;
 }
 
+/** Merges one step into the job's checkpoint inside the caller's owning transaction. */
+export async function saveCheckpoint(
+  tx: Tx,
+  jobId: string,
+  stepId: string,
+  data: unknown,
+): Promise<void> {
+  await tx
+    .update(jobs)
+    .set({
+      checkpoint: sql`${jobs.checkpoint} || jsonb_build_object(${stepId}::text, ${JSON.stringify(data ?? null)}::jsonb)`,
+    })
+    .where(eq(jobs.id, jobId));
+}
+
 export function createCheckpointStore(own: Own, jobId: string): CheckpointStore {
   return {
     load: () =>
@@ -70,14 +90,6 @@ export function createCheckpointStore(own: Own, jobId: string): CheckpointStore 
           .where(eq(jobs.id, jobId));
         return checkpointSchema.parse(row?.checkpoint ?? {});
       }),
-    save: (stepId, data) =>
-      own(async ({ tx }) => {
-        await tx
-          .update(jobs)
-          .set({
-            checkpoint: sql`${jobs.checkpoint} || jsonb_build_object(${stepId}::text, ${JSON.stringify(data ?? null)}::jsonb)`,
-          })
-          .where(eq(jobs.id, jobId));
-      }),
+    save: (stepId, data) => own(({ tx }) => saveCheckpoint(tx, jobId, stepId, data)),
   };
 }

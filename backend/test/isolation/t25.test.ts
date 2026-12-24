@@ -100,6 +100,9 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     reportId: '',
     threadId: '',
     scenarioSetId: '',
+    scopeId: '',
+    coverageId: '',
+    certificateId: '',
     spanId: '',
     recordingId: '',
     invitationId: '',
@@ -219,6 +222,20 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         .where(eq(schema.advisorMessages.id, adviseJob.result!.id)),
     );
     b.threadId = message!.threadId;
+    const searched = createJobResponseSchema.parse(
+      (
+        await call(b.cookie, 'POST', '/api/jobs', {
+          kind: 'alternatives',
+          projectId: b.projectId,
+          idempotencyKey: 't25-search-b',
+          input: { kind: 'alternatives' },
+        })
+      ).json(),
+    );
+    const { search } = await settle(searched.jobId, b.cookie);
+    // Either proof has all three records.
+    if (!search || search.status === 'INCOMPLETE') throw new Error('the search did not finish');
+    ({ scopeId: b.scopeId, coverageId: b.coverageId, certificateId: b.certificateId } = search);
     b.recordingId = (
       await call(b.cookie, 'POST', '/api/recordings', { jobId: b.jobId, label: 'B review' })
     ).json<{ recordingId: string }>().recordingId;
@@ -238,6 +255,9 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     const values: Record<string, string> = {
       vid: b.versionId,
       runId: b.runId,
+      scopeId: b.scopeId,
+      coverageId: b.coverageId,
+      certificateId: b.certificateId,
       traceId: traceIdOf(b.jobId),
       spanId: b.spanId,
       rev: '1',
@@ -322,6 +342,9 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         'GET /api/traces/{traceId}/spans/{spanId}/prompt',
         'GET /api/reports/{id}',
         'GET /api/scenarios/{id}',
+        'GET /api/search/scopes/{scopeId}',
+        'GET /api/search/coverage/{coverageId}',
+        'GET /api/search/certificates/{certificateId}',
         'GET /api/advisor/threads/{id}',
         'POST /api/recordings/{id}/publish',
         'GET /api/workspaces/{id}/members',
@@ -387,6 +410,16 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
             projectId: b.projectId,
             idempotencyKey: 't25-a-into-b',
             input: { kind: 'review' },
+          }),
+      ],
+      [
+        'POST /api/jobs (search of a B version in A project)',
+        () =>
+          call(a.cookie, 'POST', '/api/jobs', {
+            kind: 'alternatives',
+            projectId: a.projectId,
+            idempotencyKey: 't25-a-searches-b',
+            input: { kind: 'alternatives', basis: { versionId: b.versionId } },
           }),
       ],
       [

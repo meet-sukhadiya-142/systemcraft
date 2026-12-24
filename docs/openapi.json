@@ -38972,6 +38972,96 @@
         }
       }
     },
+    "/api/search/scopes/{scopeId}": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^scp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "scopeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchScope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search/coverage/{coverageId}": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^cov_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "coverageId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageRecord"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search/certificates/{certificateId}": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^crt_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "certificateId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs": {
       "post": {
         "tags": [

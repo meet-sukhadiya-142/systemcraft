@@ -18,7 +18,7 @@ import {
   type SizingTarget,
 } from '@systemcraft/domain';
 import { versionsOf } from '@systemcraft/engine';
-import { eligibility, policyDigest } from '@systemcraft/knowledge';
+import { blockedByDesign, eligibility, policyDigest } from '@systemcraft/knowledge';
 import { type Bound, BranchModel, type Limits } from '../bounds/bounds.js';
 import { type Assessed, assess, byRank, inputHash } from '../sizer/assess.js';
 import { applySizing } from '../sizer/choices.js';
@@ -59,7 +59,7 @@ export const spaceDigest = (space: SearchSpace): string => hashCanonical(space);
 export interface Branch {
   doc: ArchitectureDoc;
   applies: boolean[];
-  model: BranchModel | null;
+  readonly model: BranchModel | null;
 }
 
 const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -105,9 +105,18 @@ export class Search {
     const topology = topologyOf(this.input.doc, this.space, id, this.policy, this.bundles);
     let branch: Branch | { problem: MoveProblem } = topology as { problem: MoveProblem };
     if ('doc' in topology) {
-      const applies = sizable(this.space, this.input.doc, topology.doc);
-      const model = BranchModel.of(this.input, this.space, topology.doc, applies, this.bundles);
-      branch = { doc: topology.doc, applies, model };
+      const { input, space, bundles } = this;
+      const { doc } = topology;
+      const applies = sizable(space, input.doc, doc);
+      let model: BranchModel | null | undefined;
+      branch = {
+        doc,
+        applies,
+        // Built when first read: a branch that repeats another never needs its bounds.
+        get model() {
+          return (model ??= BranchModel.of(input, space, doc, applies, bundles));
+        },
+      };
     }
     this.branches.set(id, branch);
     return branch;
@@ -145,6 +154,11 @@ export class Search {
     return assess(input, this.target, this.bundles);
   }
 
+  /** A requirement the design at a position breaks whatever its load. */
+  designBlock(input: EngineInput): string | null {
+    return blockedByDesign(input.doc, this.policy, this.bundles);
+  }
+
   blockedBy(a: Assessed): string | null {
     const report = eligibility(a.input.doc, a.result, this.policy, this.bundles);
     if (report.eligible) return null;
@@ -172,10 +186,8 @@ function begin(
   const frontier = branchIds(space)
     .map((branchId) => {
       const branch = search.branch(branchId);
-      return {
-        branchId,
-        floorMicroUsd: 'problem' in branch ? null : (branch.model?.floorMicroUsd ?? null),
-      };
+      const settled = 'problem' in branch || search.twinOf(branchId) !== undefined;
+      return { branchId, floorMicroUsd: settled ? null : (branch.model?.floorMicroUsd ?? null) };
     })
     .sort(
       (a, b) =>
@@ -263,14 +275,8 @@ export function* enumerate(
     if (assessed) best = { assessed, position };
   }
 
-  const incomplete = (stopReason: NonNullable<SearchSummary['stopReason']>): SearchSummary => ({
-    scopeId: space.scopeId,
-    status: 'INCOMPLETE',
-    counts: state.counts,
-    ...(state.incumbent ? { winner: pick(state.incumbent) } : {}),
-    stopReason,
-    continuation: state,
-  });
+  const incomplete = (stopReason: NonNullable<SearchSummary['stopReason']>): SearchSummary =>
+    interrupted(state, stopReason);
 
   while (state.frontier[0]) {
     const { branchId } = state.frontier[0];
@@ -307,8 +313,10 @@ export function* enumerate(
         const incumbentCost = state.incumbent?.costMicroUsd ?? null;
         const boundAt = (i: number): Bound | null =>
           branch.model?.bound(digitsOf(space, i), search.limits, incumbentCost) ?? null;
-        const bound = twin === undefined && !search.repeats(branch, index) ? boundAt(index) : null;
-        if (twin !== undefined || search.repeats(branch, index)) {
+        const repeated = twin !== undefined || search.repeats(branch, index);
+        const bound = repeated ? null : boundAt(index);
+        const broken = repeated || bound ? null : search.designBlock(candidate);
+        if (repeated) {
           if (twin !== undefined) to = search.size;
           else while (to < search.size && search.repeats(branch, to)) to += 1;
           counted = 'duplicate';
@@ -331,6 +339,21 @@ export function* enumerate(
             decision: 'pruned',
             reasonCode: bound.reasonCode,
             evidence: { bound: bound.text },
+          };
+        } else if (broken !== null) {
+          while (
+            to < search.size &&
+            !search.repeats(branch, to) &&
+            !boundAt(to) &&
+            search.designBlock(search.at(branch, to)) === broken
+          )
+            to += 1;
+          counted = 'excluded';
+          row = {
+            inputHash: hash,
+            decision: 'rejected',
+            reasonCode: 'BLOCKED_REQUIREMENT',
+            evidence: { ruleId: broken },
           };
         } else {
           if (state.remaining.evaluations <= 0) {
@@ -465,9 +488,23 @@ export function* enumerate(
     : { ...done, status: 'INFEASIBLE', limiting: limitingOf(search, tried) };
 }
 
+/** What a search stopped from outside reports, from its last checkpoint. */
+export const interrupted = (
+  record: ContinuationRecord,
+  stopReason?: NonNullable<SearchSummary['stopReason']>,
+): SearchSummary => ({
+  scopeId: record.scopeId,
+  status: 'INCOMPLETE',
+  counts: record.counts,
+  ...(record.incumbent ? { winner: pick(record.incumbent) } : {}),
+  ...(stopReason ? { stopReason } : {}),
+  continuation: record,
+});
+
 const pick = (incumbent: NonNullable<ContinuationRecord['incumbent']>) => ({
   inputHash: incumbent.inputHash,
   costMicroUsd: incumbent.costMicroUsd,
+  position: incumbent.position,
 });
 
 /**

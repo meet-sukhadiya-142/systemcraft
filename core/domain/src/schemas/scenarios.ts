@@ -613,7 +613,9 @@ export const searchSummarySchema = z
     scopeId: idSchema('scp'),
     status: z.enum(['OPTIMAL', 'INFEASIBLE', 'INCOMPLETE']),
     counts: searchCountsSchema,
-    winner: z.strictObject({ inputHash: hash, costMicroUsd: microUsd }).optional(),
+    winner: z
+      .strictObject({ inputHash: hash, costMicroUsd: microUsd, position: searchPositionSchema })
+      .optional(),
     limiting: z.array(failedCheckSchema).optional(),
     stopReason: z.enum(['deadline', 'work_cap', 'cancelled', 'unpriced']).optional(),
     certificate: z

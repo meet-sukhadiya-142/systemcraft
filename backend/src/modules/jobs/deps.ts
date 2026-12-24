@@ -11,7 +11,6 @@ import {
   hashCanonical,
   candidateEventSchema,
   type Knowledge,
-  type OptimizerPort,
   type PolicyContext,
   type PipelineDeps,
   type PipelineStore,
@@ -22,8 +21,13 @@ import { and, eq } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
-import type { ScenarioService } from '#modules/scenarios/index.js';
-import { createCheckpointStore } from './checkpoint.js';
+import type { ScenarioService, SearchService } from '#modules/scenarios/index.js';
+import {
+  createCheckpointStore,
+  saveCheckpoint,
+  searchEvaluationsLeft,
+  takeSearchEvaluations,
+} from './checkpoint.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
 import { knowledgePort, storedPolicyDigest } from './policy.js';
 import type { Own } from './types.js';
@@ -43,7 +47,7 @@ const {
 // Module 08 §2.3 "PipelineDeps adapter" (CONTRACTS §8, findings N3 and 13): the ports are built per job and
 // every write they make is fenced to the attempt that owns it. The knowledge port (module 10) reads the approved
 // bundle with predicates bound to the job's policy, and the scenario port is the service behind the §5.7 routes. The
-// optimiser port refuses with E_UNAVAILABLE until module 12's search exists.
+// optimiser port is module 12's search service bound to the job.
 
 export interface JobFacts {
   jobId: string;
@@ -63,6 +67,8 @@ export interface JobFacts {
   proposalId: string | null;
   /** The job's effective policy (module 10): built from its requirement revision, or its proposal's stored one. */
   policy: PolicyContext;
+  /** The job a `continue` job resumes. */
+  resumeOf: string | null;
   /** No LLM transport retry starts after this (module 09). */
   attemptDeadline?: Date | null;
 }
@@ -70,28 +76,19 @@ export interface JobFacts {
 export interface DepsServices extends Omit<JobLlmDeps, 'own' | 'job' | 'signal'> {
   runs: RunService;
   scenarios: ScenarioService;
+  search: SearchService;
   bundles: Bundles;
   /** The approved knowledge bundle (module 10). */
   knowledge: Knowledge;
   spans: SpanWriter;
 }
 
-const unavailable = (what: string): never => {
-  throw new AppError('E_UNAVAILABLE', `${what} is not available in this release yet.`);
-};
-
-const optimizerUnavailable: OptimizerPort = {
-  sizeAll: async () => unavailable('Sizing (module 12)'),
-  applyMove: () => unavailable('Moves (module 12)'),
-  declareScope: async () => unavailable('Search scopes (module 12)'),
-  search: () => unavailable('The search (module 12)'),
-};
-
 export function buildDeps(
   services: DepsServices,
   job: JobFacts,
   own: Own,
-  signal: AbortSignal,
+  /** `hard` ends the attempt; `soft` asks it to wrap up. */
+  signals: { hard: AbortSignal; soft: AbortSignal },
   isStale: () => boolean,
 ): PipelineDeps {
   const { db, runs, spans } = services;
@@ -343,7 +340,13 @@ export function buildDeps(
     async saveProposal(record) {
       const inputHash = runs.inputHash({ doc: record.proposedVersionDoc });
       const proposalId = newId('prp');
-      await own(async (o) => {
+      return own(async (o) => {
+        // A retry after a crash finds the proposal its first attempt saved.
+        const [saved] = await o.tx
+          .select({ id: proposals.id })
+          .from(proposals)
+          .where(and(eq(proposals.jobId, job.jobId), eq(proposals.inputHash, inputHash)));
+        if (saved) return saved.id;
         const [check] = await o.tx
           .select({ id: engineRuns.id })
           .from(engineRuns)
@@ -383,21 +386,35 @@ export function buildDeps(
           versionOrigin: record.versionOrigin,
           state: 'checked',
         });
-        await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));
+        // A job that names a proposal keeps that pin; its own one is found by its job.
+        if (!job.proposalId)
+          await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));
+        return proposalId;
       });
-      return proposalId;
     },
   };
 
+  const checkpoint = createCheckpointStore(own, job.jobId);
+
   return {
-    llm: createJobLlm({ ...services, own, job, signal }),
+    llm: createJobLlm({ ...services, own, job, signal: signals.hard }),
     engine,
-    optimizer: optimizerUnavailable,
+    optimizer: services.search.port({
+      ...job,
+      evaluations: () => own(({ tx }) => searchEvaluationsLeft(tx, job.jobId)),
+      signal: signals.soft,
+      hardSignal: signals.hard,
+      deadline: job.attemptDeadline ?? null,
+      own,
+      loadCheckpoint: checkpoint.load,
+      saveCheckpoint: (tx, stepId, data) => saveCheckpoint(tx, job.jobId, stepId, data),
+      charge: (tx, count) => takeSearchEvaluations(tx, job.jobId, count),
+    }),
     scenarios,
     knowledge: knowledgePort(services.knowledge, job.policy, services.bundles),
     bundles: services.bundles,
     store,
     span,
-    checkpoint: createCheckpointStore(own, job.jobId),
+    checkpoint,
   };
 }

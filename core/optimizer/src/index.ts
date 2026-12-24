@@ -12,6 +12,13 @@ export { inputHash } from './sizer/assess.js';
 export { type ExplicitSizing, sizeAll } from './sizer/size-all.js';
 export { declareSpace } from './space/declare.js';
 export { inputAt, positionsPerBranch, totalPositions } from './space/positions.js';
-export { enumerate, nextSlice, spaceDigest, startRecord } from './enumerate/enumerate.js';
+export {
+  enumerate,
+  interrupted,
+  nextSlice,
+  spaceDigest,
+  startRecord,
+} from './enumerate/enumerate.js';
 export { type CheaperDesign, cheaperDesign } from './alternatives/g10.js';
 export { type Certification, certify, type SearchClaim } from './certificate/g9.js';
+export { changesOf, winnerProposal } from './alternatives/proposal.js';

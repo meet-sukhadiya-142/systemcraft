@@ -62,7 +62,7 @@ export async function resolveBasis(
   tx: Executor,
   projectId: string,
   request: BasisRequest,
-  policy: PolicyContext,
+  policy: Pick<PolicyContext, 'requirementRev'>,
   facts: { bundles: Bundles; knowledgeVersion: string },
   field = '/basis/versionId',
 ): Promise<ScenarioBasis> {

@@ -3,6 +3,7 @@ import type {
   ComputedCandidate,
   ContinuationRecord,
   CoveredRange,
+  PolicyContext,
   SearchSpace,
   SearchSummary,
 } from '@systemcraft/domain';
@@ -10,9 +11,13 @@ import { describe, expect, it } from 'vitest';
 import { certify, declareSpace, enumerate, nextSlice, type SearchClaim } from '../src/index.js';
 import { b1001, bundles, i1, noPolicy } from './helpers.js';
 
-const spaceFor = (doc: ArchitectureDoc, preset?: 'b10_01' | 'i1_ingress'): SearchSpace => ({
+const spaceFor = (
+  doc: ArchitectureDoc,
+  preset?: 'b10_01' | 'i1_ingress',
+  policy = noPolicy,
+): SearchSpace => ({
   scopeId: 'scp_aaaaaaaaaaaaaaaa',
-  ...declareSpace({ doc }, preset ? { preset } : {}, bundles, noPolicy),
+  ...declareSpace({ doc }, preset ? { preset } : {}, bundles, policy),
 });
 
 /** Runs one slice, stopped after `stopAfter` checkpoints when given. */
@@ -105,6 +110,54 @@ describe('SCN-13 G9', () => {
       certified: false,
       reason: 'b[2] is better than the reported winner',
     });
+  });
+
+  it('a missing price on a design that fails anyway does not stop the proof', () => {
+    // Only the large tasks lose their price, and one is over the latency target at every count.
+    const slow = b1001({ maxLatencyMs: 20.05 });
+    const slowSpace = spaceFor(slow, 'b10_01');
+    const prices = {
+      ...bundles,
+      pricing: {
+        ...bundles.pricing,
+        prices: bundles.pricing.prices.filter((p) => p.priceId !== 'chart.compute.large'),
+      },
+    };
+    const search = enumerate({ doc: slow }, slowSpace, prices, noPolicy);
+    const found: ComputedCandidate[] = [];
+    let next = search.next();
+    for (; !next.done; next = search.next())
+      if (next.value.kind === 'candidate') found.push(next.value.candidate);
+    const priced = found.filter((r) => r.resultHash).map((r) => [r.reasonCode, r.costMicroUsd]);
+    expect(priced).toContainEqual(['FAIL_LATENCY', undefined]);
+    expect(
+      certify({ doc: slow }, slowSpace, prices, noPolicy, claimOf(next.value, found)),
+    ).toMatchObject({ certified: true, winner: null });
+  });
+
+  it('rules out designs a requirement forbids without evaluating them', () => {
+    const several: PolicyContext = {
+      ...noPolicy,
+      capabilities: [{ id: 'availability.high', level: 'must', predicateId: 'high_availability' }],
+    };
+    const large = i1();
+    const largeSpace = spaceFor(large, undefined, several);
+    const search = enumerate({ doc: large }, largeSpace, bundles, several);
+    const found: ComputedCandidate[] = [];
+    let next = search.next();
+    for (; !next.done; next = search.next())
+      if (next.value.kind === 'candidate') found.push(next.value.candidate);
+    const { status, counts } = next.value;
+    expect(status).toBe('OPTIMAL');
+    expect(counts.excluded).toBeGreaterThan(counts.evaluated);
+    const forbidden = found.filter((r) => r.reasonCode === 'BLOCKED_REQUIREMENT');
+    expect(forbidden.every((r) => r.resultHash === undefined)).toBe(true);
+    const claim = claimOf(next.value, found);
+    const check = (policy: PolicyContext) =>
+      certify({ doc: large }, largeSpace, bundles, policy, claim);
+    expect(check(several)).toMatchObject({ certified: true });
+    // The same rows prove nothing under a policy that allows those designs.
+    expect(check(noPolicy)).toMatchObject({ certified: false });
   });
 
   const range = (from: number, to: number, slice = 1): CoveredRange => ({

@@ -2,20 +2,21 @@ import { createHash } from 'node:crypto';
 import { schema, type Tx } from '@systemcraft/db';
 import {
   AppError,
+  type BasisRequest,
   type createJobRequestSchema,
   hashCanonical,
   type JobInput,
   type JobStatus,
   jobStatusSchema,
 } from '@systemcraft/domain';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
 import { callerKey, rateLimited } from '#core/security/rate-limit.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
 import { fixtureTag, normaliseText } from './fixture-tags.js';
-import { allowanceOf, countsAsAiJob, isReplay, priorityOf } from './kinds.js';
+import { allowanceOf, countsAsAiJob, isReplay, pipelineOf, priorityOf } from './kinds.js';
 import type { JobsCore } from './core.js';
 
 const {
@@ -55,7 +56,6 @@ const fieldError = (
 
 const resultRefSchema = z.looseObject({
   result: z.looseObject({ type: z.string(), id: z.string() }).nullable().optional(),
-  search: z.looseObject({ status: z.string() }).optional(),
 });
 
 async function versionOf(tx: Tx, projectId: string, versionId: string, field: string) {
@@ -81,6 +81,7 @@ async function proposalOf(tx: Tx, projectId: string, proposalId: string, field: 
 }
 
 async function resolvePins(
+  core: JobsCore,
   tx: Tx,
   project: { id: string; headVersionId: string | null; requirementRev: number | null },
   body: ParsedRequest,
@@ -117,6 +118,19 @@ async function resolvePins(
     pins.baselineInputHash = proposal.inputHash;
     pins.baseDocHash = proposal.docHash;
     return proposal;
+  };
+
+  /** The design a search starts from: its version, with the surge the request names. The runner evaluates it. */
+  const pinBasis = async (basis: BasisRequest) => {
+    const { basisId, input: start } = await core.search.basisOf(
+      tx,
+      project.id,
+      basis,
+      pins.requirementRev,
+      '/input/basis/versionId',
+    );
+    pins.basisId = basisId;
+    pins.baselineInputHash = core.runs.inputHash(start);
   };
 
   switch (input.kind) {
@@ -165,6 +179,9 @@ async function resolvePins(
         await pinProposal(input.proposalId, '/input/proposalId', ['checked', 'applied']);
       } else {
         await pinVersion(input.basis?.versionId ?? body.versionId, '/input/basis/versionId');
+        if (!pins.versionId)
+          throw fieldError('E_VALIDATION', 'Save a design first.', '/input/basis/versionId');
+        await pinBasis(input.basis ?? { versionId: pins.versionId });
       }
       break;
     case 'architect':
@@ -188,8 +205,7 @@ async function resolvePins(
             '/input/basis/versionId',
           );
         }
-        pins.baselineRunId = run.id;
-        pins.baselineInputHash = pins.versionInputHash;
+        await pinBasis(input.basis);
       } else if (input.mode === 'from_proposal') {
         const proposal = await pinProposal(input.proposalId, '/input/proposalId', ['checked']);
         if (
@@ -199,7 +215,7 @@ async function resolvePins(
           throw fieldError('E_VALIDATION', 'The proposal must be a draft.', '/input/proposalId');
         }
       } else if (input.mode === 'continue') {
-        await copyPins(tx, project.id, input.resumeOf, pins);
+        await copyPins(core, tx, project.id, input.resumeOf, pins);
       }
       // from_numbers starts from the generic B.1 document of module 13; its baseline is pinned there.
       break;
@@ -219,25 +235,10 @@ async function resolvePins(
 }
 
 /** A `continue` job copies every pin of the INCOMPLETE search it resumes (CONTRACTS §5.8). */
-async function copyPins(tx: Tx, projectId: string, resumeOf: string, pins: Pins) {
-  const [source] = await tx
-    .select()
-    .from(jobs)
-    .where(
-      and(
-        eq(jobs.id, resumeOf),
-        eq(jobs.projectId, projectId),
-        inArray(jobs.kind, ['architect', 'alternatives']),
-      ),
-    );
-  const ref = source ? resultRefSchema.safeParse(source.resultRef) : null;
-  if (!source || !ref?.success || ref.data.search?.status !== 'INCOMPLETE') {
-    throw fieldError(
-      'E_VALIDATION',
-      'Only an incomplete search can be continued.',
-      '/input/resumeOf',
-    );
-  }
+async function copyPins(core: JobsCore, tx: Tx, projectId: string, resumeOf: string, pins: Pins) {
+  await core.search.resumable(tx, projectId, resumeOf);
+  const [source] = await tx.select().from(jobs).where(eq(jobs.id, resumeOf));
+  if (!source) throw fieldError('E_NOT_FOUND', 'No such job.', '/input/resumeOf');
   Object.assign(pins, {
     versionId: source.versionId,
     requirementRev: source.requirementRev,
@@ -290,7 +291,7 @@ export async function submitJob(
 ): Promise<Submitted> {
   const input = body.input;
   const replay = isReplay(input);
-  if (!replay && !core.ctx.jobs.pipelines[input.kind]) {
+  if (!replay && !pipelineOf(core.pipelines, input)) {
     throw new AppError(
       'E_UNAVAILABLE',
       `${input.kind} jobs are not available in this release yet.`,
@@ -315,7 +316,7 @@ export async function submitJob(
     c,
   )(async (tx): Promise<Submitted> => {
     const { project } = await requireProject(tx, c, body.projectId, 'run_job');
-    const pins = await resolvePins(tx, project, body);
+    const pins = await resolvePins(core, tx, project, body);
     const inputHash = hashCanonical({
       input,
       baseDocHash: pins.baseDocHash,

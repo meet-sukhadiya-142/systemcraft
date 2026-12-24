@@ -136,7 +136,9 @@ export function createReadModels(core: JobsCore) {
       core.ledger.costOfJobs(tx, [row.id]),
       tx.select().from(proposals).where(eq(proposals.jobId, row.id)),
     ]);
-    const input = jobInputSchema.parse(row.input);
+    // A continued search shows the basis of the request that began it.
+    const input =
+      (await core.search.lineage(tx, row.id)).at(-1)?.input ?? jobInputSchema.parse(row.input);
     const ref = resultRefSchema.safeParse(row.resultRef);
     const search = ref.success ? ref.data.search : undefined;
     const now = latest.get(row.id);

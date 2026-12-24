@@ -21,6 +21,7 @@ export {
 } from './retrieve.js';
 export {
   type Eligibility,
+  blockedByDesign,
   eligibility,
   policyDigest,
   policyFor,

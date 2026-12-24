@@ -8,7 +8,7 @@ import { createRunService, engine } from './engine/index.js';
 import { identity } from './identity/index.js';
 import { jobs } from './jobs/index.js';
 import { createChecks, knowledge } from './knowledge/index.js';
-import { createScenarioService, scenarios } from './scenarios/index.js';
+import { createScenarioService, createSearchService, scenarios } from './scenarios/index.js';
 
 export { createSettings, type SettingsService } from './admin/index.js';
 export { judgeAccessOpen, signupGate } from './identity/index.js';
@@ -35,6 +35,7 @@ export async function registerModules(
   await editor(app, ctx, versions);
   await knowledge(app, ctx, checks);
   const scenarioService = createScenarioService(ctx, runs, checks);
-  await scenarios(app, ctx, scenarioService);
-  await jobs(app, ctx, { runs, versions, checks, scenarios: scenarioService });
+  const search = createSearchService(ctx, runs);
+  await scenarios(app, ctx, { scenarios: scenarioService, search });
+  await jobs(app, ctx, { runs, versions, checks, scenarios: scenarioService, search });
 }

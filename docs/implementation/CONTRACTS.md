@@ -612,7 +612,7 @@ type CandidateEvent = {
 type SearchSummary = {
   scopeId: string; status: 'OPTIMAL' | 'INFEASIBLE' | 'INCOMPLETE';
   counts: { evaluated: number; duplicate: number; excluded: number; boundPruned: number; unresolved: number; unexplored: number };
-  winner?: { inputHash: string; costMicroUsd: number };
+  winner?: { inputHash: string; costMicroUsd: number; position: SearchPosition };
   limiting?: FailedCheck[]; stopReason?: 'deadline' | 'work_cap' | 'cancelled' | 'unpriced';
   certificate?: { scopeId: string; covered: CoveredRange[];              // evidence for G9; only OPTIMAL and INFEASIBLE
                   branches: { branchId: string; evidence: 'evaluated' | 'bound' | 'excluded' | 'mixed'; ref: string }[] };
@@ -624,7 +624,7 @@ type SearchSummary = {
 
 - **Retry** is attempt 2 of the same job ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)). It resumes from the last persisted `checkpoint` record with the **same** `slice` and the **stored** `remaining`, never refilled, so a crash cannot buy extra work. A position re-evaluated after that checkpoint is recognised by `(job, branch, position)` and is neither stored nor streamed twice.
 - **Continuation** is a new `continue` job. It inherits every pin of the job it resumes (`resumeOf`): the requirement revision, proposal, basis, baseline run, destination head and scope. It runs under the scope's stored `policy`, never a policy rebuilt from the project, so a search started from an unapplied draft keeps the draft's policy (errata 2026-12-19). It loads `CoverageRecord.continuation` and rejects with `409 E_PROOF_STALE` only if the stored policy no longer hashes to `policyDigest`, `scopeId` or `spaceDigest` differ, `versions` differ (a new engine, catalog, pricing, assumptions or knowledge version), or the running `build.sha` differs from the scope's `buildSha` (a new release). A change to the project's head or requirement since then is caught at apply, as for any Architect result. It runs slice + 1 with fresh `remaining = limits.maxEvaluations`, never revisits a covered position and makes no model call.
-- **G9** accepts a certificate only if the `covered` ranges of all slices tile every branch's positions exactly once and every position has exactly one evidence row.
+- **G9** accepts a certificate only if the `covered` ranges of all slices tile every branch's positions exactly once and every position is settled by exactly one evidence row. A row with a `resultHash`, or for one invalid design, settles its own position; any other row settles the positions up to the next row or the end of its branch.
 - **`stopReason: 'unpriced'`** offers no continuation: the same snapshot cannot price the unresolved candidates.
 
 ### 3.6 Knowledge [GD]
@@ -945,10 +945,11 @@ type JobContext = {
   // [GD, errata 2026-12-19] A job bound to a stored proposal (input.proposalId, or inherited by a continue job through resumeOf):
   // the subject is the proposal's own doc and run, and requirementRev is the proposal's. policy is the proposal's stored one,
   // except for a continue job, which runs under its scope's stored policy (§3.5). Never the project's current requirement.
-  proposal: { proposalId: string; doc: ArchitectureDoc; inputHash: string; runId: string; policyDigest: string } | null;
+  proposal: { proposalId: string; doc: ArchitectureDoc; inputHash: string; runId: string; policyDigest: string;
+              proposedRequirement?: ReadyToApply['proposedRequirement'] } | null;
   // Architect only: the canonical starting point, stored as a run before the job starts (finding 15). improve → the basis
   // run; from_proposal → the draft proposal's run; from_numbers → the generic B.1 doc with the given numbers. Never a version.
-  baseline: { input: EngineInput; inputHash: string; runId: string; source: 'basis' | 'proposal' | 'generic_b1' } | null;
+  baseline: { input: EngineInput; inputHash: string; runId: string; inputOrigins: InputOrigins; source: 'basis' | 'proposal' | 'generic_b1' } | null;
   destinationHeadVersionId: string | null;                          // the project head pinned at submission (apply target)
   attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/08-jobs-events-and-tracing.md, job system for the recovery rule
   remaining: { llmCalls: number; repairs: number; searchEvaluations: number };   // charged at dispatch, kept across attempts
@@ -1765,6 +1766,8 @@ type OptimizerPort = {
   declareScope(baseline: RunRef, request: SpaceRequest): Promise<SearchScope>;       // stores the scope with the job's policy
                                                                                     // and proposal reference (§3.5)
   search(scope: SearchScope, resume?: ContinuationRecord): SearchStream;             // stops before the attempt deadline
+  resumable(): Promise<{ scope: SearchScope; continuation: ContinuationRecord;       // continue jobs only: what resumeOf left,
+                         startedBy: 'architect' | 'alternatives' }>;                 // checked again for staleness
 };
 type ScenarioRequest =
   | { kind: 'surge'; basis: BasisRequest; spec: Omit<SurgeSpec, 'kind'> }            // basis must be 1×; multiplier 1–20
@@ -1806,8 +1809,9 @@ declare const runDraft: Pipeline, runAdvise: Pipeline, runReport: Pipeline, runA
 - **Pipelines** never import `backend` or the database driver. Only `POST /api/jobs/:id/apply` turns a proposal into a graph version.
 - **Pool boundary.** Pure functions stay synchronous and run in Piscina. A port awaits the pool task, persists, appends its event and only then resolves.
 - **Search port.** `search()` consumes the pool task's `SearchEvent` stream over a `MessagePort`:
-  - it stores each candidate, deduplicated by `(job, branch, position)`;
-  - it persists each checkpoint record before acknowledging the next event;
+  - events arrive in chunks; one transaction stores a chunk's runs, candidates and events, its last checkpoint record and the evaluations it used;
+  - candidates are deduplicated by `(job, branch, position)`, and the enumerator's row replaces an agent's for the same position;
+  - the next chunk starts only after the last one is stored;
   - it resolves `done` after writing the coverage record, which carries the continuation when the search is INCOMPLETE.
 
   The `alternatives` and `continue` jobs use the same port without a pipeline.

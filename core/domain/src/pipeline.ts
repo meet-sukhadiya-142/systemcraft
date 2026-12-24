@@ -17,7 +17,7 @@ import type {
 } from './schemas/knowledge.js';
 import type { TaskId } from './schemas/llm.js';
 import type { Derivation, Issue, StoredRun, ValidResult } from './schemas/engine.js';
-import type { ArchitectureDoc, EngineInput } from './schemas/graph.js';
+import type { ArchitectureDoc, EngineInput, InputOrigins } from './schemas/graph.js';
 import type {
   BasisRequest,
   CandidateEvent,
@@ -82,11 +82,14 @@ export interface JobContext {
     inputHash: string;
     runId: string;
     policyDigest: string;
+    /** A draft's own requirement: a design proved from it carries it to Apply. */
+    proposedRequirement?: ReadyToApply['proposedRequirement'];
   } | null;
   baseline: {
     input: EngineInput;
     inputHash: string;
     runId: string;
+    inputOrigins: InputOrigins;
     source: 'basis' | 'proposal' | 'generic_b1';
   } | null;
   destinationHeadVersionId: string | null;
@@ -138,6 +141,15 @@ export interface OptimizerPort {
   declareScope(baseline: RunRef, request: SpaceRequest): Promise<SearchScope>;
   /** Stops before the attempt deadline. */
   search(scope: SearchScope, resume?: ContinuationRecord): SearchStream;
+  /** `continue` jobs only: the search that `resumeOf` names, checked again for staleness. */
+  resumable(): Promise<ResumableSearch>;
+}
+
+export interface ResumableSearch {
+  scope: SearchScope;
+  continuation: ContinuationRecord;
+  /** The job that began the search: only an Architect result becomes a proposal. */
+  startedBy: 'architect' | 'alternatives';
 }
 
 /** The same service as the §5.7 routes, bound to the job's project. */

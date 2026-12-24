@@ -132,8 +132,13 @@ function settled(
   switch (row.decision) {
     case 'kept':
     case 'rejected':
+      if (!row.resultHash) {
+        if (row.reasonCode !== 'BLOCKED_REQUIREMENT')
+          refuse(`${at(row.position)} has no stored result`);
+        every((i) => search.designBlock(search.at(branch, i)) !== null, 'against a requirement');
+        return 'excluded';
+      }
       single();
-      if (!row.resultHash) refuse(`${at(row.position)} has no stored result`);
       designOf(search, branch, row);
       return row.reasonCode === 'BLOCKED_REQUIREMENT' ? 'excluded' : 'evaluated';
     case 'invalid':
