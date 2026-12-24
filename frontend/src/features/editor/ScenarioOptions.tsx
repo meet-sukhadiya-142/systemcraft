@@ -1,8 +1,8 @@
-import { OptionsDialog, type EditorPort } from '@/features/scenarios';
+import { type EditorPort, FailureDialog, OptionsDialog } from '@/features/scenarios';
 import { useProject } from '@/shared/api/queries';
 import { useEditor } from './model/store';
 
-/** The scale, swap and compare dialog, fed from the editor so the workspace need not follow every edit. */
+/** The scenario dialogs (scale, swap and compare; failure tests), fed from the editor so the workspace need not follow every edit. */
 export function ScenarioOptions({
   editor,
   labelOf,
@@ -14,12 +14,15 @@ export function ScenarioOptions({
   const savedHead = useEditor((s) => (s.rev === s.savedRev ? s.headVersionId : null));
   const requirement = useProject(editor.projectId).data?.requirement ?? null;
   return (
-    <OptionsDialog
-      doc={doc}
-      requirement={requirement}
-      savedHead={savedHead}
-      labelOf={labelOf}
-      editor={editor}
-    />
+    <>
+      <OptionsDialog
+        doc={doc}
+        requirement={requirement}
+        savedHead={savedHead}
+        labelOf={labelOf}
+        editor={editor}
+      />
+      <FailureDialog doc={doc} labelOf={labelOf} editor={editor} />
+    </>
   );
 }

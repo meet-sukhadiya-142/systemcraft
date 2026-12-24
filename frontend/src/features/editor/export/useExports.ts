@@ -45,7 +45,10 @@ export function useExports(projectId: string, name: string) {
   const exportImage = (format: 'png' | 'svg') =>
     void run(format.toUpperCase(), async () => {
       const { load } = useScenarios.getState();
-      const drawnAt = load.multiplier === 1 ? '' : `Drawn at ${loadLabel(load)} traffic. `;
+      const drawnAt = [
+        load.multiplier === 1 ? '' : `Drawn at ${loadLabel(load)} traffic. `,
+        usePreview.getState().failure ? 'Drawn during a failure test. ' : '',
+      ].join('');
       const { downloadDataUrl, imageFileName, renderDiagram } = await loadDiagram();
       const dataUrl = await renderDiagram(flow, format, overlays());
       downloadDataUrl(imageFileName(name, format), dataUrl);
@@ -59,6 +62,8 @@ export function useExports(projectId: string, name: string) {
       // The report states the saved 1× run, so its diagram must show the same load.
       if (useScenarios.getState().load.multiplier !== 1)
         throw new Error('Return traffic to 1× first: the PDF reports the saved workload.');
+      if (usePreview.getState().failure)
+        throw new Error('Reset the failure test first: the PDF reports the design as saved.');
       await flush();
       const s = useEditor.getState();
       if (!s.readOnly && s.rev !== s.savedRev)

@@ -21,6 +21,7 @@ import {
 import { engineRunQuery } from '@/shared/api/queries';
 import { ms } from '@/shared/format';
 import { Badge, cn, formatMoney, MoneyLink, Skeleton } from '@/shared/ui';
+import { slowestLatency } from './busiest';
 
 const VERDICT = {
   FEASIBLE: { label: 'Feasible', tone: 'healthy' },
@@ -70,12 +71,6 @@ function busiest(result: ValidResult) {
       if (rho !== 'not_applicable' && (!top || loadOfNode(rho) > loadOfNode(top.rho)))
         top = { nodeId, rho, pointer: `/regimes/${regime}/nodes/${nodeId}/rho` };
   return top;
-}
-
-/** Where the option's slowest latency is stored in its run. */
-function slowestPointer(result: ValidResult, e2eMs: number | 'unstable') {
-  const regime = Object.entries(result.regimes).find(([, r]) => r.latency.e2eMs === e2eMs)?.[0];
-  return `/regimes/${regime ?? 'baseline'}/latency/e2eMs`;
 }
 
 interface Column {
@@ -242,7 +237,7 @@ export function CompareTable({ set, node, actions, blockedAction }: CompareTable
               <Figures delta={delta('e2eMs')}>
                 <ExplainNumber
                   runId={runId}
-                  pointer={slowestPointer(result, option.e2eMs)}
+                  pointer={slowestLatency(result).pointer}
                   label={`${option.label} slowest latency`}
                 >
                   {ms(option.e2eMs)}

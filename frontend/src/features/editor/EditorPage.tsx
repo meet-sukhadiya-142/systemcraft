@@ -24,6 +24,8 @@ import {
   BottleneckBanner,
   CompareButton,
   type EditorPort,
+  FailureButton,
+  FailureStrip,
   resetOptions,
   resetScenarios,
   ScenarioBar,
@@ -331,6 +333,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
   }, [narrow, hasSelection]);
 
   const labelOf = useCallback((id: string) => nodes.find((n) => n.id === id)?.label ?? id, [nodes]);
+  const nodeToFix = readOnly ? undefined : (id: string) => nodes.find((n) => n.id === id);
   const focusNode = useCallback(
     (id: string) => {
       select({ nodes: [id], edges: [] });
@@ -393,13 +396,14 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       >
         <ScenarioBar editor={editor} />
         {!readOnly && <CompareButton />}
+        <FailureButton />
         {result?.valid && (
           <BottleneckBanner
             result={result}
             regime={view.regime}
             labelOf={labelOf}
             onFocusNode={focusNode}
-            nodeToFix={readOnly ? undefined : (id) => nodes.find((n) => n.id === id)}
+            nodeToFix={nodeToFix}
           />
         )}
       </div>
@@ -409,6 +413,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
         labelOf={labelOf}
         onFocusNode={focusNode}
       />
+      <FailureStrip labelOf={labelOf} nodeToFix={nodeToFix} />
       <PreviewAlerts />
       <EditorPanels
         narrow={narrow}

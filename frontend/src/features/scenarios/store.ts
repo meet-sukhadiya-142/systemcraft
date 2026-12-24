@@ -1,6 +1,6 @@
 import type { ArchitectureDoc, ScenarioSet, SurgeScenarioRequest } from '@systemcraft/domain';
 import { create } from 'zustand';
-import { setPreviewSurge } from '@/features/results';
+import { setPreviewFailure, setPreviewSurge } from '@/features/results';
 import { api } from '@/shared/api/client';
 import { SAVED_LOAD, type ScenarioLoad, sameLoad, surgeOf } from './load';
 
@@ -27,20 +27,29 @@ interface SurgeState {
 interface ScenarioState {
   load: ScenarioLoad;
   surge: SurgeState;
+  /** The failure tests dialog is open. */
+  failuresOpen: boolean;
 }
 
 const NO_SURGE: SurgeState = { status: 'idle', set: null, error: null };
 
-export const useScenarios = create<ScenarioState>(() => ({ load: SAVED_LOAD, surge: NO_SURGE }));
+export const useScenarios = create<ScenarioState>(() => ({
+  load: SAVED_LOAD,
+  surge: NO_SURGE,
+  failuresOpen: false,
+}));
 
 let latest = 0;
 
 /** Opening a project starts at its saved workload. */
 export function resetScenarios() {
   latest += 1;
-  useScenarios.setState({ load: SAVED_LOAD, surge: NO_SURGE });
+  useScenarios.setState({ load: SAVED_LOAD, surge: NO_SURGE, failuresOpen: false });
   setPreviewSurge(null);
+  setPreviewFailure(null);
 }
+
+export const openFailures = (failuresOpen = true) => useScenarios.setState({ failuresOpen });
 
 export async function chooseLoad(load: ScenarioLoad, editor: EditorPort): Promise<void> {
   const unchanged = sameLoad(load, useScenarios.getState().load);

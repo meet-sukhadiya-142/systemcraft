@@ -654,7 +654,7 @@ function Overview() {
                     </span>
                     <span className="text-subtle">{dimension(m!.binding)}</span>
                     <span className="w-10 text-right font-mono text-text tabular-nums">
-                      {pct(util!)}
+                      {m!.rho === 'unbounded' ? '∞' : pct(util!)}
                     </span>
                   </button>
                 </li>

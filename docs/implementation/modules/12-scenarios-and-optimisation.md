@@ -2,7 +2,7 @@
 
 > **In one line:** one-click what-ifs and the deterministic search behind the AI Architect. It covers traffic surge (1×, 3×, 5×), vertical and horizontal scaling, component swaps, compare and rank, five failure tests and an N+1 sweep, the sizer, the enumerator with its proof certificates (G9) and cheaper-design check (G10), and the screens that show them: the scenario bar, the bottleneck banner with "Breaks at", the scale and swap dialogs, the compare view and the failure controls.
 >
-> **Status:** SCN-01 to SCN-06, SCN-08, SCN-10 and SCN-11 are built (sizer, surge, routes, scenario bar and bottleneck banner, scaling, swaps and compare); the other slices are not. See [build status](#build-status).
+> **Status:** SCN-01 to SCN-06, SCN-08 and SCN-10 to SCN-12 are built (sizer, surge, routes, scenario bar and bottleneck banner, scaling, swaps, compare, failure tests and N+1); the search slices SCN-07, SCN-09 and SCN-13 are not. See [build status](#build-status).
 >
 > Area: Modelling · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -601,7 +601,7 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 
 ### 3.5 Build status and recorded deviations
 
-**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, [SCN-06](#scn-06) compare, ranking and no-fit action, [SCN-10](#scn-10) compare view and [SCN-11](#scn-11) scale and swap dialogs with apply and undo. The Playwright journeys `tests/e2e/surge.spec.ts` and `tests/e2e/options.spec.ts` run S-I1 in Chromium against the built server.
+**Built:** [SCN-01](#scn-01) sizer, [SCN-04](#scn-04) surge, [SCN-02](#scn-02) routes and stored sets for all four kinds, [SCN-03](#scn-03) scenario bar, bottleneck banner and surge summary, [SCN-05](#scn-05) scaling and swaps, [SCN-06](#scn-06) compare, ranking and no-fit action, [SCN-08](#scn-08) five failure tests and the N+1 inputs, [SCN-10](#scn-10) compare view, [SCN-11](#scn-11) scale and swap dialogs with apply and undo, and [SCN-12](#scn-12) failure controls and the N+1 table. The Playwright journeys `surge`, `options` and `failures` in `tests/e2e/` run S-I1 in Chromium against the built server.
 
 | # | Deviation | Why |
 |---|---|---|
@@ -614,6 +614,7 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 | D7 | `swapped_sized` resizes only new, changed or overloaded components. It frees the rest only when a throughput or latency check still fails, and a note lists what else changed. | Like-for-like sizing must not credit the swap with savings from unrelated components |
 | D8 | The policy fixture is `core/domain/fixtures/api/scenario-set.compare-policy.json`, computed by the engine rather than by the oracle. | Fixtures are found by their schema name; its winner follows from the high-availability rule alone |
 | D9 | Scale, swap and compare share one dialog and one table, and a difference is shown only where the stored comparison has one. | The three show the same figures for the same kind of option |
+| D10 | A failure test runs in the preview client like a surge (D1), so the whole editor shows it, at the load on screen. It is never saved, it ends when an edit removes its target, and the PDF export is refused while it runs. The N+1 table is a dialog beside it, computed in the browser; a row's figures link to their derivation once the server has verified that row. | One place holds what the editor is showing, and only a stored run has a derivation to link to |
 
 ## 4. Testing
 

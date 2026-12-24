@@ -12,6 +12,7 @@ export {
 } from './health';
 export {
   checkPreviewDigests,
+  evaluatePreview,
   explainPreview,
   flushPreview,
   initPreview,
@@ -20,6 +21,7 @@ export {
   resetPreview,
   selectPreviewBlocked,
   setPreviewConnector,
+  setPreviewFailure,
   setPreviewPolicy,
   setPreviewSurge,
   setPreviewTypingDebounce,

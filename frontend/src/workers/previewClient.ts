@@ -9,6 +9,7 @@ import type {
   PreviewBundle,
   SurgeSpec,
   ValidResult,
+  WhatIfPatch,
 } from '@systemcraft/domain';
 import * as Comlink from 'comlink';
 import type { PreviewPolicy, PreviewWorkerApi, SurgeReply } from './previewApi';
@@ -38,9 +39,13 @@ export interface PreviewState {
   inputHash: string | null;
   /** The surge every evaluation runs at (module 12's scenario bar); null = the saved workload, 1×. */
   surge: SurgeSpec | null;
+  /** The failure test every evaluation runs (module 12), at the surge above; null = nothing has failed. */
+  failure: WhatIfPatch | null;
+  /** During a failure test, the same design at the same load with nothing failed. */
+  intact: ValidResult | null;
   /**
-   * Hashes at the saved workload for the newest edit. Under a surge they come from a second evaluation,
-   * because the server verifies a version at 1×.
+   * Hashes at the saved workload for the newest edit. Under a surge or a failure test they come from a
+   * second evaluation, because the server verifies a version at 1×.
    */
   baseHashes: { inputHash: string; resultHash: string | null } | null;
   /** G5 findings and G4 coverage for this edit (module 10); empty and null until it lands. */
@@ -69,6 +74,8 @@ export const INITIAL_PREVIEW_STATE: PreviewState = {
   stale: false,
   inputHash: null,
   surge: null,
+  failure: null,
+  intact: null,
   baseHashes: null,
   findings: [],
   coverage: null,
@@ -151,6 +158,12 @@ function trimEntries() {
   }
 }
 
+/** An edit removed or idled what the failure test acts on; the design itself is fine. */
+const failureNoLongerFits = (result: EngineResult) => {
+  const errors = result.valid ? [] : result.issues.filter((i) => i.severity === 'error');
+  return errors.length > 0 && errors.every((i) => i.field?.startsWith('/scenario/patch'));
+};
+
 const policyKeyOf = (policy: PreviewPolicy) =>
   `${policy.requirement?.rev ?? 'none'}|${[...policy.traits].sort().join(',')}`;
 
@@ -191,17 +204,22 @@ export function createPreviewClient({
   let policySerial = 0;
   let surgeSeq = 0;
   let surge: SurgeSpec | null = null;
+  let failure: WhatIfPatch | null = null;
   const stats = { evaluations: 0, dropped: 0, skipped: 0, maxPending: 0 };
 
   const worker = () => (api ??= connect());
   const keyOf = (doc: ArchitectureDoc) =>
-    `${generation}:${epoch}:${JSON.stringify([doc.nodes, doc.edges, doc.workload, doc.constraints, doc.settings, surge])}`;
+    `${generation}:${epoch}:${JSON.stringify([doc.nodes, doc.edges, doc.workload, doc.constraints, doc.settings, surge, failure])}`;
   const shownStatus = (): PreviewStatus => {
     const result = store.getState().result;
     return result ? (result.valid ? 'ready' : 'invalid') : initialised ? 'idle' : 'loading';
   };
 
   function apply(job: Job, reply: Awaited<ReturnType<PreviewWorkerApi['evaluate']>>) {
+    if (failure && failureNoLongerFits(reply.result)) {
+      setFailure(null);
+      return;
+    }
     const prev = store.getState();
     const same =
       reply.inputHash !== '' && shown?.inputHash === reply.inputHash && prev.result !== null;
@@ -272,9 +290,17 @@ export function createPreviewClient({
     const [atGeneration, atEpoch] = [generation, epoch];
     const startedAt = new Date().toISOString();
     try {
-      const reply = await worker().evaluate({ seq: job.seq, input: { doc: job.input.doc } });
+      const { doc, scenario } = job.input;
+      const reply = await worker().evaluate({ seq: job.seq, input: { doc } });
       recordSpan(reply, startedAt);
-      if (atGeneration === generation && atEpoch === epoch) setBase(reply);
+      if (atGeneration !== generation || atEpoch !== epoch) return;
+      setBase(reply);
+      if (scenario?.kind !== 'whatif') return;
+      const intact = scenario.surge
+        ? await worker().evaluate({ seq: job.seq, input: { doc, scenario: scenario.surge } })
+        : reply;
+      if (atGeneration !== generation || atEpoch !== epoch || !failure) return;
+      store.setState({ intact: intact.result.valid ? intact.result : null });
     } catch {
       // The surged result stands; the save status stays "Verifying…" until the next evaluation.
     }
@@ -320,6 +346,21 @@ export function createPreviewClient({
     void send(job);
   }
 
+  /** The failure moves the surge inside itself (CONTRACTS §5.6). */
+  const inputFor = (doc: ArchitectureDoc): EngineInput => {
+    if (failure)
+      return { doc, scenario: { kind: 'whatif', patch: failure, ...(surge ? { surge } : {}) } };
+    return surge ? { doc, scenario: surge } : { doc };
+  };
+
+  function setFailure(next: WhatIfPatch | null) {
+    if (JSON.stringify(next) === JSON.stringify(failure)) return;
+    const doc = cancelTyping() ?? lastDoc;
+    failure = next;
+    store.setState({ failure, intact: null });
+    if (doc) submit(doc);
+  }
+
   function submit(doc: ArchitectureDoc) {
     lastDoc = doc;
     const key = keyOf(doc);
@@ -346,7 +387,7 @@ export function createPreviewClient({
     const job: Job = {
       seq: counter,
       key,
-      input: surge ? { doc, scenario: surge } : { doc },
+      input: inputFor(doc),
       generation,
       policySerial,
     };
@@ -472,6 +513,16 @@ export function createPreviewClient({
       if (doc) submit(doc);
     },
 
+    /** Module 12: evaluate the design with this failure from now on, or with nothing failed (null). */
+    setFailure,
+
+    /** One evaluation beside the preview (the N+1 sweep); it never changes what the preview shows. */
+    async evaluate(input: EngineInput): Promise<{ inputHash: string; result: EngineResult }> {
+      await ready;
+      const { inputHash, result } = await worker().evaluate({ seq: 0, input });
+      return { inputHash, result };
+    },
+
     /** Applies the platform's `preview.typingDebounceMs` (0–250 ms) to the next keystroke. */
     setTypingDebounce(ms: number) {
       debounceMs = Math.min(250, Math.max(0, ms));
@@ -490,6 +541,7 @@ export function createPreviewClient({
       shown = null;
       lastDoc = null;
       surge = null;
+      failure = null;
       epoch += 1;
       counter += 1;
       latestSeq = counter;

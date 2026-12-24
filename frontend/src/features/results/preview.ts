@@ -1,4 +1,11 @@
-import type { ArchitectureDoc, PreviewBundle, SurgeSpec, ValidResult } from '@systemcraft/domain';
+import type {
+  ArchitectureDoc,
+  EngineInput,
+  PreviewBundle,
+  SurgeSpec,
+  ValidResult,
+  WhatIfPatch,
+} from '@systemcraft/domain';
 import { create } from 'zustand';
 import type { PreviewPolicy, PreviewWorkerApi } from '@/workers/previewApi';
 import {
@@ -35,6 +42,10 @@ export const requestPreview = (doc: ArchitectureDoc, options?: { typing?: boolea
   client.request(doc, options);
 /** The scenario bar's load: every later preview runs at it; null returns to the saved workload. */
 export const setPreviewSurge = (surge: SurgeSpec | null) => client.setSurge(surge);
+/** A failure test: every later preview runs with it, at the bar's load; null ends it. */
+export const setPreviewFailure = (patch: WhatIfPatch | null) => client.setFailure(patch);
+/** Evaluates one input in the worker without changing the preview. */
+export const evaluatePreview = (input: EngineInput) => client.evaluate(input);
 export const flushPreview = () => client.flush();
 export const resetPreview = () => client.reset();
 /** The confirmed requirement or traits changed: G4 and G5 only, the engine result stays (RES-FR-04). */

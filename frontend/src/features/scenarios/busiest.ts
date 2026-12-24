@@ -22,3 +22,16 @@ export function busiestNodes(result: ValidResult, regime: Regime, limit = 3) {
     )
     .slice(0, limit);
 }
+
+/** The slowest latency over every regime, and where the result keeps it. */
+export function slowestLatency(result: ValidResult): {
+  e2eMs: number | 'unstable';
+  pointer: string;
+} {
+  const regimes = Object.entries(result.regimes).map(([regime, { latency }]) => ({
+    e2eMs: latency.e2eMs,
+    pointer: `/regimes/${regime}/latency/e2eMs`,
+  }));
+  const of = (e2eMs: number | 'unstable') => (e2eMs === 'unstable' ? Infinity : e2eMs);
+  return regimes.reduce((worst, r) => (of(r.e2eMs) > of(worst.e2eMs) ? r : worst));
+}
