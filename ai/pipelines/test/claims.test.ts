@@ -227,7 +227,7 @@ describe('renderer (AIA-06)', () => {
           c.comparator === comparator,
       )!.claimId;
     const utilisation = answer({ claimIds: [find('utilisation', 'db')] });
-    expect(plain(utilisation.segments)).toBe('Orders DB: utilisation is 80%.');
+    expect(plain(utilisation.segments)).toBe('I1, Orders DB: utilisation is 80%.');
     expect(utilisation.segments[1]).toMatchObject({
       links: [{ runId: A, pointer: '/regimes/baseline/nodes/db/rho' }],
     });

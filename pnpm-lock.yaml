@@ -271,6 +271,9 @@ importers:
       '@systemcraft/engine':
         specifier: workspace:*
         version: link:../../core/engine
+      '@systemcraft/scenarios':
+        specifier: workspace:*
+        version: link:../../core/scenarios
 
   backend:
     dependencies:

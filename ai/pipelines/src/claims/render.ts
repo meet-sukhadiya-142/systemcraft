@@ -79,9 +79,13 @@ function renderClaim(claim: IssuedClaim, input: RenderInput): RenderedSegment[] 
   const value = read(operand);
   if (value === undefined) return null;
   const link = { runId: operand.runId, pointer: operand.pointer };
-  const owner = claim.subject === 'design' ? claim.optionId : claim.subject;
+  // With several options, a component alone does not say whose figure it is.
+  const owner = [
+    ...(claim.optionId === undefined ? [] : [name(claim.optionId)]),
+    ...(claim.subject === 'design' ? [] : [name(claim.subject)]),
+  ].join(', ');
   const regime = claim.regime === 'peak' ? ' at the peak' : '';
-  const start = `${owner === undefined ? '' : `${name(owner)}: `}${metricName(claim.metric)}${regime} is `;
+  const start = `${owner === '' ? '' : `${owner}: `}${metricName(claim.metric)}${regime} is `;
   const sentence = [text(capitalise(start)), metric(value, [link])];
   if (claim.comparator !== 'meets' && claim.comparator !== 'violates') {
     return [...sentence, text('.')];

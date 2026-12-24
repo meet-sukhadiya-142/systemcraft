@@ -12,6 +12,7 @@ export {
 export { type CheckedDesign, draftSummary, propose } from './proposal/propose.js';
 export { layoutOf } from './layout/elk.js';
 export { templateFor, type TemplateDraft } from './templates/reference.js';
+export { createReportPipeline } from './pipelines/report.js';
 export { ask, type AskResult, RepairBudget } from './pipelines/repair.js';
 export { draftTopology, type TopologyOutcome } from './pipelines/topology.js';
 export { loadPrompts, type PromptLibrary, type PromptMessages } from './prompts.js';

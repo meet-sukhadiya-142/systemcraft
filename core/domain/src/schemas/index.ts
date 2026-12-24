@@ -49,6 +49,7 @@ import {
 import { effectiveSettingsResponseSchema } from './settings.js';
 import { knowledgeCardSchema, policyContextSchema, retrievalManifestSchema } from './knowledge.js';
 import { llmFixtureSchema, ratesCardSchema } from './llm.js';
+import { decisionReportDetailSchema } from './reports.js';
 import {
   candidateEventSchema,
   certificateSchema,
@@ -74,6 +75,7 @@ export * from './settings.js';
 export * from './knowledge.js';
 export * from './llm.js';
 export * from './scenarios.js';
+export * from './reports.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -149,4 +151,6 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'search-scope': searchScopeSchema,
   'coverage-record': coverageRecordSchema,
   certificate: certificateSchema,
+  // 13 AI decisions (AID-01)
+  'decision-report': decisionReportDetailSchema,
 };

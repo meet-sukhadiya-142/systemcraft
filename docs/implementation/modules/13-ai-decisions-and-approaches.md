@@ -615,6 +615,25 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 - **Build.** More than three approaches; pattern sets chosen by the user; approach sets that compare against an existing version as a fixed baseline option.
 - **Done when.** Specified in a later revision of this guide.
 
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built:** AID-01, tested with fixtures and without a real model. The pipeline is not registered on the server yet, and its view is AID-04. AID-02 to AID-05 and all APR slices are not built.
+
+- **Pipeline:** `ai/pipelines/src/pipelines/report.ts` (`createReportPipeline(prompts)`), the decision text in `src/claims/decision.ts`, the context in `src/context/report.ts` and the `report@v1` prompt.
+- **G8:** `core/quality/src/g8/trade-offs.ts`: which dimension sets a comparison is about, the pro and con minimum, and the dimensions without evidence.
+- **Contract:** `decisionReportDetailSchema` (`core/domain/src/schemas/reports.ts`) is the full `DecisionReport` of CONTRACTS §3.7. The read route keeps its looser schema until AID-04.
+- **Fixtures:** `ai/fixtures/report/` (`surge-3x`, `edge-missing-con`, `edge-missing-con-exhausted`). They are not in `index.json`, so no submitted job is answered by them yet.
+
+**Deviations and decisions**
+
+1. The applicable dimension sets come from the options themselves: their moves, their sizing and the components that differ. The common set (headroom, window cost and so on) is answered by the stored comparison, so it is never listed as missing.
+2. With G8 met, a statement still withheld when the repairs run out is left out and counted; the report stays `complete`. Without G8 no pro, con or note is shown.
+3. When every option is blocked no model is asked. The report gives the reasons and is `degraded`, because it has no trade-offs.
+4. A retry finds the saved report through the job's checkpoint. A crash between saving the report and the checkpoint can leave a second one.
+5. A component's figure now names its option too ("3× resized, Redis cache: utilisation is …"), because a report has several designs.
+6. A break-even stays in `comparison.sensitivity`; the text does not repeat it, because it links to no single run.
+
 ## 4. Testing
 
 - **Shared thresholds.** T-12 (the Architect finds a feasible design whenever one exists in B10, 100%), T-13 (certified optimality on B10; zero false certificates on interrupted runs), T-14 (INFEASIBLE verdict, limiting component and figure correct on B4, 100%) with [12](./12-scenarios-and-optimisation.md); T-18 (R1 on the B5 P0 slice, live, measured); T-21 (P1: recommendations matching the expert reference on B2, B8, ≥ 80%); T-23 (zero disallowed dispatches; apply evidence), hard in CI and at runtime.
