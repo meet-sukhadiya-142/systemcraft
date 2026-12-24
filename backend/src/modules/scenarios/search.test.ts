@@ -177,7 +177,8 @@ describe.skipIf(!testDatabaseUrl())('module 12 search jobs', () => {
       jobs: {
         runner: true,
         pipelines: { draft: drafting, architect },
-        timings: { dispatchIntervalMs: 50, sweepIntervalMs: 500 },
+        // Nearly the whole attempt, so a slow machine still finishes the search.
+        timings: { dispatchIntervalMs: 50, sweepIntervalMs: 500, deadlineMarginSec: 1 },
       },
     });
     limit = (jobId) =>

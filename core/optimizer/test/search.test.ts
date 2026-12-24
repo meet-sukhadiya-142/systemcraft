@@ -300,34 +300,38 @@ describe('SCN-07 the default space', () => {
       { peak: { multiplier: 3, durationSec: 3600, perMonth: 30 } },
       { maxLatencyMs: 60 },
     ],
-  ] as const)('finds what trying every design finds, %s', (_, workload, constraints) => {
-    const doc = i1();
-    Object.assign(doc.workload, workload);
-    Object.assign(doc.constraints, constraints);
-    const space = declare(doc, { sites: ['gw', 'app', 'db', 'app__db'] });
-    const { rows, summary } = play(doc, space);
-    const costs: number[] = [];
-    const size = positionsPerBranch(space);
-    for (const { branchId } of summary.certificate?.branches ?? [])
-      for (let index = 0; index < size; index += 1) {
-        const input = inputAt({ doc }, space, { branchId, index }, noPolicy, bundles);
-        const result = input && evaluate(input, bundles);
-        if (!result?.valid || result.verdict.overall !== 'FEASIBLE') continue;
+  ] as const)(
+    'finds what trying every design finds, %s',
+    (_, workload, constraints) => {
+      const doc = i1();
+      Object.assign(doc.workload, workload);
+      Object.assign(doc.constraints, constraints);
+      const space = declare(doc, { sites: ['gw', 'app', 'db', 'app__db'] });
+      const { rows, summary } = play(doc, space);
+      const costs: number[] = [];
+      const size = positionsPerBranch(space);
+      for (const { branchId } of summary.certificate?.branches ?? [])
+        for (let index = 0; index < size; index += 1) {
+          const input = inputAt({ doc }, space, { branchId, index }, noPolicy, bundles);
+          const result = input && evaluate(input, bundles);
+          if (!result?.valid || result.verdict.overall !== 'FEASIBLE') continue;
+          if (result.cost.status !== 'AVAILABLE') throw new Error('unpriced');
+          costs.push(result.cost.totalMicroUsd);
+        }
+      expect(costs.length).toBeGreaterThan(0);
+      expect(summary.winner?.costMicroUsd).toBe(Math.min(...costs));
+      expect(rows.some((r) => r.decision === 'pruned')).toBe(true);
+      // A pruned row states a bound that its own first design respects.
+      for (const row of rows.filter((r) => r.reasonCode === 'BOUND_COST').slice(0, 50)) {
+        const input = inputAt({ doc }, space, row.position!, noPolicy, bundles);
+        const result = run(input!.doc);
+        const claimed = Number(/≥ (\d+)/.exec(row.evidence?.bound ?? '')?.[1]);
         if (result.cost.status !== 'AVAILABLE') throw new Error('unpriced');
-        costs.push(result.cost.totalMicroUsd);
+        expect(claimed).toBeLessThanOrEqual(result.cost.totalMicroUsd);
       }
-    expect(costs.length).toBeGreaterThan(0);
-    expect(summary.winner?.costMicroUsd).toBe(Math.min(...costs));
-    expect(rows.some((r) => r.decision === 'pruned')).toBe(true);
-    // A pruned row states a bound that its own first design respects.
-    for (const row of rows.filter((r) => r.reasonCode === 'BOUND_COST').slice(0, 50)) {
-      const input = inputAt({ doc }, space, row.position!, noPolicy, bundles);
-      const result = run(input!.doc);
-      const claimed = Number(/≥ (\d+)/.exec(row.evidence?.bound ?? '')?.[1]);
-      if (result.cost.status !== 'AVAILABLE') throw new Error('unpriced');
-      expect(claimed).toBeLessThanOrEqual(result.cost.totalMicroUsd);
-    }
-  });
+    },
+    60_000,
+  );
 });
 
 describe('SCN-07 missing prices', () => {

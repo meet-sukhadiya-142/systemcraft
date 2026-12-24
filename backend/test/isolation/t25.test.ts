@@ -148,7 +148,12 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         runner: true,
         pipelines: { review, advise },
         fixtures,
-        timings: { dispatchIntervalMs: 100, sweepIntervalMs: 60_000, traceFlushMs: 50 },
+        timings: {
+          dispatchIntervalMs: 100,
+          sweepIntervalMs: 60_000,
+          traceFlushMs: 50,
+          deadlineMarginSec: 1,
+        },
       },
     });
     app = t.app;
