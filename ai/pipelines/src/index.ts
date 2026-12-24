@@ -9,6 +9,9 @@ export {
   type MapResult,
   type RequiredInput,
 } from './proposal/map.js';
+export { templateFor, type TemplateDraft } from './templates/reference.js';
+export { ask, type AskResult, RepairBudget } from './pipelines/repair.js';
+export { draftTopology, type TopologyOutcome } from './pipelines/topology.js';
 export { loadPrompts, type PromptLibrary, type PromptMessages } from './prompts.js';
 export { bindConceptFacts, bindFacts } from './claims/bindings.js';
 export { CLAIM_CATALOG_MAX, claimCatalog } from './claims/catalog.js';
