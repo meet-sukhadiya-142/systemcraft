@@ -247,7 +247,27 @@ importers:
         specifier: 4.23.16
         version: 4.23.16
 
-  ai/pipelines: {}
+  ai/pipelines:
+    dependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../../core/catalog
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../../core/domain
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../../core/knowledge
+      '@systemcraft/quality':
+        specifier: workspace:*
+        version: link:../../core/quality
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@systemcraft/engine':
+        specifier: workspace:*
+        version: link:../../core/engine
 
   backend:
     dependencies:
