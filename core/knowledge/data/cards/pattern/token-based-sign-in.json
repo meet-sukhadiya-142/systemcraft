@@ -83,11 +83,11 @@
         "share": {
           "read": {
             "value": 0.01,
-            "rationale": "Proposed, not reviewed: a user signs in once and reuses a token, so about 1 in 100 requests reaches the provider for a sign-in or refresh. From reference design B.6 (users->idp share=0.01); no public source."
+            "rationale": "Team assumption, shown as Assumed: a user signs in once and reuses a token, so about 1 in 100 requests reaches the provider for a sign-in or refresh. From reference design B.6 (users->idp share=0.01); no public source."
           },
           "write": {
             "value": 0.01,
-            "rationale": "Proposed, not reviewed: the same 1 in 100 as reads, because sign-ins and refreshes follow sessions, not the read or write mix. From reference design B.6 (users->idp share=0.01); no public source."
+            "rationale": "Team assumption, shown as Assumed: the same 1 in 100 as reads, because sign-ins and refreshes follow sessions, not the read or write mix. From reference design B.6 (users->idp share=0.01); no public source."
           }
         }
       }
