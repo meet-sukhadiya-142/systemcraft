@@ -23,6 +23,14 @@ export interface Events {
     type: string,
     data: unknown,
   ): Promise<number | null>;
+  /** Appends events of one type together; invalid ones are dropped. Returns how many were stored. */
+  appendAll(
+    tx: Tx,
+    jobId: string,
+    attempt: number,
+    type: string,
+    data: readonly unknown[],
+  ): Promise<number>;
   /** Stored events with `seq > after`, oldest first. */
   since(db: Executor, jobId: string, after: number, limit?: number): Promise<JobEvent[]>;
   /** The latest `stage` and `progress` events of each job, for the job read model and the trace list. */
@@ -35,37 +43,58 @@ export interface Events {
 }
 
 export function createEvents(log: () => Log): Events {
-  return {
-    async append(tx, jobId, attempt, type, data) {
-      const parsed = jobEventSchema.safeParse({ type, seq: 1, data });
-      if (!parsed.success) {
-        log().warn(
-          {
-            jobId,
-            type,
-            issues: parsed.error.issues.map((issue) => ({
-              path: issue.path.join('/'),
-              code: issue.code,
-            })),
-          },
-          'invalid job event dropped',
-        );
-        return null;
-      }
-      const [row] = await tx
-        .update(jobs)
-        .set({ lastSeq: sql`${jobs.lastSeq} + 1` })
-        .where(eq(jobs.id, jobId))
-        .returning({ seq: jobs.lastSeq });
-      if (!row) throw new Error(`job ${jobId} is not visible to this transaction`);
-      await tx.insert(jobEvents).values({
+  const parse = (jobId: string, type: string, data: unknown) => {
+    const parsed = jobEventSchema.safeParse({ type, seq: 1, data });
+    if (parsed.success) return [parsed.data];
+    log().warn(
+      {
         jobId,
-        seq: row.seq,
+        type,
+        issues: parsed.error.issues.map((issue) => ({
+          path: issue.path.join('/'),
+          code: issue.code,
+        })),
+      },
+      'invalid job event dropped',
+    );
+    return [];
+  };
+
+  /** Numbers and inserts the events, and returns the last `seq`; null when there are none. */
+  async function insert(
+    tx: Tx,
+    jobId: string,
+    attempt: number,
+    events: ReturnType<typeof parse>,
+  ): Promise<number | null> {
+    if (events.length === 0) return null;
+    const [row] = await tx
+      .update(jobs)
+      .set({ lastSeq: sql`${jobs.lastSeq} + ${events.length}` })
+      .where(eq(jobs.id, jobId))
+      .returning({ seq: jobs.lastSeq });
+    if (!row) throw new Error(`job ${jobId} is not visible to this transaction`);
+    const first = row.seq - events.length + 1;
+    await tx.insert(jobEvents).values(
+      events.map((event, i) => ({
+        jobId,
+        seq: first + i,
         attempt,
-        type: parsed.data.type,
-        payload: parsed.data.data,
-      });
-      return row.seq;
+        type: event.type,
+        payload: event.data,
+      })),
+    );
+    return row.seq;
+  }
+
+  return {
+    append: (tx, jobId, attempt, type, data) =>
+      insert(tx, jobId, attempt, parse(jobId, type, data)),
+
+    async appendAll(tx, jobId, attempt, type, data) {
+      const events = data.flatMap((d) => parse(jobId, type, d));
+      await insert(tx, jobId, attempt, events);
+      return events.length;
     },
 
     async since(db, jobId, after, limit = 1000) {

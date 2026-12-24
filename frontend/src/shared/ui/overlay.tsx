@@ -44,6 +44,7 @@ export function Dialog({
   children,
   className,
   dismissable = true,
+  closeOnOutsideClick = dismissable,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +53,8 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   dismissable?: boolean;
+  /** Off for a dialog that opens another panel over itself, such as the run inspector. */
+  closeOnOutsideClick?: boolean;
 }) {
   return (
     <D.Root
@@ -63,7 +66,9 @@ export function Dialog({
         <D.Content
           {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={(event) => (dismissable ? undefined : event.preventDefault())}
-          onPointerDownOutside={(event) => (dismissable ? undefined : event.preventDefault())}
+          onPointerDownOutside={(event) =>
+            closeOnOutsideClick ? undefined : event.preventDefault()
+          }
           className={cn(
             'fixed top-1/2 left-1/2 z-50 w-[min(92vw,440px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-surface p-5 shadow-panel',
             className,

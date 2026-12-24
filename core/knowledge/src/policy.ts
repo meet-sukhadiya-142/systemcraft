@@ -168,3 +168,32 @@ export function eligibility(
     .filter((v) => v.outcome.status === 'fail');
   return { eligible: gaps.length === 0 && violations.length === 0, gaps, violations };
 }
+
+/** The predicates that read an engine result; every other one depends on the design alone. */
+export const RESULT_PREDICATES: ReadonlySet<string> = new Set([
+  'no_data_loss',
+  'batch_window',
+  'hot_keys_mitigated',
+]);
+
+/**
+ * The first requirement a design breaks whatever its engine result is, or null. A search rules such designs out without
+ * evaluating them; `eligibility` still has the last word on the others.
+ */
+export function blockedByDesign(
+  doc: ArchitectureDoc,
+  policy: PolicyContext,
+  bundles: Bundles,
+): string | null {
+  const report = eligibility(
+    doc,
+    null,
+    {
+      ...policy,
+      capabilities: policy.capabilities.filter((c) => !RESULT_PREDICATES.has(c.predicateId)),
+      rules: policy.rules.filter((r) => !RESULT_PREDICATES.has(r.predicateId)),
+    },
+    bundles,
+  );
+  return report.gaps[0]?.capabilityId ?? report.violations[0]?.ruleId ?? null;
+}

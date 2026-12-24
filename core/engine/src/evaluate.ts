@@ -6,6 +6,7 @@ import {
   canonicalJson,
   type Ceiling,
   type Check,
+  type EngineInput,
   engineInputSchema,
   type EngineResult,
   hashCanonical,
@@ -42,13 +43,20 @@ import {
   fmt,
   clean,
 } from './numeric.js';
+import {
+  applyFailure,
+  type FailureTarget,
+  loadedNodes,
+  normaliseScenario,
+  targetsOf,
+} from './failure.js';
 import { pathLatency } from './paths.js';
 import { type PropagateOptions, propagate } from './propagate.js';
 import { drainRates, type QueueSim, queueMetrics, simulateQueues } from './queue.js';
 import { planRegimes, secondsByRegime } from './regimes.js';
 import { validateAndResolve } from './validate.js';
 
-export const ENGINE_VERSION = '0.3.0';
+export const ENGINE_VERSION = '0.4.0';
 
 /**
  * The canonical engine input (A§8.2): nodes sorted by ID with the resolved tier and defaults merged into
@@ -59,6 +67,7 @@ export function canonicalise(
   scenario: ScenarioSpec | undefined,
   bundles: Bundles,
 ): unknown {
+  const spec = normaliseScenario(scenario);
   const byId = <T extends { id: string }>(list: readonly T[]): T[] =>
     [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return {
@@ -78,7 +87,7 @@ export function canonicalise(
     workload: doc.workload,
     constraints: doc.constraints,
     settings: doc.settings,
-    ...(scenario === undefined ? {} : { scenario }),
+    ...(spec === undefined ? {} : { scenario: spec }),
   };
 }
 
@@ -265,7 +274,7 @@ export function evaluate(input: unknown, bundles: Bundles): EngineResult {
   try {
     return run(
       normaliseDoc(parsed.data.doc),
-      sortKeys(parsed.data.scenario) as ScenarioSpec | undefined,
+      sortKeys(normaliseScenario(parsed.data.scenario)) as ScenarioSpec | undefined,
       bundles,
     );
   } catch (error) {
@@ -295,8 +304,12 @@ export function validate(input: unknown, bundles: Bundles): Issue[] {
     const doc = normaliseDoc(parsed.data.doc);
     const validated = validateAndResolve(doc, bundles, assumption, new Map());
     if (!validated.model) return validated.issues;
-    const plan = planRegimes(doc, sortKeys(parsed.data.scenario) as ScenarioSpec | undefined);
-    return 'code' in plan ? [...validated.issues, plan] : validated.issues;
+    const scenario = normaliseScenario(parsed.data.scenario);
+    const plan = planRegimes(doc, scenario);
+    if ('code' in plan) return [...validated.issues, plan];
+    return scenario?.kind === 'whatif'
+      ? [...validated.issues, ...applyFailure(validated.model, doc, scenario, plan)]
+      : validated.issues;
   } catch (error) {
     if (error instanceof CanonicalJsonError || error instanceof NumericRangeError) {
       return [
@@ -309,6 +322,28 @@ export function validate(input: unknown, bundles: Bundles): Issue[] {
     }
     throw error;
   }
+}
+
+export interface FailureScope {
+  /** Nodes with traffic at this load. */
+  loaded: string[];
+  targets: FailureTarget[];
+}
+
+/** What the failure tests can act on at this load (A§9.4); null when the design does not validate. */
+export function failureScope(input: EngineInput, bundles: Bundles): FailureScope | null {
+  if (validate(input, bundles).some((i) => i.severity === 'error')) return null;
+  const values = new Map(bundles.assumptions.entries.map((e) => [e.key, e.value]));
+  const assumption = (key: string, fallback: number): number => {
+    const value = values.get(key);
+    return typeof value === 'number' ? value : fallback;
+  };
+  const doc = normaliseDoc(input.doc);
+  const { model } = validateAndResolve(doc, bundles, assumption, new Map());
+  const plan = planRegimes(doc, input.scenario);
+  if (!model || 'code' in plan) return null;
+  const loaded = loadedNodes(model, doc, plan);
+  return { loaded: [...loaded], targets: targetsOf(model, loaded) };
 }
 
 function run(
@@ -332,6 +367,11 @@ function run(
   if (!model) return invalid(validated.issues);
   const plan = planRegimes(doc, scenario);
   if ('code' in plan) return invalid([...validated.issues, plan]);
+  const issues = [...validated.issues];
+  if (scenario?.kind === 'whatif') {
+    issues.push(...applyFailure(model, doc, scenario, plan));
+    if (issues.some((i) => i.severity === 'error')) return invalid(issues);
+  }
 
   const canonical = canonicalise(doc, scenario, bundles);
   const inputHash = inputHashOf(canonical, bundles);
@@ -613,8 +653,8 @@ function run(
         metrics.effectiveReplicas = load.replicas;
         derivations.add(
           `${base}/effectiveReplicas`,
-          'cap.autoscale',
-          'clamp(⌈λ ÷ (per-instance RPS × target)⌉, min, max)',
+          node.spec.policies?.autoscaling ? 'cap.autoscale' : 'cap.pool',
+          `${node.spec.policies?.autoscaling ? 'clamp(⌈λ ÷ (per-instance RPS × target)⌉, min, max)' : 'configured replicas'}${node.fault ? ', less the instances lost' : ''}`,
           { lambda: load.read + load.write },
           load.replicas,
         );
@@ -886,7 +926,7 @@ function run(
     regimes: regimes as ValidResult['regimes'],
     ceilings,
     assumptionsApplied,
-    issues: validated.issues,
+    issues,
     derivations: derivations.entries,
     timeline: plan.timeline,
   };

@@ -21,6 +21,7 @@ export {
 } from './retrieve.js';
 export {
   type Eligibility,
+  blockedByDesign,
   eligibility,
   policyDigest,
   policyFor,
@@ -33,7 +34,16 @@ export {
   APIGW_TO_ALB,
   gatewayEligibility,
   type GatewayEligibility,
+  gatewayFeatures,
+  gatewayRoute,
 } from './predicates/apigw-to-alb.js';
+export {
+  functionDurationMs,
+  type SwapBlocker,
+  type SwapGuard,
+  swapGuard,
+  swapRuleFor,
+} from './swap-guard.js';
 export { Evidence, fail, notApplicable, pass } from './predicates/outcome.js';
 export {
   durableWritePaths,

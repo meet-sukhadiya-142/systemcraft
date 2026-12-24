@@ -88,7 +88,7 @@ const NOT_TENANT_SCOPED: Record<string, string> = {
 describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)', () => {
   let t: Awaited<ReturnType<typeof dbTestApp>>;
   let app: FastifyInstance;
-  const a = { cookie: '', workspaceId: '', projectId: '' };
+  const a = { cookie: '', workspaceId: '', projectId: '', versionId: '' };
   const b = {
     cookie: '',
     userId: '',
@@ -99,6 +99,10 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     jobId: '',
     reportId: '',
     threadId: '',
+    scenarioSetId: '',
+    scopeId: '',
+    coverageId: '',
+    certificateId: '',
     spanId: '',
     recordingId: '',
     invitationId: '',
@@ -111,6 +115,23 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     url: string,
     payload?: unknown,
   ) => app.inject({ method, url, payload: payload as never, headers: { cookie } });
+
+  const surgeOnB = () => ({
+    projectId: b.projectId,
+    basis: { versionId: b.versionId },
+    multiplier: 3,
+    mode: 'sustained',
+  });
+
+  /** B's stored set, compared from A's own project or from B's. */
+  const compareWithB = (from: { projectId: string; versionId: string }) => ({
+    projectId: from.projectId,
+    target: { versionId: from.versionId },
+    options: [
+      { kind: 'version', versionId: from.versionId },
+      { kind: 'scenario_option', scenarioSetId: b.scenarioSetId, optionId: 'C' },
+    ],
+  });
 
   const settle = async (jobId: string, cookie: string): Promise<Job> => {
     for (let i = 0; i < 200; i++) {
@@ -127,7 +148,12 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         runner: true,
         pipelines: { review, advise },
         fixtures,
-        timings: { dispatchIntervalMs: 100, sweepIntervalMs: 60_000, traceFlushMs: 50 },
+        timings: {
+          dispatchIntervalMs: 100,
+          sweepIntervalMs: 60_000,
+          traceFlushMs: 50,
+          deadlineMarginSec: 1,
+        },
       },
     });
     app = t.app;
@@ -135,9 +161,11 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     const userA = await signUp(app);
     a.cookie = userA.cookie;
     a.workspaceId = userA.me.activeWorkspace.workspaceId;
-    a.projectId = createProjectResponseSchema.parse(
+    const createdA = createProjectResponseSchema.parse(
       (await call(a.cookie, 'POST', '/api/projects', { name: 'A', sample: 'I1' })).json(),
-    ).project.projectId;
+    );
+    a.projectId = createdA.project.projectId;
+    a.versionId = createdA.version.versionId;
 
     const userB = await signUp(app);
     b.cookie = userB.cookie;
@@ -156,6 +184,9 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         })
       ).json(),
     ).runId;
+    b.scenarioSetId = (await call(b.cookie, 'POST', '/api/scenarios/surge', surgeOnB())).json<{
+      scenarioSetId: string;
+    }>().scenarioSetId;
     await call(b.cookie, 'PUT', `/api/projects/${b.projectId}/requirement`, {
       expectedRev: null,
       spec: requirement.spec,
@@ -196,6 +227,20 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         .where(eq(schema.advisorMessages.id, adviseJob.result!.id)),
     );
     b.threadId = message!.threadId;
+    const searched = createJobResponseSchema.parse(
+      (
+        await call(b.cookie, 'POST', '/api/jobs', {
+          kind: 'alternatives',
+          projectId: b.projectId,
+          idempotencyKey: 't25-search-b',
+          input: { kind: 'alternatives' },
+        })
+      ).json(),
+    );
+    const { search } = await settle(searched.jobId, b.cookie);
+    // Either proof has all three records.
+    if (!search || search.status === 'INCOMPLETE') throw new Error('the search did not finish');
+    ({ scopeId: b.scopeId, coverageId: b.coverageId, certificateId: b.certificateId } = search);
     b.recordingId = (
       await call(b.cookie, 'POST', '/api/recordings', { jobId: b.jobId, label: 'B review' })
     ).json<{ recordingId: string }>().recordingId;
@@ -215,6 +260,9 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     const values: Record<string, string> = {
       vid: b.versionId,
       runId: b.runId,
+      scopeId: b.scopeId,
+      coverageId: b.coverageId,
+      certificateId: b.certificateId,
       traceId: traceIdOf(b.jobId),
       spanId: b.spanId,
       rev: '1',
@@ -229,6 +277,7 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
     if (path.startsWith('/api/reports/')) return b.reportId;
     if (path.startsWith('/api/advisor/threads/')) return b.threadId;
     if (path.startsWith('/api/recordings/')) return b.recordingId;
+    if (path.startsWith('/api/scenarios/')) return b.scenarioSetId;
     return `unknown-${name}`;
   };
 
@@ -297,6 +346,10 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         'GET /api/traces/{traceId}',
         'GET /api/traces/{traceId}/spans/{spanId}/prompt',
         'GET /api/reports/{id}',
+        'GET /api/scenarios/{id}',
+        'GET /api/search/scopes/{scopeId}',
+        'GET /api/search/coverage/{coverageId}',
+        'GET /api/search/certificates/{certificateId}',
         'GET /api/advisor/threads/{id}',
         'POST /api/recordings/{id}/publish',
         'GET /api/workspaces/{id}/members',
@@ -317,6 +370,44 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
           }),
       ],
       [
+        'POST /api/scenarios/surge (B project)',
+        () => call(a.cookie, 'POST', '/api/scenarios/surge', surgeOnB()),
+      ],
+      [
+        'POST /api/scenarios/scaling (B project)',
+        () =>
+          call(a.cookie, 'POST', '/api/scenarios/scaling', {
+            projectId: b.projectId,
+            basis: { versionId: b.versionId },
+            nodeId: 'db',
+          }),
+      ],
+      [
+        'POST /api/scenarios/swap (B project)',
+        () =>
+          call(a.cookie, 'POST', '/api/scenarios/swap', {
+            projectId: b.projectId,
+            basis: { versionId: b.versionId },
+            target: { nodeId: 'gw', target: 'loadBalancer.alb' },
+          }),
+      ],
+      [
+        'POST /api/scenarios/compare (B project)',
+        () => call(a.cookie, 'POST', '/api/scenarios/compare', compareWithB(b)),
+      ],
+      [
+        'POST /api/scenarios/compare (B scenario set in A project)',
+        () => call(a.cookie, 'POST', '/api/scenarios/compare', compareWithB(a)),
+      ],
+      [
+        'POST /api/scenarios/surge (B version in A project)',
+        () =>
+          call(a.cookie, 'POST', '/api/scenarios/surge', {
+            ...surgeOnB(),
+            projectId: a.projectId,
+          }),
+      ],
+      [
         'POST /api/jobs (B project)',
         () =>
           call(a.cookie, 'POST', '/api/jobs', {
@@ -324,6 +415,16 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
             projectId: b.projectId,
             idempotencyKey: 't25-a-into-b',
             input: { kind: 'review' },
+          }),
+      ],
+      [
+        'POST /api/jobs (search of a B version in A project)',
+        () =>
+          call(a.cookie, 'POST', '/api/jobs', {
+            kind: 'alternatives',
+            projectId: a.projectId,
+            idempotencyKey: 't25-a-searches-b',
+            input: { kind: 'alternatives', basis: { versionId: b.versionId } },
           }),
       ],
       [

@@ -25,7 +25,7 @@ const { jobs, projects, proposals } = schema;
 // CONTRACTS §5.8 "Apply rules" and "Cancel" (module 04's apply rules, served here): one transaction locks
 // the job and project rows; a checked proposal becomes one version with its origin, input origins and job.
 
-const proposedRequirementSchema = z.strictObject({
+export const proposedRequirementSchema = z.strictObject({
   spec: requirementSpecSchema,
   traits: z.array(traitIdSchema),
 });
@@ -102,7 +102,9 @@ export async function applyJob(
         expected: body.requirementRev,
       });
     }
-    const input = jobInputSchema.parse(job.input);
+    // A continued search is judged by the request that began it.
+    const input =
+      (await core.search.lineage(tx, job.id)).at(-1)?.input ?? jobInputSchema.parse(job.input);
     if (input.kind === 'architect' && input.mode === 'improve') {
       // A proof holds at its basis only: another surge with the same head is drift (finding 16).
       if (hashCanonical(input.basis) !== hashCanonical(body.basis ?? null)) {
@@ -139,12 +141,10 @@ export async function applyJob(
       );
     }
 
-    // 4. One version with the proposal's origin, input origins and job; a draft also adds its requirement.
+    // 4. One version with the proposal's origin, input origins and job; a draft, or a design proved from one,
+    //    also adds its requirement.
     let requirementRev = project.requirementRev;
-    if (
-      proposal.proposedRequirement &&
-      (origin === 'ai_draft' || origin === 'reference_template')
-    ) {
+    if (proposal.proposedRequirement) {
       const proposed = proposedRequirementSchema.parse(proposal.proposedRequirement);
       const revision = await newRequirementRevision(tx, job.projectId, {
         spec: proposed.spec,

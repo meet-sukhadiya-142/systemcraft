@@ -2,12 +2,22 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type { Database } from '@systemcraft/db';
 import type { FastifyBaseLogger } from 'fastify';
-import { type JobTimings, type ModuleContext, requireDb } from '#core/http/context.js';
+import {
+  type JobsOptions,
+  type JobTimings,
+  type ModuleContext,
+  requireDb,
+} from '#core/http/context.js';
 import { paths } from '#core/config/paths.js';
 import { providerConfig } from '#core/config/env.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { VersionService } from '#modules/editor/index.js';
 import type { Checks } from '#modules/knowledge/index.js';
+import {
+  type ScenarioService,
+  searchPipelines,
+  type SearchService,
+} from '#modules/scenarios/index.js';
 import { createMemoryBus, type EventBus } from './events/bus.js';
 import { createEvents, type Events } from './events.js';
 import { fileFixtures, fixtureTransport, type LlmTransport, liveTransport } from '@systemcraft/llm';
@@ -38,6 +48,11 @@ export interface JobsCore {
   versions: VersionService;
   /** Module 10's policy context, coverage and findings. */
   checks: Checks;
+  /** Module 12's scenario service, shared with its routes. */
+  scenarios: ScenarioService;
+  /** Module 12's search: the optimiser port, its stored records and what may be continued. */
+  search: SearchService;
+  pipelines: JobsOptions['pipelines'];
   timings: JobTimings;
   /** `hostId:bootId`, the lease owner of this process (boot reclaim reads the host part). */
   owner: string;
@@ -54,6 +69,8 @@ export function createJobsCore(
     runs: RunService;
     versions: VersionService;
     checks: Checks;
+    scenarios: ScenarioService;
+    search: SearchService;
     log: () => FastifyBaseLogger;
   },
 ): JobsCore {
@@ -112,6 +129,9 @@ export function createJobsCore(
     runs: services.runs,
     versions: services.versions,
     checks: services.checks,
+    scenarios: services.scenarios,
+    search: services.search,
+    pipelines: { ...searchPipelines, ...ctx.jobs.pipelines },
     timings,
     hostId: env.hostId,
     owner: `${env.hostId}:${randomBytes(6).toString('hex')}`,

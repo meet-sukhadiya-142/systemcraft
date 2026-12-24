@@ -12,6 +12,7 @@ export {
 } from './health';
 export {
   checkPreviewDigests,
+  evaluatePreview,
   explainPreview,
   flushPreview,
   initPreview,
@@ -20,7 +21,9 @@ export {
   resetPreview,
   selectPreviewBlocked,
   setPreviewConnector,
+  setPreviewFailure,
   setPreviewPolicy,
+  setPreviewSurge,
   setPreviewTypingDebounce,
   surgePreview,
   usePreview,
@@ -45,4 +48,5 @@ export {
   useInspector,
   type InspectorTarget,
 } from './run-inspector/store';
+export { checkValue } from './messageList';
 export { routes } from './routes';

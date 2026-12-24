@@ -1,6 +1,14 @@
 import type { KnowledgeSubset, RequirementSpec } from '@systemcraft/domain';
 import { describe, expect, it } from 'vitest';
-import { eligibility, policyDigest, policyFor, proposedPolicy } from '../src/policy.js';
+import { evaluatePredicate } from '../src/evaluate-predicate.js';
+import {
+  eligibility,
+  policyDigest,
+  policyFor,
+  proposedPolicy,
+  RESULT_PREDICATES,
+} from '../src/policy.js';
+import { PREDICATES } from '../src/predicates/index.js';
 import { deriveTraits } from '../src/traits.js';
 import { rawFromDisk } from './disk.js';
 import { bundles, design, result } from './helpers.js';
@@ -114,6 +122,26 @@ describe('policyDigest', () => {
     expect(policyDigest(p)).toMatch(/^[0-9a-f]{64}$/);
     expect(policyDigest(shuffled)).toBe(policyDigest(p));
     expect(policyDigest({ ...p, requirementRev: 2 })).not.toBe(policyDigest(p));
+  });
+});
+
+describe('blockedByDesign: what a search may rule out unevaluated', () => {
+  it('no other predicate changes its answer when an engine result is given', () => {
+    const doc = design(
+      [
+        ['client', 'client.web'],
+        ['api', 'compute.fargate'],
+        ['q', 'queue.sqs'],
+        ['w', 'worker.fargate', {}, { idempotent: true }],
+        ['db', 'rdbms.postgres', { deployment: 'multiAzInstance' }],
+      ],
+      ['client->api sync both', 'api->q async writes', 'q->w async writes', 'w->db sync writes'],
+    );
+    const policy = policyFor(null, [], k);
+    for (const id of Object.keys(PREDICATES).filter((p) => !RESULT_PREDICATES.has(p)))
+      expect(evaluatePredicate(id, doc, null, policy, bundles).status, id).toBe(
+        evaluatePredicate(id, doc, result(), policy, bundles).status,
+      );
   });
 });
 

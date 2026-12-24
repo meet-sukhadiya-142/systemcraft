@@ -73,6 +73,8 @@ export interface EditorState extends SyncState {
   duplicateSelection: () => void;
   setBrief: (pointer: BriefPointer, value: number | string | boolean) => void;
   setDocField: (recipe: (doc: ArchitectureDoc) => void, origins?: Record<string, 'user'>) => void;
+  /** Makes a computed design current in one undo step; the name, workload and targets stay. */
+  applyDoc: (doc: ArchitectureDoc) => void;
 }
 
 export type BriefPointer =
@@ -322,6 +324,19 @@ export const useEditor = create<EditorState>()(
             if (target[field] === value && s.inputOrigins[pointer] === 'user') return;
             target[field] = value;
             s.inputOrigins[pointer] = 'user';
+            s.rev += 1;
+          }),
+
+        applyDoc: (doc) =>
+          edit((s) => {
+            const { name, workload, constraints } = s.doc;
+            s.doc = { ...doc, name, workload, constraints };
+            s.selection.nodes = s.selection.nodes.filter((id) =>
+              doc.nodes.some((n) => n.id === id),
+            );
+            s.selection.edges = s.selection.edges.filter((id) =>
+              doc.edges.some((e) => e.id === id),
+            );
             s.rev += 1;
           }),
 

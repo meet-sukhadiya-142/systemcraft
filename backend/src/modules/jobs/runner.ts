@@ -4,6 +4,8 @@ import {
   architectureDocSchema,
   type EngineInput,
   engineInputSchema,
+  type InputOrigins,
+  inputOriginsSchema,
   type JobContext,
   jobInputSchema,
   jobKindSchema,
@@ -18,8 +20,9 @@ import { requirementAt } from '#modules/editor/index.js';
 import { allowanceSchema, checkpointSchema } from './checkpoint.js';
 import type { JobsCore } from './core.js';
 import { buildDeps } from './deps.js';
-import { isReplay, KINDS } from './kinds.js';
+import { isReplay, KINDS, pipelineOf, resumeOf } from './kinds.js';
 import type { Claimed, Own } from './types.js';
+import { proposedRequirementSchema } from './proposals.js';
 import {
   type AttemptRef,
   type Final,
@@ -30,7 +33,7 @@ import {
 import { runReplay } from './replay.js';
 import { traceIdOf } from './tracing/span.js';
 
-const { engineRuns, jobs, projects, proposals } = schema;
+const { engineRuns, graphVersions, jobs, projects, proposals } = schema;
 
 // Module 08 §2.3 "Claim", "Lease", "Deadlines in the pipeline", "Cancel" and "Outcome": one attempt of one
 // job on this process. The claim is an idempotent UPDATE; every later write is fenced by withOwnership.
@@ -94,12 +97,54 @@ export interface RunningAttempt {
   stop(reason: StopReason): void;
 }
 
+/**
+ * Evaluates the basis a search starts from and pins its run, once: submission resolved the basis, and evaluating it
+ * there would hold up the request.
+ */
+async function pinBaseline(core: JobsCore, job: Claimed, own: Own): Promise<void> {
+  if (!job.basisId || job.baselineRunId || !job.versionId) return;
+  const { input, versionId, requirementRev } = job;
+  const request = 'basis' in input && input.basis ? input.basis : { versionId };
+  const basis = await own(({ tx }) =>
+    core.search.basisOf(tx, job.projectId, request, requirementRev, '/input/basis/versionId'),
+  );
+  if (basis.basisId !== job.basisId)
+    throw new AppError(
+      'E_PROOF_STALE',
+      'The design to improve changed since the job was submitted.',
+    );
+  const outcome = await core.runs.run((fn) => own(({ tx }) => fn(tx)), job.projectId, basis.input);
+  if (outcome.kind === 'invalid')
+    throw new AppError(
+      'E_GRAPH_INVALID',
+      'The design has validation errors, so it has no baseline.',
+    );
+  const { runId } = outcome.run;
+  await own(({ tx }) => tx.update(jobs).set({ baselineRunId: runId }).where(eq(jobs.id, job.id)));
+  job.baselineRunId = runId;
+}
+
+/** Where the inputs of the baseline came from: the proposal it is, or the version it was read from. */
+async function originsOf(tx: Tx, job: Claimed): Promise<InputOrigins> {
+  const [row] = job.proposalId
+    ? await tx
+        .select({ origins: proposals.inputOrigins })
+        .from(proposals)
+        .where(eq(proposals.id, job.proposalId))
+    : job.versionId
+      ? await tx
+          .select({ origins: graphVersions.inputOrigins })
+          .from(graphVersions)
+          .where(eq(graphVersions.id, job.versionId))
+      : [];
+  return inputOriginsSchema.parse(row?.origins ?? {});
+}
+
 async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Promise<JobContext> {
   return withTenant(core.db, job.workspaceId, async (tx: Tx) => {
     const requirement = await requirementAt(tx, job.projectId, job.requirementRev);
     let proposal: JobContext['proposal'] = null;
-    // Built per job from the pinned requirement revision, never once at startup (module 10 §2.6). Search locks
-    // arrive with module 12.
+    // Built per job from the pinned requirement revision, never once at startup (module 10 §2.6).
     let policy: PolicyContext = policyFor(requirement, [], core.checks.subset);
     if (job.proposalId) {
       const [p] = await tx.select().from(proposals).where(eq(proposals.id, job.proposalId));
@@ -116,7 +161,15 @@ async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Pro
         inputHash: p.inputHash,
         runId: p.runId,
         policyDigest: p.policyDigest,
+        ...(p.proposedRequirement
+          ? { proposedRequirement: proposedRequirementSchema.parse(p.proposedRequirement) }
+          : {}),
       };
+    }
+    const resumed = resumeOf(job.input);
+    if (resumed) {
+      // "Continue search" runs under the policy stored with its scope, never one rebuilt from the project.
+      ({ policy } = (await core.search.resumable(tx, job.projectId, resumed)).scope);
     }
     let baseline: JobContext['baseline'] = null;
     if (job.baselineRunId) {
@@ -130,6 +183,7 @@ async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Pro
           input,
           inputHash: run.inputHash,
           runId: job.baselineRunId,
+          inputOrigins: await originsOf(tx, job),
           source: job.proposalId ? 'proposal' : 'basis',
         };
       }
@@ -238,7 +292,7 @@ export async function runAttempt(
       await runReplay(core, job, own);
       return;
     }
-    const pipeline = core.ctx.jobs.pipelines[job.input.kind];
+    const pipeline = pipelineOf(core.pipelines, job.input);
     if (!pipeline) {
       await finalise({
         status: 'failed',
@@ -247,6 +301,7 @@ export async function runAttempt(
       });
       return;
     }
+    await pinBaseline(core, job, own);
     const context = await contextOf(core, job, soft.signal);
     const deps = buildDeps(
       {
@@ -271,10 +326,11 @@ export async function runAttempt(
         destinationHeadId: job.destinationHeadId,
         proposalId: job.proposalId,
         policy: context.policy,
+        resumeOf: resumeOf(job.input),
         attemptDeadline: job.attemptDeadline,
       },
       own,
-      hard.signal,
+      { hard: hard.signal, soft: soft.signal },
       () => reason === 'stale',
     );
     stageSpan = await deps.span.start('job', `${job.kind} attempt ${job.attempt}`, {

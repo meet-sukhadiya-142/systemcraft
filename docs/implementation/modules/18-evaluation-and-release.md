@@ -220,6 +220,8 @@ Cases 1–10 need only propagation, capacity, health, queue, batch and latency (
 
 **B4: 6 proved-infeasible cases and 2 controls.** Each case records its search space S, the expected status, and the limiting component, charge or figure, computed in the oracle.
 
+**Status.** The B4 and B10 data and their brute force are built (`tools/eval/b4`, `tools/eval/b10`; `pnpm --filter @systemcraft/eval oracle:gen` writes them again), and the optimizer's search and its certificates match all of them. They are **not independently authored**: the same agent wrote the brute force, from this specification, and the optimizer. A teammate must review them before they count as T-12 to T-14 evidence. When nothing is feasible, `limiting` holds the failed checks of the design with the smallest summed relative violation in the whole space, budget first, and a budget figure names the component with the largest charge.
+
 **T-14 cases.** Only these six count towards T-14's numerator and denominator (ARCHITECTURE §2.9: "INFEASIBLE verdict, limiting component and figure correct"). In each, the oracle proves that no feasible design exists in S:
 
 1. A capacity ceiling: writes above the largest tier in S.

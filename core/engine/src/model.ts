@@ -32,6 +32,16 @@ export interface RNode {
   latency: Pick<LatencyEntry, 'lfMs' | 'lfWriteExtraMs' | 'model'>;
   capacity: CapacityEntry[];
   syncCalls: 'parallel' | 'sequential';
+  /** Set by a failure test (A§9.4); read by serving capacity and latency, never by cost. */
+  fault?: NodeFault;
+}
+
+export interface NodeFault {
+  /** Serving units lost: one, every unit, or the fullest of `zones` balanced zones. */
+  loss?: 'one' | 'all' | { zones: number };
+  primary?: 'lost' | 'promoted';
+  /** The unloaded latency is multiplied by this. */
+  slowdown?: number;
 }
 
 /**

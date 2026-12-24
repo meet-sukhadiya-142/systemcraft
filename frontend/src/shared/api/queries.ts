@@ -446,13 +446,13 @@ export const useReference = () =>
   });
 
 /** RES-04: a stored run never changes, so it is fetched once. */
+export const engineRunQuery = (runId: string) => ({
+  queryKey: resultsKeys.run(runId),
+  queryFn: () => api<StoredRun>('GET', `/api/engine/runs/${encodeURIComponent(runId)}`),
+  staleTime: Infinity,
+});
 export const useEngineRun = (runId: string | null) =>
-  useQuery({
-    queryKey: resultsKeys.run(runId ?? ''),
-    queryFn: () => api<StoredRun>('GET', `/api/engine/runs/${encodeURIComponent(runId ?? '')}`),
-    enabled: Boolean(runId),
-    staleTime: Infinity,
-  });
+  useQuery({ ...engineRunQuery(runId ?? ''), enabled: Boolean(runId) });
 
 /** RES-04: the derivation of one number of a pinned run, by JSON Pointer. */
 export const useRunDerivation = (runId: string | null, pointer: string) =>

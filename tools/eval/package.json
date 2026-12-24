@@ -9,13 +9,15 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/eval --passWithNoTests",
-    "data:check": "tsx src/data-check.ts"
+    "data:check": "tsx src/data-check.ts",
+    "oracle:gen": "tsx b10/generate.ts && prettier --write b4/oracle.json b10/oracle.json"
   },
   "dependencies": {
     "@systemcraft/catalog": "workspace:*",
     "@systemcraft/domain": "workspace:*",
     "@systemcraft/engine": "workspace:*",
-    "@systemcraft/knowledge": "workspace:*"
+    "@systemcraft/knowledge": "workspace:*",
+    "@systemcraft/optimizer": "workspace:*"
   },
   "devDependencies": {
     "tsx": "4.23.16",

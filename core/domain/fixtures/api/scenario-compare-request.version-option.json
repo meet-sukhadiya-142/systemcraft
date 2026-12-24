@@ -1,0 +1,8 @@
+{
+  "projectId": "prj_checkoutapi23456",
+  "target": { "versionId": "ver_versionone234567" },
+  "options": [
+    { "kind": "version", "versionId": "ver_versionone234567" },
+    { "kind": "scenario_option", "scenarioSetId": "scn_versionone234567", "optionId": "C" }
+  ]
+}

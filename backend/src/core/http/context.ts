@@ -76,8 +76,11 @@ export interface FixtureSource {
 export interface JobsOptions {
   /** Start the dispatcher, workers, sweeper and boot reclaim (ROLE all or worker). Tests opt in. */
   runner: boolean;
-  /** Pipelines by job kind: modules 11 and 13 register theirs; tests inject a scripted one. */
-  pipelines: Partial<Record<JobKind, Pipeline>>;
+  /**
+   * Pipelines by job kind: modules 11 and 13 register theirs; tests inject a scripted one. The jobs module adds the
+   * two that make no model call, `alternatives` and an Architect's `continue` (module 12).
+   */
+  pipelines: Partial<Record<JobKind | 'continue', Pipeline>>;
   timings?: Partial<JobTimings>;
   /** Defaults to the files under ai/fixtures; tests inject their own. */
   fixtures?: FixtureSource;

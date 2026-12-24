@@ -16,8 +16,11 @@ export interface RegimePlan {
 
 export function planRegimes(
   doc: ArchitectureDoc,
-  scenario: ScenarioSpec | undefined,
+  spec: ScenarioSpec | undefined,
 ): RegimePlan | Issue {
+  // A failure test carries the active surge nested; it applies exactly once, like any other (A§9.4).
+  const scenario = spec?.kind === 'whatif' ? spec.surge : spec;
+  const field = spec?.kind === 'whatif' ? '/scenario/surge' : '/scenario';
   if (scenario && scenario.kind !== 'surge') {
     return {
       code: 'E_CONFIG_RANGE',
@@ -32,7 +35,7 @@ export function planRegimes(
       code: 'E_WORKLOAD_RANGE',
       severity: 'error',
       message: 'Surge multiplier must be ≥ 1',
-      field: '/scenario/multiplier',
+      field: `${field}/multiplier`,
     };
   }
   const base = doc.workload.rps * sustained;
@@ -69,7 +72,7 @@ export function planRegimes(
         code: 'E_WORKLOAD_RANGE',
         severity: 'error',
         message: 'A burst needs a duration between 1 second and one month',
-        field: '/scenario/durationSec',
+        field: `${field}/durationSec`,
       };
     }
     const highestRps = hasPeak ? base * peak.multiplier : base;

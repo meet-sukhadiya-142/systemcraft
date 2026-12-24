@@ -43,6 +43,17 @@ import {
 import { effectiveSettingsResponseSchema } from './settings.js';
 import { knowledgeCardSchema, policyContextSchema, retrievalManifestSchema } from './knowledge.js';
 import { llmFixtureSchema, ratesCardSchema } from './llm.js';
+import {
+  candidateEventSchema,
+  certificateSchema,
+  compareScenarioRequestSchema,
+  coverageRecordSchema,
+  scalingScenarioRequestSchema,
+  scenarioSetSchema,
+  searchScopeSchema,
+  surgeScenarioRequestSchema,
+  swapScenarioRequestSchema,
+} from './scenarios.js';
 
 export * from './platform.js';
 export * from './graph.js';
@@ -55,6 +66,7 @@ export * from './jobs.js';
 export * from './settings.js';
 export * from './knowledge.js';
 export * from './llm.js';
+export * from './scenarios.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -113,4 +125,14 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'policy-context': policyContextSchema,
   'retrieval-manifest': retrievalManifestSchema,
   findings: findingsResponseSchema,
+  // 12 Scenarios and optimisation
+  'scenario-surge-request': surgeScenarioRequestSchema,
+  'scenario-scaling-request': scalingScenarioRequestSchema,
+  'scenario-swap-request': swapScenarioRequestSchema,
+  'scenario-compare-request': compareScenarioRequestSchema,
+  'scenario-set': scenarioSetSchema,
+  'candidate-event': candidateEventSchema,
+  'search-scope': searchScopeSchema,
+  'coverage-record': coverageRecordSchema,
+  certificate: certificateSchema,
 };

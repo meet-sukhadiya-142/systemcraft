@@ -1,0 +1,668 @@
+{
+  "scenarioSetId": "scn_aaaaaaaaaaaaaaaa",
+  "projectId": "prj_aaaaaaaaaaaaaaaa",
+  "versionId": "ver_aaaaaaaaaaaaaaaa",
+  "basis": {
+    "basisId": "bas_zv72ka2bfkbww3zowo6zuzs4e2pnhxy2phsunb7ahrkil5bszu3a",
+    "versionId": "ver_aaaaaaaaaaaaaaaa",
+    "docHash": "4323c19028fff7a435213ce7966a1fb801e71ce9fdf7360ac425378513e05942",
+    "requirementRev": null,
+    "surge": {
+      "kind": "surge",
+      "multiplier": 3,
+      "mode": "sustained"
+    },
+    "input": {
+      "doc": {
+        "schemaVersion": "1.0",
+        "id": "doc",
+        "name": "I1 sample",
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "variant": "client.web",
+            "label": "Web clients",
+            "config": {
+              "share": 1
+            }
+          },
+          {
+            "id": "gw",
+            "type": "apiGateway",
+            "variant": "apiGateway.http",
+            "label": "API Gateway",
+            "config": {
+              "throttleRps": 10000
+            }
+          },
+          {
+            "id": "lb",
+            "type": "loadBalancer",
+            "variant": "loadBalancer.alb",
+            "label": "Load balancer",
+            "tier": "lb.medium",
+            "config": {
+              "scheme": "internetFacing",
+              "publicIPv4Count": 2
+            }
+          },
+          {
+            "id": "app",
+            "type": "compute",
+            "variant": "compute.fargate",
+            "label": "App service",
+            "tier": "compute.medium",
+            "config": {
+              "replicas": 4
+            }
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "variant": "cache.redis",
+            "label": "Redis cache",
+            "tier": "cache.medium",
+            "config": {
+              "shards": 1,
+              "replicasPerShard": 1,
+              "hitRatio": 0.75,
+              "writePolicy": "invalidate"
+            }
+          },
+          {
+            "id": "db",
+            "type": "rdbms",
+            "variant": "rdbms.postgres",
+            "label": "PostgreSQL",
+            "tier": "sql.small",
+            "config": {
+              "deployment": "singleAz",
+              "storageGB": 100
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "client__gw",
+            "source": "client",
+            "target": "gw",
+            "mode": "sync",
+            "carries": "both"
+          },
+          {
+            "id": "gw__lb",
+            "source": "gw",
+            "target": "lb",
+            "mode": "sync",
+            "carries": "both"
+          },
+          {
+            "id": "lb__app",
+            "source": "lb",
+            "target": "app",
+            "mode": "sync",
+            "carries": "both"
+          },
+          {
+            "id": "app__cache",
+            "source": "app",
+            "target": "cache",
+            "mode": "sync",
+            "carries": "reads"
+          },
+          {
+            "id": "cache__db",
+            "source": "cache",
+            "target": "db",
+            "mode": "sync",
+            "carries": "reads"
+          },
+          {
+            "id": "app__db",
+            "source": "app",
+            "target": "db",
+            "mode": "sync",
+            "carries": "writes"
+          }
+        ],
+        "workload": {
+          "rps": 1000,
+          "readShare": 0.8,
+          "payloadKB": 2
+        },
+        "constraints": {
+          "monthlyBudgetUsd": 1500,
+          "maxLatencyMs": 200,
+          "feasibilityMode": "no_critical"
+        },
+        "settings": {
+          "provider": "aws",
+          "region": "us-east-1",
+          "pricingSnapshotId": "org-chart-2026-12-18",
+          "availabilityZones": 2,
+          "freeTier": false,
+          "purchaseOption": "onDemand"
+        },
+        "layout": {
+          "client": {
+            "x": 0,
+            "y": 180
+          },
+          "gw": {
+            "x": 320,
+            "y": 180
+          },
+          "lb": {
+            "x": 640,
+            "y": 180
+          },
+          "app": {
+            "x": 960,
+            "y": 180
+          },
+          "cache": {
+            "x": 1300,
+            "y": 50
+          },
+          "db": {
+            "x": 1300,
+            "y": 310
+          }
+        }
+      },
+      "scenario": {
+        "kind": "surge",
+        "multiplier": 3,
+        "mode": "sustained"
+      }
+    },
+    "effectiveWorkload": {
+      "rps": 3000,
+      "readShare": 0.8,
+      "payloadKB": 2
+    },
+    "constraints": {
+      "monthlyBudgetUsd": 1500,
+      "maxLatencyMs": 200,
+      "feasibilityMode": "no_critical"
+    },
+    "versions": {
+      "engine": "0.4.0",
+      "catalog": "cat-2026-12-23",
+      "pricingSnapshot": "org-chart-2026-12-18",
+      "assumptions": "asm-2026-12-23",
+      "knowledge": "test"
+    }
+  },
+  "kind": "compare",
+  "spec": {
+    "optionRefs": [
+      {
+        "kind": "scenario_option",
+        "scenarioSetId": "scn_aaaaaaaaaaaaaaaa",
+        "optionId": "vertical"
+      },
+      {
+        "kind": "scenario_option",
+        "scenarioSetId": "scn_aaaaaaaaaaaaaaaa",
+        "optionId": "horizontal"
+      },
+      {
+        "kind": "scenario_option",
+        "scenarioSetId": "scn_aaaaaaaaaaaaaaaa",
+        "optionId": "swapped_sized"
+      },
+      {
+        "kind": "scenario_option",
+        "scenarioSetId": "scn_aaaaaaaaaaaaaaaa",
+        "optionId": "swapped_sized"
+      }
+    ]
+  },
+  "options": [
+    {
+      "optionId": "A",
+      "kind": "vertical",
+      "label": "Vertical: sql.medium",
+      "versionId": "ver_aaaaaaaaaaaaaaaa",
+      "patch": {
+        "moves": [],
+        "sizing": [
+          {
+            "nodeId": "db",
+            "tier": "sql.medium",
+            "replicas": 0
+          }
+        ]
+      },
+      "runId": "run_aaaaaaaaaaaaaaaa",
+      "inputHash": "258682405f35d1a963ac511193c7f8832e6a08172ba35995e2f932a5a71b3688",
+      "resultHash": "9046d6034d6d16d67247a55c7b98e2937a8f4ce8cbb67708d858a8894fa2049f",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 8859782490,
+      "systemMaxRps": 2000,
+      "e2eMs": "unstable",
+      "notes": ["budget still exceeded"]
+    },
+    {
+      "optionId": "B",
+      "kind": "horizontal",
+      "label": "Horizontal: sql.small + 1 read replica",
+      "versionId": "ver_aaaaaaaaaaaaaaaa",
+      "patch": {
+        "moves": [],
+        "sizing": [
+          {
+            "nodeId": "db",
+            "tier": "sql.small",
+            "replicas": 1
+          }
+        ]
+      },
+      "runId": "run_bbbbbbbbbbbbbbbb",
+      "inputHash": "436c5c2a0b6c84cb5c2f967ddb3815e71c57f45add498e71c231f5172b638968",
+      "resultHash": "379da6fedf6176ffcba2722510ed6817b2d645a0500693bfcc2079ad3d1d00cf",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 8907232490,
+      "systemMaxRps": 2000,
+      "e2eMs": "unstable",
+      "notes": ["budget still exceeded"]
+    },
+    {
+      "optionId": "C",
+      "kind": "swapped_sized",
+      "label": "Queue-backed writes, resized",
+      "versionId": "ver_aaaaaaaaaaaaaaaa",
+      "patch": {
+        "moves": [
+          {
+            "moveId": "make_async_via_queue",
+            "targetIds": ["app__db"],
+            "params": {}
+          }
+        ],
+        "sizing": [
+          {
+            "nodeId": "app",
+            "tier": "compute.small",
+            "replicas": 13
+          },
+          {
+            "nodeId": "db",
+            "tier": "sql.medium",
+            "replicas": 0
+          }
+        ]
+      },
+      "runId": "run_cccccccccccccccc",
+      "inputHash": "ce94ab8a8a771960dcd01807efebfc977ab2fd52d740f8938e3aae03a0460319",
+      "resultHash": "96c9bcccb0c5e0ad34bc15fc89e04dfc243684af3bece382af58e2a99eb8fc54",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 9941006490,
+      "systemMaxRps": 3250,
+      "e2eMs": 82.37491582491586,
+      "notes": ["budget still exceeded"]
+    },
+    {
+      "optionId": "D",
+      "kind": "swapped_sized",
+      "label": "PostgreSQL → DynamoDB, resized",
+      "versionId": "ver_aaaaaaaaaaaaaaaa",
+      "patch": {
+        "moves": [
+          {
+            "moveId": "swap",
+            "targetIds": ["db"],
+            "params": {
+              "target": "nosql.dynamodb"
+            }
+          }
+        ],
+        "sizing": [
+          {
+            "nodeId": "app",
+            "tier": "compute.small",
+            "replicas": 13
+          }
+        ]
+      },
+      "runId": "run_dddddddddddddddd",
+      "inputHash": "1b4cbebd4594ed46163e881ed50f09725ce0bf9f4c4c1c1e4ea0d416faa818ab",
+      "resultHash": "92a0cf4331b46fdf6559f6fd9e9052f7f7793ca75e1e527070cc5dd3d13cc29c",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 11019602490,
+      "systemMaxRps": 3250,
+      "e2eMs": 80.00454545454548,
+      "notes": ["budget still exceeded"]
+    },
+    {
+      "optionId": "next",
+      "kind": "next_action",
+      "label": "Queue-backed writes, resized, then apigw_to_alb",
+      "versionId": "ver_aaaaaaaaaaaaaaaa",
+      "patch": {
+        "moves": [
+          {
+            "moveId": "make_async_via_queue",
+            "targetIds": ["app__db"],
+            "params": {}
+          },
+          {
+            "moveId": "apigw_to_alb",
+            "targetIds": ["gw"],
+            "params": {}
+          }
+        ],
+        "sizing": [
+          {
+            "nodeId": "app",
+            "tier": "compute.small",
+            "replicas": 13
+          },
+          {
+            "nodeId": "db",
+            "tier": "sql.medium",
+            "replicas": 0
+          }
+        ]
+      },
+      "runId": "run_eeeeeeeeeeeeeeee",
+      "inputHash": "a54357e1e4224720003067ecb48e728f0f0f89252224fe731d9f3d13c11f4855",
+      "resultHash": "6aab876099208c1244c3d6057259c6393206feaf6be0e01ec5b9889f698d12c9",
+      "verdict": "INFEASIBLE",
+      "totalMicroUsd": 2815406490,
+      "systemMaxRps": 3250,
+      "e2eMs": 77.37491582491586,
+      "notes": []
+    }
+  ],
+  "comparison": {
+    "basis": {
+      "basisId": "bas_zv72ka2bfkbww3zowo6zuzs4e2pnhxy2phsunb7ahrkil5bszu3a",
+      "regimes": ["baseline"],
+      "snapshotId": "org-chart-2026-12-18",
+      "constraints": {
+        "monthlyBudgetUsd": 1500,
+        "maxLatencyMs": 200,
+        "feasibilityMode": "no_critical"
+      },
+      "workloadHash": "f8aa8bf948aa1ac825d9d6c41a34af5b7e7bace93d8d7585bbd042769064817b"
+    },
+    "outcome": "no_fit",
+    "eligibility": [
+      {
+        "optionId": "A",
+        "eligible": true,
+        "failedPredicates": []
+      },
+      {
+        "optionId": "B",
+        "eligible": true,
+        "failedPredicates": []
+      },
+      {
+        "optionId": "C",
+        "eligible": true,
+        "failedPredicates": []
+      },
+      {
+        "optionId": "D",
+        "eligible": true,
+        "failedPredicates": []
+      }
+    ],
+    "ranking": null,
+    "recommendation": null,
+    "noFit": {
+      "closestOptionId": "C",
+      "action": {
+        "kind": "try_move",
+        "nodeId": "gw",
+        "moveId": "apigw_to_alb",
+        "effectPointer": "/comparison/deltas/9"
+      },
+      "trials": [
+        {
+          "moveId": "apigw_to_alb",
+          "status": "evaluated",
+          "reason": "budget misses its target by 562.7% before and by 87.7% after",
+          "effectPointer": "/comparison/deltas/9"
+        }
+      ]
+    },
+    "withheld": null,
+    "sensitivity": null,
+    "deltas": [
+      {
+        "deltaId": "A-B-monthlyCost",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": 47450000,
+        "formula": "B − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "runId": "run_bbbbbbbbbbbbbbbb",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-B-systemMaxRps",
+        "metric": "systemMaxRps",
+        "unit": "rps",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": 0,
+        "formula": "B − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/ceilings/systemMaxRps"
+          },
+          {
+            "runId": "run_bbbbbbbbbbbbbbbb",
+            "pointer": "/ceilings/systemMaxRps"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-B-e2eMs",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "A",
+        "toOptionId": "B",
+        "value": null,
+        "formula": "B − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "runId": "run_bbbbbbbbbbbbbbbb",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-C-monthlyCost",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "A",
+        "toOptionId": "C",
+        "value": 1081224000,
+        "formula": "C − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-C-systemMaxRps",
+        "metric": "systemMaxRps",
+        "unit": "rps",
+        "fromOptionId": "A",
+        "toOptionId": "C",
+        "value": 1250,
+        "formula": "C − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/ceilings/systemMaxRps"
+          },
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/ceilings/systemMaxRps"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-C-e2eMs",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "A",
+        "toOptionId": "C",
+        "value": null,
+        "formula": "C − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-D-monthlyCost",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "A",
+        "toOptionId": "D",
+        "value": 2159820000,
+        "formula": "D − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "runId": "run_dddddddddddddddd",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-D-systemMaxRps",
+        "metric": "systemMaxRps",
+        "unit": "rps",
+        "fromOptionId": "A",
+        "toOptionId": "D",
+        "value": 1250,
+        "formula": "D − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/ceilings/systemMaxRps"
+          },
+          {
+            "runId": "run_dddddddddddddddd",
+            "pointer": "/ceilings/systemMaxRps"
+          }
+        ]
+      },
+      {
+        "deltaId": "A-D-e2eMs",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "A",
+        "toOptionId": "D",
+        "value": null,
+        "formula": "D − A",
+        "operands": [
+          {
+            "runId": "run_aaaaaaaaaaaaaaaa",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "runId": "run_dddddddddddddddd",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      },
+      {
+        "deltaId": "C-next-monthlyCost",
+        "metric": "monthlyCost",
+        "unit": "microUSD",
+        "fromOptionId": "C",
+        "toOptionId": "next",
+        "value": -7125600000,
+        "formula": "next − C",
+        "operands": [
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/cost/totalMicroUsd"
+          },
+          {
+            "runId": "run_eeeeeeeeeeeeeeee",
+            "pointer": "/cost/totalMicroUsd"
+          }
+        ]
+      },
+      {
+        "deltaId": "C-next-systemMaxRps",
+        "metric": "systemMaxRps",
+        "unit": "rps",
+        "fromOptionId": "C",
+        "toOptionId": "next",
+        "value": 0,
+        "formula": "next − C",
+        "operands": [
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/ceilings/systemMaxRps"
+          },
+          {
+            "runId": "run_eeeeeeeeeeeeeeee",
+            "pointer": "/ceilings/systemMaxRps"
+          }
+        ]
+      },
+      {
+        "deltaId": "C-next-e2eMs",
+        "metric": "e2eMs",
+        "unit": "ms",
+        "fromOptionId": "C",
+        "toOptionId": "next",
+        "value": -5,
+        "formula": "next − C",
+        "operands": [
+          {
+            "runId": "run_cccccccccccccccc",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          },
+          {
+            "runId": "run_eeeeeeeeeeeeeeee",
+            "pointer": "/regimes/baseline/latency/e2eMs"
+          }
+        ]
+      }
+    ]
+  },
+  "createdAt": "2026-12-21T09:00:00.000Z"
+}

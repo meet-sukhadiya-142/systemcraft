@@ -5,9 +5,19 @@ import {
   codePointLength,
   sanitiseLabel,
 } from '@systemcraft/domain';
-import { ArrowRight, Copy, MousePointer2, OctagonAlert, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Copy,
+  MousePointer2,
+  OctagonAlert,
+  Scaling,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { HEALTH, ceiling, dimension, usePreview } from '@/features/results';
+import { canQueue, canScale, canSwap, openScaling, openSwap } from '@/features/scenarios';
 import { ms, pct, plural, rps, seconds, usd, usdShort } from '@/shared/format';
 import { Badge, Button, Select, type SelectOption, cn } from '@/shared/ui';
 import { bindingUtilisation } from '../canvas/derive';
@@ -382,7 +392,17 @@ function NodeInspector({ node }: { node: NodeSpec }) {
         )}
       </Section>
 
-      <Actions className="px-4 py-4">
+      <Actions className="flex-wrap px-4 py-4">
+        {canScale(node) && (
+          <Button size="sm" onClick={() => openScaling(node.id)}>
+            <Scaling className="h-3.5 w-3.5" /> Scale…
+          </Button>
+        )}
+        {canSwap(node) && (
+          <Button size="sm" onClick={() => openSwap({ nodeId: node.id })}>
+            <ArrowLeftRight className="h-3.5 w-3.5" /> Swap…
+          </Button>
+        )}
         <Button variant="secondary" size="sm" onClick={duplicateSelection}>
           <Copy className="h-3.5 w-3.5" /> Duplicate
         </Button>
@@ -527,7 +547,12 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
         </div>
       </Section>
 
-      <Actions className="px-4 py-4">
+      <Actions className="flex-wrap px-4 py-4">
+        {canQueue(doc, edge) && (
+          <Button size="sm" onClick={() => openSwap({ edgeId: edge.id })}>
+            <ArrowLeftRight className="h-3.5 w-3.5" /> Swap for a queue…
+          </Button>
+        )}
         <Button variant="danger" size="sm" onClick={deleteSelection}>
           <Trash2 className="h-3.5 w-3.5" /> Delete connection
         </Button>
@@ -629,7 +654,7 @@ function Overview() {
                     </span>
                     <span className="text-subtle">{dimension(m!.binding)}</span>
                     <span className="w-10 text-right font-mono text-text tabular-nums">
-                      {pct(util!)}
+                      {m!.rho === 'unbounded' ? '∞' : pct(util!)}
                     </span>
                   </button>
                 </li>

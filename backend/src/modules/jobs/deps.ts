@@ -9,9 +9,8 @@ import {
   type EnginePort,
   type Finding,
   hashCanonical,
-  jobEventData,
+  candidateEventSchema,
   type Knowledge,
-  type OptimizerPort,
   type PolicyContext,
   type PipelineDeps,
   type PipelineStore,
@@ -22,7 +21,13 @@ import { and, eq } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
-import { createCheckpointStore } from './checkpoint.js';
+import type { ScenarioService, SearchService } from '#modules/scenarios/index.js';
+import {
+  createCheckpointStore,
+  saveCheckpoint,
+  searchEvaluationsLeft,
+  takeSearchEvaluations,
+} from './checkpoint.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
 import { knowledgePort, storedPolicyDigest } from './policy.js';
 import type { Own } from './types.js';
@@ -41,8 +46,8 @@ const {
 
 // Module 08 §2.3 "PipelineDeps adapter" (CONTRACTS §8, findings N3 and 13): the ports are built per job and
 // every write they make is fenced to the attempt that owns it. The knowledge port (module 10) reads the approved
-// bundle with predicates bound to the job's policy. The optimiser and scenario ports belong to module 12; until it
-// exists they refuse with E_UNAVAILABLE, and no job kind that needs them is accepted (submit.ts).
+// bundle with predicates bound to the job's policy, and the scenario port is the service behind the §5.7 routes. The
+// optimiser port is module 12's search service bound to the job.
 
 export interface JobFacts {
   jobId: string;
@@ -62,39 +67,28 @@ export interface JobFacts {
   proposalId: string | null;
   /** The job's effective policy (module 10): built from its requirement revision, or its proposal's stored one. */
   policy: PolicyContext;
+  /** The job a `continue` job resumes. */
+  resumeOf: string | null;
   /** No LLM transport retry starts after this (module 09). */
   attemptDeadline?: Date | null;
 }
 
 export interface DepsServices extends Omit<JobLlmDeps, 'own' | 'job' | 'signal'> {
   runs: RunService;
+  scenarios: ScenarioService;
+  search: SearchService;
   bundles: Bundles;
   /** The approved knowledge bundle (module 10). */
   knowledge: Knowledge;
   spans: SpanWriter;
 }
 
-const unavailable = (what: string): never => {
-  throw new AppError('E_UNAVAILABLE', `${what} is not available in this release yet.`);
-};
-
-const optimizerUnavailable: OptimizerPort = {
-  sizeAll: async () => unavailable('Sizing (module 12)'),
-  applyMove: () => ({ code: 'E_UNAVAILABLE', message: 'Moves (module 12) are not available yet.' }),
-  declareScope: async () => unavailable('Search scopes (module 12)'),
-  search: () => unavailable('The search (module 12)'),
-};
-
-const scenariosUnavailable: ScenarioPort = {
-  run: async () => unavailable('Scenarios (module 12)'),
-  get: async () => unavailable('Scenarios (module 12)'),
-};
-
 export function buildDeps(
   services: DepsServices,
   job: JobFacts,
   own: Own,
-  signal: AbortSignal,
+  /** `hard` ends the attempt; `soft` asks it to wrap up. */
+  signals: { hard: AbortSignal; soft: AbortSignal },
   isStale: () => boolean,
 ): PipelineDeps {
   const { db, runs, spans } = services;
@@ -201,17 +195,38 @@ export function buildDeps(
     },
   };
 
-  const candidateRow = jobEventData.candidate;
+  const scenarios: ScenarioPort = {
+    async run(request) {
+      const startedAt = new Date();
+      const name = `scenario ${request.kind}`;
+      try {
+        const set = await services.scenarios.run(ownedTx, job.projectId, request, job.policy);
+        engineSpan(name, startedAt, 'ok', {
+          scenarioSetId: set.scenarioSetId,
+          options: set.options.length,
+        });
+        return set;
+      } catch (error) {
+        engineSpan(name, startedAt, 'error', {
+          code: error instanceof AppError ? error.code : 'E_INTERNAL',
+        });
+        throw error;
+      }
+    },
+    async get(scenarioSetId) {
+      const set = await read((tx) => services.scenarios.get(tx, scenarioSetId));
+      if (set.projectId !== job.projectId) {
+        throw new AppError('E_NOT_FOUND', 'No such scenario set.');
+      }
+      return set;
+    },
+  };
 
   const store: PipelineStore = {
     async saveCandidate(event) {
-      const parsed = candidateRow.safeParse(event);
+      const parsed = candidateEventSchema.safeParse(event);
       if (!parsed.success) throw new AppError('E_INTERNAL', 'A candidate event failed validation.');
       const c = parsed.data;
-      const text = (key: string) => {
-        const value = Object.hasOwn(c, key) ? c[key] : undefined;
-        return typeof value === 'string' ? value : null;
-      };
       await own(async (o) => {
         await o.tx
           .insert(candidateEvals)
@@ -220,16 +235,19 @@ export function buildDeps(
             jobId: job.jobId,
             source: c.source,
             baseVersionId: job.baseVersionId,
-            baselineRunId: text('baselineRunId') ?? job.baselineRunId ?? '',
-            moves: Object.hasOwn(c, 'moves') ? (c.moves ?? []) : [],
-            sizingPatch: Object.hasOwn(c, 'sizingPatch') ? (c.sizingPatch ?? {}) : {},
+            baselineRunId: job.baselineRunId ?? '',
+            branchId: c.position?.branchId ?? null,
+            positionIndex: c.position?.index ?? null,
+            // Switch IDs of the declared scope, which holds the moves themselves.
+            moves: c.switchesOn,
+            sizingPatch: c.sizing,
             inputHash: c.inputHash,
-            resultHash: text('resultHash'),
-            runId: text('runId'),
-            verdict: text('verdict'),
+            resultHash: c.resultHash ?? null,
+            verdict: c.verdict ?? null,
+            costMicroUsd: c.costMicroUsd === undefined ? null : BigInt(c.costMicroUsd),
             decision: c.decision,
             reasonCode: c.reasonCode,
-            reason: Object.hasOwn(c, 'reason') ? (c.reason ?? null) : null,
+            reason: c.evidence ?? null,
           })
           .onConflictDoNothing();
         await o.append('candidate', c);
@@ -322,7 +340,13 @@ export function buildDeps(
     async saveProposal(record) {
       const inputHash = runs.inputHash({ doc: record.proposedVersionDoc });
       const proposalId = newId('prp');
-      await own(async (o) => {
+      return own(async (o) => {
+        // A retry after a crash finds the proposal its first attempt saved.
+        const [saved] = await o.tx
+          .select({ id: proposals.id })
+          .from(proposals)
+          .where(and(eq(proposals.jobId, job.jobId), eq(proposals.inputHash, inputHash)));
+        if (saved) return saved.id;
         const [check] = await o.tx
           .select({ id: engineRuns.id })
           .from(engineRuns)
@@ -362,21 +386,35 @@ export function buildDeps(
           versionOrigin: record.versionOrigin,
           state: 'checked',
         });
-        await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));
+        // A job that names a proposal keeps that pin; its own one is found by its job.
+        if (!job.proposalId)
+          await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));
+        return proposalId;
       });
-      return proposalId;
     },
   };
 
+  const checkpoint = createCheckpointStore(own, job.jobId);
+
   return {
-    llm: createJobLlm({ ...services, own, job, signal }),
+    llm: createJobLlm({ ...services, own, job, signal: signals.hard }),
     engine,
-    optimizer: optimizerUnavailable,
-    scenarios: scenariosUnavailable,
+    optimizer: services.search.port({
+      ...job,
+      evaluations: () => own(({ tx }) => searchEvaluationsLeft(tx, job.jobId)),
+      signal: signals.soft,
+      hardSignal: signals.hard,
+      deadline: job.attemptDeadline ?? null,
+      own,
+      loadCheckpoint: checkpoint.load,
+      saveCheckpoint: (tx, stepId, data) => saveCheckpoint(tx, job.jobId, stepId, data),
+      charge: (tx, count) => takeSearchEvaluations(tx, job.jobId, count),
+    }),
+    scenarios,
     knowledge: knowledgePort(services.knowledge, job.policy, services.bundles),
     bundles: services.bundles,
     store,
     span,
-    checkpoint: createCheckpointStore(own, job.jobId),
+    checkpoint,
   };
 }

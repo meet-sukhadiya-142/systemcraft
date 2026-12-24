@@ -3,6 +3,7 @@ import { useReactFlow } from '@xyflow/react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { pathOverlays, usePreview } from '@/features/results';
+import { loadLabel, useScenarios } from '@/features/scenarios';
 import { api } from '@/shared/api/client';
 import { fetchVersion, type ReferenceResponse } from '@/shared/api/queries';
 import { useEditor } from '../model/store';
@@ -43,16 +44,26 @@ export function useExports(projectId: string, name: string) {
 
   const exportImage = (format: 'png' | 'svg') =>
     void run(format.toUpperCase(), async () => {
+      const { load } = useScenarios.getState();
+      const drawnAt = [
+        load.multiplier === 1 ? '' : `Drawn at ${loadLabel(load)} traffic. `,
+        usePreview.getState().failure ? 'Drawn during a failure test. ' : '',
+      ].join('');
       const { downloadDataUrl, imageFileName, renderDiagram } = await loadDiagram();
       const dataUrl = await renderDiagram(flow, format, overlays());
       downloadDataUrl(imageFileName(name, format), dataUrl);
       toast.success(`Exported as ${format.toUpperCase()}`, {
-        description: `The image leaves prices out, because it cannot keep their sources. ${SHARE_NOTE}`,
+        description: `${drawnAt}The image leaves prices out, because it cannot keep their sources. ${SHARE_NOTE}`,
       });
     });
 
   const exportPdf = () =>
     void run('the PDF', async () => {
+      // The report states the saved 1× run, so its diagram must show the same load.
+      if (useScenarios.getState().load.multiplier !== 1)
+        throw new Error('Return traffic to 1× first: the PDF reports the saved workload.');
+      if (usePreview.getState().failure)
+        throw new Error('Reset the failure test first: the PDF reports the design as saved.');
       await flush();
       const s = useEditor.getState();
       if (!s.readOnly && s.rev !== s.savedRev)

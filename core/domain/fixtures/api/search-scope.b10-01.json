@@ -1,0 +1,61 @@
+{
+  "scopeId": "scp_beatmvrbwnm5eire",
+  "basisId": "bas_czsob6hv7bobgkrhdexzn5rdiwa7dh7kp65qt5lz6oqvvtonqleq",
+  "baselineRunId": "run_2zcaimgee6ybmvwl",
+  "requirementRev": null,
+  "space": {
+    "scopeId": "scp_beatmvrbwnm5eire",
+    "baseInputHash": "76a87b824701c9ff14ff2e9d988177debefb7591bd5fbf414dbbfb86401bac64",
+    "switches": [],
+    "sizing": [
+      {
+        "nodeId": "app",
+        "choices": [
+          {
+            "tier": "compute.medium",
+            "replicas": 2
+          },
+          {
+            "tier": "compute.medium",
+            "replicas": 3
+          },
+          {
+            "tier": "compute.large",
+            "replicas": 2
+          },
+          {
+            "tier": "compute.large",
+            "replicas": 3
+          }
+        ]
+      }
+    ],
+    "locks": [],
+    "omitted": [],
+    "limits": {
+      "maxTopologies": 256,
+      "maxEvaluations": 256
+    }
+  },
+  "spaceDigest": "f4eed16b5072232c58e1539bf27159699867d1a72c8b254f38ff97ae157634bf",
+  "policyDigest": "0e7ac95aa9c958a6fc27b0f0ead531f96601a5e177ec890c3962dea5719f5c6d",
+  "versions": {
+    "engine": "0.4.0",
+    "catalog": "cat-2026-12-23",
+    "pricingSnapshot": "org-chart-2026-12-18",
+    "assumptions": "asm-2026-12-23",
+    "knowledge": "kn-2026-12-23"
+  },
+  "createdAt": "2026-12-24T14:35:49.372Z",
+  "policy": {
+    "requirementRev": null,
+    "source": "none",
+    "capabilities": [],
+    "traits": [],
+    "rules": [],
+    "locks": [],
+    "knowledgeDigest": "472970d37f3aa032cb356d9c8eb2a9e599397fcba0adeec73184810a4afe9f01"
+  },
+  "proposalId": null,
+  "buildSha": "dev"
+}

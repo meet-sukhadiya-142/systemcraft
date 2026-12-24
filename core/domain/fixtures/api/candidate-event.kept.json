@@ -1,0 +1,13 @@
+{
+  "candidateId": "cnd_versionone234567",
+  "source": "enumerator",
+  "position": { "branchId": "b1", "index": 0 },
+  "switchesOn": ["gw:apigw_to_alb"],
+  "sizing": [],
+  "inputHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "resultHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "decision": "kept",
+  "reasonCode": "FEASIBLE_BEST",
+  "verdict": "FEASIBLE",
+  "costMicroUsd": 946140879
+}

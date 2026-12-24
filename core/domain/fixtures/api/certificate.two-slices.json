@@ -1,0 +1,39 @@
+{
+  "certificateId": "crt_5ednrp3hz6nswahn",
+  "scopeId": "scp_beatmvrbwnm5eire",
+  "status": "OPTIMAL",
+  "slices": [
+    {
+      "slice": 1,
+      "jobId": "job_3bk6jwp6tqqppfbb",
+      "coverageId": "cov_x3cu7wmcj6endgfi"
+    },
+    {
+      "slice": 2,
+      "jobId": "job_qkv3dsyyldlgpfqo",
+      "coverageId": "cov_ajmlxsngevtbvvxc"
+    }
+  ],
+  "covered": [
+    {
+      "branchId": "b",
+      "from": 0,
+      "to": 2,
+      "slice": 1
+    },
+    {
+      "branchId": "b",
+      "from": 2,
+      "to": 4,
+      "slice": 2
+    }
+  ],
+  "branches": [
+    {
+      "branchId": "b",
+      "evidence": "evaluated",
+      "ref": "b[0,4)"
+    }
+  ],
+  "winnerRunId": "run_5qgdwushje5gz3zd"
+}

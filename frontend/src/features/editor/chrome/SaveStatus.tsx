@@ -56,8 +56,8 @@ export function SaveStatus({ className }: { className?: string }) {
   );
   const preview = usePreview(
     useShallow((s) => ({
-      inputHash: s.inputHash,
-      resultHash: s.result?.valid ? s.result.resultHash : null,
+      inputHash: s.baseHashes?.inputHash ?? null,
+      resultHash: s.baseHashes?.resultHash ?? null,
     })),
   );
   const match = hashMatch(serverHashes, preview);
