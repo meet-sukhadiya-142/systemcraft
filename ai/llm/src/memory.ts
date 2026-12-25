@@ -27,7 +27,7 @@ export interface MemoryEvent {
 
 export function createMemoryRecorder(
   budget: Budget,
-  options: { allowance?: number } = {},
+  options: { allowance?: number; cache?: Map<string, unknown> } = {},
 ): CallRecorder & {
   spans: MemorySpan[];
   events: MemoryEvent[];
@@ -36,7 +36,7 @@ export function createMemoryRecorder(
 } {
   const spans: MemorySpan[] = [];
   const events: MemoryEvent[] = [];
-  const cache = new Map<string, unknown>();
+  const cache = options.cache ?? new Map<string, unknown>();
   const prompts: { spanId: string; messages: unknown }[] = [];
   let allowance = options.allowance ?? Number.POSITIVE_INFINITY;
   let next = 0;

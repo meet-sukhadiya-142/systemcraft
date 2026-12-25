@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { aiEffortSchema } from './llm.js';
 
 // CONTRACTS §4 envelope and §5.1–§5.2 shapes owned by module 01. Each module adds its own file.
 
@@ -31,6 +32,11 @@ export const metaSchema = z
     aiMode: z.enum(['simulated', 'live']),
     reviewAutoRun: z.boolean(),
     routesVerified: z.boolean().nullable(),
+    /**
+     * The AI effort levels available on this deployment: all four in simulated mode; live, the efforts
+     * whose routes verified in discovery (empty until discovery first succeeds).
+     */
+    aiEfforts: z.array(aiEffortSchema),
     build: z.object({ sha: z.string(), builtAt: z.string() }),
     versions: z.object({
       engine: z.string(),

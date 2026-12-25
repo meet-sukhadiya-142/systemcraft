@@ -7,6 +7,7 @@ import {
   createLlmClient,
   createMemoryBudget,
   createMemoryRecorder,
+  type EffortRoutes,
   liveTransport,
   INPUT_TOKEN_LIMIT,
   OVERHEAD_TOKENS,
@@ -14,6 +15,8 @@ import {
   presetDefaults,
   type ProviderConfig,
   type RatesCard,
+  routeFor,
+  type Routes,
   verifyRoutes,
 } from '../src/index.js';
 import {
@@ -37,7 +40,13 @@ const rate = (input: number, output: number) => ({
 const rates: RatesCard = {
   version: 'test',
   estimateOverheadTokens: 2048,
-  models: { 'm-fast': rate(1, 2), 'm-design': rate(1, 2) },
+  models: {
+    'm-fast': rate(1, 2),
+    'm-design': rate(1, 2),
+    'gpt-6-luna': rate(1, 2),
+    'gpt-6.2-sol': rate(1, 2),
+    'gpt-6.3-astra': rate(1, 2),
+  },
   hardCaps: null,
   proxyHeaders: null,
   appCap: null,
@@ -48,6 +57,8 @@ const routes = {
   explain: { primary: null, fallback: null },
   critic: { primary: 'm-unrated', fallback: null },
 };
+/** One route set applied to every effort: the pre-effort shape for tests that do not vary it. */
+const everyEffort = (r: Routes): EffortRoutes => ({ low: r, medium: r, high: r, advanced: r });
 
 describe('routes and presets', () => {
   it('crest needs its origin from the environment; openai has the public one', () => {
@@ -56,19 +67,42 @@ describe('routes and presets', () => {
       baseUrl: 'https://api.openai.com',
       tokenParam: 'max_completion_tokens',
     });
-    expect(presetDefaults('openai').routes.critic).toEqual({
+    expect(presetDefaults('openai').efforts.medium.critic).toEqual({
       primary: 'gpt-6.3-astra',
       fallback: null,
       reasoningEffort: 'medium',
     });
   });
 
+  it('medium routes of both presets are exactly the pre-effort route set', () => {
+    expect(presetDefaults('crest').efforts.medium).toEqual({
+      fast: { primary: 'Hack-C-haiku-5-5', fallback: null },
+      design: { primary: 'Hack-C-sonnet-5-5', fallback: null },
+      explain: { primary: 'Hack-C-sonnet-5-5', fallback: null },
+      critic: { primary: 'Hack-C-opus-5-5', fallback: null },
+    });
+    expect(presetDefaults('openai').efforts.medium).toEqual({
+      fast: { primary: 'gpt-6-luna', fallback: null },
+      design: { primary: 'gpt-6.2-sol', fallback: null },
+      explain: { primary: 'gpt-6.2-sol', fallback: null },
+      critic: { primary: 'gpt-6.3-astra', fallback: null, reasoningEffort: 'medium' },
+    });
+    // Low explains on luna at twice the cap: the 1,500-token cap truncated 4 of 15 low answers.
+    expect(presetDefaults('openai').efforts.low.explain).toEqual({
+      primary: 'gpt-6-luna',
+      fallback: null,
+      outputCapFactor: 2,
+    });
+  });
+
   it('merges a partial LLM_MODEL_ROUTES over the preset and rejects bad shapes', () => {
     const override = parseRoutesOverride('{"fast":{"primary":"gpt-4.1-mini","fallback":null}}');
     expect(override).not.toBeNull();
-    const merged = presetDefaults('openai', { routes: override! }).routes;
-    expect(merged.fast.primary).toBe('gpt-4.1-mini');
-    expect(merged.design.primary).toBe('gpt-6.2-sol');
+    const merged = presetDefaults('openai', { routes: override! }).efforts;
+    // A flat profile key lands on medium; the other efforts keep the preset's routes.
+    expect(merged.medium.fast.primary).toBe('gpt-4.1-mini');
+    expect(merged.medium.design.primary).toBe('gpt-6.2-sol');
+    expect(merged.high.fast.primary).toBe('gpt-6-luna');
     expect(parseRoutesOverride('{"fast":"m"}')).toBeNull();
     expect(parseRoutesOverride('{"slow":{"primary":"m","fallback":null}}')).toBeNull();
     expect(parseRoutesOverride('not json')).toBeNull();
@@ -76,19 +110,123 @@ describe('routes and presets', () => {
 
   it('moves a missing primary to its listed fallback, otherwise blocks the profile', () => {
     const result = verifyRoutes(
-      {
+      everyEffort({
         fast: { primary: 'a', fallback: 'b' },
         design: { primary: 'gone', fallback: 'b' },
         explain: { primary: 'gone', fallback: 'also-gone' },
         critic: { primary: 'a', fallback: null, reasoningEffort: 'high' },
-      },
+      }),
       ['a', 'b'],
     );
     expect(result.verified).toBe(false);
     expect(result.missing).toEqual(['gone', 'also-gone']);
-    expect(result.routes.design).toEqual({ primary: 'b', fallback: null });
-    expect(result.routes.explain.primary).toBeNull();
-    expect(result.routes.critic).toEqual({ primary: 'a', fallback: null, reasoningEffort: 'high' });
+    expect(result.routes.medium.design).toEqual({ primary: 'b', fallback: null });
+    expect(result.routes.medium.explain.primary).toBeNull();
+    expect(result.routes.medium.critic).toEqual({
+      primary: 'a',
+      fallback: null,
+      reasoningEffort: 'high',
+    });
+    // A fallback standing in for a missing primary means the effort is not fully verified.
+    expect(result.available).toEqual([]);
+  });
+
+  it('verifies per effort and reports the fully verified ones', () => {
+    const result = verifyRoutes(
+      {
+        low: {
+          fast: { primary: 'a', fallback: null },
+          design: { primary: 'a', fallback: null },
+          explain: { primary: 'a', fallback: null },
+          critic: { primary: 'a', fallback: null },
+        },
+        medium: {
+          fast: { primary: 'a', fallback: null },
+          design: { primary: 'gone', fallback: null },
+          explain: { primary: 'a', fallback: null },
+          critic: { primary: 'a', fallback: null },
+        },
+        high: {
+          fast: { primary: 'a', fallback: null },
+          design: { primary: 'a', fallback: null },
+          explain: { primary: 'a', fallback: null },
+          critic: { primary: 'a', fallback: null },
+        },
+        advanced: {
+          fast: { primary: 'gone', fallback: null },
+          design: { primary: 'a', fallback: null },
+          explain: { primary: 'a', fallback: null },
+          critic: { primary: 'a', fallback: null },
+        },
+      },
+      ['a'],
+    );
+    expect(result.available).toEqual(['low', 'high']);
+    expect(result.routes.advanced.fast.primary).toBeNull();
+    expect(result.routes.medium.design.primary).toBeNull();
+  });
+
+  it('routeFor steps down to a lower effort and never up', () => {
+    const efforts: EffortRoutes = {
+      low: {
+        fast: { primary: 'm-low', fallback: null },
+        design: { primary: 'm-low', fallback: null },
+        explain: { primary: 'm-low', fallback: null },
+        critic: { primary: 'm-low', fallback: null },
+      },
+      medium: {
+        fast: { primary: null, fallback: null },
+        design: { primary: null, fallback: null },
+        explain: { primary: 'm-med', fallback: null },
+        critic: { primary: 'm-med', fallback: null },
+      },
+      high: {
+        fast: { primary: null, fallback: null },
+        design: { primary: null, fallback: null },
+        explain: { primary: 'm-high', fallback: null },
+        critic: { primary: 'm-high', fallback: null },
+      },
+      advanced: {
+        fast: { primary: null, fallback: null },
+        design: { primary: 'm-adv', fallback: null },
+        explain: { primary: 'm-adv', fallback: null },
+        critic: { primary: 'm-adv', fallback: null },
+      },
+    };
+    expect(routeFor(efforts, 'high', 'design')).toEqual({
+      route: { primary: 'm-low', fallback: null },
+      effort: 'low',
+    });
+    expect(routeFor(efforts, 'advanced', 'fast')).toEqual({
+      route: { primary: 'm-low', fallback: null },
+      effort: 'low',
+    });
+    // medium's null fast never climbs to high's or advanced's.
+    expect(routeFor(efforts, 'medium', 'fast')).toEqual({
+      route: { primary: 'm-low', fallback: null },
+      effort: 'low',
+    });
+    expect(routeFor(efforts, 'low', 'fast')).toEqual({
+      route: { primary: 'm-low', fallback: null },
+      effort: 'low',
+    });
+    const none = everyEffort({
+      fast: { primary: null, fallback: null },
+      design: { primary: null, fallback: null },
+      explain: { primary: null, fallback: null },
+      critic: { primary: null, fallback: null },
+    });
+    expect(routeFor(none, 'advanced', 'fast')).toBeNull();
+  });
+
+  it('a `medium` key and a flat profile key merge, medium winning the profile', () => {
+    const override = parseRoutesOverride(
+      '{"fast":{"primary":"flat","fallback":null},"medium":{"fast":{"primary":"nested","fallback":null}},"high":{"design":{"primary":"hi","fallback":null}}}',
+    );
+    const merged = presetDefaults('openai', { routes: override! }).efforts;
+    expect(merged.medium.fast.primary).toBe('nested');
+    expect(merged.high.design.primary).toBe('hi');
+    expect(merged.medium.design.primary).toBe('gpt-6.2-sol');
   });
 });
 
@@ -115,7 +253,7 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     baseUrl: double.origin,
     apiKey: SENTINEL_KEY,
     tokenParam: 'max_tokens',
-    routes,
+    efforts: everyEffort(routes),
     caFiles: [tls.caFile],
     checkTimeoutMs: 5000,
     requestTimeoutMs: 5000,
@@ -271,10 +409,10 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
 
   it('sends reasoning effort only when the route sets it', async () => {
     const p = provider({
-      routes: {
+      efforts: everyEffort({
         ...routes,
         design: { primary: 'm-design', fallback: null, reasoningEffort: 'medium' },
-      },
+      }),
     });
     await client(p).complete({ ...ask, task: 'topology' });
     expect(double.requests.at(-1)!.body).toMatchObject({
@@ -287,13 +425,19 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
 
   describe('the call chain on the live transport', () => {
     const review = z.strictObject({ summary: z.string() });
-    const job = (p = provider(), onWait: (ms: number) => void = () => {}) => {
+    const job = (
+      p = provider(),
+      onWait: (ms: number) => void = () => {},
+      effort?: 'low' | 'medium' | 'high' | 'advanced',
+      cache?: Map<string, unknown>,
+    ) => {
       const budget = createMemoryBudget(10);
-      const recorder = createMemoryRecorder(budget);
+      const recorder = createMemoryRecorder(budget, cache ? { cache } : {});
       const caller = createCaller({
         transport: liveTransport({ provider: p, appEnv: 'local', rates }),
         recorder,
         scenarioId: null,
+        ...(effort === undefined ? {} : { effort }),
         sleep: async (ms) => onWait(ms),
       });
       return { caller, recorder, budget };
@@ -318,7 +462,10 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
       });
 
       const strict = provider({
-        routes: { ...routes, fast: { primary: 'm-fast', fallback: null, output: 'json_schema' } },
+        efforts: everyEffort({
+          ...routes,
+          fast: { primary: 'm-fast', fallback: null, output: 'json_schema' },
+        }),
       });
       await job(strict).caller.call({ ...extract, contextHash: 'strict' });
       expect(double.requests.at(-1)!.body).toMatchObject({
@@ -326,7 +473,10 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
       });
 
       const text = provider({
-        routes: { ...routes, fast: { primary: 'm-fast', fallback: null, output: 'text' } },
+        efforts: everyEffort({
+          ...routes,
+          fast: { primary: 'm-fast', fallback: null, output: 'text' },
+        }),
       });
       await job(text).caller.call({ ...extract, contextHash: 'text' });
       expect(double.requests.at(-1)!.body).not.toHaveProperty('response_format');
@@ -350,6 +500,97 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
       expect(recorder.events.map((e) => e.status)).toEqual(['error', 'ok']);
       expect(budget.summary().openReservations).toBe(0);
       expect(JSON.stringify(recorder.spans)).not.toContain('sk-sentinel');
+    });
+
+    it('routes by effort: high sends the astra route at low reasoning, medium is byte-identical to before', async () => {
+      const openai = provider({
+        preset: 'openai',
+        tokenParam: 'max_completion_tokens',
+        efforts: presetDefaults('openai').efforts,
+      });
+      double.models = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'];
+      await client(openai).complete({
+        task: 'topology',
+        effort: 'high',
+        messages: ask.messages,
+      });
+      expect(double.requests.at(-1)!.body).toMatchObject({
+        model: 'gpt-6.3-astra',
+        reasoning_effort: 'low',
+        max_completion_tokens: 6000, // 4,000 × the route's outputCapFactor 1.5
+      });
+      await client(openai).complete({ task: 'topology', messages: ask.messages });
+      const medium = double.requests.at(-1)!.body;
+      expect(medium).toMatchObject({
+        model: 'gpt-6.2-sol',
+        max_completion_tokens: 4000,
+      });
+      expect(medium).not.toHaveProperty('reasoning_effort');
+      await client(openai).complete({ task: 'topology', effort: 'low', messages: ask.messages });
+      expect(double.requests.at(-1)!.body).toMatchObject({
+        model: 'gpt-6.2-sol',
+        max_completion_tokens: 4000,
+      });
+      // explain at low: luna at the doubled cap (1,500 × 2) — low explain kept being truncated.
+      await client(openai).complete({ task: 'report', effort: 'low', messages: ask.messages });
+      expect(double.requests.at(-1)!.body).toMatchObject({
+        model: 'gpt-6-luna',
+        max_completion_tokens: 3000,
+      });
+      // explain at advanced: astra at low reasoning, 1,500 × 1.5.
+      await client(openai).complete({ task: 'report', effort: 'advanced', messages: ask.messages });
+      expect(double.requests.at(-1)!.body).toMatchObject({
+        model: 'gpt-6.3-astra',
+        reasoning_effort: 'low',
+        max_completion_tokens: 2250,
+      });
+    });
+
+    it('shares a cache entry between efforts resolving to the same model and settings, not otherwise', async () => {
+      const openai = provider({
+        preset: 'openai',
+        tokenParam: 'max_completion_tokens',
+        efforts: presetDefaults('openai').efforts,
+      });
+      double.models = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'];
+      double.reply = { body: completion({ content: '{"summary":"ok"}' }) };
+      const report = { ...extract, task: 'report' as const };
+      // medium and high both route explain → gpt-6.2-sol at cap 1,500: the second call hits the cache.
+      const shared = new Map<string, unknown>();
+      expect(await job(openai, () => {}, 'medium', shared).caller.call(report)).toMatchObject({
+        status: 'ok',
+      });
+      const high = job(openai, () => {}, 'high', shared);
+      expect(await high.caller.call(report)).toMatchObject({ status: 'ok', cached: true });
+      expect(
+        high.recorder.events.map((e) => e.status).filter((s) => s !== 'ok' || true),
+      ).toHaveLength(1);
+      // advanced routes explain → astra at low reasoning, cap 2,250: a different key, so a new call.
+      const advanced = job(openai, () => {}, 'advanced', shared);
+      expect(await advanced.caller.call({ ...report, contextHash: 'shared-adv' })).toMatchObject({
+        status: 'ok',
+        cached: false,
+      });
+    });
+
+    it('the cache key changes when the effective cap or reasoning effort differs', async () => {
+      const openai = provider({
+        preset: 'openai',
+        tokenParam: 'max_completion_tokens',
+        efforts: presetDefaults('openai').efforts,
+      });
+      double.models = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'];
+      double.reply = { body: completion({ content: '{"summary":"ok"}' }) };
+      // Same task and messages at medium then advanced: astra + cap 2,250 misses the medium entry.
+      const first = job(openai, () => {}, 'medium');
+      expect(await first.caller.call({ ...extract, task: 'report' as const })).toMatchObject({
+        status: 'ok',
+      });
+      const second = job(openai, () => {}, 'advanced');
+      expect(await second.caller.call({ ...extract, task: 'report' as const })).toMatchObject({
+        status: 'ok',
+        cached: false,
+      });
     });
 
     it('a proxy budget refusal ends blocked with E_BUDGET_BLOCKED and is never retried', async () => {

@@ -44,6 +44,7 @@ export function OptimisePanel({
   requirement: ConfirmedRequirement | null;
 }) {
   const { jobId, request } = useAssistant((s) => s.optimise);
+  const effort = useAssistant((s) => s.effort);
   const submit = useSubmitJob();
   const client = useQueryClient();
   const [sending, setSending] = useState(false);
@@ -61,7 +62,8 @@ export function OptimisePanel({
         kind: 'architect',
         projectId: port.projectId,
         idempotencyKey: crypto.randomUUID(),
-        input,
+        // 'continue' and 'alternatives' keep the search's admitted effort; every new search sends one.
+        input: input.mode === 'continue' ? input : { ...input, effort },
       });
       rememberSearch(created);
     } catch (error) {

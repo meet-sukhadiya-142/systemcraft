@@ -1,5 +1,8 @@
 import {
+  AI_EFFORTS,
+  type AiEffort,
   type AuditEvent,
+  clampEffort,
   type Invitation,
   type Me,
   type Role,
@@ -7,6 +10,7 @@ import {
   WORKSPACE_NAME_MAX,
   type WorkspaceMember,
 } from '@systemcraft/domain';
+import { EFFORT_LEVELS, effortBlockedReason, effortLevel, effortOf } from '@/features/ai';
 import { LogOut, MonitorSmartphone, ShieldCheck, Trash2, UserX } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -422,6 +426,29 @@ function Settings({ workspaceId, manager }: { workspaceId: string; manager: bool
   const update = useUpdateWorkspaceSettings();
   const value = settings.data?.values['workspace.defaultInviteRole'];
   const current: Role = value === 'viewer' ? 'viewer' : 'editor';
+  const effortValue = effortOf(settings.data?.values['ai.effort']);
+  const maxEffort = effortOf(settings.data?.values['ai.maxEffort'], 'advanced');
+  const effortOptions: SelectOption<AiEffort>[] = EFFORT_LEVELS.map((level) => {
+    const blocked = effortBlockedReason(level.value, { maxEffort, available: AI_EFFORTS });
+    return {
+      value: level.value,
+      label: level.recommended ? `${level.label} · Recommended` : level.label,
+      hint: level.cost,
+      description: blocked ? `${blocked}. ${level.description}` : level.description,
+      disabled: Boolean(blocked),
+    };
+  });
+  // A default stored before the platform cap dropped stays stored; jobs run at the cap meanwhile.
+  const cappedTo = clampEffort(effortValue, maxEffort);
+  const saveSetting = (key: string, patchValue: unknown) =>
+    update.mutate(
+      { workspaceId, patch: { [key]: patchValue } },
+      {
+        onSuccess: () => toast.success('Setting saved'),
+        onError: (error) =>
+          toast.error('Could not save the setting', { description: error.message }),
+      },
+    );
   return (
     <Section
       id="workspace-settings"
@@ -433,37 +460,59 @@ function Settings({ workspaceId, manager }: { workspaceId: string; manager: bool
       ) : settings.isError ? (
         <p className="text-sm text-danger">Could not load the settings.</p>
       ) : (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3">
-          <div className="min-w-0 flex-1">
-            <label htmlFor="default-invite-role" className="text-sm font-medium">
-              Default role for new invitations
-            </label>
-            <p className="text-xs text-muted">
-              Pre-selected when someone creates an invitation link
-              {settings.data.source['workspace.defaultInviteRole'] === 'workspace'
-                ? ' (set for this workspace)'
-                : ' (default)'}
-              .
-            </p>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3">
+            <div className="min-w-0 flex-1">
+              <label htmlFor="default-invite-role" className="text-sm font-medium">
+                Default role for new invitations
+              </label>
+              <p className="text-xs text-muted">
+                Pre-selected when someone creates an invitation link
+                {settings.data.source['workspace.defaultInviteRole'] === 'workspace'
+                  ? ' (set for this workspace)'
+                  : ' (default)'}
+                .
+              </p>
+            </div>
+            <Select<Role>
+              id="default-invite-role"
+              aria-label="Default role for new invitations"
+              value={current}
+              disabled={!manager || update.isPending}
+              onValueChange={(role) => saveSetting('workspace.defaultInviteRole', role)}
+              options={[roleOption('editor'), roleOption('viewer')]}
+              className="w-[120px]"
+            />
           </div>
-          <Select<Role>
-            id="default-invite-role"
-            aria-label="Default role for new invitations"
-            value={current}
-            disabled={!manager || update.isPending}
-            onValueChange={(role) =>
-              update.mutate(
-                { workspaceId, patch: { 'workspace.defaultInviteRole': role } },
-                {
-                  onSuccess: () => toast.success('Setting saved'),
-                  onError: (error) =>
-                    toast.error('Could not save the setting', { description: error.message }),
-                },
-              )
-            }
-            options={[roleOption('editor'), roleOption('viewer')]}
-            className="w-[120px]"
-          />
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3">
+            <div className="min-w-0 flex-1">
+              <label htmlFor="default-ai-effort" className="text-sm font-medium">
+                Default AI effort
+              </label>
+              <p className="text-xs text-muted">
+                The effort new AI jobs in this workspace start with
+                {settings.data.source['ai.effort'] === 'workspace'
+                  ? ' (set for this workspace)'
+                  : ' (default)'}
+                . Levels above the platform cap cannot be chosen.
+              </p>
+              {cappedTo !== effortValue && (
+                <p role="status" className="mt-1 text-xs text-warning">
+                  Above the platform cap: new jobs run at {effortLevel(cappedTo).label} until an
+                  administrator raises it.
+                </p>
+              )}
+            </div>
+            <Select<AiEffort>
+              id="default-ai-effort"
+              aria-label="Default AI effort"
+              value={effortValue}
+              disabled={!manager || update.isPending}
+              onValueChange={(effort) => saveSetting('ai.effort', effort)}
+              options={effortOptions}
+              className="w-[190px]"
+            />
+          </div>
         </div>
       )}
     </Section>

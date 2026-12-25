@@ -16,3 +16,4 @@ export {
   UserMenu,
   initials,
 } from './chrome';
+export { SheetResizeHandle, useSheetWidth, type SheetWidth } from './sheet-resize';

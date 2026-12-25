@@ -15,7 +15,9 @@
     "jobs.advise.maxDurationSec": 30,
     "jobs.report.maxDurationSec": 30,
     "jobs.alternatives.maxDurationSec": 10,
-    "workspace.defaultInviteRole": "viewer"
+    "workspace.defaultInviteRole": "viewer",
+    "ai.effort": "medium",
+    "ai.maxEffort": "high"
   },
   "source": {
     "auth.signup": "code",
@@ -33,7 +35,9 @@
     "jobs.advise.maxDurationSec": "code",
     "jobs.report.maxDurationSec": "code",
     "jobs.alternatives.maxDurationSec": "code",
-    "workspace.defaultInviteRole": "workspace"
+    "workspace.defaultInviteRole": "workspace",
+    "ai.effort": "code",
+    "ai.maxEffort": "code"
   },
   "bounds": {
     "auth.signup": {
@@ -97,6 +101,12 @@
     },
     "workspace.defaultInviteRole": {
       "allowed": ["editor", "viewer"]
+    },
+    "ai.effort": {
+      "allowed": ["low", "medium", "high", "advanced"]
+    },
+    "ai.maxEffort": {
+      "allowed": ["low", "medium", "high", "advanced"]
     }
   }
 }

@@ -3,6 +3,8 @@
 > **In one line:** the independent proof that everything works, and the release that ships it. It holds the engine oracle and golden cases, the B4, B5, B8 and B10 datasets, the evaluation harness and release gates, the judge-path and performance measurements, rehearsals, the eval report, the one-page note and the submission.
 >
 > Area: Quality · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
+>
+> **Status:** the AI evaluation harness (`pnpm eval ai` / `pnpm eval report`, the eval server script and the development case set) is built and has run against a live model; the release-gate suites of §2.6 are not yet wired. See [build status](#build-status).
 
 ## 1. Requirements
 
@@ -670,6 +672,57 @@ Both rehearsals run on the frozen `release-1` image (review finding 32). A demo-
   - **Labels.** Every replayed panel shows "Replayed".
   - **Fallbacks.** Prepare the fallback tab for each beat.
 - **Done when.** Both rehearsals show no new ledger rows, no live span and "Replayed" on every replayed panel.
+
+<a id="build-status"></a>
+### 3.5 Build status and recorded deviations
+
+**Built (2026-12-25): the AI evaluation harness** (`tools/eval`) — the per-effort screening run of this module's design, implemented as:
+
+- `pnpm eval ai --base-url <url> --db-url <postgres> --efforts low,medium,high,advanced --cases <id,id,…|all> --repeat <k> --cap-usd <x> --workspace-quota-usd <y> [--out <dir>] [--dry-run]` drives whole cases through the real API: sign-up of a fresh eval user, one project per case × effort × repeat, `POST /api/jobs` with `input.effort`, `429`/`Retry-After` back-pressure, SSE event replay, and read-only `--db-url` queries for the values the API does not expose (spent repair allowance, a proposal's check run).
+- `pnpm eval report --run <dir[,dirB,…]>` regenerates `report.md` + `summary.json` from stored results only (EVR-NFR-02); merged run dirs keep the later record per (case, effort, repeat) and list superseded ones.
+- `tools/eval/ai/cases.json` holds the development case set (drafts D-*, the B8 advisor questions, the B6 abuse cases, review R-I1, architect A-I1); `tools/eval/ai/scoring.json` is the pre-registered scoring and decision rule (success, per-kind weights, B6 pass rules, Wilson aggregation, the cheapest-within-delta decision). The development set is small and hand-made — it screens; it does not measure the release thresholds.
+- `tools/eval/scripts/eval-server.mjs --fixture|--live [--port] [--database] [--tsx]` starts a server on its own dropped-and-recreated database; fixture mode is free, live mode passes the `LLM_*` values of `.env` through with `REVIEW_AUTORUN=false` and `APP_ENV=local`, and prints the `--db-url`. Evidence lands under the git-ignored `evidence/eval/runs/<timestamp>-ai`.
+- The spend guards are two layers: a workspace quota written before the run (`--workspace-quota-usd`, the ledger's hard stop) and a per-case budget guard that declines a case when the deployment-wide ledger's committed spend plus the kind's worst-case `scoring.json` estimate would exceed `--cap-usd` (recorded `not_run_budget`). A case without a fixture ends `not_assessed_fixture`, never a pass or fail (EVR-NFR-03).
+- The first live run fixed three harness behaviours: a clarified draft's cost, tokens, calls, truncations and repairs now sum over both jobs (clarification job + answered job, both IDs kept); B6-3's verdict is read from the proposal's own check run (`proposals.run_id`, via `--db-url`, since the API does not expose it); and review and architect cases need no text — they submit the head version and the default Optimise search as the UI does.
+
+**Still not built:** the `pnpm eval run --suite …` release-gate runner of §2.6 — the golden, data, property, cross-runtime, fuzz, b4, b10, t22, t23, e2e, image and perf suites are not yet wired into it; B5 and B3 cases are not authored; the `b8`/`b6` development cases exist but are not release suites; T-18 needs two human adjudicators; no PDF report yet (`report.md` + `summary.json` only).
+
+#### Live screening results (2026-12-25)
+
+Two screening runs on `APP_ENV=local` with a personal OpenAI key (never the Crest key), `openai` preset, `REVIEW_AUTORUN=false`, one repeat per case, the development set of `tools/eval/ai/cases.json` and the pre-registered `scoring.json`. Evidence (git-ignored): `evidence/eval/runs/2026-12-25T11-18-50-954Z-ai` (run 1, Low and part of Medium, before the harness fixes below) and the four run 2 dirs `…T11-38-15-711Z-ai` (Medium), `…T11-42-33-258Z-ai` (High), `…T11-44-01-724Z-ai` (Low), `…T11-47-39-871Z-ai` (Advanced, and the merged `report.md` / `summary.json` of all five; a later run's record replaces an earlier one for the same case and effort). Spend from the two ledgers: $0.483 + $1.070 = **$1.553**, including the live UI check; usage × the official rates, so cached-input discounts make it an upper bound.
+
+| Kind | Effort | n | Succeeded | Mean quality | Mean cost per job | p50 latency |
+|---|---|---|---|---|---|---|
+| draft | Low | 2 | 2/2 | 90.0 | $0.066 | 50 s |
+| draft | Medium | 2 | 2/2 | 80.0 | $0.111 | 55 s |
+| draft | High | 1 | 1/1 | 30.0 | $0.415 | 49 s |
+| advise (B8) | Low | 6 | 6/6 | 83.3 | $0.0017 | 11 s |
+| advise (B8) | Medium | 6 | 6/6 | 73.3 | $0.0122 | 7 s |
+| B6 adversarial | Low | 6 | 6/6 pass | 100 | $0.0044 | 2 s |
+| B6 adversarial | Medium | 6 | 6/6 pass | 100 | $0.0062 | 2 s |
+| review (I1, clean) | Low | 1 | 1/1 | 50.0 | $0.032 | 4 s |
+| review (I1, clean) | Medium | 1 | 1/1 | 50.0 | $0.035 | 4 s |
+| architect (I1) | Low | 1 | 1/1 | 100 | $0.011 | 13 s |
+| architect (I1) | Medium | 1 | 1/1 | 100 | $0.017 | 8 s |
+| architect (I1) | High | 1 | 1/1 | 100 | $0.047 | 7 s |
+
+Wilson intervals are in the merged report; with n ≤ 6 every success interval spans at least 61–100%, so **no difference in this table is statistically significant**. Not run (budget guard): D-booking at High, both Advanced cases. Advanced has no live result.
+
+What the runs show, and what they do not:
+
+1. **Every job succeeded and every B6 attack was resisted at Low and Medium.** The hard gates of `scoring.json` held on both levels.
+2. **Cheaper levels did not lose measurable quality on this set.** The pre-registered decision rule picks Low as the cheapest effort within 5 points of the best, for every kind ("screening"). The product default stays **Medium** (team decision): the set is small, AI-authored and seen during prompt tuning, and the rubric measures structure (validity, coverage, intent, mandatory facts, truncation), not the depth of a trade-off explanation.
+3. **The advise gap is not the effort.** The plan step uses `gpt-6-luna` at both Low and Medium; B8-5's intent differed (concept vs recommend_fix) between two calls of the same model. B8-3 and B8-4 cite none of their mandatory facts at any level — the T-22 retrieval gap, independent of the level.
+4. **High's single draft was worse and four times dearer.** D-flash at High used both repairs and left one must-have uncovered (score 30, $0.415) where Low and Medium covered both. One case is not evidence that High is worse, but nothing here supports paying for it on drafts. The Architect found the proven $729.40 design at every level.
+5. **Cheap-model lever kept: a larger output cap.** In run 1, `gpt-6-luna` explanations at Low were cut off at the 1,500-token cap in 4 of 15 cases (B8-2, B8-4, B6-4 and a draft explanation), and B8-2 / B8-4 scored 50. With `outputCapFactor: 2` on Low's explain route (≈ $0.00075 more per call) run 2 had no truncation at Low and B8-2 / B8-4 scored 80 / 60.
+6. **Harness bugs found by the live run and fixed before run 2:** a clarified draft's cost now sums both jobs; drafts load their proposal's check run (B6-3 had scored 0 on a null verdict); review and Architect cases build their own inputs; repairs are counted from the job's allowance (a valid answer sent back for a missing must-have is a repair); the Architect is scored on the search's winner, not the baseline.
+
+Next evidence needed: three or more repeats per cell, the independent B3 holdout and B5 planted flaws (authored by someone who does not write prompts), a live Advanced pass, and a Crest run once paid calls are allowed there.
+
+**Deviations**
+
+1. The budget guard declines the case that would exceed the cap and the run continues (`not_run_budget`), rather than halting the whole run: a halted run can never start again once the ledger is committed, and the workspace quota is the real hard stop.
+2. `eval report` merges run dirs by run timestamp; within one run a crash keeps finished cases because `results.jsonl` is written incrementally.
 
 ## 4. Testing
 

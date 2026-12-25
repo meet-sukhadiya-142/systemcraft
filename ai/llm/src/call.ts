@@ -1,4 +1,5 @@
 import {
+  type AiEffort,
   hashCanonical,
   type LlmCallRequest,
   type LlmCallResult,
@@ -8,7 +9,7 @@ import {
 } from '@systemcraft/domain';
 import { z } from 'zod';
 import { cacheKeyOf } from './cache-key.js';
-import { OUTPUT_CAPS, TASK_PROFILE, type Task } from './routes.js';
+import { TASK_PROFILE, type Task } from './routes.js';
 import type { AttemptRequest, LlmTransport, Plan, TransportAnswer } from './transport.js';
 import type { ChatMessage } from './transports/direct.js';
 
@@ -28,6 +29,8 @@ export const RETRY_BACKOFF_MS = [1_000, 4_000] as const;
 
 export interface AttemptInfo {
   task: string;
+  /** The effective effort of the attempt (after any step-down), for the recorder. */
+  effort: AiEffort;
   /** The nth call of this task in the job (the fixture `<attempt>.json`). */
   callNo: number;
   /** 0 for the first attempt of the call, then 1 and 2 for transport retries. */
@@ -88,6 +91,8 @@ export interface CallRecorder {
 export interface CallerOptions {
   transport: LlmTransport;
   recorder: CallRecorder;
+  /** The AI effort the job was admitted with (default `medium`). */
+  effort?: AiEffort;
   /** The job's fixture scenario (`fixture:<id>` tag); null when none. */
   scenarioId: string | null;
   signal?: AbortSignal;
@@ -128,6 +133,7 @@ const defaultSleep = (ms: number, signal?: AbortSignal) =>
 
 export function createCaller(options: CallerOptions): LlmPort {
   const { transport, recorder } = options;
+  const requestedEffort = options.effort ?? 'medium';
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? Date.now;
   const calls = new Map<string, number>();
@@ -140,8 +146,14 @@ export function createCaller(options: CallerOptions): LlmPort {
       const promptVersion = req.promptVersion ?? `${req.task}@unversioned`;
       const promptHash = hashCanonical(req.messages);
       const base = { origin, cached: false, attempt: callNo, usage: null, costMicroUsd: null };
-      const info = (retry: number, route: 'primary' | 'fallback', model: string): AttemptInfo => ({
+      const info = (
+        retry: number,
+        route: 'primary' | 'fallback',
+        model: string,
+        effort: AiEffort = requestedEffort,
+      ): AttemptInfo => ({
         task: req.task,
+        effort,
         callNo,
         retry,
         route,
@@ -162,6 +174,7 @@ export function createCaller(options: CallerOptions): LlmPort {
       const task = req.task;
       const attemptRequest = (route: 'primary' | 'fallback'): AttemptRequest => ({
         task,
+        effort: requestedEffort,
         messages: req.messages,
         promptVersion,
         route,
@@ -182,9 +195,9 @@ export function createCaller(options: CallerOptions): LlmPort {
         messages: req.messages,
         retrievalManifest: req.retrievalManifest ?? null,
         settings: {
-          maxOutputTokens: origin === 'live' ? OUTPUT_CAPS[task] : null,
+          maxOutputTokens: first.maxOutputTokens,
           output: first.output,
-          reasoningEffort: null,
+          reasoningEffort: first.reasoningEffort,
         },
       });
       const cached = await recorder.cached(keyHash);
@@ -208,7 +221,7 @@ export function createCaller(options: CallerOptions): LlmPort {
           if (!next.ok) return blocked(info(retry, route, next.model ?? 'unrouted'), next.code);
           plan = next;
         }
-        const at = info(retry, route, plan.model);
+        const at = info(retry, route, plan.model, plan.effort);
         const admitted = await recorder.admit(at, {
           reservationMicroUsd: plan.reservationMicroUsd,
           messages: req.messages,

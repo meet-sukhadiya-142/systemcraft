@@ -294,7 +294,7 @@ What to know:
 **Availability:** Planned (hackathon); create, rename, switch, version history, states and restore are Existing, and so is sharing one project by email with an editor or viewer role ([What works today](#what-works-today)). Owners, admins and editors make changes; viewers read. Duplicate is P1.
 
 - **Create.** From the start screen, or "Project ▾" → New project ("Untitled architecture"). The other starts are in [3.1](#31-new-user-creating-a-first-workspace). In M1 a workspace holds at most 200 projects by default (`usage.projects`).
-- **Panel sizes.** Drag the border between the components list, the canvas, the inspector and the results dock to resize them (or focus a border with Tab and use the arrow keys). Your browser remembers the sizes. On a narrow screen the side panels open as drawers instead.
+- **Panel sizes.** Drag the border between the components list, the canvas, the inspector and the results dock to resize them (or focus a border with Tab and use the arrow keys). Your browser remembers the sizes. On a narrow screen the side panels open as drawers instead. The **Assistant** and **AI runs** sheets resize the same way from their left edge (double-click it to go back to the default width); on a phone they fill the screen.
 - **Rename.** "Project ▾" → Rename, or Rename on the start screen. Names are limited to 60 characters (`E_TEXT_LIMIT`).
 - **Switch.** "Project ▾" lists the most recent projects (8 by default, the `editor.recentProjects` setting) and All projects. Before you leave a project, the editor makes sure your changes are saved.
 - **Export.** "Project ▾" (or ⌘K) offers **Export as PNG** and **Export as SVG** (the whole diagram, including parts outside the view, with health text and a legend; prices are left out because an image cannot keep their sources), **Export as PDF report** and **Export as JSON** for editing and re-import. The PDF needs a verified design: it holds the diagram; the workload, constraints and peaks with each value's origin; the verdict per regime; node metrics; cost lines with clickable official price links and the snapshot date; assumptions; and capacity sources. Every number in it links to the run inspector with the same value. The decision report is added once AI decisions ship. A file never gives anyone access to your project. Labels, workload, requirements and configuration can be sensitive, so review them before you send a file. Details: [ARCHITECTURE §6.10](./ARCHITECTURE.md#610-export-and-import).
@@ -482,6 +482,24 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 - **Review.** "Run review" asks the advisory reviewer for findings. "Fix" starts the Architect with that move pinned; "Dismiss" sets a finding aside. Findings never change a verdict.
 - **Origin.** Every AI panel shows whether its answer is Simulated, Live or Replayed, and what the job cost. On local installs and the preview, AI answers are simulated from labelled fixtures. Every number comes from the engine; the AI never calculates.
 - **In M1,** Advisor threads also record who started them and a title. Like everything in a project, every member of the workspace can read them.
+
+### 11.1 Choosing an AI effort level
+
+The **AI effort** selector in the Assistant header applies to everything the Assistant does: Ask, Draft, Optimise, Review and decision reports. You choose a level, never a model — the deployment maps each level to its own model routes.
+
+| Level | For | Relative cost |
+|---|---|---|
+| Low | Lowest cost. Good for questions, explanations and simple designs. | $ |
+| Medium | Recommended. Balanced quality and cost; the default for every job. | $$ |
+| High | A stronger model drafts and optimises the design. Slower, and several times the cost of Medium. | $$$ |
+| Advanced | The strongest models for every step, including reviews. Slowest and most expensive. | $$$$ |
+
+In our first screening runs (2026-12-25, a small development set), Low matched Medium on questions and simple drafts at a fraction of the cost, and High did not improve drafts; Medium stays the default until larger, independent runs confirm it. See [module 18's build status](implementation/modules/18-evaluation-and-release.md#build-status).
+
+- **Medium is the default** and behaves exactly as AI always has. If you never choose a level, everything runs at Medium.
+- **Workspace default.** Owners and admins set "Default AI effort" (`ai.effort`) on the workspace settings page; the selector starts there for every member who has not picked a level.
+- **Administrator ceiling.** A platform setting (`ai.maxEffort`) caps what any job may use — `high` on the Crest deployment. Levels above it are disabled in the selector ("Limited by your administrator"), and a request above it is clamped down. A level the provider cannot serve right now shows "Not available right now".
+- **Where the used level shows.** The AI runs panel and the run's trace header show "AI effort" for each job, and the trace timeline carries it on each model call. Retries, the automatic review after a draft and **Continue search** all keep the level the job started with.
 
 ## 12. Discussions and approvals
 

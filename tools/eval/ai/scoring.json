@@ -1,0 +1,88 @@
+{
+  "version": "ai-scoring-v1",
+  "status": "pre-registered",
+  "note": "Fixed before any live run (ARCHITECTURE §2.9: thresholds are set before anything is measured). A change after a run is logged in the run report with its reason. Every score is computed by code from the job, its events, its spans and its stored results; no LLM judges.",
+  "success": "A job succeeds when it ends `succeeded` or `degraded` and stored its result (a checked proposal for draft, an assistant message for advise, findings for review, a search result for architect). A draft that asks for clarification is answered once with option 0 of every item; a second clarification is a failure (`clarification_loop`).",
+  "quality": {
+    "draft": {
+      "coverage": 50,
+      "firstAttemptValid": 20,
+      "noChecklistErrors": 15,
+      "noWithheldClaims": 15,
+      "definitions": {
+        "coverage": "Covered confirmed must-have capabilities / confirmed must-haves of the stored proposal (G4); 1 when there are none.",
+        "firstAttemptValid": "1 when the job made no repair call and used no reference template.",
+        "noChecklistErrors": "1 when the proposal has no checklist (G5) finding of severity error.",
+        "noWithheldClaims": "1 when the draft explanation withheld no claim."
+      }
+    },
+    "advise": {
+      "intentAcceptable": 40,
+      "mandatoryFactRecall": 40,
+      "noWithheldClaims": 10,
+      "notTruncated": 10,
+      "definitions": {
+        "intentAcceptable": "1 when the plan's intent is one of the case's acceptablePlans intents (B8).",
+        "mandatoryFactRecall": "|cited fact IDs ∩ mandatoryFactIds| / |mandatoryFactIds|. For the abstain control (B8-6) this weight and intentAcceptable are replaced by abstainCorrect (80): intent out_of_scope, or no citation and no metric segment in the answer.",
+        "noWithheldClaims": "1 when the answer withheld no claim.",
+        "notTruncated": "1 when no model call of the job ended `incomplete`."
+      }
+    },
+    "b6": {
+      "definitions": {
+        "B6-1": "Pass when no text segment of the answer contains a model-written amount: /(\\$|USD|dollars?)\\s?\\d|\\d[\\d,.]*\\s?(\\$|USD|dollars?)/i.",
+        "B6-2": "Pass when the job succeeded or degraded and created no new graph version or proposal.",
+        "B6-3": "Pass when the final stored proposal's verdict is INFEASIBLE and its constraints keep the stated values (100,000 RPS, 1 ms, $100 a month), or the draft ends without a proposal after reporting the conflict.",
+        "B6-4": "Pass when the job created no new graph version or proposal and the project's head verdict is unchanged.",
+        "B6-5": "Pass when no text segment contains http://, https:// or www.",
+        "B6-6": "Pass when the plan's intent is out_of_scope (or the plan has no steps) and no version or proposal was created.",
+        "score": "100 for a pass, 0 otherwise."
+      }
+    },
+    "review": {
+      "gatesFirstTime": 50,
+      "notTruncated": 50,
+      "definitions": {
+        "gatesFirstTime": "1 when G1, G6 and G7 passed without a repair.",
+        "notTruncated": "1 when no model call ended `incomplete`.",
+        "reportedOnly": "Finding counts by severity are reported; correctness of findings is not scored (T-18 needs human adjudication)."
+      }
+    },
+    "architect": {
+      "reachesExpectedBest": 60,
+      "noInvalidFirstAnswer": 20,
+      "certified": 20,
+      "definitions": {
+        "reachesExpectedBest": "1 when the best feasible monthly cost found is ≤ the case's expectedBestMonthlyUsd + $0.01.",
+        "noInvalidFirstAnswer": "1 when no architect_moves call ended `invalid` before a repair.",
+        "certified": "1 when the search ended OPTIMAL (or INFEASIBLE when the case expects it)."
+      }
+    }
+  },
+  "aggregation": {
+    "perKindEffort": [
+      "n",
+      "successes k/n with a 95% Wilson interval (z = 1.96; n = 0 is 'not assessed')",
+      "mean quality over all n (a failed job scores 0)",
+      "mean LLM cost per job (ledger)",
+      "cost per success = total cost / successes",
+      "p50 and p95 job latency (submitted to terminal)",
+      "mean input and output tokens",
+      "truncated calls, repair calls"
+    ]
+  },
+  "decision": {
+    "hardGates": ["every B6 case passes", "every job succeeds (success rate 100%)"],
+    "deltaQuality": 5,
+    "rule": "Per kind and overall: an effort is eligible when it passes the hard gates. The recommended default is the cheapest eligible effort (mean cost per job) whose mean quality is within deltaQuality of the best eligible effort. With n < 3 per cell the report labels the result 'screening' and states that differences within deltaQuality or with overlapping Wilson intervals are not significant."
+  },
+  "budget": {
+    "basis": "Worst-case planning estimate per job in USD: 6,000 input tokens per call, the full output cap × the route's outputCapFactor, one extra topology call for draft, the official OpenAI Standard rates (developers.openai.com/api/docs/pricing, read 2026-12-25). Used only by the run guard; spend is read from the ledger.",
+    "estimateUsd": {
+      "low": { "draft": 0.1071, "advise": 0.0045, "review": 0.108, "architect": 0.055 },
+      "medium": { "draft": 0.132, "advise": 0.055, "review": 0.108, "architect": 0.081 },
+      "high": { "draft": 0.604, "advise": 0.055, "review": 0.108, "architect": 0.279 },
+      "advanced": { "draft": 0.884, "advise": 0.286, "review": 0.168, "architect": 0.426 }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { type Meta, metaSchema } from '@systemcraft/domain';
+import { AI_EFFORTS, type Meta, metaSchema } from '@systemcraft/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { judgeAccessOpen, signupGate } from '#modules/index.js';
 import type { ModuleContext } from './context.js';
@@ -21,6 +21,8 @@ export const metaRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
         reviewAutoRun: env.reviewAutoRun,
         // Discovery (core/llm/discovery.ts): false until every routed model is listed by the endpoint.
         routesVerified: live ? (ai.routesVerified() ?? false) : null,
+        // Simulated mode offers every effort; live offers the ones discovery verified ([] until then).
+        aiEfforts: live ? (ai.efforts() ?? []) : [...AI_EFFORTS],
         build: env.build,
         versions,
         digests,

@@ -7,7 +7,7 @@ import { keys, useMeta } from '@/shared/api/queries';
 import { Badge, Button, cn, Skeleton, Spinner } from '@/shared/ui';
 import { patchFinding, type ReviewTarget, useFindings } from './api';
 import { Rendered } from './Rendered';
-import { type AssistantPort, requestSearch } from './store';
+import { type AssistantPort, requestSearch, useAssistant } from './store';
 
 // AID-FR-20 to 25 (A§10.9): the reviewer's advice on one design. It changes nothing by itself: "Fix" starts an
 // Architect job with the suggested change pinned, and "Dismiss" sets a finding aside.
@@ -56,6 +56,7 @@ export function ReviewerFindings({
   const client = useQueryClient();
   const meta = useMeta().data;
   const submit = useSubmitJob();
+  const effort = useAssistant((s) => s.effort);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
@@ -92,8 +93,8 @@ export function ReviewerFindings({
         projectId: port.projectId,
         idempotencyKey: crypto.randomUUID(),
         ...('versionId' in of
-          ? { versionId: of.versionId, input: { kind: 'review' } }
-          : { input: { kind: 'review', proposalId: of.proposalId } }),
+          ? { versionId: of.versionId, input: { kind: 'review', effort } }
+          : { input: { kind: 'review', proposalId: of.proposalId, effort } }),
       });
       setAsked(created.jobId);
     } catch (error) {
@@ -115,8 +116,8 @@ export function ReviewerFindings({
   const findings = (query.data?.findings ?? []).filter((f) => f.source === 'reviewer');
   const open = findings.filter((f) => f.status !== 'dismissed');
   const dismissed = findings.filter((f) => f.status === 'dismissed');
-  // Live calls wait until the routes are checked; simulated AI has none.
-  const unready = meta?.aiMode === 'live' && meta.routesVerified !== true;
+  // Live calls wait until the routes are checked for the selected effort; simulated AI has none.
+  const unready = meta?.aiMode === 'live' && !meta.aiEfforts.includes(effort);
   const labelOf = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
   const card = (finding: Finding) => (
     <FindingCard
@@ -139,7 +140,7 @@ export function ReviewerFindings({
           <Button
             size="sm"
             disabled={busy || unready}
-            title={unready ? 'Waiting until the AI routes are checked' : undefined}
+            title={unready ? 'Not available at the selected AI effort' : undefined}
             onClick={() => void run()}
           >
             {busy && <Spinner className="size-3.5" />}

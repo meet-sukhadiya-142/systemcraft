@@ -34,6 +34,7 @@ export function DraftPanel({
 }) {
   const draft = useAssistant((s) => s.draft);
   const setDraft = useAssistant((s) => s.setDraft);
+  const effort = useAssistant((s) => s.effort);
   const client = useQueryClient();
   const submit = useSubmitJob();
   const [saving, setSaving] = useState(false);
@@ -59,7 +60,7 @@ export function DraftPanel({
         projectId: port.projectId,
         versionId,
         idempotencyKey: crypto.randomUUID(),
-        input: { kind: 'draft', requirement: text, ...(answers ? { answers } : {}) },
+        input: { kind: 'draft', requirement: text, effort, ...(answers ? { answers } : {}) },
       });
       rememberDraft({ jobId, sentText: text, answers });
     } catch (error) {

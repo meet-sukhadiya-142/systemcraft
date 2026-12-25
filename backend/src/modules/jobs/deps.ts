@@ -60,6 +60,8 @@ export interface JobFacts {
   attempt: number;
   traceId: string;
   tags: readonly string[];
+  /** The job's settings snapshot (its `ai.effort` picks the routes it may use). */
+  config: Readonly<Record<string, unknown>>;
   versionId: string | null;
   requirementRev: number | null;
   basisId: string | null;

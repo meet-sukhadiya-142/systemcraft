@@ -1,9 +1,9 @@
-import type { ErrorCode } from '@systemcraft/domain';
+import type { AiEffort, ErrorCode } from '@systemcraft/domain';
 import type { Budget } from './budget.js';
 import type { Failure } from './check.js';
 import type { ProviderConfig } from './provider.js';
 import type { RatesCard, SpendEnv } from './rates.js';
-import type { Routes, Task } from './routes.js';
+import type { EffortRoutes, Task } from './routes.js';
 import type { AttemptRequest } from './transport.js';
 import type { ChatMessage, DirectTransport } from './transports/direct.js';
 import { liveTransport } from './transports/live.js';
@@ -38,6 +38,8 @@ export type LlmResult =
 
 export interface CompleteRequest {
   task: Task;
+  /** The AI effort for this call (default `medium`). */
+  effort?: AiEffort;
   messages: ChatMessage[];
   /** Lower than the task's cap only; the task cap is the bound. */
   maxOutputTokens?: number;
@@ -54,7 +56,7 @@ export function createLlmClient(options: {
   budget: Budget;
   appEnv: SpendEnv;
   /** Discovery's effective routes; defaults to the configured ones. */
-  routes?: () => Routes;
+  routes?: () => EffortRoutes;
   rates?: RatesCard;
   transport?: DirectTransport;
 }): LlmClient {
@@ -71,6 +73,7 @@ export function createLlmClient(options: {
     async complete(request) {
       const attempt: AttemptRequest = {
         task: request.task,
+        effort: request.effort ?? 'medium',
         messages: request.messages,
         promptVersion: 'try@v1',
         route: 'primary',

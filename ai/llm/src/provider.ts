@@ -1,4 +1,11 @@
-import type { Route, Routes } from './routes.js';
+import { AI_EFFORTS } from '@systemcraft/domain';
+import {
+  type EffortRoutes,
+  type EffortRoutesOverride,
+  PROFILES,
+  type Route,
+  type Routes,
+} from './routes.js';
 
 // The one provider configuration (UR-1). Every provider speaks the OpenAI API under `<origin>/v1`; only these
 // values differ. A preset supplies the non-secret defaults so switching provider is a one-line change.
@@ -11,13 +18,20 @@ interface Preset {
   /** Null: the origin is confidential and must come from `LLM_BASE_URL`. */
   baseUrl: string | null;
   tokenParam: TokenParam;
-  routes: Routes;
+  /** Route per task profile per AI effort; `medium` is the pre-effort route set, unchanged. */
+  efforts: EffortRoutes;
 }
 
-const route = (primary: string, reasoningEffort?: Route['reasoningEffort']): Route => ({
-  primary,
-  fallback: null,
-  ...(reasoningEffort ? { reasoningEffort } : {}),
+const route = (
+  primary: string,
+  options: Pick<Route, 'reasoningEffort' | 'output' | 'outputCapFactor'> = {},
+): Route => ({ primary, fallback: null, ...options });
+
+const efforts = (low: Routes, medium: Routes, high: Routes, advanced: Routes): EffortRoutes => ({
+  low,
+  medium,
+  high,
+  advanced,
 });
 
 /** Defaults per provider type: ARCHITECTURE §2.2 routes, module 09 §2.3 token parameter. */
@@ -25,22 +39,62 @@ export const PRESETS: Record<PresetName, Preset> = {
   crest: {
     baseUrl: null,
     tokenParam: 'max_tokens',
-    routes: {
-      fast: route('Hack-C-haiku-5-5'),
-      design: route('Hack-C-sonnet-5-5'),
-      explain: route('Hack-C-sonnet-5-5'),
-      critic: route('Hack-C-opus-5-5'),
-    },
+    efforts: efforts(
+      {
+        fast: route('Hack-C-haiku-5-5'),
+        design: route('Hack-C-sonnet-5-5'),
+        explain: route('Hack-C-haiku-5-5'),
+        critic: route('Hack-C-opus-5-5'),
+      },
+      {
+        fast: route('Hack-C-haiku-5-5'),
+        design: route('Hack-C-sonnet-5-5'),
+        explain: route('Hack-C-sonnet-5-5'),
+        critic: route('Hack-C-opus-5-5'),
+      },
+      {
+        fast: route('Hack-C-haiku-5-5'),
+        design: route('Hack-C-opus-5-5'),
+        explain: route('Hack-C-sonnet-5-5'),
+        critic: route('Hack-C-opus-5-5'),
+      },
+      {
+        fast: route('Hack-C-haiku-5-5'),
+        design: route('Hack-C-fable-5-2'),
+        explain: route('Hack-C-opus-5-5'),
+        critic: route('Hack-C-fable-5-2'),
+      },
+    ),
   },
   openai: {
     baseUrl: 'https://api.openai.com',
     tokenParam: 'max_completion_tokens',
-    routes: {
-      fast: route('gpt-6-luna'),
-      design: route('gpt-6.2-sol'),
-      explain: route('gpt-6.2-sol'),
-      critic: route('gpt-6.3-astra', 'medium'),
-    },
+    efforts: efforts(
+      {
+        fast: route('gpt-6-luna'),
+        design: route('gpt-6.2-sol'),
+        explain: route('gpt-6-luna', { outputCapFactor: 2 }),
+        critic: route('gpt-6.3-astra', { reasoningEffort: 'low' }),
+      },
+      {
+        fast: route('gpt-6-luna'),
+        design: route('gpt-6.2-sol'),
+        explain: route('gpt-6.2-sol'),
+        critic: route('gpt-6.3-astra', { reasoningEffort: 'medium' }),
+      },
+      {
+        fast: route('gpt-6-luna'),
+        design: route('gpt-6.3-astra', { reasoningEffort: 'low', outputCapFactor: 1.5 }),
+        explain: route('gpt-6.2-sol'),
+        critic: route('gpt-6.3-astra', { reasoningEffort: 'medium' }),
+      },
+      {
+        fast: route('gpt-6.1-terra'),
+        design: route('gpt-6.3-astra', { reasoningEffort: 'medium', outputCapFactor: 2 }),
+        explain: route('gpt-6.3-astra', { reasoningEffort: 'low', outputCapFactor: 1.5 }),
+        critic: route('gpt-6.3-astra', { reasoningEffort: 'high', outputCapFactor: 2 }),
+      },
+    ),
   },
 };
 
@@ -50,7 +104,7 @@ export interface ProviderConfig {
   baseUrl: string;
   apiKey: string;
   tokenParam: TokenParam;
-  routes: Routes;
+  efforts: EffortRoutes;
   /** Extra PEM files trusted on top of Node's root certificates. */
   caFiles: string[];
   /** `GET /v1/models` timeout (`LLM_CHECK_TIMEOUT_SEC`). */
@@ -62,16 +116,35 @@ export interface ProviderConfig {
 export interface ProviderOverrides {
   baseUrl?: string;
   tokenParam?: TokenParam;
-  routes?: Partial<Routes>;
+  routes?: EffortRoutesOverride;
 }
 
-/** The preset's values with any explicit `LLM_*` value on top. */
+/**
+ * The preset's values with any explicit `LLM_*` value on top. Flat profile keys of the override land on
+ * `medium` (the pre-effort shape); an effort key overrides that effort's routes per profile, so `medium`
+ * wins a profile named by both.
+ */
 export function presetDefaults(preset: PresetName, overrides: ProviderOverrides = {}) {
   const defaults = PRESETS[preset];
+  const routes = { ...defaults.efforts };
+  for (const effort of AI_EFFORTS) routes[effort] = { ...defaults.efforts[effort] };
+  const override = overrides.routes;
+  if (override) {
+    for (const profile of PROFILES) {
+      if (override[profile]) routes.medium[profile] = override[profile]!;
+    }
+    for (const effort of AI_EFFORTS) {
+      const perEffort = override[effort];
+      if (!perEffort) continue;
+      for (const profile of PROFILES) {
+        if (perEffort[profile]) routes[effort][profile] = perEffort[profile]!;
+      }
+    }
+  }
   return {
     baseUrl: overrides.baseUrl ?? defaults.baseUrl,
     tokenParam: overrides.tokenParam ?? defaults.tokenParam,
-    routes: { ...defaults.routes, ...overrides.routes } as Routes,
+    efforts: routes,
   };
 }
 

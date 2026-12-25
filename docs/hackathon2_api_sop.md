@@ -15,7 +15,7 @@
 
 1. Confirm access to the Crest network or VPN, team invitation, approved model prefix (`Hack-C-` **or** `Hack-N-`) and current balance. The normal allocation is **one virtual key and $10 for the team**, not per engineer. Do not test a second prefix by guessing model names.
 2. Follow the organisers' private name-resolution instructions on the approved host. Verify that the application container can resolve the same approved hostname. Use HTTPS with that hostname, not a raw address.
-3. Obtain the signing CA bundle `CDSYS-CA-bundle.crt` from the organiser. Mount the PEM bundle read-only as `/run/secrets/gateway-ca.pem`. Do not use the old server certificate. Set `NODE_EXTRA_CA_CERTS` **before Node starts**; recreate the process after changing the bundle or environment. Never bypass TLS verification.
+3. Obtain the signing CA bundle `CDSYS-CA-bundle.crt` from the organiser. Mount the PEM bundle read-only as `/run/secrets/gateway-ca.pem` and point `LLM_CA_BUNDLE` at it (that is what `infra/app.env.t1.example` uses); it is **added** to Node's trusted roots. Do not use the old server certificate. Recreate the process after changing the bundle or environment. Never bypass TLS verification.
 4. When the server exists, supply these settings through the protected host environment (owner-only, mode `600`). This is a placeholder checklist, **not** a runnable configuration:
 
 ```dotenv
@@ -24,8 +24,8 @@ LLM_TRANSPORT=direct
 LLM_BASE_URL=<approved HTTPS origin without /v1>
 LLM_API_KEY=<team virtual key>
 LLM_BUDGET_USD=10
-MODEL_ROUTES=<validated task-to-model JSON from qualification>
-NODE_EXTRA_CA_CERTS=/run/secrets/gateway-ca.pem
+LLM_MODEL_ROUTES=<validated routes JSON from qualification: per task profile, or per effort and profile>
+LLM_CA_BUNDLE=/run/secrets/gateway-ca.pem
 ```
 
 Leave `LLM_API_KEY_DEMO` absent unless a separate capped demo key is issued. Do not place a key in a client build, command history, example file, trace or screenshot. The [environment matrix](./implementation/REPO-AND-STANDARDS.md) §5 also covers database and session configuration.

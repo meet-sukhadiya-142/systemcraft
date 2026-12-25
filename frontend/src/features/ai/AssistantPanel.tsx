@@ -1,10 +1,11 @@
 import type { ArchitectureDoc, KnowledgeSubset } from '@systemcraft/domain';
 import { X } from 'lucide-react';
 import { Dialog as D, Tabs } from 'radix-ui';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { usePreviewBundle, useProject } from '@/shared/api/queries';
-import { Skeleton } from '@/shared/ui';
+import { SheetResizeHandle, Skeleton, useSheetWidth } from '@/shared/ui';
 import { AdvisorChat } from './AdvisorChat';
+import { EffortSelect, useWorkspaceEffort } from './EffortSelect';
 import { DraftPanel } from './DraftPanel';
 import { OptimisePanel } from './OptimisePanel';
 import { RequirementsChecklist } from './RequirementsChecklist';
@@ -35,19 +36,28 @@ export function AssistantPanel({ port, doc }: AssistantPanelProps) {
   const project = useProject(port.projectId).data;
   const knowledge: KnowledgeSubset | undefined = usePreviewBundle().data?.knowledge;
   const requirement = project?.requirement ?? null;
+  useWorkspaceEffort(project?.project.workspaceId);
+  const sheet = useSheetWidth('systemcraft.assistant.width', { label: 'Resize the Assistant' });
   return (
     <D.Root open={open} onOpenChange={(next) => set({ open: next })} modal={false}>
       <D.Portal>
         <D.Content
           onInteractOutside={(event) => event.preventDefault()}
-          className="fixed inset-y-0 right-0 z-40 flex w-[min(100vw,440px)] flex-col border-l border-line bg-surface shadow-panel motion-safe:animate-[slide-in_180ms_ease-out]"
+          style={{ '--sheet-w': `${sheet.width}px` } as CSSProperties}
+          className="fixed inset-y-0 right-0 z-40 flex w-full flex-col sm:w-[var(--sheet-w)] border-l border-line bg-surface shadow-panel motion-safe:animate-[slide-in_180ms_ease-out]"
         >
+          <SheetResizeHandle {...sheet.handleProps} />
           <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0">
               <D.Title className="text-base font-semibold text-text">Assistant</D.Title>
               <D.Description className="mt-1 text-sm text-muted">
                 AI explains and proposes; the engine does every calculation.
               </D.Description>
+              {project && (
+                <div className="mt-3">
+                  <EffortSelect workspaceId={project.project.workspaceId} />
+                </div>
+              )}
             </div>
             <D.Close
               aria-label="Close"

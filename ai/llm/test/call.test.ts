@@ -170,6 +170,7 @@ describe('fixture transport (GD-8, LLM-FR-02)', () => {
   };
   const request = (patch: Partial<AttemptRequest> = {}): AttemptRequest => ({
     task: 'review',
+    effort: 'medium',
     messages: [{ role: 'user', content: 'Review.' }],
     promptVersion: 'review@v1',
     route: 'primary',
@@ -244,6 +245,9 @@ function scripted(
       return {
         ok: true,
         model,
+        effort: request.effort,
+        maxOutputTokens: 100,
+        reasoningEffort: null,
         reservationMicroUsd: options.reservation ?? 100,
         bound: 'app_cap',
         output: 'json_object',

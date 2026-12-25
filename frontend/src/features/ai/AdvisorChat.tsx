@@ -124,7 +124,7 @@ function Answer({
 }
 
 export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: ArchitectureDoc }) {
-  const { threadId, asked, set } = useAssistant();
+  const { threadId, asked, set, effort } = useAssistant();
   const client = useQueryClient();
   const submit = useSubmitJob();
   const [text, setText] = useState('');
@@ -174,6 +174,7 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
         input: {
           kind: 'advise',
           question,
+          effort,
           basis: port.basis(versionId),
           ...(threadId ? { threadId } : {}),
         },

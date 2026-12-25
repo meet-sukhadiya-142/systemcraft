@@ -1,9 +1,10 @@
 import { decisionReportDetailSchema } from '@systemcraft/domain';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { JobStateChip, useJobState, useSubmitJob } from '@/features/jobs';
 import { isApiError } from '@/shared/api/client';
 import { Button, Dialog, Skeleton } from '@/shared/ui';
 import { useReport } from './api';
+import { useAssistant } from './store';
 import { Rendered } from './Rendered';
 import { closeReport, type ReportTarget, useReportTarget } from './reportStore';
 import { ReportView } from './ReportView';
@@ -53,6 +54,13 @@ function Written({
 }: Inner & { target: Extract<ReportTarget, { kind: 'comparison' }> }) {
   const { projectId, scenarioSetId, attempt } = target;
   const { mutateAsync } = useSubmitJob();
+  // The effort a report was asked with is fixed for the attempt: changing the level while the
+  // dialog is open must not spend again on the same comparison. "Try again" is a new attempt, so it
+  // takes the level chosen by then.
+  const asked = useRef({ attempt, effort: useAssistant.getState().effort });
+  if (asked.current.attempt !== attempt)
+    asked.current = { attempt, effort: useAssistant.getState().effort };
+  const effort = asked.current.effort;
   const [jobId, setJobId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -62,9 +70,9 @@ function Written({
         kind: 'report',
         projectId,
         idempotencyKey,
-        input: { kind: 'report', scenarioSetId },
+        input: { kind: 'report', scenarioSetId, effort },
       });
-    const base = `report:${scenarioSetId}`;
+    const base = `report:${scenarioSetId}:${effort}`;
     ask(attempt === 1 ? base : `${base}:${crypto.randomUUID()}`)
       .catch((error: unknown) => {
         // The requirement changed since the first report, so this one is a new report.
@@ -81,7 +89,7 @@ function Written({
     return () => {
       left = true;
     };
-  }, [mutateAsync, projectId, scenarioSetId, attempt]);
+  }, [mutateAsync, projectId, scenarioSetId, attempt, effort]);
 
   const handle = useJobState(jobId);
   const { state } = handle;

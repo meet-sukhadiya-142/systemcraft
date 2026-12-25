@@ -71,8 +71,10 @@ The full catalogue of every key, its owner and its bounds is [§2.4](#24-setting
 
 | Setting | Kind | Default | Bounds | Effect |
 |---|---|---|---|---|
-| `LLM_MODEL_ROUTES` | Env var (owned by [09](./09-ai-gateway-and-providers.md)) | none (absent on `local` and `preview`, which use fixtures) | JSON map from task profile (`fast`, `design`, `explain`, `critic`) to `{ primary, fallback }` | The environment default of `ai.routes` |
-| `ai.routes` | Platform setting | The value of `LLM_MODEL_ROUTES` | Models in the provider's `GET /v1/models` list with a confirmed rate in the rates card; `fallback` may be null | Model per task profile, for the next job |
+| `LLM_MODEL_ROUTES` | Env var (owned by [09](./09-ai-gateway-and-providers.md)) | none (absent on `local` and `preview`, which use fixtures) | JSON override (`EffortRoutesOverride`): flat profile keys (`fast`, `design`, `explain`, `critic`) → a route, overriding `medium`; effort keys (`low`, `medium`, `high`, `advanced`) → a partial profile map for that effort | The environment default of `ai.routes` |
+| `ai.routes` | Platform setting | The value of `LLM_MODEL_ROUTES` | Models in the provider's `GET /v1/models` list with a confirmed rate in the rates card; `fallback` may be null | Model per effort and task profile, for the next job |
+| `ai.effort` | Workspace setting | `medium` | `low`, `medium`, `high`, `advanced` | Workspace default AI effort; the Assistant's selector and the workspace settings page use it (D-48) |
+| `ai.maxEffort` | Platform setting | `high` on `APP_ENV=crest`, `advanced` elsewhere | `low`, `medium`, `high`, `advanced` | Ceiling; options above it are disabled for users and requests are clamped (D-48) |
 | `ai.approaches.max` | Platform setting | 3 | 1–3 | Approaches per set (a hard safety cap of 3) |
 | `ai.dailyCostCapMicroUsd` | Platform setting | Set by the operator | ≥ 0 | Platform-wide daily LLM spend cap; 0 stops paid calls |
 | `features.approaches`, `features.discussions`, `features.approvals`, `features.community`, `features.passwordRecovery`, `features.providerKeys` | Platform and workspace setting | true; `features.community` false until moderation is staffed | true or false | Platform kill switch; workspace can only opt out |
@@ -185,7 +187,7 @@ A setting is added only when a real operator or tenant decision needs it. The en
 - **History.** Every change writes an audit event with old and new values, actor and reason. Rollback means re-applying an earlier value. A history view is later ([ADM-08](#adm-08)).
 - **Source.** `EffectiveSettings.source` tells where each value came from: `code`, `env`, `platform`, `workspace` or `override` (`env` is new; [P-07-02](#proposals-for-review)).
 
-**Model routing (UR-1).** One OpenAI-compatible provider is configured by environment (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_CA_BUNDLE`, `LLM_TOKEN_PARAM`; 09). `LLM_MODEL_ROUTES` maps each task profile (`fast`, `design`, `explain`, `critic`) to a primary and fallback model name, for example the Crest gateway's `Hack-C-sonnet-5-5` or an OpenAI model. `ai.routes` has the same shape. A platform write is accepted only when every named model is in the provider's model list (`GET /v1/models`, the free connection check) and has a confirmed rate in the rates card (A§10.2). Switching providers is configuration only: change the `LLM_*` environment values and restart; a stale platform override that names models the new provider does not list is reported by the connection check and should be cleared. Tenants never choose or see models; they can turn AI features off, and (extended, 09) owners and admins can configure their own endpoint and key.
+**Model routing (UR-1).** One OpenAI-compatible provider is configured by environment (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_CA_BUNDLE`, `LLM_TOKEN_PARAM`; 09). `LLM_MODEL_ROUTES` overrides routes per task profile (`fast`, `design`, `explain`, `critic`) and, since the effort levels (D-48), per effort (`low`–`advanced`): flat profile keys override the `medium` effort, effort keys override that effort's profiles, for example the Crest gateway's `Hack-C-sonnet-5-5` or an OpenAI model. `ai.routes` has the same `EffortRoutesOverride` shape. A platform write is accepted only when every named model is in the provider's model list (`GET /v1/models`, the free connection check) and has a confirmed rate in the rates card (A§10.2). Switching providers is configuration only: change the `LLM_*` environment values and restart; a stale platform override that names models the new provider does not list is reported by the connection check and should be cleared. Tenants never choose or see models; they can turn AI features off, and (extended, 09) owners and admins can configure their own endpoint and key.
 
 ### 2.4 Settings catalogue
 
@@ -199,7 +201,9 @@ The registry's first keys ([PLATFORM §13.4](../../PLATFORM-ARCHITECTURE.md#134-
 | `auth.requireEmailVerification` | Platform | false | true or false | 06 · verified email needed before inviting |
 | `auth.recovery` | Platform | `email` when an email transport is configured (`smtp`, or `file` on `local`), otherwise `admin_link` | `email`, `admin_link`, `off` | 06 · `admin_link` links are issued by platform administrators only |
 | `features.*` | Platform, workspace | true; `features.community` false until moderation is staffed | true or false | 06, 09, 13, 14, 17 · workspace can only opt out |
-| `ai.routes` | Platform | `LLM_MODEL_ROUTES` (environment default) | Listed and rated models only | 09 · next job |
+| `ai.routes` | Platform | `LLM_MODEL_ROUTES` (environment default) | Listed and rated models only; per-effort shape (`EffortRoutesOverride`) | 09 · next job |
+| `ai.effort` | Workspace | `medium` | `low`, `medium`, `high`, `advanced` | 09 · default effort of the workspace's AI jobs (D-48) |
+| `ai.maxEffort` | Platform | `high` on `APP_ENV=crest`, `advanced` elsewhere | `low`, `medium`, `high`, `advanced` | 09 · ceiling every job's effort is clamped to (D-48) |
 | `ai.providers` | Platform | Every provider this deployment can reach | A subset of `crest`, `openai` | 09 · which workspace keys are offered |
 | `ai.platformKey.enabled` | Platform | true | true or false | 09 · false: AI needs a workspace key |
 | `ai.endpointAllowlist` | Platform | Empty: any public host | Host names | 09 · restricts the hosts of workspace endpoints |

@@ -198,6 +198,7 @@ describe('AID-FR-18 starting the Architect', () => {
       kind: 'architect',
       mode: 'improve',
       basis: { versionId: HEAD, surge: { multiplier: 3, mode: 'sustained' } },
+      effort: 'medium',
       space: { locks: ['variant', 'tier', 'count'].map((what) => ({ nodeId: 'db', what })) },
     });
   });
@@ -531,8 +532,16 @@ describe('AID-FR-20 to 25 reviewer findings', () => {
       input: { kind: 'review' },
     });
     cleanup();
-    show([], { review: null, meta: { aiMode: 'live', routesVerified: null } });
+    show([], {
+      review: null,
+      meta: { aiMode: 'live', routesVerified: null, aiEfforts: ['high'] },
+    });
+    // Live mode, and the selected effort (medium) is not one this deployment verified.
     expect(await screen.findByRole('button', { name: 'Run review' })).toBeDisabled();
+    cleanup();
+    useAssistant.setState({ effort: 'high' });
+    show([], { review: null, meta: { aiMode: 'live', aiEfforts: ['high'] } });
+    expect(await screen.findByRole('button', { name: 'Run review' })).toBeEnabled();
   });
 
   it('a change of a connection is pinned to that connection', () => {
