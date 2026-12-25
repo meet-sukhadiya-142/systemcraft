@@ -237,6 +237,9 @@ function resolveNode(
   };
 }
 
+/** What leaves a store is a change feed or notification, whatever the connection says: writes only (A§8.4). */
+const CHANGES: Record<TrafficClass, boolean> = { read: false, write: true };
+
 const writePolicy = (node: RNode): string => String(node.config['writePolicy'] ?? 'invalidate');
 const forwardsWrites = (cache: RNode): boolean => writePolicy(cache) !== 'invalidate';
 
@@ -282,7 +285,7 @@ function defaultRouting(source: RNode, cls: TrafficClass): Routing {
   if (a === 'router.fanout' || a === 'buffer.stream' || a === 'batch.window') return 'fanout';
   if (a.startsWith('source.')) return 'fanout';
   if (a.startsWith('pool.') && cls === 'write') return 'fanout';
-  if (source.role === 'cache' && cls === 'write') return 'fanout';
+  if ((source.role === 'cache' || source.role === 'store') && cls === 'write') return 'fanout';
   return 'split';
 }
 
@@ -651,7 +654,10 @@ export function validateAndResolve(
     const source = nodes.get(spec.source);
     const target = nodes.get(spec.target);
     if (!source || !target) continue;
-    const carries = explicitCarries(spec) ?? autoCarries(source, target, backedBy, callsCache);
+    const carries =
+      source.role === 'store'
+        ? CHANGES
+        : (explicitCarries(spec) ?? autoCarries(source, target, backedBy, callsCache));
     const routing = {} as Record<TrafficClass, Routing>;
     const share = {} as Record<TrafficClass, number>;
     for (const cls of CLASSES) {

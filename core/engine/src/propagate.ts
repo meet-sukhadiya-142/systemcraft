@@ -66,7 +66,10 @@ function outgoing(
   limiters: Propagation['limiters'],
 ): Record<TrafficClass, number> {
   const node = model.nodes.get(id);
-  if (!node || node.archetype.startsWith('store.')) return { read: 0, write: 0 };
+  if (!node) return { read: 0, write: 0 };
+  // A store ends every request, but each write it takes is one event on its change feeds (errata 2026-12-25).
+  if (node.role === 'store' && node.archetype !== 'batch.window')
+    return { read: 0, write: inflow.write };
   const lambda = inflow.read + inflow.write;
   const scaled = (out: number): Record<TrafficClass, number> =>
     lambda > 0

@@ -311,7 +311,7 @@ There is **one resolver**: `resolveEdgeRule()` in `core/catalog` ([CONTRACTS.md]
 | 51 | store → fanout | async | — | S3 event → SNS |
 | 52 | store → compute | async | — | DynamoDB stream → function (CDC) |
 
-**Sinks have no outgoing rules.** A store's outgoing edges are async notifications or CDC only.
+**Sinks have no outgoing rules.** A store's outgoing edges are async notifications or CDC only: each write to the store is one event on every one of them (A§8.4).
 
 **Write-policy consistency (V7, engine).** These are node-configuration rules, so they live in validation, not in the pair table:
 
