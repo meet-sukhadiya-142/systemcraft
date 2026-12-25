@@ -179,11 +179,11 @@
       "feasibilityMode": "no_critical"
     },
     "versions": {
-      "engine": "0.4.0",
-      "catalog": "cat-2026-12-23",
+      "engine": "0.5.0",
+      "catalog": "cat-2026-12-24",
       "pricingSnapshot": "org-chart-2026-12-18",
-      "assumptions": "asm-2026-12-23",
-      "knowledge": "kn-2026-12-23"
+      "assumptions": "asm-2026-12-24",
+      "knowledge": "kn-2026-12-24"
     }
   },
   "kind": "surge",
@@ -199,8 +199,8 @@
       "label": "1× as built",
       "patch": null,
       "runId": "run_aaaaaaaaaaaaaaaa",
-      "inputHash": "cdc90aed68fc9ab80f1e3c55304a1ddc0ef7e57d34da45c939cba3eec2608758",
-      "resultHash": "ce30ca73b2d9d48c9e840c5afe95130a90f1cb29acb57ee7db4bee09a20e36d3",
+      "inputHash": "9ebc7ddc18df6f7de9701e6227e5f10a9e10e7bd0cdba2d6f803ae93d80d659a",
+      "resultHash": "69cada6ce868b5a214960f0235fd4fb50e85c6516c92e395d388e596497b4d73",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 3341340879,
       "systemMaxRps": 1250,
@@ -218,8 +218,8 @@
       },
       "patch": null,
       "runId": "run_bbbbbbbbbbbbbbbb",
-      "inputHash": "6687c31d69e5e6dbafaed200666a85a24c9e46a87d5c5a29d2935b1de8f264dc",
-      "resultHash": "853148eb70fb35a248a5fd40f458ee95f17c1c2fe2eefe568ce0f7592ad7504e",
+      "inputHash": "79d0719b26afef7ae2f3b98c12117daa1142832895e4f73047ad92b0f427f6f1",
+      "resultHash": "85ceecbf57e81b288052cfc12684cab8956d188a62fd67da366c1a78a3adf9df",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 8784592490,
       "systemMaxRps": 1250,
@@ -256,8 +256,8 @@
         ]
       },
       "runId": "run_cccccccccccccccc",
-      "inputHash": "18e4ee6a7a75ac41a0706f1ca5bbfc37073ef280dd22100e4fef1afab88f43ae",
-      "resultHash": "63425b855763f8601a4c33e3b4c00bdb7df2582b98f6c405ecb5f161c63371a8",
+      "inputHash": "40757143fc2208eedc6153d74104c3f67c8a4ddb4f7255169ec4706d13530d3c",
+      "resultHash": "19394f6cc662fee46656daaa512a11ecf41d900a149e741f79d07197d0f5e5c0",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 8931362490,
       "systemMaxRps": 3250,
@@ -300,8 +300,8 @@
         ]
       },
       "runId": "run_dddddddddddddddd",
-      "inputHash": "e0c7710aebd604be4637db8768748d05d6159d3c19da180e71f465aaee569490",
-      "resultHash": "d419534ddfe2f26e9a4b6f5ef27ae4677efa3e978d4fec9201be4c003025b894",
+      "inputHash": "c7a76103dfff26d947e85a594b1f59bd09a46ea5da400001834278b2b4b22be4",
+      "resultHash": "c8569da5b9b59dce5ed2c504a2dd9496e92699871f991cbfb91385280a63cb9b",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 1805762490,
       "systemMaxRps": 3250,

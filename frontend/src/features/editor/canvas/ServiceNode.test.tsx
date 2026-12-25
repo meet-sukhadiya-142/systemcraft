@@ -47,7 +47,7 @@ describe('RES-02 the node on the canvas', () => {
     renderNode(dataOf('db'));
     expect(screen.getByText('80% cpu · Warning')).toBeInTheDocument();
     expect(
-      screen.getByLabelText(/^PostgreSQL, RDS PostgreSQL, 80% cpu · Warning/),
+      screen.getByLabelText(/^PostgreSQL, RDS \(PostgreSQL\), 80% cpu · Warning/),
     ).toBeInTheDocument();
     expect(screen.queryByText('unstable')).not.toBeInTheDocument();
   });

@@ -6,15 +6,8 @@
     {
       "id": "devices",
       "type": "client",
-      "variant": "client.partner",
+      "variant": "client.web",
       "label": "Devices",
-      "config": {}
-    },
-    {
-      "id": "files",
-      "type": "source",
-      "variant": "source.batch",
-      "label": "Nightly files",
       "config": {}
     },
     {
@@ -65,66 +58,10 @@
       }
     },
     {
-      "id": "deliver",
-      "type": "delivery",
-      "variant": "delivery.firehose",
-      "label": "Lake delivery",
-      "config": {}
-    },
-    {
       "id": "lake",
       "type": "objectStorage",
       "variant": "objectStorage.s3",
       "label": "Data lake",
-      "config": {}
-    },
-    {
-      "id": "landing",
-      "type": "objectStorage",
-      "variant": "objectStorage.s3",
-      "label": "Landing bucket",
-      "config": {}
-    },
-    {
-      "id": "fileq",
-      "type": "queue",
-      "variant": "queue.sqs",
-      "label": "File-ready queue",
-      "config": {
-        "dlq": true
-      }
-    },
-    {
-      "id": "cron",
-      "type": "scheduler",
-      "variant": "scheduler.eventbridge",
-      "label": "Nightly schedule",
-      "config": {}
-    },
-    {
-      "id": "orch",
-      "type": "workflow",
-      "variant": "workflow.stepFunctions",
-      "label": "Orchestrator",
-      "config": {}
-    },
-    {
-      "id": "etl",
-      "type": "batch",
-      "variant": "batch.glue",
-      "label": "ETL job",
-      "config": {
-        "dpus": 20
-      },
-      "policies": {
-        "idempotent": true
-      }
-    },
-    {
-      "id": "dw",
-      "type": "warehouse",
-      "variant": "warehouse.redshiftServerless",
-      "label": "Warehouse",
       "config": {}
     },
     {
@@ -179,20 +116,6 @@
       "carries": "reads"
     },
     {
-      "id": "enrich__deliver",
-      "source": "enrich",
-      "target": "deliver",
-      "mode": "async",
-      "carries": "writes"
-    },
-    {
-      "id": "deliver__lake",
-      "source": "deliver",
-      "target": "lake",
-      "mode": "async",
-      "carries": "writes"
-    },
-    {
       "id": "enrich__poison",
       "source": "enrich",
       "target": "poison",
@@ -203,77 +126,15 @@
       }
     },
     {
-      "id": "files__landing",
-      "source": "files",
-      "target": "landing",
-      "mode": "sync",
-      "carries": "writes",
-      "batchUnit": "file"
-    },
-    {
-      "id": "files__fileq",
-      "source": "files",
-      "target": "fileq",
-      "mode": "async",
-      "carries": "writes",
-      "batchUnit": "file",
-      "payloadKB": 1
-    },
-    {
-      "id": "cron__orch",
-      "source": "cron",
-      "target": "orch",
-      "mode": "async",
-      "carries": "writes"
-    },
-    {
-      "id": "orch__etl",
-      "source": "orch",
-      "target": "etl",
-      "mode": "async",
-      "carries": "writes"
-    },
-    {
-      "id": "fileq__etl",
-      "source": "fileq",
-      "target": "etl",
-      "mode": "async",
-      "carries": "writes"
-    },
-    {
-      "id": "etl__landing",
-      "source": "etl",
-      "target": "landing",
-      "mode": "sync",
-      "carries": "writes",
-      "batchUnit": "file",
-      "classMap": {
-        "write": {
-          "read": 1
-        }
-      }
-    },
-    {
-      "id": "etl__lake",
-      "source": "etl",
+      "id": "enrich__lake",
+      "source": "enrich",
       "target": "lake",
       "mode": "sync",
       "carries": "writes",
-      "batchUnit": "file",
-      "classMap": {
-        "write": {
-          "read": 1,
-          "write": 1
-        }
-      }
-    },
-    {
-      "id": "etl__dw",
-      "source": "etl",
-      "target": "dw",
-      "mode": "sync",
-      "carries": "writes",
-      "batchUnit": "record"
+      "share": {
+        "write": 0.01
+      },
+      "payloadKB": 100
     }
   ],
   "workload": {
@@ -285,13 +146,7 @@
       "durationSec": 7200,
       "perMonth": 30
     },
-    "asyncTargetSec": 900,
-    "batch": {
-      "records": 200000000,
-      "windowSec": 14400,
-      "runsPerMonth": 30,
-      "recordsPerFile": 10000
-    }
+    "asyncTargetSec": 900
   },
   "constraints": {
     "feasibilityMode": "no_critical",
@@ -310,10 +165,6 @@
     "devices": {
       "x": 40,
       "y": 40
-    },
-    "files": {
-      "x": 40,
-      "y": 170
     },
     "ingest": {
       "x": 290,
@@ -335,37 +186,9 @@
       "x": 1290,
       "y": 40
     },
-    "deliver": {
-      "x": 1040,
-      "y": 170
-    },
     "lake": {
       "x": 1290,
       "y": 170
-    },
-    "landing": {
-      "x": 790,
-      "y": 170
-    },
-    "fileq": {
-      "x": 290,
-      "y": 170
-    },
-    "cron": {
-      "x": 40,
-      "y": 300
-    },
-    "orch": {
-      "x": 290,
-      "y": 300
-    },
-    "etl": {
-      "x": 540,
-      "y": 170
-    },
-    "dw": {
-      "x": 790,
-      "y": 300
     },
     "poison": {
       "x": 1040,

@@ -27,6 +27,7 @@ export const archetypeSchema = z.enum([
   'router.fanout',
   'router.pool',
   'router.dns',
+  'router.connections',
   'limiter',
   'filter',
   'cache.edge',
@@ -34,6 +35,7 @@ export const archetypeSchema = z.enum([
   'cache.local',
   'pool.instances',
   'pool.concurrency',
+  'pool.partitioned',
   'buffer.queue',
   'buffer.stream',
   'store.primaryReplica',
@@ -99,6 +101,20 @@ export const variantDefSchema = z
       maxPayloadKB: z.number().optional(),
       maxItemKB: z.number().optional(),
       maxDurationMs: z.number().optional(),
+      /** Largest response a call can return (Lambda streamed response 200 MB). */
+      maxResponseKB: z.number().optional(),
+      /** Largest message or event (WebSocket 128 KB, SNS 1 MiB, PutEvents 1 MB). */
+      maxMessageKB: z.number().optional(),
+      /** Largest WebSocket frame; larger messages are split (API Gateway 32 KB). */
+      maxFrameKB: z.number().optional(),
+      /** Largest stream record (Kinesis 10 MiB). */
+      maxRecordKB: z.number().optional(),
+      /** Longest connection before the service closes it (API Gateway WebSocket 2 h). */
+      maxConnectionMs: z.number().optional(),
+      /** Idle time after which a connection closes (API Gateway WebSocket 10 min). */
+      idleTimeoutMs: z.number().optional(),
+      /** Nodes one cluster may hold, primaries and replicas together (ElastiCache 90). */
+      maxNodesPerCluster: z.number().optional(),
     }),
     latency: z.strictObject({
       lfMs: z.number(),
@@ -108,6 +124,11 @@ export const variantDefSchema = z
     meters: z.array(meterDefSchema),
     costExclusions: z.array(z.strictObject({ meterId: z.string(), reason: z.string() })),
     deployments: z.array(deploymentDefSchema).optional(),
+    /**
+     * Figures AWS does not publish for this variant (D-47): until the team records a labelled benchmark for
+     * each, the variant is unselectable and the engine refuses it rather than assume a value.
+     */
+    pendingBenchmarks: z.array(z.enum(['throughput', 'latency'])).optional(),
     cardId: z.string(),
   })
   .meta({ id: 'VariantDef' });
@@ -135,6 +156,8 @@ export const capacityEntrySchema = z
     formulaId: z.string().optional(),
     unit: z.string(),
     scope: z.enum(['instance', 'shard', 'partition', 'table', 'account', 'region', 'prefix']),
+    /** Entries with the same pool share one account quota across variants (API Gateway HTTP, REST and WebSocket). */
+    quotaPool: z.string().optional(),
     sourceType: sourceTypeSchema,
     sourceUrl: z.string().optional(),
     rationale: z.string().optional(),
@@ -281,6 +304,20 @@ export const familyDefSchema = z.strictObject({
 });
 export type FamilyDef = z.infer<typeof familyDefSchema>;
 
+/**
+ * A variant ID retired by a palette change (D-47). Engines and editors read an old document by moving its
+ * nodes to `to` (family `type`) and merging `config` under the node's own values.
+ */
+export const variantAliasSchema = z.strictObject({
+  from: variantIdSchema,
+  to: variantIdSchema,
+  type: z.string(),
+  config: z.record(z.string(), z.unknown()).optional(),
+  tier: tierIdSchema.optional(),
+  reason: z.string(),
+});
+export type VariantAlias = z.infer<typeof variantAliasSchema>;
+
 export const catalogBundleSchema = z
   .strictObject({
     version: z.string(),
@@ -293,6 +330,7 @@ export const catalogBundleSchema = z
     swapMatrix: z.array(swapRuleSchema),
     moves: z.array(moveDefSchema),
     edgeRules: z.array(edgeRuleSchema),
+    variantAliases: z.array(variantAliasSchema),
   })
   .meta({ id: 'CatalogBundle' });
 export type CatalogBundle = z.infer<typeof catalogBundleSchema>;

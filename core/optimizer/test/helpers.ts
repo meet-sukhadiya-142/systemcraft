@@ -49,7 +49,7 @@ export function b1001(over: Partial<ArchitectureDoc['constraints']> = {}): Archi
   return {
     ...doc,
     nodes: [
-      { ...client, type: 'client', variant: 'client.partner' },
+      { ...client, type: 'client', variant: 'client.web' },
       { ...app, tier: 'compute.medium', config: { replicas: 2 } },
     ],
     edges: [

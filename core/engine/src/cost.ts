@@ -60,6 +60,52 @@ const APIGW_CACHE_SIZES: readonly [number, string][] = [
 
 const isArm = (node: RNode): boolean => node.config['arch'] === 'arm64';
 
+const str = (node: RNode, key: string, fallback: string): string => {
+  const value = node.config[key];
+  return typeof value === 'string' ? value : fallback;
+};
+
+/**
+ * Prices chosen by a configuration option (D-47): the ElastiCache engine, Aurora Standard or I/O-Optimized,
+ * MSK Express storage and the DynamoDB table class. Undefined when no option applies.
+ */
+function configuredPrice(node: RNode, meter: MeterDef): string | undefined {
+  const tierPrices = node.tier?.priceIds ?? [];
+  const onTier = meter.priceIds.filter((id) => tierPrices.includes(id));
+  switch (node.variant.id) {
+    case 'cache.redis':
+      if (meter.meterId !== 'nodes') return undefined;
+      return onTier.find(
+        (id) =>
+          (str(node, 'engine', 'valkey') === 'redisOss') ===
+          id.startsWith('aws.elasticache.redis.'),
+      );
+    case 'rdbms.aurora':
+    case 'rdbms.auroraMysql': {
+      const standard = str(node, 'storageConfiguration', 'ioOptimized') === 'standard';
+      if (meter.meterId === 'storage')
+        return meter.priceIds.find((id) => id.includes('.standard.') === standard);
+      if (meter.meterId !== 'instance' && meter.meterId !== 'replicas') return undefined;
+      return onTier.find((id) => id.includes('.standard.') === standard);
+    }
+    case 'stream.msk':
+      if (meter.meterId !== 'storage') return undefined;
+      return meter.priceIds.find(
+        (id) => id.includes('.express.') === (node.tier?.id.startsWith('express.') ?? false),
+      );
+    case 'nosql.dynamodb': {
+      if (node.config['tableClass'] !== 'standardIA') return undefined;
+      if (meter.meterId !== 'reads' && meter.meterId !== 'writes') return undefined;
+      const provisioned = node.config['capacityMode'] === 'provisioned';
+      const reads = meter.meterId === 'reads';
+      if (provisioned) return reads ? 'aws.dynamodb.ia.rcuHour' : 'aws.dynamodb.ia.wcuHour';
+      return reads ? 'aws.dynamodb.ia.reads' : 'aws.dynamodb.ia.writes';
+    }
+    default:
+      return undefined;
+  }
+}
+
 /** The organiser's function price covers 512 MB, ≤ 100 ms x86 invocations; anything else uses AWS GB-s rates. */
 const chartFunction = (node: RNode): boolean =>
   num(node, 'memoryMB', 512) === 512 && num(node, 'durationMs', 100) <= 100 && !isArm(node);
@@ -81,22 +127,79 @@ function pickPrice(node: RNode, meter: MeterDef): string | undefined {
     case 'cost.lambdaProvisioned':
       return pick(isArm(node) ? 'aws.lambda.provisioned.arm' : 'aws.lambda.provisioned.x86');
     case 'cost.dynamoReads':
-      return pick(
-        node.config['capacityMode'] === 'provisioned' ? 'aws.dynamodb.rcuHour' : 'chart.nosql.read',
+      return (
+        pick(configuredPrice(node, meter)) ??
+        pick(
+          node.config['capacityMode'] === 'provisioned'
+            ? 'aws.dynamodb.rcuHour'
+            : 'chart.nosql.read',
+        )
       );
     case 'cost.dynamoWrites':
-      return pick(
-        node.config['capacityMode'] === 'provisioned'
-          ? 'aws.dynamodb.wcuHour'
-          : 'chart.nosql.write',
+      return (
+        pick(configuredPrice(node, meter)) ??
+        pick(
+          node.config['capacityMode'] === 'provisioned'
+            ? 'aws.dynamodb.wcuHour'
+            : 'chart.nosql.write',
+        )
       );
     case 'cost.sqsRequests':
+      if (node.config['queueType'] === 'fifo') return pick('aws.sqs.fifo.requests');
       if (meter.priceIds.length > 1)
         return pick(isDeadLetter(node) ? 'chart.dlq' : 'chart.queue') ?? meter.priceIds[0];
       break;
+    case 'cost.requests':
+      if (node.variant.id === 'cdn.cloudfront')
+        return pick(
+          str(node, 'protocol', 'https') === 'http'
+            ? 'aws.cloudfront.httpRequests'
+            : 'aws.cloudfront.httpsRequests',
+        );
+      if (node.variant.id === 'waf.webAcl') {
+        const wcu = num(node, 'wcu', 1500);
+        if (wcu <= 1500) return pick('chart.waf.request');
+        return pick(`aws.waf.requests.wcu${Math.min(5000, Math.ceil(wcu / 500) * 500)}`);
+      }
+      break;
+    case 'cost.dnsQueries': {
+      if (node.config['aliasRecords'] === true) return pick('aws.route53.queries.alias');
+      const policy = str(node, 'routingPolicy', 'simple');
+      return pick(
+        policy === 'latency'
+          ? 'aws.route53.queries.latency'
+          : policy === 'geolocation'
+            ? 'aws.route53.queries.geo'
+            : 'chart.dns.query',
+      );
+    }
+    case 'cost.fixedMonth':
+      if (meter.meterId === 'cluster')
+        return pick(
+          node.config['kubernetesSupport'] === 'extended'
+            ? 'aws.eks.extendedSupport'
+            : 'chart.k8s.cluster',
+        );
+      break;
+    case 'cost.cacheDurability':
+      // No SKU for the node type means the add-on has no price: missing, never another tier's rate.
+      return meter.priceIds.find((id) => (node.tier?.priceIds ?? []).includes(id));
+    case 'cost.shieldEgress':
+      return pick(`aws.shield.advanced.dtOut.${str(node, 'shieldProtects', 'elb')}`);
+    case 'cost.kinesisIngress':
+    case 'cost.kinesisEgress':
+      return pick(
+        meter.priceIds.find(
+          (id) =>
+            id.includes('Advantage') ===
+            (str(node, 'capacityMode', 'provisioned') === 'onDemandAdvantage'),
+        ),
+      );
     default:
       break;
   }
+  const variantPick = configuredPrice(node, meter);
+  if (variantPick !== undefined) return variantPick;
   if (meter.priceIds.length === 1) return meter.priceIds[0];
   const tierPrices = node.tier?.priceIds ?? [];
   return meter.priceIds.find((id) => tierPrices.includes(id)) ?? meter.priceIds[0];
@@ -200,12 +303,20 @@ function meterUsage(
     case 'cost.nlcuHours': {
       const perConn = model.assumption('nlb.requestsPerConnection', 20);
       const duration = model.assumption('nlb.connectionDurationSec', 10);
+      const lcu = (dim: string, fallback: number) =>
+        node.capacity.find((c) => c.dimension === dim)?.value ?? fallback;
+      const newPerLcu = lcu('nlcuNewConnections', 800);
+      const activePerLcu = lcu('nlcuActiveConnections', 100000);
+      const gbPerLcu = lcu('nlcuProcessedGB', 1);
       return {
         item: 'NLCU-hours',
         quantity: integrate((p) => {
           const fresh = inflowOf(p, id) / perConn;
           const gbPerHour = ((p.nodeIn.get(id)?.bytes ?? 0) * 3600) / 1e9;
-          return Math.max(fresh / 800, (fresh * duration) / 100000, gbPerHour) / 3600;
+          return (
+            Math.max(fresh / newPerLcu, (fresh * duration) / activePerLcu, gbPerHour / gbPerLcu) /
+            3600
+          );
         }),
       };
     }
@@ -362,7 +473,9 @@ function meterUsage(
           ? num(node, 'replicas', 1)
           : node.archetype === 'buffer.stream'
             ? num(node, 'brokers', 1)
-            : 1;
+            : node.archetype === 'pool.partitioned'
+              ? num(node, 'instances', 1)
+              : 1;
       return {
         item: `${node.tier?.id ?? 'Instance'} × ${count}${deployment}`,
         quantity: HOURS_PER_MONTH * count * factor,
@@ -405,6 +518,132 @@ function meterUsage(
       return {
         item: 'Internet egress',
         quantity: (integrate(reads) * payloadKB * share) / GIB_KB,
+      };
+    }
+    case 'cost.countMonth':
+      return {
+        item: `${meter.meterId} × ${fmt(num(node, meter.meterId, 0))}`,
+        quantity: num(node, meter.meterId, 0) * HOURS_PER_MONTH,
+      };
+    case 'cost.configGBMonth':
+      return { item: `${meter.meterId} GB-month`, quantity: num(node, meter.meterId, 0) };
+    case 'cost.flagMonth':
+      return {
+        item: meter.meterId,
+        quantity: node.config[meter.meterId] === true ? HOURS_PER_MONTH : 0,
+      };
+    case 'cost.botControlRequests':
+      return {
+        item: 'Requests inspected by Bot Control',
+        quantity: node.config['botControl'] === true ? integrate((p) => inflowOf(p, id)) : 0,
+      };
+    case 'cost.shieldEgress':
+      return {
+        item: 'Shield Advanced data transfer out',
+        quantity:
+          node.config['shieldAdvanced'] === true
+            ? (integrate((p) => p.nodeIn.get(id)?.read ?? 0) * payloadKB) / GIB_KB
+            : 0,
+      };
+    case 'cost.kpuHours':
+      return {
+        item: `KPUs × ${fmt(num(node, 'kpus', 1))} + 1 orchestration`,
+        quantity: (num(node, 'kpus', 1) + 1) * HOURS_PER_MONTH,
+      };
+    case 'cost.flinkStorage':
+      return {
+        item: 'Running application storage, 50 GB per KPU',
+        quantity: num(node, 'kpus', 1) * 50,
+      };
+    case 'cost.cacheDurability': {
+      const nodes = num(node, 'shards', 1) * (1 + num(node, 'replicasPerShard', 0));
+      return {
+        item: `Synchronous durability × ${fmt(nodes)} nodes`,
+        quantity: node.config['durability'] === 'sync' ? nodes * HOURS_PER_MONTH : 0,
+      };
+    }
+    case 'cost.ioRequests': {
+      const standard = str(node, 'storageConfiguration', 'standard') === 'standard';
+      return {
+        item: 'Storage I/O requests',
+        quantity: standard
+          ? integrate((p) => inflowOf(p, id)) * model.assumption('aurora.ioPerOperation', 1)
+          : 0,
+      };
+    }
+    case 'cost.kinesisShards': {
+      const provisioned = str(node, 'capacityMode', 'provisioned') === 'provisioned';
+      return {
+        item: `Shards × ${fmt(num(node, 'shards', 1))}`,
+        quantity: provisioned ? num(node, 'shards', 1) * HOURS_PER_MONTH : 0,
+      };
+    }
+    case 'cost.kinesisStreamHours':
+      return {
+        item: 'On-demand stream',
+        quantity: str(node, 'capacityMode', 'provisioned') === 'onDemand' ? HOURS_PER_MONTH : 0,
+      };
+    case 'cost.kinesisIngress':
+    case 'cost.kinesisEgress': {
+      const onDemand = str(node, 'capacityMode', 'provisioned') !== 'provisioned';
+      const consumers =
+        meter.quantityFormulaId === 'cost.kinesisEgress'
+          ? Math.max(1, (model.out.get(id) ?? []).length)
+          : 1;
+      return {
+        item: meter.quantityFormulaId === 'cost.kinesisIngress' ? 'Data written' : 'Data read',
+        quantity: onDemand
+          ? (integrate((p) => p.nodeIn.get(id)?.bytes ?? 0) * consumers) / (GIB_KB * 1024)
+          : 0,
+      };
+    }
+    case 'cost.efoHours': {
+      const provisioned = str(node, 'capacityMode', 'provisioned') === 'provisioned';
+      const n = num(node, 'efoConsumers', 0) * num(node, 'shards', 1);
+      return {
+        item: 'Enhanced fan-out consumer-shards',
+        quantity: provisioned ? n * HOURS_PER_MONTH : 0,
+      };
+    }
+    case 'cost.efoData':
+      return {
+        item: 'Data read by enhanced fan-out',
+        quantity:
+          str(node, 'capacityMode', 'provisioned') === 'provisioned'
+            ? (integrate((p) => p.nodeIn.get(id)?.bytes ?? 0) * num(node, 'efoConsumers', 0)) /
+              (GIB_KB * 1024)
+            : 0,
+      };
+    case 'cost.mskDataIn':
+      // Express brokers only: Standard brokers carry no per-GB charge.
+      return {
+        item: 'Data written',
+        quantity: node.tier?.id.startsWith('express.')
+          ? integrate((p) => p.nodeIn.get(id)?.bytes ?? 0) / (GIB_KB * 1024)
+          : 0,
+      };
+    case 'cost.snsDeliveries': {
+      if (meter.meterId === 'deliveriesEmail')
+        return {
+          item: 'Email deliveries',
+          quantity: integrate((p) => inflowOf(p, id)) * num(node, 'emailSubscribers', 0),
+        };
+      const kind = (targetId: string): string => {
+        const t = model.nodes.get(targetId);
+        if (!t) return 'deliveriesHttp';
+        if (t.archetype === 'buffer.queue' || t.archetype === 'pool.concurrency')
+          return 'deliveriesSqsLambda';
+        // D-47 has no Firehose component, so the Firehose delivery meter stays at zero.
+        return 'deliveriesHttp';
+      };
+      return {
+        item: 'Deliveries',
+        quantity: integrate((p) =>
+          (model.out.get(id) ?? []).reduce((sum, e) => {
+            const f = p.edges.get(e.id);
+            return kind(e.target) === meter.meterId ? sum + (f?.read ?? 0) + (f?.write ?? 0) : sum;
+          }, 0),
+        ),
       };
     }
     default:
@@ -462,6 +701,63 @@ const usd = (micro: bigint): string => {
   return `${negative ? '−' : ''}$${whole.toString()}.${cents}`;
 };
 
+const INTER_REGION: Record<string, string> = {
+  'us-east-2': 'aws.dataTransfer.interRegion.use2',
+  'us-west-2': 'aws.dataTransfer.interRegion.usw2',
+  'eu-west-1': 'aws.dataTransfer.interRegion.euw1',
+};
+
+/**
+ * Data transfer between boundary frames (D-47): an edge whose ends sit in different AZ frames bills inter-AZ
+ * transfer once out and once in ($0.01 + $0.01 per GB); an edge into a Region frame outside us-east-1 bills
+ * inter-Region transfer out of us-east-1. Attributed to the edge's source node.
+ */
+function transferUsages(model: Model, periods: readonly CostPeriod[]): Usage[] {
+  const frameOf = (kind: string, nodeId: string) =>
+    model.groups.find((g) => g.kind === kind && g.nodeIds.includes(nodeId));
+  const usages: Usage[] = [];
+  for (const e of model.edges) {
+    const source = model.nodes.get(e.source);
+    if (!source) continue;
+    let gb = 0;
+    for (const period of periods)
+      gb += ((period.prop.edges.get(e.id)?.bytes ?? 0) * period.seconds) / (GIB_KB * 1024);
+    if (!(gb > 0)) continue;
+    const fromAz = frameOf('az', e.source);
+    const toAz = frameOf('az', e.target);
+    if (fromAz && toAz && fromAz.id !== toAz.id) {
+      usages.push({
+        node: source,
+        meter: {
+          meterId: 'interAzTransfer',
+          priceIds: ['aws.dataTransfer.interAz'],
+          quantityFormulaId: 'cost.interAz',
+        },
+        priceId: 'aws.dataTransfer.interAz',
+        quantity: gb * 2,
+        item: `Inter-AZ transfer ${e.source} → ${e.target}, billed out and in`,
+      });
+    }
+    const fromRegion = frameOf('region', e.source)?.regionCode ?? 'us-east-1';
+    const toRegion = frameOf('region', e.target)?.regionCode ?? 'us-east-1';
+    const regionPrice = fromRegion === 'us-east-1' ? INTER_REGION[toRegion] : undefined;
+    if (regionPrice) {
+      usages.push({
+        node: source,
+        meter: {
+          meterId: 'interRegionTransfer',
+          priceIds: [regionPrice],
+          quantityFormulaId: 'cost.interRegion',
+        },
+        priceId: regionPrice,
+        quantity: gb,
+        item: `Inter-Region transfer ${e.source} → ${e.target} (us-east-1 to ${toRegion})`,
+      });
+    }
+  }
+  return usages;
+}
+
 export interface CostOutcome {
   cost: CostResult;
   totalMicro?: bigint;
@@ -500,6 +796,24 @@ export function computeCost(
       }
       usages.push({ node, meter, priceId, quantity, item });
     }
+  }
+
+  const transfer = transferUsages(model, periods);
+  for (const usage of transfer) {
+    if ('code' in provider.price(usage.priceId)) {
+      return {
+        cost: {
+          status: 'UNAVAILABLE',
+          reason: {
+            code: 'E_PRICE_MISSING',
+            item: usage.priceId,
+            nodeId: usage.node.id,
+            message: `No price for ${usage.priceId}; the cost is unavailable, never $0`,
+          },
+        },
+      };
+    }
+    usages.push(usage);
   }
 
   const allocated = new Map<Usage, bigint>();

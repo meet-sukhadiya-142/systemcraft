@@ -186,29 +186,30 @@
     "priceIds": ["chart.vm.r7g.2xlarge"]
   },
   {
-    "id": "worker",
-    "variant": "worker.fargate",
-    "vcpu": 2,
-    "memoryGB": 4,
-    "priceIds": ["chart.worker"]
-  },
-  {
     "id": "cache.small",
     "variant": "cache.redis",
     "memoryGB": 3,
-    "priceIds": ["chart.cache.small"]
+    "priceIds": ["chart.cache.small", "aws.elasticache.redis.t4g.medium"]
   },
   {
     "id": "cache.medium",
     "variant": "cache.redis",
     "memoryGB": 6,
-    "priceIds": ["chart.cache.medium"]
+    "priceIds": [
+      "chart.cache.medium",
+      "aws.elasticache.redis.m7g.large",
+      "aws.elasticache.syncDurability.m7g.large"
+    ]
   },
   {
     "id": "cache.large",
     "variant": "cache.redis",
     "memoryGB": 13,
-    "priceIds": ["chart.cache.large"]
+    "priceIds": [
+      "chart.cache.large",
+      "aws.elasticache.redis.r7g.large",
+      "aws.elasticache.syncDurability.r7g.large"
+    ]
   },
   {
     "id": "sql.small",
@@ -407,28 +408,28 @@
     "variant": "rdbms.aurora",
     "vcpu": 2,
     "memoryGB": 4,
-    "priceIds": ["aws.rds.aurora.db.t4g.medium"]
+    "priceIds": ["aws.rds.aurora.db.t4g.medium", "aws.rds.aurora.standard.db.t4g.medium"]
   },
   {
     "id": "aurora.r6g.large",
     "variant": "rdbms.aurora",
     "vcpu": 2,
     "memoryGB": 16,
-    "priceIds": ["aws.rds.aurora.db.r6g.large"]
+    "priceIds": ["aws.rds.aurora.db.r6g.large", "aws.rds.aurora.standard.db.r6g.large"]
   },
   {
     "id": "aurora.r6g.xlarge",
     "variant": "rdbms.aurora",
     "vcpu": 4,
     "memoryGB": 32,
-    "priceIds": ["aws.rds.aurora.db.r6g.xlarge"]
+    "priceIds": ["aws.rds.aurora.db.r6g.xlarge", "aws.rds.aurora.standard.db.r6g.xlarge"]
   },
   {
     "id": "aurora.r6g.2xlarge",
     "variant": "rdbms.aurora",
     "vcpu": 8,
     "memoryGB": 64,
-    "priceIds": ["aws.rds.aurora.db.r6g.2xlarge"]
+    "priceIds": ["aws.rds.aurora.db.r6g.2xlarge", "aws.rds.aurora.standard.db.r6g.2xlarge"]
   },
   {
     "id": "search",
@@ -457,5 +458,120 @@
     "vcpu": 4,
     "memoryGB": 16,
     "priceIds": ["chart.broker.large"]
+  },
+  {
+    "id": "memcached.t4g.medium",
+    "variant": "cache.memcached",
+    "memoryGB": 3.09,
+    "priceIds": ["aws.elasticache.memcached.t4g.medium"]
+  },
+  {
+    "id": "memcached.m7g.large",
+    "variant": "cache.memcached",
+    "memoryGB": 6.38,
+    "priceIds": ["aws.elasticache.memcached.m7g.large"]
+  },
+  {
+    "id": "memcached.r7g.large",
+    "variant": "cache.memcached",
+    "memoryGB": 13.07,
+    "priceIds": ["aws.elasticache.memcached.r7g.large"]
+  },
+  {
+    "id": "dax.t3.small",
+    "variant": "cache.dax",
+    "memoryGB": 2,
+    "priceIds": ["aws.dax.t3.small"]
+  },
+  {
+    "id": "dax.t3.medium",
+    "variant": "cache.dax",
+    "memoryGB": 4,
+    "priceIds": ["aws.dax.t3.medium"]
+  },
+  {
+    "id": "dax.r5.large",
+    "variant": "cache.dax",
+    "memoryGB": 16,
+    "priceIds": ["aws.dax.r5.large"]
+  },
+  {
+    "id": "dax.r5.xlarge",
+    "variant": "cache.dax",
+    "memoryGB": 32,
+    "priceIds": ["aws.dax.r5.xlarge"]
+  },
+  {
+    "id": "express.m7g.large",
+    "variant": "stream.msk",
+    "vcpu": 2,
+    "memoryGB": 8,
+    "priceIds": ["aws.msk.express.m7g.large"]
+  },
+  {
+    "id": "express.m7g.xlarge",
+    "variant": "stream.msk",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "priceIds": ["aws.msk.express.m7g.xlarge"]
+  },
+  {
+    "id": "worker",
+    "variant": "worker.fargate",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["chart.worker"]
+  },
+  {
+    "id": "auroraMysql.t4g.medium",
+    "variant": "rdbms.auroraMysql",
+    "vcpu": 2,
+    "memoryGB": 4,
+    "priceIds": ["aws.rds.auroraMysql.db.t4g.medium", "aws.rds.auroraMysql.standard.db.t4g.medium"]
+  },
+  {
+    "id": "auroraMysql.r6g.large",
+    "variant": "rdbms.auroraMysql",
+    "vcpu": 2,
+    "memoryGB": 16,
+    "priceIds": ["aws.rds.auroraMysql.db.r6g.large", "aws.rds.auroraMysql.standard.db.r6g.large"]
+  },
+  {
+    "id": "auroraMysql.r6g.xlarge",
+    "variant": "rdbms.auroraMysql",
+    "vcpu": 4,
+    "memoryGB": 32,
+    "priceIds": ["aws.rds.auroraMysql.db.r6g.xlarge", "aws.rds.auroraMysql.standard.db.r6g.xlarge"]
+  },
+  {
+    "id": "auroraMysql.r6g.2xlarge",
+    "variant": "rdbms.auroraMysql",
+    "vcpu": 8,
+    "memoryGB": 64,
+    "priceIds": [
+      "aws.rds.auroraMysql.db.r6g.2xlarge",
+      "aws.rds.auroraMysql.standard.db.r6g.2xlarge"
+    ]
+  },
+  {
+    "id": "emr.m5.xlarge",
+    "variant": "streamProcessor.emrFlink",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "priceIds": ["aws.emr.m5.xlarge", "aws.ec2.m5.xlarge"]
+  },
+  {
+    "id": "emr.m7g.xlarge",
+    "variant": "streamProcessor.emrFlink",
+    "vcpu": 4,
+    "memoryGB": 16,
+    "priceIds": ["aws.emr.m7g.xlarge", "chart.vm.m7g.xlarge"]
+  },
+  {
+    "id": "emr.r7g.xlarge",
+    "variant": "streamProcessor.emrFlink",
+    "vcpu": 4,
+    "memoryGB": 32,
+    "priceIds": ["aws.emr.r7g.xlarge", "chart.vm.r7g.xlarge"]
   }
 ]

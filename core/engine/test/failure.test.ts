@@ -123,14 +123,14 @@ describe('primary failure', () => {
 });
 
 describe('dependency slowdown', () => {
-  it('48 turns a 50 ms dependency into 250 ms and leaves its quota alone', () => {
+  it('48 turns a 5 ms dependency into 25 ms and leaves its quota alone', () => {
     const doc = i1();
     doc.nodes.push({
       id: 'pay',
-      type: 'external',
-      variant: 'external.api',
-      label: 'Payments',
-      config: { baseLatencyMs: 50, rateLimitRps: 5000 },
+      type: 'nosql',
+      variant: 'nosql.dynamodb',
+      label: 'Payments table',
+      config: {},
     });
     doc.edges.push({
       id: 'app__pay',
@@ -141,8 +141,8 @@ describe('dependency slowdown', () => {
     } as ArchitectureDoc['edges'][number]);
     const before = at(run(doc), 'pay');
     const after = at(fail(on('dependency_slowdown', 'pay'), doc), 'pay');
-    expect(before.latencyMs.write).toBe(50);
-    expect(after.latencyMs.write).toBe(250);
+    expect(before.latencyMs.write).toBe(5);
+    expect(after.latencyMs.write).toBe(25);
     expect(after.rho).toBe(before.rho);
   });
 
@@ -178,7 +178,12 @@ describe('zone loss', () => {
     const after = fail({ op: 'az_loss' }, doc);
     // 4 − ⌈4 ÷ 3⌉ = 2.
     expect(at(after, 'app').effectiveReplicas).toBe(2);
-    expect(at(after, 'db')).toEqual(at(run(doc), 'db'));
+    // The promoted standby serves as before; only the open client connections follow the surviving tasks (D-47).
+    const { utilisation: afterUtil, ...afterDb } = at(after, 'db');
+    const { utilisation: beforeUtil, ...beforeDb } = at(run(doc), 'db');
+    expect(afterDb).toEqual(beforeDb);
+    expect(afterUtil['cpu']).toBe(beforeUtil['cpu']);
+    expect(afterUtil['connections']).toBeLessThan(beforeUtil['connections'] as number);
   });
 
   it('removes the zone after an autoscaled pool has sized itself, and adds nothing back', () => {

@@ -49,9 +49,9 @@ describe('SCN-05 apigw_to_alb', () => {
     expect(regimes.baseline.latency.e2eMs).toBeCloseTo(35.45, 2);
   });
 
-  it('keeps WAF and the waiting room in B.3', () => {
+  it('keeps WAF in B.3 (D-47 removed its waiting room)', () => {
     const next = applied(copy<ArchitectureDoc>(b3Json), move('apigw_to_alb', 'gw'));
-    expect(chain(next, 'cdn', 'checkout')).toEqual(['cdn', 'waf', 'room', 'lb', 'checkout']);
+    expect(chain(next, 'cdn', 'checkout')).toEqual(['cdn', 'waf', 'lb', 'checkout']);
   });
 
   it('puts one ALB in the gateway’s place when the route has none', () => {

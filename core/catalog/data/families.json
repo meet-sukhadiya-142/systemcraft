@@ -2,163 +2,115 @@
   {
     "id": "client",
     "label": "Client",
-    "group": "Traffic sources",
+    "group": "Source",
     "order": 1
-  },
-  {
-    "id": "source",
-    "label": "Batch producer",
-    "group": "Traffic sources",
-    "order": 2
-  },
-  {
-    "id": "scheduler",
-    "label": "Scheduler",
-    "group": "Traffic sources",
-    "order": 3
   },
   {
     "id": "cdn",
     "label": "CDN",
-    "group": "Edge & ingress",
-    "order": 4
-  },
-  {
-    "id": "waf",
-    "label": "WAF",
-    "group": "Edge & ingress",
-    "order": 5
-  },
-  {
-    "id": "apiGateway",
-    "label": "API gateway",
-    "group": "Edge & ingress",
-    "order": 6
+    "group": "Traffic",
+    "order": 2
   },
   {
     "id": "loadBalancer",
     "label": "Load balancer",
-    "group": "Edge & ingress",
-    "order": 7
+    "group": "Traffic",
+    "order": 3
   },
   {
-    "id": "limiter",
-    "label": "Rate limiter",
-    "group": "Edge & ingress",
-    "order": 8
+    "id": "apiGateway",
+    "label": "API gateway",
+    "group": "Traffic",
+    "order": 4
+  },
+  {
+    "id": "waf",
+    "label": "WAF / DDoS",
+    "group": "Traffic",
+    "order": 5
+  },
+  {
+    "id": "dns",
+    "label": "DNS / global traffic",
+    "group": "Traffic",
+    "order": 6
   },
   {
     "id": "compute",
-    "label": "Compute",
+    "label": "Compute service",
     "group": "Compute",
-    "order": 9
+    "order": 7
   },
   {
     "id": "serverless",
     "label": "Serverless function",
     "group": "Compute",
-    "order": 10
+    "order": 8
   },
   {
     "id": "worker",
-    "label": "Worker",
+    "label": "Worker / consumer",
+    "group": "Compute",
+    "order": 9
+  },
+  {
+    "id": "realtime",
+    "label": "WebSocket gateway",
+    "group": "Compute",
+    "order": 10
+  },
+  {
+    "id": "streamProcessor",
+    "label": "Stream processor",
     "group": "Compute",
     "order": 11
   },
   {
-    "id": "workflow",
-    "label": "Workflow",
-    "group": "Compute",
-    "order": 12
-  },
-  {
-    "id": "batch",
-    "label": "Batch ETL",
-    "group": "Compute",
-    "order": 13
-  },
-  {
     "id": "cache",
     "label": "Cache",
-    "group": "Caching",
-    "order": 14
+    "group": "Storage",
+    "order": 12
   },
   {
     "id": "rdbms",
     "label": "Relational database",
-    "group": "Data stores",
-    "order": 15
-  },
-  {
-    "id": "nosql",
-    "label": "NoSQL database",
-    "group": "Data stores",
-    "order": 16
+    "group": "Storage",
+    "order": 13
   },
   {
     "id": "search",
     "label": "Search",
-    "group": "Data stores",
-    "order": 17
+    "group": "Storage",
+    "order": 14
   },
   {
-    "id": "objectStorage",
-    "label": "Object storage",
-    "group": "Data stores",
-    "order": 18
-  },
-  {
-    "id": "warehouse",
-    "label": "Data warehouse",
-    "group": "Data stores",
-    "order": 19
-  },
-  {
-    "id": "queue",
-    "label": "Message queue",
-    "group": "Messaging",
-    "order": 20
+    "id": "nosql",
+    "label": "NoSQL database",
+    "group": "Storage",
+    "order": 15
   },
   {
     "id": "stream",
     "label": "Event stream",
-    "group": "Messaging",
-    "order": 21
+    "group": "Storage",
+    "order": 16
   },
   {
-    "id": "delivery",
-    "label": "Stream delivery",
-    "group": "Messaging",
-    "order": 22
+    "id": "queue",
+    "label": "Message queue",
+    "group": "Storage",
+    "order": 17
   },
   {
     "id": "pubsub",
     "label": "Pub/sub",
-    "group": "Messaging",
-    "order": 23
+    "group": "Storage",
+    "order": 18
   },
   {
-    "id": "eventBus",
-    "label": "Event bus",
-    "group": "Messaging",
-    "order": 24
-  },
-  {
-    "id": "external",
-    "label": "External API",
-    "group": "External services",
-    "order": 25
-  },
-  {
-    "id": "email",
-    "label": "Email",
-    "group": "External services",
-    "order": 26
-  },
-  {
-    "id": "identity",
-    "label": "Identity provider",
-    "group": "External services",
-    "order": 27
+    "id": "objectStorage",
+    "label": "Object storage",
+    "group": "Storage",
+    "order": 19
   }
 ]

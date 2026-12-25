@@ -17,12 +17,6 @@ const metrics = (r: ValidResult, regime: string, id: string) => {
   return m;
 };
 
-const lines = (r: ValidResult, nodeId: string) =>
-  r.cost.status === 'AVAILABLE' ? r.cost.lines.filter((l) => l.nodeId === nodeId) : [];
-
-const quantity = (r: ValidResult, nodeId: string, item: RegExp) =>
-  lines(r, nodeId).find((l) => item.test(l.item))?.quantity;
-
 const errorCodes = (doc: ArchitectureDoc) => {
   const result = evaluate({ doc }, bundles);
   return result.valid ? [] : result.issues.filter((i) => i.severity === 'error').map((i) => i.code);
@@ -114,28 +108,23 @@ describe('Appendix B samples', () => {
     expect(check).toMatchObject({ status: 'FAIL', limiting: { nodeId: 'stock' } });
   });
 
-  it('B.3: the order queue absorbs the burst at μ = 4,750 (payment limit × 0.95) within its age target', () => {
+  it('B.3: the order queue absorbs the burst at μ = 5,700 (12 worker tasks × 0.95) within its age target', () => {
     const r = run(sample(b3Json));
     const q = r.regimes['peak']?.queues['orderq'];
-    expect(q?.drainRateMps).toBeCloseTo(4750, 9);
+    // D-47: the payment provider is an adapter service, not a rate-limited sink, so the workers set the drain rate.
+    expect(q?.drainRateMps).toBeCloseTo(5700, 9);
     expect(q?.peakBacklog).toBeGreaterThan(0);
     expect(typeof q?.maxAgeSec === 'number' && q.maxAgeSec < 300).toBe(true);
     expect(r.timeline.queues['orderq']?.some((s) => s.regime === 'recovery')).toBe(true);
   });
 
-  it('B.4: the hotel queue never drains (20/s provider limit below 30/s arrivals)', () => {
+  it("B.4: the hotel adapter is Critical (30 bookings/s against the provider's 20/s)", () => {
     const r = run(sample(b4Json));
-    expect(r.regimes['baseline']?.queues['hotelq']?.steadyUtilisation).toBeGreaterThan(1);
-    expect(r.regimes['peak']?.queues['hotelq']?.drainSec).toBe('unbounded');
+    // D-47: the hotel API is an adapter service sized to the provider's 20 RPS limit.
+    // The one-a-minute scheduled trigger takes a sliver of the client share, hence 4 decimals.
+    expect(metrics(r, 'baseline', 'hotel').rho).toBeCloseTo(1.5, 4);
+    expect(metrics(r, 'baseline', 'hotel').health).toBe('critical');
     expect(r.verdict.overall).toBe('INFEASIBLE');
-  });
-
-  it('B.5: nightly files count 20,000 a run and 600,000 a month', () => {
-    const r = run(sample(b5Json));
-    expect(quantity(r, 'landing', /PUT/)).toBeCloseTo(600, 6);
-    expect(quantity(r, 'landing', /GET/)).toBeCloseTo(600, 6);
-    expect(quantity(r, 'etl', /DPU/)).toBeCloseTo(1666.6667, 3);
-    expect(quantity(r, 'dw', /RPU/)).toBeCloseTo(333.3333, 3);
   });
 
   it('B.5: six Kinesis shards saturate at the 25,000 RPS peak', () => {

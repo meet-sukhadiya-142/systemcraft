@@ -1,3 +1,4 @@
+// D-47 removed the external system from the palette; these legacy documents set its old defaults.
 import type { KnowledgeSubset, RequirementSpec } from '@systemcraft/domain';
 import { describe, expect, it } from 'vitest';
 import { evaluatePredicate } from '../src/evaluate-predicate.js';
@@ -159,7 +160,7 @@ describe('eligibility: the hard block (KNW-FR-14)', () => {
           { idempotent: true, retries: { max: 2, backoff: true }, circuitBreaker: true },
         ],
         ['db', 'rdbms.postgres', { deployment: 'multiAzInstance' }],
-        ['pay', 'external.payment'],
+        ['pay', 'external.payment', { timeoutMs: 3000 }],
       ],
       [
         'client->api sync both',

@@ -2,7 +2,6 @@ import { defaultRawBundles, loadBundles } from '@systemcraft/catalog';
 import type {
   ArchitectureDoc,
   ConfirmedRequirement,
-  EdgeSpec,
   NodeSpec,
   ValidResult,
 } from '@systemcraft/domain';
@@ -76,70 +75,47 @@ const node = (doc: ArchitectureDoc, id: string): NodeSpec => {
   return found;
 };
 
-const edge = (source: string, target: string, mode: 'sync' | 'async'): EdgeSpec => ({
-  id: `${source}__${target}`,
-  source,
-  target,
-  mode,
-  carries: 'writes',
-});
-
 describe('KNW-07 · seeds and negative controls on the real engine', () => {
-  it.each(['B3', 'B4', 'B5', 'B6'])(
-    '%s covers every must and keeps every MUST and MUST NOT rule',
-    (sample) => {
-      const checked = check(SAMPLES[sample]!, requirementOf(sample));
-      expect(checked.coverage).toMatchObject({ status: 'pass', mustCoverage: 1 });
-      expect(checked.coverage?.rules?.filter((r) => r.status === 'violated')).toEqual([]);
-      expect(checked.eligible).toMatchObject({ eligible: true, gaps: [], violations: [] });
-    },
-  );
-
-  it("B.4's synchronous payment is covered with requires_sync_confirmation", () => {
-    const checked = check(SAMPLES['B4']!, requirementOf('B4'));
-    const payments = checked.coverage?.capabilities.find((c) => c.id === 'payments.checkout');
-    expect(payments).toMatchObject({ status: 'covered' });
-    expect(payments?.evidence).toContain('api__pay');
+  it('B5 covers every must and keeps every MUST and MUST NOT rule', () => {
+    const checked = check(SAMPLES['B5']!, requirementOf('B5'));
+    expect(checked.coverage).toMatchObject({ status: 'pass', mustCoverage: 1 });
+    expect(checked.coverage?.rules?.filter((r) => r.status === 'violated')).toEqual([]);
+    expect(checked.eligible).toMatchObject({ eligible: true, gaps: [], violations: [] });
   });
 
-  it('B.4 without requires_sync_confirmation is a payments.checkout gap on api__pay', () => {
-    const requirement = requirementOf('B4', (t) =>
-      t.filter((x) => x !== 'requires_sync_confirmation'),
-    );
-    const checked = check(SAMPLES['B4']!, requirement);
-    expect(gap(checked.coverage, 'payments.checkout')?.reason).toMatch(/api__pay/);
+  // D-47: the 33-component palette has no external system, payment provider, scheduler or workflow orchestrator, so
+  // the musts that need one are gaps in the redesigned samples; everything else is covered.
+  it.each([
+    ['B3', ['integration.third_party', 'payments.checkout'], ['TR-04', 'TR-05']],
+    [
+      'B4',
+      [
+        'billing.subscriptions',
+        'integration.third_party',
+        'jobs.scheduled',
+        'payments.checkout',
+        'workflow.approvals',
+      ],
+      ['TR-04', 'TR-05', 'TR-08'],
+    ],
+    ['B6', ['billing.subscriptions', 'integration.webhooks', 'jobs.scheduled'], ['TR-05', 'TR-08']],
+  ])('%s covers every must the palette can express', (sample, gaps, violated) => {
+    const checked = check(SAMPLES[sample]!, requirementOf(sample));
+    const open = checked.coverage?.capabilities
+      .filter((c) => c.status !== 'covered')
+      .map((c) => c.id);
+    expect(open).toEqual(gaps);
+    expect(
+      checked.coverage?.rules?.filter((r) => r.status === 'violated').map((r) => r.ruleId),
+    ).toEqual(violated);
     expect(checked.eligible.eligible).toBe(false);
   });
 
-  it("a queue inserted on B.4's payment path violates TR-18", () => {
-    const doc = clone(SAMPLES['B4']!);
-    doc.nodes.push(
-      {
-        id: 'payq',
-        type: 'queue',
-        variant: 'queue.sqs',
-        label: 'Payment queue',
-        config: { dlq: true },
-      },
-      {
-        id: 'payw',
-        type: 'worker',
-        variant: 'worker.fargate',
-        label: 'Payment worker',
-        config: {},
-        policies: { retries: { max: 2, backoff: true }, circuitBreaker: true, idempotent: true },
-      },
+  it("B.4's payment is a payments.checkout gap: the palette has no payment provider", () => {
+    const checked = check(SAMPLES['B4']!, requirementOf('B4'));
+    expect(gap(checked.coverage, 'payments.checkout')?.reason).toBe(
+      'no payment provider in the design',
     );
-    doc.edges = doc.edges.filter((e) => e.id !== 'api__pay');
-    doc.edges.push(
-      edge('api', 'payq', 'async'),
-      edge('payq', 'payw', 'async'),
-      edge('payw', 'pay', 'sync'),
-    );
-    const checked = check(doc, requirementOf('B4'));
-    const tr18 = checked.coverage?.rules?.find((r) => r.ruleId === 'TR-18');
-    expect(tr18).toMatchObject({ status: 'violated' });
-    expect(checked.eligible.violations.map((v) => v.ruleId)).toContain('TR-18');
   });
 
   it("removing the DLQ from B.4's notification queue is a notifications.email gap naming the queue", () => {

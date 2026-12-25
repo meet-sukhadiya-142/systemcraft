@@ -1,0 +1,71 @@
+{
+  "cardId": "streamProcessor",
+  "kind": "component",
+  "family": "streamProcessor",
+  "variants": ["streamProcessor.flink", "streamProcessor.emrFlink"],
+  "title": "Stream processors (Kinesis Data Analytics, EMR Flink)",
+  "aliases": [
+    "stream processor",
+    "flink",
+    "kinesis data analytics",
+    "managed flink",
+    "emr",
+    "emr flink",
+    "apache flink"
+  ],
+  "profile": "A stream processor reads records continuously and transforms or aggregates them. Kinesis Data Analytics (Managed Service for Apache Flink) scales in KPUs of 1 vCPU and 4 GB; EMR runs Flink as a YARN application on EC2 instances that bill an EMR charge on top of the EC2 price. In both, useful parallelism is capped by the partitions or shards being read. AWS publishes no records-per-second figure for either. Draft written from the AWS documentation for review (D-47).",
+  "facts": [
+    {
+      "factId": "flink-kpu-limit",
+      "cardId": "streamProcessor",
+      "subject": "KPU quota",
+      "variants": ["streamProcessor.flink"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A Managed Flink application is limited to 64 KPUs by default; a single KPU provides 1 vCPU and 4 GiB of memory.",
+      "sourceUrl": "https://docs.aws.amazon.com/managed-flink/latest/java/limits.html",
+      "sourceTitle": "Managed Service for Apache Flink Developer Guide: quotas",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "emr-flink-yarn",
+      "cardId": "streamProcessor",
+      "subject": "Flink on EMR",
+      "variants": ["streamProcessor.emrFlink"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "On EMR, Flink runs as a YARN application, either as a transient cluster per job or as a long-running cluster that accepts several jobs.",
+      "sourceUrl": "https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-flink.html",
+      "sourceTitle": "Amazon EMR Release Guide: Apache Flink",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "emr-flink-parallelism",
+      "cardId": "streamProcessor",
+      "subject": "Parallelism",
+      "variants": ["streamProcessor.emrFlink"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "AWS recommends starting with a parallelism equal to the number of task instances and keeping the task slots per instance at or below its vCPUs.",
+      "sourceUrl": "https://docs.aws.amazon.com/emr/latest/ReleaseGuide/flink-configure.html",
+      "sourceTitle": "Amazon EMR Release Guide: configuring Flink",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "emr-instance-quota",
+      "cardId": "streamProcessor",
+      "subject": "Instance and cluster quotas",
+      "variants": ["streamProcessor.emrFlink"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "EMR allows 2,000 active instances per instance group and 500 active clusters per Region by default; both are adjustable.",
+      "sourceUrl": "https://docs.aws.amazon.com/general/latest/gr/emr.html",
+      "sourceTitle": "AWS General Reference: Amazon EMR endpoints and quotas",
+      "retrievedAt": "2026-12-25"
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Shivang Dave",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

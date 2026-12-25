@@ -2,7 +2,7 @@
   "cardId": "stream",
   "kind": "component",
   "family": "stream",
-  "variants": ["stream.kinesis", "stream.msk"],
+  "variants": ["stream.msk", "stream.kinesis"],
   "title": "Streams (Kinesis, MSK)",
   "aliases": [
     "kinesis",

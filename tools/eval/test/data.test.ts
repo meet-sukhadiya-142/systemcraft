@@ -28,7 +28,9 @@ describe('pnpm data:check', () => {
     const failures = check((c) => ({
       ...c,
       capacity: c.capacity.map((e) =>
-        e.sourceType === 'official_quota' && e.variant === 'apiGateway.http'
+        e.sourceType === 'official_quota' &&
+        e.variant === 'apiGateway.http' &&
+        e.dimension === 'requests'
           ? { ...e, sourceUrl: undefined }
           : e,
       ),

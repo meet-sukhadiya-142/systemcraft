@@ -24,6 +24,11 @@ export interface CatalogIndex {
 
 export function indexCatalog(raw: CatalogResponse): CatalogIndex {
   const variants = new Map(raw.variants.map((v) => [v.id, v]));
+  // D-47: nodes saved with a retired variant show their replacement; the engine reads them the same way.
+  for (const alias of raw.variantAliases) {
+    const target = variants.get(alias.to);
+    if (target && !variants.has(alias.from)) variants.set(alias.from, target);
+  }
   const families = new Map(raw.families.map((f) => [f.id, f]));
   const tiersByVariant = new Map<string, TierDef[]>();
   for (const tier of raw.tiers) {

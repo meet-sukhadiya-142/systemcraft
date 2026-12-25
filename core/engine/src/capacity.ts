@@ -22,6 +22,11 @@ export interface Dimension {
   formulaId: string;
   expression: string;
   inputs: Record<string, number | string>;
+  /**
+   * Set when the dimension does not grow with traffic (open connections, schedule counts, cluster size). The
+   * ceiling search (`ceiling.beta`) assumes ρ grows with the entry rate, so it skips these (D-47).
+   */
+  loadIndependent?: boolean;
 }
 
 export interface NodeLoad {
@@ -44,6 +49,97 @@ const num = (node: RNode, key: string, fallback: number): number => {
 
 const capacityValue = (node: RNode, dimension: string): number | undefined =>
   node.capacity.find((c) => c.dimension === dimension && c.value !== undefined)?.value;
+
+const str = (node: RNode, key: string, fallback: string): string => {
+  const value = node.config[key];
+  return typeof value === 'string' ? value : fallback;
+};
+
+/** The account quota pool a node's request quota belongs to (D-47: API Gateway HTTP, REST and WebSocket). */
+const quotaPoolOf = (node: RNode): string | undefined =>
+  node.capacity.find((c) => c.dimension === 'requests')?.quotaPool;
+
+const flowOf = (prop: Propagation, id: string): number => {
+  const f = prop.nodeIn.get(id);
+  return (f?.read ?? 0) + (f?.write ?? 0);
+};
+
+const GIB = 1073741824;
+
+/**
+ * Default max_connections of a relational store (A§8.7, D-47): PostgreSQL LEAST(memory ÷ 9,531,392, 5,000),
+ * MySQL memory ÷ 12,582,880 at most 16,000, where memory = tier GiB × rdbms.usableMemoryShare. Undefined for
+ * stores without the formula (Aurora MySQL).
+ */
+export function maxConnections(model: Model, node: RNode): number | undefined {
+  if (!node.capacity.some((c) => c.formulaId === 'rdbms.maxConnections')) return undefined;
+  const memoryGB = node.tier?.memoryGB;
+  if (memoryGB === undefined) return undefined;
+  const bytes = memoryGB * GIB * model.assumption('rdbms.usableMemoryShare', 0.922);
+  const mysql = node.variant.id === 'rdbms.mysql';
+  return mysql
+    ? Math.min(Math.floor(bytes / 12582880), 16000)
+    : Math.min(Math.floor(bytes / 9531392), 5000);
+}
+
+/**
+ * Connections a relational store holds open (A§8.7, D-47): each client replica keeps poolSizePerClient, each
+ * concurrent function invocation one,
+ */
+export function storeConnections(model: Model, node: RNode, prop: Propagation): number {
+  const pool = num(node, 'poolSizePerClient', 10);
+  let total = 0;
+  for (const e of model.in.get(node.id) ?? []) {
+    if (e.mode !== 'sync') continue;
+    const source = model.nodes.get(e.source);
+    if (!source) continue;
+    if (source.archetype === 'pool.instances') {
+      const p = poolShape(source);
+      const scaled = autoscaledReplicas(source, flowOf(prop, source.id), p.perInstance, prop.unit);
+      total += surviving(source, scaled ?? p.replicas) * pool;
+    } else if (source.archetype === 'pool.concurrency') {
+      const f = functionShape(model, source);
+      total += Math.min(f.limit, ((flowOf(prop, source.id) / f.batch) * f.durationMs) / 1000);
+    }
+    // Cache-aside misses and other hops travel over their caller's connections, so they add none here.
+  }
+  return total;
+}
+
+/** Partitions or shards feeding a node from its upstream streams. */
+function upstreamPartitions(model: Model, node: RNode): number {
+  let partitions = 0;
+  for (const e of model.in.get(node.id) ?? []) {
+    const source = model.nodes.get(e.source);
+    if (source?.archetype !== 'buffer.stream' || typeof source.config['bufferSec'] === 'number')
+      continue;
+    partitions += num(source, 'shards', num(source, 'partitions', 1));
+  }
+  return partitions;
+}
+
+export interface PartitionedShape {
+  parallelism: number;
+  partitions: number;
+  effective: number;
+  perSubtask: number | undefined;
+}
+
+/**
+ * `pool.partitioned` (D-47): parallelism = KPUs × parallelism per KPU (Kinesis Data Analytics) or task
+ * instances × slots per instance (EMR Flink), capped by the upstream partitions.
+ */
+export function partitionedShape(model: Model, node: RNode): PartitionedShape {
+  const units = num(node, 'kpus', num(node, 'taskInstances', 1));
+  const parallelism = units * num(node, 'parallelismPerKpu', num(node, 'slotsPerInstance', 1));
+  const partitions = upstreamPartitions(model, node);
+  return {
+    parallelism,
+    partitions,
+    effective: partitions > 0 ? Math.min(parallelism, partitions) : parallelism,
+    perSubtask: capacityValue(node, 'recordsPerSubtask'),
+  };
+}
 
 export interface PoolShape {
   replicas: number;
@@ -134,6 +230,9 @@ function consumerRate(model: Model, edge: { target: string }): number {
   } else if (target.archetype === 'pool.concurrency') {
     const f = functionShape(model, target);
     rate = f.durationMs > 0 ? (f.limit * f.batch * 1000) / f.durationMs : rate;
+  } else if (target.archetype === 'pool.partitioned') {
+    const p = partitionedShape(model, target);
+    if (p.perSubtask !== undefined) rate = p.effective * p.perSubtask;
   }
   for (const out of model.out.get(target.id) ?? []) {
     const sink = model.nodes.get(out.target);
@@ -324,9 +423,38 @@ function bufferDims(
       expression: `${expression} = ${fmt(rate)} ÷ ${fmt(cap)}`,
       inputs: { rate, capacity: cap },
     });
-  const fifo = capacityValue(node, 'throughput');
-  if (fifo !== undefined) quota('throughput', m, fifo, 'messages/s ÷ FIFO throughput');
-  const shardRecords = capacityValue(node, 'shardRecords');
+  // D-47: one SQS component; FIFO limits apply only when queueType is fifo.
+  const fifo =
+    node.config['queueType'] !== 'fifo'
+      ? undefined
+      : node.config['highThroughput'] === true
+        ? capacityValue(node, 'highThroughput')
+        : capacityValue(node, 'throughput');
+  if (fifo !== undefined)
+    quota(
+      'throughput',
+      m,
+      fifo,
+      node.config['highThroughput'] === true
+        ? 'messages/s ÷ high-throughput FIFO limit'
+        : 'messages/s ÷ FIFO throughput',
+    );
+  const onDemand = str(node, 'capacityMode', 'provisioned') !== 'provisioned';
+  const consumerCount = Math.max(1, (model.out.get(node.id) ?? []).length);
+  const shardRecords = onDemand ? undefined : capacityValue(node, 'shardRecords');
+  if (onDemand) {
+    const write = capacityValue(node, 'onDemandWriteBytes');
+    const read = capacityValue(node, 'onDemandReadBytes');
+    if (write !== undefined)
+      quota('onDemandWriteBytes', inflow.bytes, write, 'bytes/s ÷ on-demand write ceiling');
+    if (read !== undefined)
+      quota(
+        'onDemandReadBytes',
+        inflow.bytes * consumerCount,
+        read,
+        `bytes/s × ${consumerCount} consumer(s) ÷ on-demand read ceiling`,
+      );
+  }
   if (shardRecords !== undefined) {
     const shards = num(node, 'shards', 1);
     const consumers = Math.max(1, (model.out.get(node.id) ?? []).length);
@@ -354,6 +482,36 @@ function bufferDims(
       `messages/s ÷ (brokers × ${node.tier?.id ?? 'tier'} rate)`,
     );
   }
+  const perBroker = capacityValue(node, 'partitionsPerBroker');
+  if (perBroker !== undefined) {
+    const brokers = surviving(node, num(node, 'brokers', 2));
+    const replicas = num(node, 'partitions', 1) * num(node, 'replicationFactor', 1);
+    quota(
+      'partitions',
+      replicas,
+      brokers * perBroker,
+      'partitions × replication factor ÷ (brokers × recommended partitions per broker)',
+    );
+  }
+  const ingress = capacityValue(node, 'brokerIngressBytes');
+  const egress = capacityValue(node, 'brokerEgressBytes');
+  if (ingress !== undefined || egress !== undefined) {
+    const brokers = surviving(node, num(node, 'brokers', 3));
+    if (ingress !== undefined)
+      quota(
+        'brokerIngressBytes',
+        inflow.bytes,
+        brokers * ingress,
+        'bytes/s ÷ (brokers × ingress per broker)',
+      );
+    if (egress !== undefined)
+      quota(
+        'brokerEgressBytes',
+        inflow.bytes * consumerCount,
+        brokers * egress,
+        `bytes/s × ${consumerCount} consumer(s) ÷ (brokers × egress per broker)`,
+      );
+  }
   const records = capacityValue(node, 'records');
   if (records !== undefined) quota('records', m, records, 'records/s ÷ delivery quota');
   if (prop.unit) {
@@ -366,6 +524,147 @@ function bufferDims(
         formulaId: 'queue.drain',
         expression: `arrivals ÷ drain μ = ${fmt(m)} ÷ ${fmt(mu)}`,
         inputs: { arrivalMps: m, drainRateMps: mu },
+      });
+    }
+  }
+}
+
+/** D-47 dimensions that sit beside an archetype's own: connections, quotas, memory and throughput limits. */
+function extraDims(
+  model: Model,
+  node: RNode,
+  prop: Propagation,
+  inflow: { read: number; write: number; bytes: number },
+  dims: Dimension[],
+): void {
+  const lambda = inflow.read + inflow.write;
+  const law = (
+    dim: string,
+    rate: number,
+    cap: number,
+    expression: string,
+    inputs: Dimension['inputs'],
+    loadIndependent = false,
+  ) =>
+    dims.push({
+      dim,
+      capacity: cap,
+      util: frac(rate, cap),
+      formulaId: 'util.law',
+      expression,
+      inputs,
+      ...(loadIndependent ? { loadIndependent } : {}),
+    });
+  if (node.archetype === 'store.primaryReplica') {
+    const max = maxConnections(model, node);
+    if (max !== undefined) {
+      const open = storeConnections(model, node, prop);
+      dims.push({
+        dim: 'connections',
+        loadIndependent: true,
+        capacity: max,
+        util: frac(open, max),
+        formulaId: 'cap.connections',
+        expression: `client connections ÷ max_connections = ${fmt(open)} ÷ ${fmt(max)}`,
+        inputs: { connections: open, maxConnections: max },
+      });
+    }
+  }
+  if (node.archetype === 'cache.distributed') {
+    const perCluster = capacityValue(node, 'nodesPerCluster');
+    if (perCluster !== undefined) {
+      const count = num(node, 'shards', 1) * (1 + num(node, 'replicasPerShard', 0));
+      law(
+        'clusterNodes',
+        count,
+        perCluster,
+        `nodes ÷ cluster limit = ${fmt(count)} ÷ ${fmt(perCluster)}`,
+        { nodes: count, limit: perCluster },
+        true,
+      );
+    }
+  }
+  if (node.archetype === 'router.fanout') {
+    const fifo = capacityValue(node, 'fifoTopic');
+    if (fifo !== undefined && node.config['topicType'] === 'fifo')
+      law(
+        'fifoTopic',
+        lambda,
+        fifo,
+        `messages/s ÷ FIFO topic limit = ${fmt(lambda)} ÷ ${fmt(fifo)}`,
+        { lambda, limit: fifo },
+      );
+    const invocations = capacityValue(node, 'invocations');
+    if (invocations !== undefined) {
+      let total = 0;
+      for (const id of model.nodeIds) {
+        const other = model.nodes.get(id);
+        if (other?.variant.id !== node.variant.id) continue;
+        total += flowOf(prop, id) * (model.out.get(id) ?? []).length;
+      }
+      law(
+        'invocations',
+        total,
+        invocations,
+        `Σ events × matched targets ÷ invocation throttle = ${fmt(total)} ÷ ${fmt(invocations)}`,
+        { invocationsPerSec: total, throttle: invocations },
+      );
+    }
+  }
+  if (node.archetype === 'store.requestUnits' && node.config['capacityMode'] === 'provisioned') {
+    const reads = capacityValue(node, 'accountReads');
+    const writes = capacityValue(node, 'accountWrites');
+    let rcu = 0;
+    let wcu = 0;
+    for (const id of model.nodeIds) {
+      const other = model.nodes.get(id);
+      if (
+        other?.archetype !== 'store.requestUnits' ||
+        other.config['capacityMode'] !== 'provisioned'
+      )
+        continue;
+      const d = dynamoUnits(other, prop.nodeIn.get(id) ?? { read: 0, write: 0, bytes: 0 }, 1);
+      rcu += d.rru;
+      wcu += d.wru;
+    }
+    if (reads !== undefined)
+      law(
+        'accountReads',
+        rcu,
+        reads,
+        `Σ provisioned RCU ÷ account limit = ${fmt(rcu)} ÷ ${fmt(reads)}`,
+        { rcu, limit: reads },
+      );
+    if (writes !== undefined)
+      law(
+        'accountWrites',
+        wcu,
+        writes,
+        `Σ provisioned WCU ÷ account limit = ${fmt(wcu)} ÷ ${fmt(writes)}`,
+        { wcu, limit: writes },
+      );
+  }
+  if (
+    node.archetype === 'pool.instances' &&
+    node.capacity.some((c) => c.formulaId === 'search.knnMemory')
+  ) {
+    const vectors = num(node, 'vectorCount', 0);
+    const memoryGB = node.tier?.memoryGB;
+    if (vectors > 0 && memoryGB !== undefined) {
+      const d = num(node, 'vectorDimensions', 0);
+      const m = num(node, 'hnswM', 16);
+      const nodes = Math.max(1, num(node, 'replicas', 1));
+      const need = (1.1 * (4 * d + 8 * m) * vectors) / nodes;
+      const ram = memoryGB * GIB;
+      const heap = Math.min(ram / 2, 32 * GIB);
+      const graphs = (ram - heap) / 2;
+      dims.push({
+        dim: 'vectorMemory',
+        capacity: graphs,
+        util: frac(need, graphs),
+        formulaId: 'search.knnMemory',
+        expression: `1.1 × (4 × ${fmt(d)} + 8 × ${fmt(m)}) × vectors ÷ nodes ÷ k-NN graph memory = ${fmt(need)} ÷ ${fmt(graphs)} bytes`,
+        inputs: { vectors, dimensions: d, hnswM: m, dataNodes: nodes, graphBytes: graphs },
       });
     }
   }
@@ -416,20 +715,24 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
     }
     case 'router.quota': {
       const account = capacityValue(node, 'requests') ?? 0;
+      const pool = quotaPoolOf(node);
       let shared = 0;
       for (const id of model.nodeIds) {
         const other = model.nodes.get(id);
-        if (other?.variant.family !== node.variant.family || other.archetype !== node.archetype)
-          continue;
-        const f = prop.nodeIn.get(id);
-        shared += (f?.read ?? 0) + (f?.write ?? 0);
+        if (!other) continue;
+        const sameQuota = pool
+          ? quotaPoolOf(other) === pool
+          : other.variant.family === node.variant.family && other.archetype === node.archetype;
+        if (!sameQuota) continue;
+        shared += flowOf(prop, id);
       }
+      const over = pool ? `every ${pool} quota node` : `every ${node.variant.family} node`;
       dims.push({
         dim: 'requests',
         capacity: account,
         util: frac(shared, account),
         formulaId: 'util.law',
-        expression: `Σ λ over every ${node.variant.family} node ÷ account quota = ${fmt(shared)} ÷ ${fmt(account)}`,
+        expression: `Σ λ over ${over} ÷ account quota = ${fmt(shared)} ÷ ${fmt(account)}`,
         inputs: { accountLambda: shared, accountQuotaRps: account },
       });
       const throttle = num(node, 'throttleRps', account);
@@ -708,11 +1011,106 @@ export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad
       });
       break;
     }
+    case 'cache.edge': {
+      const rps = capacityValue(node, 'requests');
+      const bytes = capacityValue(node, 'bytesOut');
+      if (rps !== undefined)
+        dims.push({
+          dim: 'requests',
+          capacity: rps,
+          util: frac(lambda, rps),
+          formulaId: 'util.law',
+          expression: `λ ÷ requests/s per distribution = ${fmt(lambda)} ÷ ${fmt(rps)}`,
+          inputs: { lambda, distributionRps: rps },
+        });
+      if (bytes !== undefined)
+        dims.push({
+          dim: 'bytesOut',
+          capacity: bytes,
+          util: frac(inflow.bytes, bytes),
+          formulaId: 'util.law',
+          expression: `bytes/s ÷ transfer rate per distribution = ${fmt(inflow.bytes)} ÷ ${fmt(bytes)}`,
+          inputs: { bytesPerSec: inflow.bytes, distributionBytesPerSec: bytes },
+        });
+      break;
+    }
+    case 'router.connections': {
+      const connections = num(node, 'connections', 0);
+      const lifetime = num(node, 'connectionDurationSec', 3600);
+      const pool = quotaPoolOf(node);
+      const quota = capacityValue(node, 'requests');
+      if (quota !== undefined) {
+        let shared = lambda;
+        if (pool) {
+          shared = 0;
+          for (const id of model.nodeIds) {
+            const other = model.nodes.get(id);
+            if (other && quotaPoolOf(other) === pool) shared += flowOf(prop, id);
+          }
+        }
+        dims.push({
+          dim: 'messages',
+          capacity: quota,
+          util: frac(shared, quota),
+          formulaId: 'util.law',
+          expression: pool
+            ? `Σ messages/s over every ${pool} quota node ÷ account quota = ${fmt(shared)} ÷ ${fmt(quota)}`
+            : `inbound messages/s ÷ account quota = ${fmt(shared)} ÷ ${fmt(quota)}`,
+          inputs: { messagesPerSec: shared, quota },
+        });
+      }
+      const concurrent = capacityValue(node, 'concurrentConnections');
+      if (concurrent !== undefined)
+        dims.push({
+          dim: 'connections',
+          loadIndependent: true,
+          capacity: concurrent,
+          util: frac(connections, concurrent),
+          formulaId: 'cap.connections',
+          expression: `concurrent connections ÷ ceiling = ${fmt(connections)} ÷ ${fmt(concurrent)}`,
+          inputs: { connections, ceiling: concurrent },
+        });
+      const fresh = capacityValue(node, 'newConnections');
+      const rate = lifetime > 0 ? connections / lifetime : 0;
+      if (fresh !== undefined)
+        dims.push({
+          dim: 'newConnections',
+          loadIndependent: true,
+          capacity: fresh,
+          util: frac(rate, fresh),
+          formulaId: 'cap.connections',
+          expression: `connections ÷ lifetime ÷ connect quota = ${fmt(connections)} ÷ ${fmt(lifetime)} ÷ ${fmt(fresh)}`,
+          inputs: { connections, lifetimeSec: lifetime, connectQuota: fresh },
+        });
+      break;
+    }
+    case 'pool.partitioned': {
+      const p = partitionedShape(model, node);
+      if (p.perSubtask === undefined) break;
+      const capRate = p.effective * p.perSubtask;
+      dims.push({
+        dim: 'records',
+        capacity: capRate,
+        util: frac(lambda, capRate),
+        formulaId: 'cap.partitioned',
+        expression: `λ ÷ (min(parallelism ${fmt(p.parallelism)}, partitions ${fmt(p.partitions)}) × records/s per subtask) = ${fmt(lambda)} ÷ (${fmt(p.effective)} × ${fmt(p.perSubtask)})`,
+        inputs: {
+          lambda,
+          parallelism: p.parallelism,
+          partitions: p.partitions,
+          perSubtask: p.perSubtask,
+        },
+      });
+      break;
+    }
     default:
       break;
   }
+  extraDims(model, node, prop, inflow, dims);
+  // The unit pass feeds the per-RPS ceiling search: a dimension that does not grow with traffic has no β.
+  if (prop.unit) load.dims = dims.filter((d) => !d.loadIndependent);
 
-  for (const d of dims) {
+  for (const d of load.dims) {
     if (!load.binding || fracGreater(d.util, load.binding.util)) load.binding = d;
   }
   return load;

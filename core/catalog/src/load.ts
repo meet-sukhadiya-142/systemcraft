@@ -46,6 +46,12 @@ const METER_LABELS: Record<string, string> = {
   storage: 'storage',
   publicIPv4: 'public IPv4',
   replicas: 'read replicas',
+  backupStorageGB: 'backups',
+  io: 'I/O requests',
+  durability: 'durability',
+  dataIn: 'data written',
+  ec2: 'EC2',
+  emr: 'EMR charge',
 };
 const DEPLOYMENT_LABELS: Record<string, string> = {
   singleAz: 'Single-AZ',
@@ -112,6 +118,17 @@ function crossCheck(catalog: Omit<CatalogBundle, 'digest'>): string[] {
       }
     }
   }
+  for (const alias of catalog.variantAliases) {
+    if (variants.has(alias.from))
+      issues.push(`alias ${alias.from}: the retired variant still exists`);
+    const target = variants.get(alias.to);
+    if (!target) issues.push(`alias ${alias.from}: unknown target "${alias.to}"`);
+    else if (target.family !== alias.type) {
+      issues.push(
+        `alias ${alias.from}: ${alias.to} belongs to "${target.family}", not "${alias.type}"`,
+      );
+    }
+  }
   const moves = new Set(catalog.moves.map((move) => move.moveId));
   for (const swap of catalog.swapMatrix) {
     if (!moves.has(swap.moveId)) issues.push(`swap ${swap.from} → ${swap.to}: unknown move`);
@@ -128,6 +145,11 @@ function selectability(
   const fail = (reason: string): Selectability => ({ selectable: false, reason });
   if (variant.priority !== 'P0' && variant.priority !== 'P0-lite') {
     return fail(`Outside the delivery scope (${variant.priority})`);
+  }
+  if (variant.pendingBenchmarks?.length) {
+    return fail(
+      `Benchmark needed: AWS publishes no ${variant.pendingBenchmarks.join(' or ')} figure`,
+    );
   }
   if (isTiered(variant) && !variant.defaultTier) return fail('No default tier');
   const isSource = variant.archetype.startsWith('source');
@@ -331,5 +353,6 @@ export function catalogResponse(loaded: Extract<LoadResult, { ok: true }>): Cata
     swapMatrix: catalog.swapMatrix,
     edgeRules: catalog.edgeRules,
     moves: catalog.moves,
+    variantAliases: catalog.variantAliases,
   };
 }

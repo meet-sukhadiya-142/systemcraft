@@ -3,6 +3,7 @@ import type {
   CapacityEntry,
   DeploymentDef,
   EdgeSpec,
+  GroupSpec,
   LatencyEntry,
   NodeRole,
   NodeSpec,
@@ -86,6 +87,8 @@ export interface Model {
   batch?: BatchSpec;
   /** Asynchronous completion target S_a in seconds (A§8.6). */
   asyncTargetSec: number;
+  /** Boundary frames (region, AZ, VPC, cell); edges that cross AZ or Region frames bill transfer (D-47). */
+  groups: GroupSpec[];
 }
 
 export interface Flow {
