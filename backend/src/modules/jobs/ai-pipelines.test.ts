@@ -458,7 +458,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     it('REVIEW_AUTORUN=false · no review follows a draft, and "Run review" still works', async () => {
       const prompts = loadPromptFiles();
       const off = await dbTestApp({
-        env: testEnv({ REVIEW_AUTORUN: 'false', DATABASE_URL: process.env['DATABASE_URL'] }),
+        env: testEnv({ REVIEW_AUTORUN: 'false' }),
         jobs: {
           runner: true,
           pipelines: { draft: createDraftPipeline(prompts), review: createReviewPipeline(prompts) },
