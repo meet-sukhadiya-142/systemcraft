@@ -2,7 +2,7 @@
   "cardId": "apiGateway",
   "kind": "component",
   "family": "apiGateway",
-  "variants": ["apiGateway.http", "apiGateway.rest", "apiGateway.websocket"],
+  "variants": ["apiGateway.rest", "apiGateway.http"],
   "title": "API Gateway (HTTP, REST, WebSocket)",
   "aliases": [
     "api gateway",
@@ -290,30 +290,6 @@
       "statement": "HTTP and REST APIs charge for the API calls they receive and the data they transfer out, with no minimum fee or upfront commitment.",
       "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
       "sourceTitle": "Amazon API Gateway pricing",
-      "retrievedAt": "2026-12-23"
-    },
-    {
-      "factId": "apigw-websocket-pricing",
-      "cardId": "apiGateway",
-      "subject": "WebSocket billing",
-      "variants": ["apiGateway.websocket"],
-      "conditions": [],
-      "dimension": "costModel",
-      "statement": "WebSocket APIs are billed for messages sent and received and for connection minutes, with each message metered in 32 KB increments.",
-      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
-      "sourceTitle": "Amazon API Gateway pricing",
-      "retrievedAt": "2026-12-23"
-    },
-    {
-      "factId": "apigw-websocket-connection-limits",
-      "cardId": "apiGateway",
-      "subject": "WebSocket connection lifetime",
-      "variants": ["apiGateway.websocket"],
-      "conditions": [],
-      "dimension": "limits",
-      "statement": "A WebSocket API connection is closed after at most two hours, or sooner after ten minutes without activity.",
-      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html#apigateway-execution-service-websocket-limits-table",
-      "sourceTitle": "Amazon API Gateway Developer Guide: Quotas for configuring and running a WebSocket API",
       "retrievedAt": "2026-12-23"
     },
     {

@@ -8,22 +8,6 @@
     "retrievedAt": "2026-12-18"
   },
   {
-    "variant": "client.mobile",
-    "lfMs": 0,
-    "model": "delay",
-    "sourceType": "derived_formula",
-    "rationale": "Path starts at the first non-client node (A§8.8)",
-    "retrievedAt": "2026-12-18"
-  },
-  {
-    "variant": "client.partner",
-    "lfMs": 0,
-    "model": "delay",
-    "sourceType": "derived_formula",
-    "rationale": "Path starts at the first non-client node (A§8.8)",
-    "retrievedAt": "2026-12-18"
-  },
-  {
     "variant": "apiGateway.http",
     "lfMs": 5,
     "model": "delay",
@@ -111,18 +95,6 @@
     "sourceType": "organiser_assumption",
     "sourceUrl": "https://meet-sukhadiya-142.github.io/systemcraft/pricing.html#chart",
     "rationale": "Chart compute profile applied to VMs: Lf 16 ms + S 4 ms at 250 RPS per vCPU",
-    "retrievedAt": "2026-12-18"
-  },
-  {
-    "variant": "worker.fargate",
-    "tier": "worker",
-    "lfMs": 16,
-    "model": "mmc",
-    "baseMs": 20,
-    "serviceFrom": "cpu",
-    "sourceType": "organiser_assumption",
-    "sourceUrl": "https://meet-sukhadiya-142.github.io/systemcraft/pricing.html#chart",
-    "rationale": "Chart worker = compute.medium profile",
     "retrievedAt": "2026-12-18"
   },
   {
@@ -234,24 +206,6 @@
     "retrievedAt": "2026-12-18"
   },
   {
-    "variant": "source.batch",
-    "lfMs": 0,
-    "model": "delay",
-    "baseMs": 0,
-    "sourceType": "derived_formula",
-    "rationale": "A file drop starts the batch path; no latency of its own (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "scheduler.eventbridge",
-    "lfMs": 0,
-    "model": "delay",
-    "baseMs": 0,
-    "sourceType": "derived_formula",
-    "rationale": "A schedule starts an async path; no latency of its own (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
     "variant": "cdn.cloudfront",
     "lfMs": 1,
     "model": "delay",
@@ -280,7 +234,7 @@
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "apiGateway.websocket",
+    "variant": "realtime.websocket",
     "lfMs": 5,
     "model": "delay",
     "baseMs": 5,
@@ -299,30 +253,12 @@
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "loadBalancer.dns",
+    "variant": "dns.route53",
     "lfMs": 0,
     "model": "delay",
     "baseMs": 0,
     "sourceType": "derived_formula",
     "rationale": "Answers are cached by resolvers; no per-request latency (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "limiter.rate",
-    "lfMs": 0,
-    "model": "delay",
-    "baseMs": 0,
-    "sourceType": "derived_formula",
-    "rationale": "Token check adds no modelled latency (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "limiter.waitingRoom",
-    "lfMs": 0,
-    "model": "delay",
-    "baseMs": 0,
-    "sourceType": "derived_formula",
-    "rationale": "Admitted requests pass without delay; waiting users are reported separately (A§8.8)",
     "retrievedAt": "2026-12-23"
   },
   {
@@ -342,42 +278,6 @@
     "model": "mmc",
     "sourceType": "derived_formula",
     "rationale": "L = 2 ms invoke overhead + durationMs + coldStartRate × coldStartMs + W_q at the concurrency limit (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "worker.lambda",
-    "lfMs": 2,
-    "model": "mmc",
-    "sourceType": "derived_formula",
-    "rationale": "L = 2 ms invoke overhead + durationMs + coldStartRate × coldStartMs + W_q at the concurrency limit (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "workflow.stepFunctions",
-    "lfMs": 10,
-    "model": "delay",
-    "baseMs": 10,
-    "sourceType": "benchmark_assumption",
-    "rationale": "State transition overhead about 10 ms before the first task",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "batch.glue",
-    "lfMs": 0,
-    "model": "delay",
-    "baseMs": 0,
-    "sourceType": "derived_formula",
-    "rationale": "Batch work is judged against its window, not per-request latency (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "cache.redisServerless",
-    "lfMs": 0.3,
-    "model": "delay",
-    "baseMs": 0.3,
-    "sourceType": "official_spec",
-    "sourceUrl": "https://aws.amazon.com/elasticache/features/",
-    "rationale": "Sub-millisecond reads (about 0.3 ms typical) on a serverless cache",
     "retrievedAt": "2026-12-23"
   },
   {
@@ -456,25 +356,7 @@
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "warehouse.redshiftServerless",
-    "lfMs": 0,
-    "model": "delay",
-    "baseMs": 0,
-    "sourceType": "derived_formula",
-    "rationale": "Batch work is judged against its window, not per-request latency (A§8.8)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
     "variant": "queue.sqs",
-    "lfMs": 10,
-    "model": "delay",
-    "baseMs": 10,
-    "sourceType": "benchmark_assumption",
-    "rationale": "Send/receive round trip about 10 ms; queue wait is reported as backlog age (A§8.6)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "queue.sqsFifo",
     "lfMs": 10,
     "model": "delay",
     "baseMs": 10,
@@ -502,15 +384,6 @@
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "delivery.firehose",
-    "lfMs": 10,
-    "model": "delay",
-    "baseMs": 10,
-    "sourceType": "benchmark_assumption",
-    "rationale": "Ingest acknowledgement about 10 ms; delivery waits up to bufferSec (reported as async completion)",
-    "retrievedAt": "2026-12-23"
-  },
-  {
     "variant": "pubsub.sns",
     "lfMs": 10,
     "model": "delay",
@@ -520,7 +393,7 @@
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "eventBus.eventbridge",
+    "variant": "pubsub.eventbridge",
     "lfMs": 10,
     "model": "delay",
     "baseMs": 10,
@@ -529,37 +402,67 @@
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "external.api",
-    "lfMs": 150,
-    "model": "delay",
+    "variant": "worker.lambda",
+    "lfMs": 2,
+    "model": "mmc",
     "sourceType": "derived_formula",
-    "rationale": "Provider latency = baseLatencyMs from the component settings",
+    "rationale": "L = 2 ms invoke overhead + durationMs + coldStartRate × coldStartMs + W_q at the concurrency limit (A§8.8)",
     "retrievedAt": "2026-12-23"
   },
   {
-    "variant": "external.payment",
-    "lfMs": 300,
-    "model": "delay",
-    "sourceType": "derived_formula",
-    "rationale": "Provider latency = baseLatencyMs from the component settings",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "email.ses",
-    "lfMs": 10,
-    "model": "delay",
-    "baseMs": 10,
-    "sourceType": "benchmark_assumption",
-    "rationale": "SendEmail acknowledgement about 10 ms",
-    "retrievedAt": "2026-12-23"
-  },
-  {
-    "variant": "identity.cognito",
-    "lfMs": 20,
-    "model": "delay",
+    "variant": "worker.fargate",
+    "tier": "worker",
+    "lfMs": 16,
+    "model": "mmc",
     "baseMs": 20,
-    "sourceType": "benchmark_assumption",
-    "rationale": "Token issue about 20 ms",
+    "serviceFrom": "cpu",
+    "sourceType": "organiser_assumption",
+    "sourceUrl": "https://meet-sukhadiya-142.github.io/systemcraft/pricing.html#chart",
+    "rationale": "Chart worker = compute.medium profile",
+    "retrievedAt": "2026-12-18"
+  },
+  {
+    "variant": "rdbms.auroraMysql",
+    "tier": "auroraMysql.t4g.medium",
+    "lfMs": 1,
+    "model": "mmc",
+    "baseMs": 5,
+    "serviceFrom": "cpu",
+    "sourceType": "derived_formula",
+    "rationale": "Chart sql latency 5 ms = Lf + S0 (2 vCPU, 500 ops/s)",
+    "retrievedAt": "2026-12-23"
+  },
+  {
+    "variant": "rdbms.auroraMysql",
+    "tier": "auroraMysql.r6g.large",
+    "lfMs": 3.666666666666667,
+    "model": "mmc",
+    "baseMs": 5,
+    "serviceFrom": "cpu",
+    "sourceType": "derived_formula",
+    "rationale": "Chart sql latency 5 ms = Lf + S0 (2 vCPU, 1500 ops/s)",
+    "retrievedAt": "2026-12-23"
+  },
+  {
+    "variant": "rdbms.auroraMysql",
+    "tier": "auroraMysql.r6g.xlarge",
+    "lfMs": 3.666666666666667,
+    "model": "mmc",
+    "baseMs": 5,
+    "serviceFrom": "cpu",
+    "sourceType": "derived_formula",
+    "rationale": "Chart sql latency 5 ms = Lf + S0 (4 vCPU, 3000 ops/s)",
+    "retrievedAt": "2026-12-23"
+  },
+  {
+    "variant": "rdbms.auroraMysql",
+    "tier": "auroraMysql.r6g.2xlarge",
+    "lfMs": 3.666666666666667,
+    "model": "mmc",
+    "baseMs": 5,
+    "serviceFrom": "cpu",
+    "sourceType": "derived_formula",
+    "rationale": "Chart sql latency 5 ms = Lf + S0 (8 vCPU, 6000 ops/s)",
     "retrievedAt": "2026-12-23"
   }
 ]

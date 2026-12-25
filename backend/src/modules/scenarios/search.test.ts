@@ -38,7 +38,7 @@ const pool = (): ArchitectureDoc => {
   return {
     ...I1,
     nodes: [
-      { ...client!, variant: 'client.partner' },
+      { ...client!, variant: 'client.web' },
       { ...app!, tier: 'compute.large', config: { replicas: 2 } },
     ],
     edges: [{ id: 'client__app', source: 'client', target: 'app', mode: 'sync', carries: 'both' }],

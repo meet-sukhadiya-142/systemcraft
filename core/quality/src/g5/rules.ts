@@ -218,12 +218,8 @@ export const RULES: Readonly<Record<string, RuleCheck>> = {
       .filter((e) => {
         const source = g.node(e.source)!;
         const target = g.node(e.target)!;
-        return (
-          e.sync &&
-          isServerlessPool(source) &&
-          isRelational(target) &&
-          target.config['proxy'] !== true
-        );
+        // D-47: a proxy is its own component, so a function behind one has no direct edge to the database.
+        return e.sync && isServerlessPool(source) && isRelational(target);
       })
       .map((e) => ({
         nodeIds: [e.source, e.target],

@@ -2,6 +2,7 @@
 // Each module transcribes its CONTRACTS §3 section into src/schemas/ with its contract PR.
 export const VERSION = '0.0.0';
 
+export * from './aliases.js';
 export * from './canonical.js';
 export * from './errors.js';
 export * from './ids.js';

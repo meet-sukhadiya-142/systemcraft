@@ -17,11 +17,11 @@
     "spaceDigest": "f4eed16b5072232c58e1539bf27159699867d1a72c8b254f38ff97ae157634bf",
     "policyDigest": "0e7ac95aa9c958a6fc27b0f0ead531f96601a5e177ec890c3962dea5719f5c6d",
     "versions": {
-      "engine": "0.4.0",
-      "catalog": "cat-2026-12-23",
+      "engine": "0.5.0",
+      "catalog": "cat-2026-12-24",
       "pricingSnapshot": "org-chart-2026-12-18",
-      "assumptions": "asm-2026-12-23",
-      "knowledge": "kn-2026-12-23"
+      "assumptions": "asm-2026-12-24",
+      "knowledge": "kn-2026-12-24"
     },
     "slice": 1,
     "cursor": {

@@ -16,7 +16,7 @@
   "triggers": {
     "traits": ["ordering_required", "no_data_loss"]
   },
-  "fragmentDsl": "N client client.mobile\nN chat   compute.fargate\nN store  nosql.dynamodb\nN pres   cache.redis\nE client->chat sync rw\nE chat->store sync w\nE chat->pres sync rw",
+  "fragmentDsl": "N client client.web\nN chat   compute.fargate\nN store  nosql.dynamodb\nN pres   cache.redis\nE client->chat sync rw\nE chat->store sync w\nE chat->pres sync rw",
   "engineEffect": "No engine input of its own. The engine checks request rates, not connections per server, so connection limits of a self-managed chat fleet are a judgement item; an API Gateway WebSocket node prices connection minutes from its connections setting. Presence heartbeats add a small steady write load to the cache.",
   "companions": [
     "websocket-push",

@@ -13,7 +13,7 @@
   "triggers": {
     "traits": ["multi_tenant"]
   },
-  "fragmentDsl": "N client client.mobile\nN gw     apiGateway.http\nN app    compute.fargate\nE client->gw sync rw\nE gw->app sync rw",
+  "fragmentDsl": "N client client.web\nN gw     apiGateway.http\nN app    compute.fargate\nE client->gw sync rw\nE gw->app sync rw",
   "engineEffect": "No engine input of its own. A gateway is a catalog node: its quotas, per-request cost and latency come from the catalog. This card lists what a gateway does and the order in which it handles a request.",
   "companions": [
     "admission-control",

@@ -229,5 +229,19 @@
     "type": "Assumed",
     "usedFor": "NLCU of network load balancers",
     "rationale": "Same connection lifetime as the ALB LCU assumption (A§8.9)"
+  },
+  {
+    "key": "rdbms.usableMemoryShare",
+    "value": 0.922,
+    "type": "Assumed",
+    "usedFor": "max_connections",
+    "rationale": "DBInstanceClassMemory excludes memory reserved for the OS and RDS: AWS's db.m7g.large example gives about 630 instead of 683 connections (630 ÷ 683 ≈ 0.922)"
+  },
+  {
+    "key": "aurora.ioPerOperation",
+    "value": 1,
+    "type": "Assumed",
+    "usedFor": "Aurora Standard I/O requests",
+    "rationale": "One billed I/O request per database read or write; set from measured VolumeReadIOPs and VolumeWriteIOPs when known"
   }
 ]

@@ -1,0 +1,51 @@
+{
+  "cardId": "realtime",
+  "kind": "component",
+  "family": "realtime",
+  "variants": ["realtime.websocket"],
+  "title": "API Gateway (WebSocket)",
+  "aliases": ["websocket", "websocket api", "real-time gateway", "persistent connections"],
+  "profile": "A WebSocket gateway holds long-lived connections and pushes messages both ways. API Gateway WebSocket APIs bill messages in 32 KB frames and connection minutes, accept 500 new connections per second per account, share the 10,000 RPS account quota with HTTP and REST APIs, and close a connection after two hours or ten idle minutes. Capacity is connections plus messages per second, not requests per second. Draft written from the AWS documentation for review (D-47).",
+  "facts": [
+    {
+      "factId": "apigw-websocket-pricing",
+      "cardId": "realtime",
+      "subject": "WebSocket billing",
+      "variants": ["realtime.websocket"],
+      "conditions": [],
+      "dimension": "costModel",
+      "statement": "WebSocket APIs are billed for messages sent and received and for connection minutes, with each message metered in 32 KB increments.",
+      "sourceUrl": "https://aws.amazon.com/api-gateway/pricing/",
+      "sourceTitle": "Amazon API Gateway pricing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "apigw-websocket-connection-limits",
+      "cardId": "realtime",
+      "subject": "WebSocket connection lifetime",
+      "variants": ["realtime.websocket"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A WebSocket API connection is closed after at most two hours, or sooner after ten minutes without activity.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html#apigateway-execution-service-websocket-limits-table",
+      "sourceTitle": "Amazon API Gateway Developer Guide: Quotas for configuring and running a WebSocket API",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ws-frame-message-size",
+      "cardId": "realtime",
+      "subject": "Frame and message size",
+      "variants": ["realtime.websocket"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "An API Gateway WebSocket frame can be at most 32 KB and a message at most 128 KB, so a message larger than 32 KB is split into several frames.",
+      "sourceUrl": "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html",
+      "sourceTitle": "Amazon API Gateway Developer Guide: WebSocket API quotas",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Shivang Dave",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

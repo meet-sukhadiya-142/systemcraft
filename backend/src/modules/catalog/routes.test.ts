@@ -48,7 +48,12 @@ withDb('GET /api/catalog', () => {
     for (const v of body.variants) {
       expect(v.unselectableReason === undefined).toBe(v.selectable);
     }
-    expect(body.variants.filter((v) => !v.selectable)).toEqual([]);
+    // D-47: only variants waiting for a labelled benchmark are unselectable, each with its reason.
+    for (const v of body.variants.filter((x) => !x.selectable)) {
+      expect(v.pendingBenchmarks?.length, v.id).toBeGreaterThan(0);
+      expect(v.unselectableReason).toMatch(/^Benchmark needed: /);
+    }
+    expect(body.variantAliases.map((a) => a.from)).toContain('queue.sqsFifo');
     expect(price('rdbms.postgres')?.monthlyMicroUsd).toBe(94_900_000);
     expect(price('loadBalancer.alb')?.monthlyMicroUsd).toBe(45_630_000);
   });
@@ -92,9 +97,9 @@ withDb('registries and reference', () => {
   it('serves capacity and latency at the catalog version', async () => {
     const capacity = (await get('/api/catalog/capacity')).json();
     const latency = (await get('/api/catalog/latency')).json();
-    expect(capacity.version).toBe('cat-2026-12-23');
+    expect(capacity.version).toBe('cat-2026-12-24');
     expect(capacity.entries.length).toBeGreaterThan(10);
-    expect(latency.version).toBe('cat-2026-12-23');
+    expect(latency.version).toBe('cat-2026-12-24');
     expect(latency.entries.length).toBeGreaterThan(10);
   });
 

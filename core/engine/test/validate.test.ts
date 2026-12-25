@@ -89,7 +89,7 @@ describe('validation (V1–V11)', () => {
     doc.nodes.push({
       id: 'mobile',
       type: 'client',
-      variant: 'client.mobile',
+      variant: 'client.web',
       label: 'Mobile',
       config: { share: 1 },
     });

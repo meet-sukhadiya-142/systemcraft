@@ -1504,11 +1504,23 @@
                   "type": "string",
                   "enum": [
                     "subsystem",
-                    "az"
+                    "region",
+                    "az",
+                    "vpc",
+                    "cell"
                   ]
                 },
                 "label": {
                   "type": "string"
+                },
+                "regionCode": {
+                  "type": "string",
+                  "enum": [
+                    "us-east-1",
+                    "us-east-2",
+                    "us-west-2",
+                    "eu-west-1"
+                  ]
                 },
                 "nodeIds": {
                   "type": "array",
@@ -4928,6 +4940,7 @@
               "router.fanout",
               "router.pool",
               "router.dns",
+              "router.connections",
               "limiter",
               "filter",
               "cache.edge",
@@ -4935,6 +4948,7 @@
               "cache.local",
               "pool.instances",
               "pool.concurrency",
+              "pool.partitioned",
               "buffer.queue",
               "buffer.stream",
               "store.primaryReplica",
@@ -5014,6 +5028,27 @@
                 "type": "number"
               },
               "maxDurationMs": {
+                "type": "number"
+              },
+              "maxResponseKB": {
+                "type": "number"
+              },
+              "maxMessageKB": {
+                "type": "number"
+              },
+              "maxFrameKB": {
+                "type": "number"
+              },
+              "maxRecordKB": {
+                "type": "number"
+              },
+              "maxConnectionMs": {
+                "type": "number"
+              },
+              "idleTimeoutMs": {
+                "type": "number"
+              },
+              "maxNodesPerCluster": {
                 "type": "number"
               }
             },
@@ -5139,6 +5174,16 @@
               "additionalProperties": false
             }
           },
+          "pendingBenchmarks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "throughput",
+                "latency"
+              ]
+            }
+          },
           "cardId": {
             "type": "string"
           }
@@ -5238,6 +5283,9 @@
               "region",
               "prefix"
             ]
+          },
+          "quotaPool": {
+            "type": "string"
           },
           "sourceType": {
             "type": "string",
@@ -6066,6 +6114,47 @@
               ],
               "additionalProperties": false
             }
+          },
+          "variantAliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "config": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "tier": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "type",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -6078,7 +6167,8 @@
           "latency",
           "swapMatrix",
           "moves",
-          "edgeRules"
+          "edgeRules",
+          "variantAliases"
         ],
         "additionalProperties": false
       },
@@ -10105,6 +10195,7 @@
                     "router.fanout",
                     "router.pool",
                     "router.dns",
+                    "router.connections",
                     "limiter",
                     "filter",
                     "cache.edge",
@@ -10112,6 +10203,7 @@
                     "cache.local",
                     "pool.instances",
                     "pool.concurrency",
+                    "pool.partitioned",
                     "buffer.queue",
                     "buffer.stream",
                     "store.primaryReplica",
@@ -10191,6 +10283,27 @@
                       "type": "number"
                     },
                     "maxDurationMs": {
+                      "type": "number"
+                    },
+                    "maxResponseKB": {
+                      "type": "number"
+                    },
+                    "maxMessageKB": {
+                      "type": "number"
+                    },
+                    "maxFrameKB": {
+                      "type": "number"
+                    },
+                    "maxRecordKB": {
+                      "type": "number"
+                    },
+                    "maxConnectionMs": {
+                      "type": "number"
+                    },
+                    "idleTimeoutMs": {
+                      "type": "number"
+                    },
+                    "maxNodesPerCluster": {
                       "type": "number"
                     }
                   },
@@ -10314,6 +10427,16 @@
                       "billingFactor"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "pendingBenchmarks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "throughput",
+                      "latency"
+                    ]
                   }
                 },
                 "cardId": {
@@ -10669,6 +10792,47 @@
               ],
               "additionalProperties": false
             }
+          },
+          "variantAliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "config": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "tier": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "type",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -10680,7 +10844,8 @@
           "palettePrices",
           "swapMatrix",
           "edgeRules",
-          "moves"
+          "moves",
+          "variantAliases"
         ],
         "additionalProperties": false
       },
@@ -20168,11 +20333,23 @@
                   "type": "string",
                   "enum": [
                     "subsystem",
-                    "az"
+                    "region",
+                    "az",
+                    "vpc",
+                    "cell"
                   ]
                 },
                 "label": {
                   "type": "string"
+                },
+                "regionCode": {
+                  "type": "string",
+                  "enum": [
+                    "us-east-1",
+                    "us-east-2",
+                    "us-west-2",
+                    "eu-west-1"
+                  ]
                 },
                 "nodeIds": {
                   "type": "array",
@@ -23592,6 +23769,7 @@
               "router.fanout",
               "router.pool",
               "router.dns",
+              "router.connections",
               "limiter",
               "filter",
               "cache.edge",
@@ -23599,6 +23777,7 @@
               "cache.local",
               "pool.instances",
               "pool.concurrency",
+              "pool.partitioned",
               "buffer.queue",
               "buffer.stream",
               "store.primaryReplica",
@@ -23678,6 +23857,27 @@
                 "type": "number"
               },
               "maxDurationMs": {
+                "type": "number"
+              },
+              "maxResponseKB": {
+                "type": "number"
+              },
+              "maxMessageKB": {
+                "type": "number"
+              },
+              "maxFrameKB": {
+                "type": "number"
+              },
+              "maxRecordKB": {
+                "type": "number"
+              },
+              "maxConnectionMs": {
+                "type": "number"
+              },
+              "idleTimeoutMs": {
+                "type": "number"
+              },
+              "maxNodesPerCluster": {
                 "type": "number"
               }
             },
@@ -23803,6 +24003,16 @@
               "additionalProperties": false
             }
           },
+          "pendingBenchmarks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "throughput",
+                "latency"
+              ]
+            }
+          },
           "cardId": {
             "type": "string"
           }
@@ -23902,6 +24112,9 @@
               "region",
               "prefix"
             ]
+          },
+          "quotaPool": {
+            "type": "string"
           },
           "sourceType": {
             "type": "string",
@@ -24730,6 +24943,47 @@
               ],
               "additionalProperties": false
             }
+          },
+          "variantAliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "config": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "tier": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "type",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -24742,7 +24996,8 @@
           "latency",
           "swapMatrix",
           "moves",
-          "edgeRules"
+          "edgeRules",
+          "variantAliases"
         ],
         "additionalProperties": false
       },
@@ -28769,6 +29024,7 @@
                     "router.fanout",
                     "router.pool",
                     "router.dns",
+                    "router.connections",
                     "limiter",
                     "filter",
                     "cache.edge",
@@ -28776,6 +29032,7 @@
                     "cache.local",
                     "pool.instances",
                     "pool.concurrency",
+                    "pool.partitioned",
                     "buffer.queue",
                     "buffer.stream",
                     "store.primaryReplica",
@@ -28855,6 +29112,27 @@
                       "type": "number"
                     },
                     "maxDurationMs": {
+                      "type": "number"
+                    },
+                    "maxResponseKB": {
+                      "type": "number"
+                    },
+                    "maxMessageKB": {
+                      "type": "number"
+                    },
+                    "maxFrameKB": {
+                      "type": "number"
+                    },
+                    "maxRecordKB": {
+                      "type": "number"
+                    },
+                    "maxConnectionMs": {
+                      "type": "number"
+                    },
+                    "idleTimeoutMs": {
+                      "type": "number"
+                    },
+                    "maxNodesPerCluster": {
                       "type": "number"
                     }
                   },
@@ -28978,6 +29256,16 @@
                       "billingFactor"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "pendingBenchmarks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "throughput",
+                      "latency"
+                    ]
                   }
                 },
                 "cardId": {
@@ -29333,6 +29621,47 @@
               ],
               "additionalProperties": false
             }
+          },
+          "variantAliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9]*\\.[a-z][a-zA-Z0-9]*$"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "config": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "tier": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "type",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -29344,7 +29673,8 @@
           "palettePrices",
           "swapMatrix",
           "edgeRules",
-          "moves"
+          "moves",
+          "variantAliases"
         ],
         "additionalProperties": false
       },

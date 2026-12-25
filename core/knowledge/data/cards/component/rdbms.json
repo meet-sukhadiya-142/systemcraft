@@ -2,7 +2,7 @@
   "cardId": "rdbms",
   "kind": "component",
   "family": "rdbms",
-  "variants": ["rdbms.postgres", "rdbms.mysql", "rdbms.aurora"],
+  "variants": ["rdbms.postgres", "rdbms.mysql", "rdbms.aurora", "rdbms.auroraMysql"],
   "title": "Relational database (RDS / Aurora)",
   "aliases": [
     "relational database",

@@ -16,7 +16,7 @@
   "triggers": {
     "traits": ["high_availability"]
   },
-  "fragmentDsl": "N dns  loadBalancer.dns\nN lb   loadBalancer.alb\nN app  compute.fargate\nN db   rdbms.postgres deployment=multiAzInstance\nE dns->lb sync rw\nE lb->app sync rw\nE app->db sync rw",
+  "fragmentDsl": "N dns  dns.route53\nN lb   loadBalancer.alb\nN app  compute.fargate\nN db   rdbms.postgres deployment=multiAzInstance\nE dns->lb sync rw\nE lb->app sync rw\nE app->db sync rw",
   "engineEffect": "No capacity or latency change in normal operation; health checks are what make the engine failure tests meaningful. Losing one instance removes one serving replica from the pool and losing an Availability Zone removes the fullest zone share, and the remaining replicas must carry the load. A declared Multi-AZ standby is promoted on primary failure, while a single-AZ primary loses service. The engine assumes routing around the failure and never assumes a failover time.",
   "companions": ["multi-az", "static-stability", "stateless-horizontal-scaling"],
   "tradeOffs": [

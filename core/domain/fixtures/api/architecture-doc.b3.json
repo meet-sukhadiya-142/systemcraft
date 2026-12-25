@@ -34,16 +34,6 @@
       "config": {}
     },
     {
-      "id": "room",
-      "type": "limiter",
-      "variant": "limiter.waitingRoom",
-      "label": "Waiting room",
-      "config": {
-        "mode": "wait",
-        "limitRps": 20000
-      }
-    },
-    {
       "id": "lb",
       "type": "loadBalancer",
       "variant": "loadBalancer.alb",
@@ -124,13 +114,15 @@
     },
     {
       "id": "pay",
-      "type": "external",
-      "variant": "external.payment",
-      "label": "Payment provider",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Payment provider (provider adapter)",
       "config": {
-        "timeoutMs": 1000,
-        "rateLimitRps": 5000
-      }
+        "replicas": 2,
+        "cpuMsPerRequest": 0.4,
+        "ioOverheadMs": 300
+      },
+      "tier": "compute.small"
     },
     {
       "id": "notifyq",
@@ -153,11 +145,11 @@
     },
     {
       "id": "ses",
-      "type": "email",
-      "variant": "email.ses",
-      "label": "Email (SES)",
+      "type": "pubsub",
+      "variant": "pubsub.sns",
+      "label": "Email notifications (SNS email)",
       "config": {
-        "sendRateLimit": 6000
+        "emailSubscribers": 1
       }
     }
   ],
@@ -180,20 +172,6 @@
       "id": "waf__gw",
       "source": "waf",
       "target": "gw",
-      "mode": "sync",
-      "carries": "both"
-    },
-    {
-      "id": "gw__room",
-      "source": "gw",
-      "target": "room",
-      "mode": "sync",
-      "carries": "both"
-    },
-    {
-      "id": "room__lb",
-      "source": "room",
-      "target": "lb",
       "mode": "sync",
       "carries": "both"
     },
@@ -271,8 +249,15 @@
       "id": "mailer__ses",
       "source": "mailer",
       "target": "ses",
-      "mode": "sync",
+      "mode": "async",
       "carries": "writes"
+    },
+    {
+      "id": "gw__lb",
+      "source": "gw",
+      "target": "lb",
+      "mode": "sync",
+      "carries": "both"
     }
   ],
   "workload": {
@@ -315,10 +300,6 @@
     },
     "gw": {
       "x": 790,
-      "y": 40
-    },
-    "room": {
-      "x": 1040,
       "y": 40
     },
     "lb": {

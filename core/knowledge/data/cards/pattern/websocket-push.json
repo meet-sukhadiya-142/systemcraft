@@ -16,7 +16,7 @@
   "triggers": {
     "traits": ["low_latency", "notifications"]
   },
-  "fragmentDsl": "N client  client.mobile\nN ws      apiGateway.websocket\nN handler serverless.lambda\nN conns   nosql.dynamodb\nE client->ws sync rw\nE ws->handler sync rw\nE handler->conns sync rw\nE handler->ws sync w",
+  "fragmentDsl": "N client  client.web\nN ws      realtime.websocket\nN handler serverless.lambda\nN conns   nosql.dynamodb\nE client->ws sync rw\nE ws->handler sync rw\nE handler->conns sync rw\nE handler->ws sync w",
   "engineEffect": "Client messages travel client->ws->handler like ordinary requests, and the handler stores connection IDs in a table it reads to find who to notify. Pushes go back out on handler->ws. The WebSocket gateway is priced per message and per connection minute from its connections setting, so the open connections cost money even when idle; capacity and latency of the handler and table are checked as usual.",
   "companions": ["pubsub-fanout", "async-request-reply", "stateless-horizontal-scaling"],
   "tradeOffs": [

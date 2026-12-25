@@ -15,7 +15,7 @@
   "triggers": {
     "traits": ["media_uploads"]
   },
-  "fragmentDsl": "N client client.mobile\nN api    compute.fargate\nN cdn    cdn.cloudfront\nN origin objectStorage.s3\nE client->api sync r\nE client->cdn sync r\nE cdn->origin sync r(miss)",
+  "fragmentDsl": "N client client.web\nN api    compute.fargate\nN cdn    cdn.cloudfront\nN origin objectStorage.s3\nE client->api sync r\nE client->cdn sync r\nE cdn->origin sync r(miss)",
   "engineEffect": "No engine input of its own. Bytes served and the CDN hit ratio drive CDN cost and origin load, which come from the catalog and the user's hit-ratio assumption. Transcoding is an offline job outside the request path.",
   "companions": [
     "cdn-cacheable-reads",

@@ -2,7 +2,7 @@
   "cardId": "loadBalancer",
   "kind": "component",
   "family": "loadBalancer",
-  "variants": ["loadBalancer.alb", "loadBalancer.nlb", "loadBalancer.dns"],
+  "variants": ["loadBalancer.alb", "loadBalancer.nlb"],
   "title": "Load balancers (ALB, NLB)",
   "aliases": [
     "load balancer",
@@ -506,54 +506,6 @@
       "statement": "Cross-zone load balancing is off by default on an NLB, so each node spreads traffic only across targets in its own Availability Zone until it is enabled.",
       "sourceUrl": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html#cross-zone-load-balancing",
       "sourceTitle": "Elastic Load Balancing User Guide: How Elastic Load Balancing works (cross-zone load balancing)",
-      "retrievedAt": "2026-12-23"
-    },
-    {
-      "factId": "lb-dns-multivalue",
-      "cardId": "loadBalancer",
-      "subject": "Multivalue DNS answers",
-      "variants": ["loadBalancer.dns"],
-      "conditions": [],
-      "dimension": "routingFeatures",
-      "statement": "With multivalue answer routing, Route 53 answers each DNS query with up to eight healthy records, spreading clients roughly at random across the resources.",
-      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
-      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
-      "retrievedAt": "2026-12-23"
-    },
-    {
-      "factId": "lb-dns-not-a-load-balancer",
-      "cardId": "loadBalancer",
-      "subject": "DNS is not a load balancer",
-      "variants": ["loadBalancer.dns"],
-      "conditions": [],
-      "dimension": "availability",
-      "statement": "AWS cautions that DNS multivalue answers, while helpful for uptime and spreading load, do not do the job of a real load balancer.",
-      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
-      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
-      "retrievedAt": "2026-12-23"
-    },
-    {
-      "factId": "dns-health-check-filtering",
-      "cardId": "loadBalancer",
-      "subject": "Health-checked answers",
-      "variants": ["loadBalancer.dns"],
-      "conditions": [],
-      "dimension": "availability",
-      "statement": "When a Route 53 health check is attached to a multivalue answer record, Route 53 includes that record's IP address in its answers only while the check reports the endpoint healthy.",
-      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
-      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
-      "retrievedAt": "2026-12-23"
-    },
-    {
-      "factId": "dns-ttl-cache-delay",
-      "cardId": "loadBalancer",
-      "subject": "TTL and change propagation",
-      "variants": ["loadBalancer.dns"],
-      "conditions": [],
-      "dimension": "availability",
-      "statement": "Recursive resolvers keep serving a record from their cache until its TTL runs out, so a longer TTL delays when a change such as a new IP address starts being used.",
-      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-shared.html#rrsets-values-common-ttl",
-      "sourceTitle": "Amazon Route 53 Developer Guide: Values that are common for all routing policies (TTL)",
       "retrievedAt": "2026-12-23"
     }
   ],

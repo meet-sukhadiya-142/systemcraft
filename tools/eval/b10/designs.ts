@@ -60,7 +60,7 @@ const link = (source: string, target: string, carries: Edge['carries'] = 'both')
 /** The design with the given alternatives applied and every size at its first choice. */
 export function design(c: SearchCase, on: readonly Topology[]): ArchitectureDoc {
   const nodes: Node[] = [
-    { id: 'client', type: 'client', variant: 'client.partner', label: 'Clients', config: {} },
+    { id: 'client', type: 'client', variant: 'client.web', label: 'Clients', config: {} },
   ];
   const edges: Edge[] = [];
   let last = 'client';

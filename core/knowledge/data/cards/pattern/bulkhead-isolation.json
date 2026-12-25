@@ -130,7 +130,7 @@
     }
   },
   "requiredInputs": [],
-  "requiredFactIds": ["ext-bulkhead-pools", "lambda-reserved-concurrency"],
+  "requiredFactIds": ["lambda-reserved-concurrency"],
   "author": "Meet Sukhadiya",
   "reviewer": "Parth Darji",
   "version": "0.1.0",

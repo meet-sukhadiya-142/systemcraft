@@ -1,4 +1,5 @@
 import { parseConfigSchema, resolveEdgeRule, validateConfig } from '@systemcraft/catalog';
+import { aliasNode } from '@systemcraft/domain';
 import type {
   ArchitectureDoc,
   Bundles,
@@ -38,8 +39,10 @@ export const ENGINE_ARCHETYPES = new Set([
   'router.elastic',
   'router.dns',
   'router.fanout',
+  'router.connections',
   'pool.instances',
   'pool.concurrency',
+  'pool.partitioned',
   'batch.window',
   'cache.distributed',
   'store.primaryReplica',
@@ -85,6 +88,23 @@ export const ENGINE_METER_FORMULAS = new Set([
   'cost.serverlessData',
   'cost.ecpu',
   'cost.resourceHours',
+  'cost.botControlRequests',
+  'cost.cacheDurability',
+  'cost.configGBMonth',
+  'cost.countMonth',
+  'cost.efoData',
+  'cost.efoHours',
+  'cost.flagMonth',
+  'cost.flinkStorage',
+  'cost.ioRequests',
+  'cost.kinesisEgress',
+  'cost.kinesisIngress',
+  'cost.kinesisShards',
+  'cost.kinesisStreamHours',
+  'cost.kpuHours',
+  'cost.mskDataIn',
+  'cost.shieldEgress',
+  'cost.snsDeliveries',
 ]);
 
 const HORIZON_SEC = 2628000;
@@ -109,6 +129,9 @@ export function unmodelledReason(variant: VariantDef, bundles: Bundles): string 
   if (!ENGINE_ARCHETYPES.has(variant.archetype)) {
     return `Archetype ${variant.archetype} is not modelled by this engine version`;
   }
+  if (variant.pendingBenchmarks?.length) {
+    return `AWS publishes no ${variant.pendingBenchmarks.join(' or ')} figure; a labelled benchmark is needed first (D-47)`;
+  }
   const meter = variant.meters.find((m) => !ENGINE_METER_FORMULAS.has(m.quantityFormulaId));
   if (meter) return `Meter ${meter.meterId} (${meter.quantityFormulaId}) is not modelled yet`;
   if (
@@ -121,11 +144,23 @@ export function unmodelledReason(variant: VariantDef, bundles: Bundles): string 
 }
 
 function resolveNode(
-  spec: NodeSpec,
+  original: NodeSpec,
   index: number,
   bundles: Bundles,
   issues: Issue[],
 ): RNode | undefined {
+  // D-47: a node saved with a retired variant is read as its replacement.
+  const spec = aliasNode(original, bundles.catalog.variantAliases);
+  if (spec !== original) {
+    issues.push({
+      code: 'I_VARIANT_RENAMED',
+      severity: 'info',
+      message: `${original.variant} is now ${spec.variant}; the node is evaluated as ${spec.variant}`,
+      ruleId: 'V1',
+      nodeId: original.id,
+      field: '/variant',
+    });
+  }
   const variant = bundles.catalog.variants.find((v) => v.id === spec.variant);
   const nodeId = spec.id;
   if (!variant) {
@@ -898,6 +933,7 @@ export function validateAndResolve(
       order,
       assumption,
       usedAssumptions,
+      groups: doc.groups ?? [],
       ...(doc.workload.batch
         ? {
             batch: {

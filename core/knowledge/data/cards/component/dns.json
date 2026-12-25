@@ -1,0 +1,94 @@
+{
+  "cardId": "dns",
+  "kind": "component",
+  "family": "dns",
+  "variants": ["dns.route53", "dns.globalAccelerator"],
+  "title": "DNS and global traffic (Route 53, Global Accelerator)",
+  "aliases": [
+    "route 53",
+    "route53",
+    "global accelerator",
+    "anycast",
+    "dns failover",
+    "geo routing"
+  ],
+  "profile": "DNS answers sit off the request path: resolvers cache them for the record TTL, so routing changes and failover take effect only as caches expire. Route 53 health checks probe every 10 or 30 seconds and treat an endpoint as healthy when more than 18% of checkers agree. Global Accelerator puts two static anycast addresses in front of regional endpoints and carries traffic over the AWS network; it is on the request path. Draft written from the AWS documentation for review (D-47).",
+  "facts": [
+    {
+      "factId": "lb-dns-multivalue",
+      "cardId": "dns",
+      "subject": "Multivalue DNS answers",
+      "variants": ["dns.route53"],
+      "conditions": [],
+      "dimension": "routingFeatures",
+      "statement": "With multivalue answer routing, Route 53 answers each DNS query with up to eight healthy records, spreading clients roughly at random across the resources.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "lb-dns-not-a-load-balancer",
+      "cardId": "dns",
+      "subject": "DNS is not a load balancer",
+      "variants": ["dns.route53"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "AWS cautions that DNS multivalue answers, while helpful for uptime and spreading load, do not do the job of a real load balancer.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dns-health-check-filtering",
+      "cardId": "dns",
+      "subject": "Health-checked answers",
+      "variants": ["dns.route53"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "When a Route 53 health check is attached to a multivalue answer record, Route 53 includes that record's IP address in its answers only while the check reports the endpoint healthy.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html#routing-policy-multivalue",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Multivalue answer routing",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "dns-ttl-cache-delay",
+      "cardId": "dns",
+      "subject": "TTL and change propagation",
+      "variants": ["dns.route53"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Recursive resolvers keep serving a record from their cache until its TTL runs out, so a longer TTL delays when a change such as a new IP address starts being used.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-shared.html#rrsets-values-common-ttl",
+      "sourceTitle": "Amazon Route 53 Developer Guide: Values that are common for all routing policies (TTL)",
+      "retrievedAt": "2026-12-23"
+    },
+    {
+      "factId": "ga-endpoint-groups",
+      "cardId": "dns",
+      "subject": "Endpoint groups",
+      "variants": ["dns.globalAccelerator"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "A Global Accelerator accelerator can have at most 42 endpoint groups across all its listeners, one per Region, and 10 listeners.",
+      "sourceUrl": "https://docs.aws.amazon.com/global-accelerator/latest/dg/limits-global-accelerator.html",
+      "sourceTitle": "AWS Global Accelerator Developer Guide: quotas",
+      "retrievedAt": "2026-12-24"
+    },
+    {
+      "factId": "r53-health-threshold",
+      "cardId": "dns",
+      "subject": "Health threshold",
+      "variants": ["dns.route53"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "Route 53 considers an endpoint healthy when more than 18% of its health checkers report it healthy.",
+      "sourceUrl": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html",
+      "sourceTitle": "Amazon Route 53 Developer Guide: how health checks work",
+      "retrievedAt": "2026-12-24"
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Shivang Dave",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-24"
+}

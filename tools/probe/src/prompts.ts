@@ -188,7 +188,7 @@ export const PROMPTS: readonly ProbePrompt[] = [
         requirement:
           'IoT telemetry: 20,000 devices send one reading a second; daily aggregates for a dashboard.',
         variants: [
-          'client.partner',
+          'client.web',
           'apiGateway.http',
           'stream.kinesis',
           'worker.lambda',

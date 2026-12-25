@@ -25,15 +25,19 @@ import componentCache from '../data/cards/component/cache.json' with { type: 'js
 import componentCdn from '../data/cards/component/cdn.json' with { type: 'json' };
 import componentClient from '../data/cards/component/client.json' with { type: 'json' };
 import componentCompute from '../data/cards/component/compute.json' with { type: 'json' };
-import componentExternal from '../data/cards/component/external.json' with { type: 'json' };
+import componentDns from '../data/cards/component/dns.json' with { type: 'json' };
 import componentLoadBalancer from '../data/cards/component/loadBalancer.json' with { type: 'json' };
 import componentNosql from '../data/cards/component/nosql.json' with { type: 'json' };
 import componentObjectStorage from '../data/cards/component/objectStorage.json' with { type: 'json' };
+import componentPubsub from '../data/cards/component/pubsub.json' with { type: 'json' };
 import componentQueue from '../data/cards/component/queue.json' with { type: 'json' };
 import componentRdbms from '../data/cards/component/rdbms.json' with { type: 'json' };
+import componentRealtime from '../data/cards/component/realtime.json' with { type: 'json' };
+import componentSearch from '../data/cards/component/search.json' with { type: 'json' };
 import componentServerless from '../data/cards/component/serverless.json' with { type: 'json' };
-import componentSource from '../data/cards/component/source.json' with { type: 'json' };
 import componentStream from '../data/cards/component/stream.json' with { type: 'json' };
+import componentStreamProcessor from '../data/cards/component/streamProcessor.json' with { type: 'json' };
+import componentWaf from '../data/cards/component/waf.json' with { type: 'json' };
 import componentWorker from '../data/cards/component/worker.json' with { type: 'json' };
 import patternAcidTransactionsIsolation from '../data/cards/pattern/acid-transactions-isolation.json' with { type: 'json' };
 import patternAdmissionControl from '../data/cards/pattern/admission-control.json' with { type: 'json' };
@@ -132,15 +136,19 @@ export function defaultRawKnowledge(): RawKnowledge {
       componentCdn,
       componentClient,
       componentCompute,
-      componentExternal,
+      componentDns,
       componentLoadBalancer,
       componentNosql,
       componentObjectStorage,
+      componentPubsub,
       componentQueue,
       componentRdbms,
+      componentRealtime,
+      componentSearch,
       componentServerless,
-      componentSource,
       componentStream,
+      componentStreamProcessor,
+      componentWaf,
       componentWorker,
       patternAcidTransactionsIsolation,
       patternAdmissionControl,

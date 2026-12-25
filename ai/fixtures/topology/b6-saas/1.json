@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic topology for the SaaS multitenancy sample (Appendix B.6), written from the committed seed design.",
+  "description": "Synthetic topology for the SaaS multitenancy sample (Appendix B.6), written from the committed seed design; ",
   "match": {
     "task": "topology",
     "scenarioId": "b6-saas",
@@ -42,24 +42,10 @@
         }
       },
       {
-        "id": "idp",
-        "type": "identity",
-        "variant": "identity.cognito",
-        "label": "Sign-in (Cognito)",
-        "rationale": {
-          "text": "Signs users in and issues tokens.",
-          "patternIds": [],
-          "factIds": ["maz-standby-failover"]
-        }
-      },
-      {
         "id": "gw",
         "type": "apiGateway",
         "variant": "apiGateway.rest",
         "label": "API Gateway (REST)",
-        "qualitative": {
-          "usagePlans": true
-        },
         "rationale": {
           "text": "Authenticates, throttles and routes API calls.",
           "patternIds": [],
@@ -82,9 +68,6 @@
         "type": "compute",
         "variant": "compute.fargate",
         "label": "App service",
-        "qualitative": {
-          "isolation": "pool"
-        },
         "rationale": {
           "text": "Runs the stateless service.",
           "patternIds": [],
@@ -96,9 +79,6 @@
         "type": "cache",
         "variant": "cache.redis",
         "label": "Tenant cache",
-        "qualitative": {
-          "tenantKey": "tenantId"
-        },
         "rationale": {
           "text": "Absorbs repeated reads in front of the store.",
           "patternIds": [],
@@ -110,10 +90,6 @@
         "type": "rdbms",
         "variant": "rdbms.aurora",
         "label": "Tenant DB",
-        "qualitative": {
-          "isolation": "bridge",
-          "tenantKey": "tenantId"
-        },
         "rationale": {
           "text": "Holds the system-of-record data with transactions.",
           "patternIds": [],
@@ -166,13 +142,13 @@
       },
       {
         "id": "billcron",
-        "type": "scheduler",
-        "variant": "scheduler.eventbridge",
-        "label": "Billing schedule",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Billing schedule (scheduled trigger)",
         "rationale": {
-          "text": "Starts scheduled work.",
+          "text": "Starts scheduled work at a fixed rate.",
           "patternIds": [],
-          "factIds": ["sched-cron-target"]
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
         }
       },
       {
@@ -188,13 +164,13 @@
       },
       {
         "id": "biller",
-        "type": "external",
-        "variant": "external.payment",
-        "label": "Billing provider",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Billing provider (provider adapter)",
         "rationale": {
-          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "text": "Calls the external provider within its rate limit.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
         }
       },
       {
@@ -202,9 +178,6 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Webhook queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
@@ -224,24 +197,17 @@
       },
       {
         "id": "targets",
-        "type": "external",
-        "variant": "external.api",
-        "label": "Webhook targets",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Webhook targets (provider adapter)",
         "rationale": {
-          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "text": "Calls the external provider within its rate limit.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
         }
       }
     ],
     "edges": [
-      {
-        "source": "users",
-        "target": "idp",
-        "mode": "sync",
-        "carries": "both",
-        "purpose": "Tenant users to Sign-in (Cognito), synchronous"
-      },
       {
         "source": "users",
         "target": "cdn",
@@ -330,8 +296,8 @@
         "source": "billcron",
         "target": "billjob",
         "mode": "async",
-        "carries": "writes",
-        "purpose": "Billing schedule to Billing job, asynchronous"
+        "carries": "both",
+        "purpose": "Billing schedule (scheduled trigger) to Billing job, asynchronous"
       },
       {
         "source": "billjob",
@@ -345,7 +311,7 @@
         "target": "biller",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Billing job to Billing provider, synchronous"
+        "purpose": "Billing job to Billing provider (provider adapter), synchronous"
       },
       {
         "source": "app",
@@ -366,7 +332,7 @@
         "target": "targets",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Webhook worker to Webhook targets, synchronous"
+        "purpose": "Webhook worker to Webhook targets (provider adapter), synchronous"
       }
     ]
   },

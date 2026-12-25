@@ -1,0 +1,44 @@
+{
+  "note": "Variant IDs retired by the D-47 palette change. Readers move old nodes to the replacement before use; variants removed with no replacement are not listed.",
+  "aliases": [
+    {
+      "from": "client.mobile",
+      "to": "client.web",
+      "type": "client",
+      "reason": "Client types merged into the Client component (D-47)"
+    },
+    {
+      "from": "client.partner",
+      "to": "client.web",
+      "type": "client",
+      "reason": "Client types merged into the Client component (D-47)"
+    },
+    {
+      "from": "loadBalancer.dns",
+      "to": "dns.route53",
+      "type": "dns",
+      "reason": "Route 53 is its own component (D-47)"
+    },
+    {
+      "from": "apiGateway.websocket",
+      "to": "realtime.websocket",
+      "type": "realtime",
+      "reason": "API Gateway (WebSocket) sits in the Compute group (D-47)"
+    },
+    {
+      "from": "eventBus.eventbridge",
+      "to": "pubsub.eventbridge",
+      "type": "pubsub",
+      "reason": "EventBridge moved to the pub/sub family (D-47)"
+    },
+    {
+      "from": "queue.sqsFifo",
+      "to": "queue.sqs",
+      "type": "queue",
+      "config": {
+        "queueType": "fifo"
+      },
+      "reason": "SQS Standard and FIFO are one component (D-47)"
+    }
+  ]
+}

@@ -137,8 +137,10 @@ export type Settings = z.infer<typeof settingsSchema>;
 
 export const groupSpecSchema = z.strictObject({
   id: slugSchema,
-  kind: z.enum(['subsystem', 'az']),
+  kind: z.enum(['subsystem', 'region', 'az', 'vpc', 'cell']),
   label: labelSchema,
+  /** A region frame's AWS Region; edges that leave it bill inter-Region transfer (D-47). */
+  regionCode: z.enum(['us-east-1', 'us-east-2', 'us-west-2', 'eu-west-1']).optional(),
   nodeIds: z.array(slugSchema),
 });
 export type GroupSpec = z.infer<typeof groupSpecSchema>;

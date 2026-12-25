@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic topology for the booking marketplace (Appendix B.4), written from the committed seed design.",
+  "description": "Synthetic topology for the booking marketplace (Appendix B.4), written from the committed seed design; ",
   "match": {
     "task": "topology",
     "scenarioId": "b4-booking",
@@ -22,7 +22,7 @@
       {
         "id": "partner",
         "type": "client",
-        "variant": "client.partner",
+        "variant": "client.web",
         "label": "Partners",
         "rationale": {
           "text": "Sends the user traffic.",
@@ -68,9 +68,6 @@
         "type": "apiGateway",
         "variant": "apiGateway.rest",
         "label": "API Gateway (REST)",
-        "qualitative": {
-          "usagePlans": true
-        },
         "rationale": {
           "text": "Authenticates, throttles and routes API calls.",
           "patternIds": [],
@@ -115,9 +112,6 @@
         "type": "rdbms",
         "variant": "rdbms.postgres",
         "label": "Bookings DB",
-        "qualitative": {
-          "deployment": "multiAzInstance"
-        },
         "rationale": {
           "text": "Holds the system-of-record data with transactions.",
           "patternIds": [],
@@ -137,24 +131,24 @@
       },
       {
         "id": "pay",
-        "type": "external",
-        "variant": "external.payment",
-        "label": "Payment provider",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Payment provider (provider adapter)",
         "rationale": {
-          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "text": "Calls the external provider within its rate limit.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
         }
       },
       {
         "id": "saga",
-        "type": "workflow",
-        "variant": "workflow.stepFunctions",
-        "label": "Booking saga",
+        "type": "serverless",
+        "variant": "serverless.lambda",
+        "label": "Booking saga (Lambda orchestrator)",
         "rationale": {
           "text": "Coordinates multi-step work with retries.",
           "patternIds": [],
-          "factIds": ["os-step-functions-orchestrator"]
+          "factIds": ["lambda-scales-per-request", "lambda-scaling-rate"]
         }
       },
       {
@@ -162,9 +156,6 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Hotel queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
@@ -184,19 +175,19 @@
       },
       {
         "id": "hotel",
-        "type": "external",
-        "variant": "external.api",
-        "label": "Hotel provider",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Hotel provider (provider adapter)",
         "rationale": {
-          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "text": "Calls the external provider within its rate limit.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
         }
       },
       {
         "id": "events",
-        "type": "eventBus",
-        "variant": "eventBus.eventbridge",
+        "type": "pubsub",
+        "variant": "pubsub.eventbridge",
         "label": "Event bus",
         "rationale": {
           "text": "Routes domain events to their consumers.",
@@ -209,9 +200,6 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Mail queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
@@ -231,24 +219,24 @@
       },
       {
         "id": "ses",
-        "type": "email",
-        "variant": "email.ses",
-        "label": "Email (SES)",
+        "type": "pubsub",
+        "variant": "pubsub.sns",
+        "label": "Email notifications (SNS email)",
         "rationale": {
-          "text": "Sends notification emails.",
+          "text": "Sends notification emails to an SNS email subscription.",
           "patternIds": [],
           "factIds": ["notify-retry-provider"]
         }
       },
       {
         "id": "cron",
-        "type": "scheduler",
-        "variant": "scheduler.eventbridge",
-        "label": "Scheduler",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Scheduler (scheduled trigger)",
         "rationale": {
-          "text": "Starts scheduled work.",
+          "text": "Starts scheduled work at a fixed rate.",
           "patternIds": [],
-          "factIds": ["sched-cron-target"]
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
         }
       },
       {
@@ -346,21 +334,21 @@
         "target": "pay",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Booking API to Payment provider, synchronous"
+        "purpose": "Booking API to Payment provider (provider adapter), synchronous"
       },
       {
         "source": "api",
         "target": "saga",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Booking API to Booking saga, asynchronous"
+        "purpose": "Booking API to Booking saga (Lambda orchestrator), asynchronous"
       },
       {
         "source": "saga",
         "target": "hotelq",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Booking saga to Hotel queue, asynchronous"
+        "purpose": "Booking saga (Lambda orchestrator) to Hotel queue, asynchronous"
       },
       {
         "source": "hotelq",
@@ -374,7 +362,7 @@
         "target": "hotel",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Hotel worker to Hotel provider, synchronous"
+        "purpose": "Hotel worker to Hotel provider (provider adapter), synchronous"
       },
       {
         "source": "hotelw",
@@ -407,16 +395,16 @@
       {
         "source": "mailer",
         "target": "ses",
-        "mode": "sync",
+        "mode": "async",
         "carries": "writes",
-        "purpose": "Mailer to Email (SES), synchronous"
+        "purpose": "Mailer to Email notifications (SNS email), asynchronous"
       },
       {
         "source": "cron",
         "target": "jobs",
         "mode": "async",
-        "carries": "writes",
-        "purpose": "Scheduler to Scheduled jobs, asynchronous"
+        "carries": "both",
+        "purpose": "Scheduler (scheduled trigger) to Scheduled jobs, asynchronous"
       },
       {
         "source": "jobs",
