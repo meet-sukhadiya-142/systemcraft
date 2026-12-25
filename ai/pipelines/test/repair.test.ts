@@ -51,7 +51,7 @@ const draft = (scenario: string, repairs = 2, examples = context.examples) => {
     { llm, engine, bundles },
     prompts,
     new RepairBudget(repairs),
-    { summary: 'A web app', unmapped: [] },
+    { domain: 'generic', summary: 'A web app', unmapped: [] },
     policy,
     { ...withComponentFacts(context, k, bundles.catalog), examples },
     {

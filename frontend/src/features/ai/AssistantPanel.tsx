@@ -76,7 +76,7 @@ export function AssistantPanel({ port, doc }: AssistantPanelProps) {
               <AdvisorChat port={port} doc={doc} />
             </Tabs.Content>
             <Tabs.Content value="draft" forceMount className={body}>
-              <DraftPanel port={port} requirementRev={requirement?.rev ?? null} />
+              <DraftPanel port={port} doc={doc} requirementRev={requirement?.rev ?? null} />
             </Tabs.Content>
             <Tabs.Content value="optimise" forceMount className={body}>
               <OptimisePanel port={port} doc={doc} requirement={requirement} />

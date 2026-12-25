@@ -5,6 +5,7 @@ import type {
   JobInput,
   ScenarioSpec,
 } from '@systemcraft/domain';
+import type { ReactNode } from 'react';
 import { create } from 'zustand';
 
 // AIA-09: the Assistant panel's own state. Jobs, threads and the requirement are server state (TanStack Query).
@@ -29,6 +30,8 @@ export interface AssistantPort {
   edit: (doc: ArchitectureDoc) => Promise<void>;
   /** Selects a component and brings it into view. */
   focusNode: (nodeId: string) => void;
+  /** The traffic assumptions of a draft, or of the canvas, where they can be changed (AIA-10). */
+  trafficShares: (draft?: ArchitectureDoc) => ReactNode;
 }
 
 export type AssistantTab = 'ask' | 'draft' | 'optimise' | 'review' | 'requirements';

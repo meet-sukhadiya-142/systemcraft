@@ -12,6 +12,7 @@ import { isApiError } from '@/shared/api/client';
 import { Button, Skeleton, Spinner } from '@/shared/ui';
 import { aiKeys, useThread } from './api';
 import { QUESTION_EXAMPLES } from './examples';
+import { Outdated, useOutdated } from './Outdated';
 import { Rendered } from './Rendered';
 import { RequirementBox, sendable } from './RequirementBox';
 import { openStoredReport } from './reportStore';
@@ -75,18 +76,35 @@ function Answer({
   doc,
   port,
   onReport,
+  onAgain,
 }: {
   message: AdvisorMessage;
   doc: ArchitectureDoc;
   port: AssistantPort;
   onReport: (reportId: string) => void;
+  /** Asks the same question about the design as it is now. */
+  onAgain: (() => void) | null;
 }) {
   const { reportId, next } = extrasOf(message);
+  const outdated = useOutdated(port.projectId, message.versionId);
   if (!message.answer) return null;
   const possible = port.canEdit ? next.filter((spec) => fits(spec, doc)) : [];
   return (
     <article className="space-y-2">
       <Rendered answer={message.answer} />
+      {outdated && (
+        <Outdated
+          action={
+            onAgain && (
+              <Button size="sm" onClick={onAgain}>
+                Ask again
+              </Button>
+            )
+          }
+        >
+          This answer is about an earlier version of the design.
+        </Outdated>
+      )}
       {(reportId !== null || possible.length > 0) && (
         <div className="flex flex-wrap gap-1.5">
           {reportId !== null && (
@@ -210,7 +228,7 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
               )}
             </div>
           )}
-          {shown.map((message) =>
+          {shown.map((message, i) =>
             message.role === 'user' ? (
               <Question key={message.messageId} text={message.question ?? ''} />
             ) : (
@@ -220,6 +238,11 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
                 doc={doc}
                 port={port}
                 onReport={openStoredReport}
+                onAgain={
+                  port.canEdit && !busy && shown[i - 1]?.question
+                    ? () => void send(shown[i - 1]?.question ?? '')
+                    : null
+                }
               />
             ),
           )}

@@ -11,6 +11,7 @@ import {
   useScenarios,
 } from '@/features/scenarios';
 import { fetchVersion, keys } from '@/shared/api/queries';
+import { TrafficShares } from './inspector/TrafficShares';
 import { useEditor } from './model/store';
 import { flush } from './sync/autosave';
 import { restoreVersion } from './sync/restore';
@@ -70,6 +71,7 @@ export function EditorAssistant({
         await refresh();
       },
       focusNode: onFocusNode,
+      trafficShares: (draft) => <TrafficShares draft={draft} canEdit={editor.canStore} />,
     };
   }, [client, editor, onFocusNode]);
   return <Assistant port={port} doc={doc} />;

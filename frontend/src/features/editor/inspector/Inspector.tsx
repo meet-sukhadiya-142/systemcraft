@@ -29,6 +29,7 @@ import { useEditor } from '../model/store';
 import { useView } from '../model/view';
 import { ConfigForm } from './ConfigForm';
 import { Field, NumberInput, Segmented, Toggle } from './fields';
+import { ShareFields, TrafficShares } from './TrafficShares';
 
 /** The inspector (EDT-05): the design overview, or the selected component or connection. */
 const CARRIES_OPTIONS: SelectOption<EdgeSpec['carries']>[] = [
@@ -519,6 +520,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               options={CARRIES_OPTIONS}
             />
           </Field>
+          <ShareFields edge={edge} />
           <Field
             label="Calls per request"
             hint="How many calls each request makes over this connection."
@@ -588,6 +590,7 @@ function MultiInspector({ count }: { count: number }) {
 
 function Overview() {
   const doc = useEditor((s) => s.doc);
+  const readOnly = useEditor((s) => s.readOnly);
   const setDocField = useEditor((s) => s.setDocField);
   const select = useEditor((s) => s.select);
   const result = usePreview((s) => s.result);
@@ -632,6 +635,9 @@ function Overview() {
           <Metric label="Breaks at" value={valid ? ceiling(valid.ceilings.breaksAtRps) : '—'} />
         </div>
       </Section>
+      <div className="border-b border-line px-4 py-4 empty:hidden">
+        <TrafficShares canEdit={!readOnly} />
+      </div>
       <Section title="Hotspots">
         {hotspots.length > 0 ? (
           <ul className="flex flex-col gap-1">

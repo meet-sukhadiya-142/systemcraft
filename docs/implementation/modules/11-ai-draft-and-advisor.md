@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** AIA-01 to AIA-09 are built: drafts, the Advisor and their screens work in the app. Both were also run with a real model. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-10 are built: drafts, the Advisor, their screens and the traffic assumptions work in the app. Both were also run with a real model. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -52,6 +52,7 @@ The brief asks for an AI first draft and an Advisor, under the mandate that **ev
 | AIA-FR-22 | Keep every prompt as a versioned file with the standard hard rules, and rerun fixture contracts on any change | Must | ARCHITECTURE §10.3 |
 | AIA-FR-23 | Accept answers to clarifying questions raised on requirement documents | Later | Module map (REQ-03) |
 | AIA-FR-24 | Expose the extraction, topology and claim steps so approach sets can reuse them | Later | Module map (APR-03) |
+| AIA-FR-25 | Give the side paths of an AI draft (orders and payments, approvals, search, sign-in, uploads) an assumed share of the traffic, chosen by code; show each one as assumed, let the user change it, and mark older AI answers as out of date without rerunning them | Must | ARCHITECTURE §8.4; errata 2026-12-25 (traffic shares) |
 
 ### 1.4 Non-functional requirements
 
@@ -298,6 +299,7 @@ Model names in brackets are the Crest gateway profiles; the actual model for eac
 - **(D)** Retrieve mandatory facts by capabilities and candidate patterns, even with an empty canvas.
 - **(E)** `topology`.
 - **(F)** G1/G2 with repairs, or the template.
+- **(F2) Traffic shares** ([AIA-10](#aia-10)). `withTrafficShares` (`core/knowledge`) gives each side path of the valid graph its assumed share before anything is sized or checked, whether the graph came from the model or from the template.
 - **(G) Sizing.** `await deps.optimizer.sizeAll(input, target, draftPolicy)` always returns `asBuilt`, and the draft **always** lands that as-built configuration.
   - If sizing found a feasible design, it is that design.
   - If not (for example B.3 at 11,180 RPS against the 10,000 RPS quota), it is the closest configuration, carrying its **failed checks**. The proposal and the explanation say INFEASIBLE with the limiting figure and offer the structural fix separately (`apigw_to_alb` through the Architect or swap). A draft is never labelled feasible because sizing was attempted.
@@ -406,6 +408,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 | [AIA-07](#aia-07) | Draft pipeline end to end | 4 | AIA-FR-13, AIA-FR-14 |
 | [AIA-08](#aia-08) | Advisor v1 | 4 | AIA-FR-15, AIA-FR-16 |
 | [AIA-09](#aia-09) | Draft dialog, clarification form, requirements checklist and Advisor chat v1 | 5 | AIA-FR-17–21 |
+| [AIA-10](#aia-10) | Traffic assumptions of a draft | 5 | AIA-FR-25 |
 
 ### 3.4 Slices
 
@@ -549,10 +552,28 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
   - Apply a draft, reload, export and re-import: an assumed 2 KB and a confirmed 2 KB keep different origins.
 - **Done when.** All tests pass.
 
+<a id="aia-10"></a>
+#### AIA-10 · Traffic assumptions of a draft
+
+*Increment 5 · implements AIA-FR-25*
+
+- **Goal.** A draft no longer pays for a payment, an approval or a search on every request, and the user sees and controls each assumption.
+- **Needs.** [AIA-07](#aia-07), [AIA-09](#aia-09); the engine's `share` on a connection (A§8.4), which exists.
+- **Build.** `core/knowledge/src/traffic-shares.ts` (the values, `sidePaths`, `withTrafficShares`), its use in `src/pipelines/topology.ts`, the list and connection field in `features/editor/inspector/TrafficShares.tsx`, and `features/ai/Outdated.tsx`.
+- **Rules.**
+  - Code finds the side paths from the components and connections, never from labels or from what the model says. A share is set once, on the first connection of the side path.
+  - A connection that is the only way for the requests keeps all of them; what follows it is looked at instead. A database's change feed is followed too, because it carries every write.
+  - A side path counts only when the requirement asks for it (payments, approvals and uploads need their capability). A share the draft already has is kept.
+  - In a flash sale every write stays an order (reference design B.3). A data pipeline has no shares.
+  - Only AI drafts get them: samples, hand-drawn and saved designs do not change.
+  - The origin is `assumed`, and `user` once the person changes or confirms it. A change updates the figures in the browser and never calls a model.
+- **Tests.** The side paths of a shop, a booking system, a pipeline and a topic; the values by type of system; the payment provider of the booking draft receives 5% of writes; an origin stays with its connection when others are deleted; a changed value moves load and cost; an older answer is marked and nothing is sent. Journey: `tests/e2e/assistant.spec.ts`.
+- **Done when.** All tests pass. The values also need the team's review ([proposal](../TRAFFIC-SHARES-PROPOSAL.md)).
+
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01 to AIA-09. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
+**Built:** AIA-01 to AIA-10. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
@@ -563,6 +584,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **AIA-07**: `ai/pipelines/src/pipelines/draft.ts` (stages A–K) and `grounded.ts` (an explanation with G6, G7 and repairs, shared with the report), the `draft_explain@v1` prompt, and on the server the registration (`backend/src/main.ts`), the answers of a clarification (`modules/jobs/submit.ts`), the cheaper-design job (`modules/jobs/follow-ups.ts`) and the prompt digest in `bundles.manifest.json`. End-to-end test: `backend/src/modules/jobs/ai-pipelines.test.ts`.
 - **AIA-08**: `ai/pipelines/src/pipelines/advise.ts` and `plan.ts` (the whole-plan check), `src/context/advise.ts` and `history.ts`, the prompts `advisor_plan@v1` and `advisor_answer@v1`, and on the server the pinned baseline (`modules/jobs/submit.ts`) and the thread history (`runner.ts`).
 - **AIA-09**: `frontend/src/features/ai/` (the Assistant panel with the tabs Ask, Draft a design and Requirements), "Describe it" on the start screen (`features/projects/DescribeDialog.tsx`) and the editor's side of it (`features/editor/EditorAssistant.tsx`). Journeys: `tests/e2e/assistant.spec.ts`.
+- **AIA-10**: `core/knowledge/src/traffic-shares.ts`, `frontend/src/features/editor/inspector/TrafficShares.tsx` and `frontend/src/features/ai/Outdated.tsx`.
 - **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
 
 **Deviations and decisions**
@@ -622,6 +644,15 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 53. **Screens with a real model (2026-12-26, `openai` preset, $0.34 in all).** A requirement written for the test (an online course platform) was described, answered, drafted and applied twice, and seven questions were asked. A draft took 21 to 29 s a round and $0.09 to $0.10 with its questions; an answer took 6 to 21 s and $0.01 to $0.05. Fixed after it: code now names the largest cost and the first part to reach its limit (the model had called that limit unknown and left out an email provider that was 85% of the bill), figures are not repeated between the parts of an answer, and labels are asked to be one to four words.
 54. **Open:** `findCheaper` stopped early on both 12-component drafts (64 evaluations, item 40). A combined option's label shows the move's ID ("then apigw_to_alb"), which module 12 writes.
 55. **Facts for a component without its own card** (after the 52 pattern cards of 2026-12-24). Two pattern facts are given for each, first from patterns a rule or capability points to. By name alone, OpenSearch would have been justified with facts about change data capture.
+56. **Traffic shares are the team's estimates, not published figures**, and still need a second person's review. They live in code beside the knowledge bundle, not in a card, because a card's facts need a source and an approval.
+57. **Effect on the five saved live drafts (2026-12-25, engine 0.5.0, sized again, no model called).** Booking $72,801 → $6,355 and the course shop $16,192 → $3,730 a month. The flash sale ($178,000) and the pipeline ($41,513) do not change. SaaS $26,935 → $29,917: sign-in no longer takes half of the writes, so the overload there is gone and the other path carries all of them. All five still miss their budgets.
+58. **A booking system is a `marketplace` that reserves what outside suppliers offer** (`inventory.reservation` and `integration.third_party`); the extraction has no type of its own for it. Any other marketplace, and an unknown type of system, gets the shop's values, which cost more.
+59. **Left for later:** shares for webhooks, subscription changes and dead-letter queues. The SaaS draft still sends every write to its payment provider, which is overloaded. Sign-in takes a share of the requests its connection carries, so of the writes only when the draft drew it that way.
+60. **Out of date.** A draft's explanation is marked when the applied design differs from it (moving a component does not count). An Advisor answer and an Architect result are marked when a newer version is saved, whatever changed. The decision report already said so. Each offers to run again; nothing runs by itself.
+61. **Live booking draft with shares (2026-12-25, `openai` preset, $0.07, two rounds, no repair).** Uploads, search, approvals and orders got their booking shares, all marked as assumed. The run showed $6,640 a month, but the confirmation emails and search updates, fed by the bookings table's change stream, carried no load.
+62. **Work behind a change feed** (found by that run). The engine now gives it one event for each write (module 03, E11). The share rules follow a feed: what leads to an email is a share of the orders, while a search index behind the same feed keeps every write. The same draft now costs $9,458, with 7.95 emails a second at $2,181 a month; without shares it would cost $197,915. It misses only its budget.
+63. **The same requirement through the screens (2026-12-25, `openai` preset, engine 0.5.0, $0.07).** Described, answered, drafted, applied and edited in the built app, with no page errors. The questions came after 37 s; the draft and its explanation were on the canvas 7 s after the answers. The draft cost $6,427 a month, and $6,513 with orders changed from 5% to 10%. The new value survived a reload and the explanation was marked as older.
+64. **Open: scheduled work counts as one item a run.** A schedule starts once a minute by default, so reminders cost one email a minute however many bookings there are. The user can raise the schedule's rate; a draft does not.
 
 ## 4. Testing
 
@@ -629,7 +660,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **Shares:** T-11 (must-capability coverage ≥ 90% mean on B1, with [10 Knowledge and policy checks](./10-knowledge-and-policy-checks.md)); T-22 and T-23 checks (retrieval and safe dispatch, with [18 Evaluation and release](./18-evaluation-and-release.md)).
 - **Pipeline contracts** (fixture transport): success, refusal, truncation, invalid plan, schema-invalid output, missing usage, `E_FIXTURE_MISSING`, clarification results, checked proposals before explanation.
 - **Product cases:** empty canvas and concept questions (case 14), conflicting instructions in a label, unissued entity, invalid final tool step, refusal or truncation (case 15) in [product cases](../INTEGRATION-AND-TESTING.md#product-cases).
-- **End-to-end:** the flash-sale draft journey and the Advisor journey ([AIA-09](#aia-09)).
+- **End-to-end:** the flash-sale draft journey and the Advisor journey ([AIA-09](#aia-09)), and the booking draft whose traffic assumptions are changed ([AIA-10](#aia-10)).
 
 ## 5. Production readiness checklist
 

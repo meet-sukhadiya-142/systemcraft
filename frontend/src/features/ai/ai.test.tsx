@@ -29,7 +29,13 @@ import { DraftPanel } from './DraftPanel';
 import { DRAFT_EXAMPLES } from './examples';
 import { Rendered } from './Rendered';
 import { RequirementsChecklist } from './RequirementsChecklist';
-import { type AssistantPort, describeProject, enterProject, useAssistant } from './store';
+import {
+  type AssistantPort,
+  describeProject,
+  enterProject,
+  rememberThread,
+  useAssistant,
+} from './store';
 
 // AIA-09 · the Assistant's screens against the committed shapes, a fake API and a hand-driven event stream.
 
@@ -64,6 +70,7 @@ const portOf = (over: Partial<AssistantPort> = {}): AssistantPort => ({
   runScenario: vi.fn(),
   edit: vi.fn(() => Promise.resolve()),
   focusNode: vi.fn(),
+  trafficShares: () => null,
   ...over,
 });
 
@@ -273,7 +280,7 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
       );
     });
     const port = portOf();
-    renderWithClient(<DraftPanel port={port} requirementRev={null} />);
+    renderWithClient(<DraftPanel port={port} doc={i1()} requirementRev={null} />);
     await userEvent.click(screen.getByRole('button', { name: 'Flash sale' }));
     await userEvent.click(screen.getByRole('button', { name: 'Draft the design' }));
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
@@ -306,6 +313,32 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
     });
   });
 
+  it('AIA-10 · shows the draft’s traffic assumptions, then marks its words once the design has moved on', async () => {
+    const applied = { ...proposal(queuedJob.jobId), state: 'applied' as const };
+    const job = { current: draftJob({ status: 'succeeded', proposal: applied }) };
+    const api = serve(job);
+    useAssistant.setState((s) => ({ draft: { ...s.draft, jobId: queuedJob.jobId } }));
+    const port = portOf({
+      trafficShares: (draft) => <p>{draft ? 'Shares of the draft' : 'Shares on the canvas'}</p>,
+    });
+    const moved = i1();
+    moved.layout = {};
+    const { rerender } = renderWithClient(
+      <DraftPanel port={port} doc={moved} requirementRev={null} />,
+    );
+    expect(await screen.findByText('Shares on the canvas')).toBeInTheDocument();
+    // Moving a component changes no result.
+    expect(screen.queryByText(/You have changed the design/)).toBeNull();
+    const edited = i1();
+    edited.edges[0]!.share = { write: 0.1 };
+    rerender(<DraftPanel port={port} doc={edited} requirementRev={null} />);
+    expect(await screen.findByText(/You have changed the design since/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Review it now' }));
+    expect(useAssistant.getState().tab).toBe('review');
+    // Nothing that costs money started by itself.
+    expect(api.calls('POST', '/api/jobs')).toHaveLength(0);
+  });
+
   it('a question is answered with the text it was asked about', async () => {
     const clarification: Clarification = {
       clarificationId: 'clr_aaaaaaaaaaaaaaaa',
@@ -328,7 +361,7 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
       }),
     };
     const api = serve(job);
-    renderWithClient(<DraftPanel port={portOf()} requirementRev={null} />);
+    renderWithClient(<DraftPanel port={portOf()} doc={i1()} requirementRev={null} />);
     const box = screen.getByRole('textbox', { name: 'Describe the system you need' });
     await userEvent.type(box, 'A small shop');
     await userEvent.click(screen.getByRole('button', { name: 'Draft the design' }));
@@ -350,7 +383,7 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
     const api = serve({ current: draftJob({ status: 'running' }) });
     describeProject(PROJECT, 'A small shop for $900 a month');
     enterProject(PROJECT);
-    renderWithClient(<DraftPanel port={portOf()} requirementRev={null} />);
+    renderWithClient(<DraftPanel port={portOf()} doc={i1()} requirementRev={null} />);
     await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
     expect(useAssistant.getState().draft.autoSend).toBe(false);
   });
@@ -363,7 +396,7 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
       }),
     });
     useAssistant.getState().setDraft({ jobId: queuedJob.jobId, text: 'x', sentText: 'x' });
-    renderWithClient(<DraftPanel port={portOf()} requirementRev={null} />);
+    renderWithClient(<DraftPanel port={portOf()} doc={i1()} requirementRev={null} />);
     expect(
       await screen.findByText(/No valid design came back\. Your design has not changed/),
     ).toBeInTheDocument();
@@ -372,7 +405,7 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
   it('text over 2,000 characters is not sent', async () => {
     serve({ current: draftJob() });
     useAssistant.getState().setDraft({ text: 'a'.repeat(2001) });
-    renderWithClient(<DraftPanel port={portOf()} requirementRev={null} />);
+    renderWithClient(<DraftPanel port={portOf()} doc={i1()} requirementRev={null} />);
     expect(screen.getByRole('alert')).toHaveTextContent('2,001/2,000');
     expect(screen.getByRole('button', { name: 'Draft the design' })).toBeDisabled();
   });
@@ -507,6 +540,39 @@ describe('Advisor chat (AIA-FR-21)', () => {
       screen.getByRole('button', { name: 'Swap API Gateway for a load balancer' }),
     ).toBeEnabled();
     expect(screen.queryByRole('button', { name: /^Scale/ })).toBeNull();
+  });
+
+  it('AIA-10 · an answer about an earlier design says so, and is asked again on request only', async () => {
+    rememberThread(PROJECT, THREAD);
+    const message = { threadId: THREAD, versionId: HEAD, createdAt: '2026-12-25T10:00:00Z' };
+    const api = fakeApi((r) => {
+      if (r.path === `/api/projects/${PROJECT}`) return reply({ project: { headVersionId: NEXT } });
+      if (r.path === `/api/advisor/threads/${THREAD}`)
+        return reply({
+          threadId: THREAD,
+          messages: [
+            { ...message, messageId: 'msg_aaaaaaaaaaaaaaaa', role: 'user', question: 'Why slow?' },
+            {
+              ...message,
+              messageId: 'msg_bbbbbbbbbbbbbbbb',
+              role: 'assistant',
+              answer: { segments: [{ kind: 'text', text: 'The database.' }], withheldCount: 0 },
+            },
+          ],
+        });
+      return r.method === 'POST'
+        ? reply({ jobId: queuedJob.jobId, status: 'queued', eventsUrl: 'x' }, 202)
+        : undefined;
+    });
+    vi.stubGlobal('fetch', api.fetch);
+    renderWithClient(<AdvisorChat port={portOf()} doc={i1()} />);
+    expect(await screen.findByText(/about an earlier version of the design/)).toBeInTheDocument();
+    expect(api.calls('POST', '/api/jobs')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+    expect(api.calls('POST', '/api/jobs')[0]!.body).toMatchObject({
+      input: { kind: 'advise', question: 'Why slow?' },
+    });
   });
 
   it('a question that fails can be edited and asked again', async () => {

@@ -60,3 +60,10 @@ export {
   SAMPLE_REQUIREMENTS,
   type SampleRequirement,
 } from './raw.js';
+export {
+  SIDE_PATHS,
+  type SidePathKind,
+  sidePaths,
+  type SystemKind,
+  withTrafficShares,
+} from './traffic-shares.js';

@@ -92,6 +92,36 @@ describe('AIA-07 draft pipeline', () => {
     60_000,
   );
 
+  it('AIA-10 · side paths get an assumed share, whatever the model says, and it reaches the engine', async () => {
+    const { proposals } = await drafted('b4-booking');
+    const { proposedVersionDoc: doc, inputOrigins } = proposals[0]!;
+    const shares = doc.edges.flatMap((e, i) =>
+      Object.entries(e.share ?? {}).map(([cls, value]) => ({
+        to: doc.nodes.find((n) => n.id === e.target)?.variant,
+        cls,
+        value,
+        origin: inputOrigins[`/edges/${i}/share/${cls}`],
+      })),
+    );
+    expect(shares).toContainEqual({
+      to: 'search.opensearch',
+      cls: 'read',
+      value: 0.3,
+      origin: 'assumed',
+    });
+    expect(shares.every((s) => s.origin === 'assumed')).toBe(true);
+    const result = evaluate({ doc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    const writes = doc.workload.rps * (1 - doc.workload.readShare);
+    const pay = doc.nodes.find((n) => n.variant === 'external.payment')!;
+    expect(result.regimes.baseline.nodes[pay.id]?.offered.writeRps).toBeCloseTo(writes * 0.05);
+  });
+
+  it('AIA-10 · every write of a flash sale stays an order', async () => {
+    const { proposals } = await drafted('flash-sale');
+    expect(proposals[0]?.proposedVersionDoc.edges.some((e) => e.share)).toBe(false);
+  });
+
   /** The flash sale whose payment queue is filled by a schedule instead of the checkout, as a live answer once did. */
   const unpaid = (port: LlmPort, repaired: boolean): LlmPort => {
     let first: unknown;

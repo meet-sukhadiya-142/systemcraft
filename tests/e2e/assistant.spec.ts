@@ -41,6 +41,60 @@ test('AIA-09: describe a flash sale, answer, apply the draft, undo it', async ({
   await expect(page.locator('.react-flow__node')).toHaveCount(0);
 });
 
+test('AIA-10: a booking draft shows its traffic assumptions, and changing one updates the figures', async ({
+  page,
+}) => {
+  await signUp(page);
+  // The editor's tour opens in its own time, also after the reload.
+  const skipTour = page.getByRole('button', { name: 'Skip tour' });
+  await page.addLocatorHandler(skipTour, () => skipTour.click());
+  await page.getByRole('button', { name: /^Describe it/ }).click();
+  const describe = page.getByRole('dialog', { name: 'Describe the system you need' });
+  await describe.getByRole('button', { name: 'Booking marketplace' }).click();
+  await describe.getByRole('button', { name: 'Create and draft' }).click();
+
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  const questions = assistant.getByRole('form', { name: 'Questions about the requirement' });
+  await expect(questions).toBeVisible();
+  for (const box of await questions.getByRole('textbox').all()) await box.fill('6000');
+  await questions.getByRole('button', { name: 'Continue the draft' }).click();
+
+  const shares = assistant.getByRole('region', { name: 'Traffic assumptions' });
+  await expect(shares).toContainText('30% of reads');
+  await expect(shares).toContainText('once the design is on the canvas');
+  await expect(shares.getByRole('textbox')).toHaveCount(0);
+  await expect(assistant.getByRole('region', { name: 'Explanation' })).toContainText('This draft');
+  await shares.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'evidence/e2e/ai-shares-draft.png' });
+  await assistant.getByRole('button', { name: 'Apply to the canvas' }).click();
+
+  const orders = shares.getByRole('textbox', { name: /^Orders and payments/ }).first();
+  await expect(orders).toHaveValue('5');
+  await expect(assistant).not.toContainText('You have changed the design since this draft');
+  const verdict = page.getByRole('region', { name: 'Verdict' });
+  await expect(verdict).toContainText('$');
+  const before = await verdict.textContent();
+  await orders.fill('60');
+  await orders.press('Enter');
+  await expect(shares).toContainText('Your value');
+  await expect(verdict).not.toHaveText(before ?? '');
+  await expect(assistant).toContainText('You have changed the design since this draft');
+  await expect(page.getByRole('button', { name: /^Save status: Verified/ })).toBeVisible();
+  await shares.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'evidence/e2e/ai-shares-changed.png' });
+
+  // The same list is there without the Assistant, and the value survives a reload.
+  await assistant.getByRole('button', { name: 'Close' }).click();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Traffic assumptions' })).toContainText(
+    'Your value',
+  );
+  await expect(page.getByRole('textbox', { name: /^Orders and payments/ }).first()).toHaveValue(
+    '60',
+  );
+  await page.screenshot({ path: 'evidence/e2e/ai-shares-inspector.png' });
+});
+
 test('AIA-09: "Why is the database amber?" opens the derivation behind the answer', async ({
   page,
 }) => {

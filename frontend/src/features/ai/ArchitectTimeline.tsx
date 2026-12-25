@@ -18,6 +18,7 @@ import {
   switchText,
 } from './architect';
 import { DesignSketch } from './DesignSketch';
+import { Outdated, useOutdated } from './Outdated';
 import { Rendered } from './Rendered';
 import { ReviewerFindings } from './ReviewerFindings';
 import { type AssistantPort, requestSearch } from './store';
@@ -388,6 +389,10 @@ function Apply({
   const [problem, setProblem] = useState<string | null>(null);
   const [previous, setPrevious] = useState<string | null>(null);
   const applied = proposal.state === 'applied';
+  const outdated = useOutdated(
+    port.projectId,
+    applied ? proposal.appliedVersionId : job.destinationHeadVersionId,
+  );
 
   const attempt = async (work: () => Promise<void>) => {
     setWorking(true);
@@ -437,6 +442,19 @@ function Apply({
         <p role="alert" className="text-xs text-critical">
           {problem}
         </p>
+      )}
+      {outdated && (
+        <Outdated
+          action={
+            port.canEdit && (
+              <Button size="sm" disabled={working} onClick={() => void rerun()}>
+                Search again
+              </Button>
+            )
+          }
+        >
+          This result is about an earlier version of the design.
+        </Outdated>
       )}
       {applied ? (
         <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-text">

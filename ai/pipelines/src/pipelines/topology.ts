@@ -12,6 +12,7 @@ import {
   type RequirementSpec,
   topologyProposalSchema,
 } from '@systemcraft/domain';
+import { withTrafficShares } from '@systemcraft/knowledge';
 import { z } from 'zod';
 import { topologyData } from '../context/topology.js';
 import type { PromptLibrary } from '../prompts.js';
@@ -75,7 +76,7 @@ export async function draftTopology(
   deps: Pick<PipelineDeps, 'llm' | 'engine' | 'bundles'>,
   prompts: PromptLibrary,
   budget: RepairBudget,
-  requirement: Pick<RequirementSpec, 'summary' | 'unmapped'>,
+  requirement: Pick<RequirementSpec, 'domain' | 'summary' | 'unmapped'>,
   policy: Pick<PolicyContext, 'capabilities' | 'traits'>,
   retrieved: KnowledgeContext,
   inputs: TopologyInputs,
@@ -102,6 +103,8 @@ export async function draftTopology(
     return more ? step(supply(more)) : first;
   };
   const validate = (doc: ArchitectureDoc) => deps.engine.validate(doc);
+  /** Code sets the traffic of the side paths, whatever the answer says, before anything is sized or checked. */
+  const system = { domain: requirement.domain, capabilities: ctx.capabilities };
   /** The valid answer with the fewest shortfalls so far: a repair can only improve on it. */
   const best: { graph: Graph; origin: LlmOrigin; codes: string }[] = [];
   let fewest = Number.POSITIVE_INFINITY;
@@ -126,9 +129,10 @@ export async function draftTopology(
     data: topologyData(requirement, policy, retrieved, inputs, catalog),
     manifest: retrieved.manifest,
     check: async (proposal): Promise<Checked<Exclude<MapResult, { status: 'invalid' }>>> => {
-      const result = await supplied((c) => mapProposal(proposal, c));
-      if (result.status === 'invalid') return { ok: false, issues: result.issues };
-      if (result.status === 'ok') {
+      const mapped = await supplied((c) => mapProposal(proposal, c));
+      if (mapped.status === 'invalid') return { ok: false, issues: mapped.issues };
+      if (mapped.status === 'ok') {
+        const result = withTrafficShares(mapped, system);
         const errors = (await validate(result.doc)).filter((i) => i.severity === 'error');
         if (errors.length > 0) return { ok: false, issues: errors };
         const shortfalls = await shortfallsOf(result.doc);
@@ -148,7 +152,7 @@ export async function draftTopology(
         const [kept] = best;
         return { ok: true, value: kept ? { status: 'ok', ...kept.graph } : result };
       }
-      return { ok: true, value: result };
+      return { ok: true, value: mapped };
     },
   });
   const answer = await beforeWrapUp(asking, job.signal);
@@ -181,7 +185,7 @@ export async function draftTopology(
   );
   if (template.status === 'none') return { status: 'invalid', issues, repairs };
   if (template.status === 'missing_inputs') return template;
-  const { referenceId, title, doc, inputOrigins } = template;
+  const { referenceId, title, doc, inputOrigins } = withTrafficShares(template, system);
   return {
     status: 'template',
     versionOrigin: 'reference_template',

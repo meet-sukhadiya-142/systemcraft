@@ -70,6 +70,7 @@ const portOf = (over: Partial<AssistantPort> = {}): AssistantPort => ({
   runScenario: vi.fn(),
   edit: vi.fn(() => Promise.resolve()),
   focusNode: vi.fn(),
+  trafficShares: () => null,
   ...over,
 });
 
@@ -368,6 +369,23 @@ describe('AID-FR-19 a stale proof is never applied', () => {
     expect(dialog).toHaveTextContent('Your design changed after this search started.');
     expect(api.calls('POST', `/api/jobs/${JOB}/apply`)).toHaveLength(0);
     await userEvent.click(within(dialog).getByRole('button', { name: /^Re-run the Architect/ }));
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+    expect(bodyOf(api.calls('POST', '/api/jobs')[0]).input).toMatchObject({
+      mode: 'improve',
+      basis: { versionId: NEXT },
+    });
+  });
+
+  it('AIA-10 · a result about an earlier design says so before anyone applies it', async () => {
+    rememberSearch(JOB);
+    const api = serve({ current: proven() }, (r) =>
+      r.path === `/api/projects/${PROJECT}`
+        ? reply({ project: { headVersionId: NEXT } })
+        : undefined,
+    );
+    panel(portOf({ save: () => Promise.resolve(NEXT) }));
+    expect(await screen.findByText(/about an earlier version of the design/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Search again' }));
     await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
     expect(bodyOf(api.calls('POST', '/api/jobs')[0]).input).toMatchObject({
       mode: 'improve',

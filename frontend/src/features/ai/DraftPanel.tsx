@@ -1,12 +1,13 @@
-import type { ClarificationAnswers } from '@systemcraft/domain';
+import type { ArchitectureDoc, ClarificationAnswers } from '@systemcraft/domain';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { JobStateChip, jobsKeys, useJobState, useSubmitJob } from '@/features/jobs';
 import { usePreviewBundle } from '@/shared/api/queries';
 import { Button, Spinner } from '@/shared/ui';
 import { useReport } from './api';
 import { ClarificationForm } from './ClarificationForm';
 import { DRAFT_EXAMPLES } from './examples';
+import { designChanged, Outdated } from './Outdated';
 import { ProposalCard } from './ProposalCard';
 import { Rendered } from './Rendered';
 import { ReviewerFindings } from './ReviewerFindings';
@@ -23,9 +24,12 @@ import {
 
 export function DraftPanel({
   port,
+  doc,
   requirementRev,
 }: {
   port: AssistantPort;
+  /** The design on the canvas. */
+  doc: ArchitectureDoc;
   requirementRev: number | null;
 }) {
   const draft = useAssistant((s) => s.draft);
@@ -95,6 +99,12 @@ export function DraftPanel({
   const result = state?.done ? state.result : null;
   const clarification = result?.type === 'clarification' ? result.clarification : undefined;
   const report = useReport(result?.type === 'report' ? result.id : null);
+  const applied = record?.proposal?.state === 'applied';
+  const drafted = record?.proposal?.readyToApply.proposedVersionDoc;
+  const outdated = useMemo(
+    () => applied && drafted !== undefined && designChanged(drafted, doc),
+    [applied, drafted, doc],
+  );
   const failed =
     state?.done && !result && !record?.proposal && state.status !== 'cancelled'
       ? (state.error?.message ?? 'The draft did not finish.')
@@ -200,6 +210,26 @@ export function DraftPanel({
           Find the lowest cost
         </Button>
       )}
+      {drafted && port.trafficShares(applied ? undefined : drafted)}
+      {outdated && (
+        <Outdated
+          action={
+            port.canEdit && (
+              <span className="flex flex-wrap gap-1.5">
+                <Button size="sm" onClick={() => openAssistant('ask')}>
+                  Ask about it now
+                </Button>
+                <Button size="sm" onClick={() => openAssistant('review')}>
+                  Review it now
+                </Button>
+              </span>
+            )
+          }
+        >
+          You have changed the design since this draft. The explanation and review below are about
+          the draft.
+        </Outdated>
+      )}
       {record?.proposal && (
         <section aria-label="Explanation" className="space-y-1.5">
           <h3 className="text-sm font-semibold text-text">Why this design</h3>
@@ -212,7 +242,7 @@ export function DraftPanel({
                 : 'No explanation is available for this draft.'}
             </p>
           )}
-          {record.proposal.state === 'applied' && (
+          {applied && (
             <Button variant="outline" size="sm" onClick={() => openAssistant('requirements')}>
               Review the requirements it assumed
             </Button>
