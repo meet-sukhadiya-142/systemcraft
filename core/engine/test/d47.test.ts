@@ -1,7 +1,7 @@
 import type { ArchitectureDoc, Bundles, NodeSpec } from '@systemcraft/domain';
 import { describe, expect, it } from 'vitest';
 import { evaluate } from '../src/index.js';
-import { bundles, i1, run, valid } from './helpers.js';
+import { bundles, i1, run } from './helpers.js';
 
 // D-47 palette: the 36 components of the AWS reference, with their new limits, prices and engine models.
 
@@ -25,29 +25,6 @@ const metrics = (result: ReturnType<typeof run>, id: string) => {
 };
 const lines = (result: ReturnType<typeof run>, nodeId: string) =>
   result.cost.status === 'AVAILABLE' ? result.cost.lines.filter((l) => l.nodeId === nodeId) : [];
-
-/** Bundles where one pending variant has a test-only benchmark, to exercise its engine model. */
-function benchmarked(
-  variant: string,
-  latencyMs: number,
-  capacity: Bundles['catalog']['capacity'] = [],
-): Bundles {
-  return {
-    ...bundles,
-    catalog: {
-      ...bundles.catalog,
-      variants: bundles.catalog.variants.map((v) => {
-        if (v.id !== variant) return v;
-        return {
-          ...v,
-          pendingBenchmarks: [],
-          latency: { lfMs: latencyMs, model: 'delay' as const },
-        };
-      }),
-      capacity: [...bundles.catalog.capacity, ...capacity],
-    },
-  };
-}
 
 describe('D-47 aliases and removed components', () => {
   it('evaluates a node saved with a retired variant as its replacement and says so', () => {
@@ -85,8 +62,17 @@ describe('D-47 aliases and removed components', () => {
   });
 });
 
-describe('D-47 pending benchmarks', () => {
-  it('refuses a variant whose latency AWS does not publish, rather than assume one', () => {
+describe('D-47 labelled benchmarks', () => {
+  it('refuses a variant flagged as waiting for a benchmark, rather than assume a figure', () => {
+    const flagged: Bundles = {
+      ...bundles,
+      catalog: {
+        ...bundles.catalog,
+        variants: bundles.catalog.variants.map((v) =>
+          v.id === 'dns.globalAccelerator' ? { ...v, pendingBenchmarks: ['latency' as const] } : v,
+        ),
+      },
+    };
     const doc = i1();
     doc.nodes.push({
       id: 'ga',
@@ -95,56 +81,76 @@ describe('D-47 pending benchmarks', () => {
       label: 'GA',
       config: {},
     });
-    const result = evaluate({ doc }, bundles);
+    const result = evaluate({ doc }, flagged);
     expect(result.valid).toBe(false);
     expect(result.issues.find((i) => i.nodeId === 'ga')?.message).toMatch(
       /labelled benchmark is needed/,
     );
   });
 
-  it('caps Kinesis Data Analytics parallelism at the shards it reads, once benchmarked', () => {
-    const b = benchmarked('streamProcessor.flink', 1, [
-      {
-        variant: 'streamProcessor.flink',
-        dimension: 'recordsPerSubtask',
-        value: 1000,
-        unit: 'records/s',
-        scope: 'instance',
-        sourceType: 'benchmark_assumption',
-        rationale: 'test-only benchmark',
-        retrievedAt: '2026-12-25',
-      },
-    ]);
+  it('evaluates Memcached on the chart node rates and DAX at 0.5 ms', () => {
+    const cacheWith = (variant: string, tier: string) => {
+      const doc = i1();
+      Object.assign(
+        doc.nodes.find((n) => n.id === 'cache')!,
+        { type: 'cache', variant, tier, config: { hitRatio: 0.75 } },
+      );
+      return metrics(run(doc), 'cache');
+    };
+    expect(cacheWith('cache.memcached', 'memcached.m7g.large').capacity['ops']).toBe(30000);
+    expect(cacheWith('cache.dax', 'dax.t3.medium').latencyMs.read).toBe(0.5);
+  });
+
+  it('caps Kinesis Data Analytics and EMR parallelism at the shards they read', () => {
+    const processor = (variant: string, config: Record<string, unknown>, tier?: string) => {
+      const doc = add(
+        i1(),
+        [
+          {
+            id: 'events',
+            type: 'stream',
+            variant: 'stream.kinesis',
+            label: 'Events',
+            config: { shards: 2 },
+          },
+          {
+            id: 'sp',
+            type: 'streamProcessor',
+            variant,
+            label: 'SP',
+            ...(tier ? { tier } : {}),
+            config,
+          },
+        ],
+        [
+          { source: 'app', target: 'events', mode: 'async', carries: 'writes' },
+          { source: 'events', target: 'sp', mode: 'async', carries: 'writes' },
+        ],
+      );
+      return run(doc);
+    };
+    const kda = processor('streamProcessor.flink', { kpus: 8 });
+    // 8 subtasks, 2 shards: 2 × 50 records/s (Vetora's 20 ms per record).
+    expect(metrics(kda, 'sp').capacity['records']).toBe(100);
+    expect(metrics(kda, 'sp').latencyMs.write).toBe(20);
+    const emr = processor(
+      'streamProcessor.emrFlink',
+      { taskInstances: 8, slotsPerInstance: 2 },
+      'emr.m7g.xlarge',
+    );
+    expect(metrics(emr, 'sp').capacity['records']).toBe(200);
+    expect(lines(emr, 'sp').map((l) => l.priceRefs[0].priceId)).toEqual(
+      expect.arrayContaining(['aws.emr.m7g.xlarge', 'chart.vm.m7g.xlarge']),
+    );
+  });
+
+  it('adds no latency for Global Accelerator (a labelled lower bound)', () => {
     const doc = add(
       i1(),
-      [
-        {
-          id: 'events',
-          type: 'stream',
-          variant: 'stream.kinesis',
-          label: 'Events',
-          config: { shards: 2 },
-        },
-        {
-          id: 'kda',
-          type: 'streamProcessor',
-          variant: 'streamProcessor.flink',
-          label: 'KDA',
-          config: { kpus: 8 },
-        },
-      ],
-      [
-        { source: 'app', target: 'events', mode: 'async', carries: 'writes' },
-        { source: 'events', target: 'kda', mode: 'async', carries: 'writes' },
-      ],
+      [{ id: 'ga', type: 'dns', variant: 'dns.globalAccelerator', label: 'GA', config: {} }],
+      [{ source: 'client', target: 'ga', mode: 'sync', carries: 'both' }],
     );
-    const result = valid(evaluate({ doc }, b));
-    // 8 KPUs × 1 = 8 subtasks, but only 2 shards: 2 × 1,000 records/s.
-    expect(metrics(result, 'kda').capacity['records']).toBe(2000);
-    expect(lines(result, 'kda').map((l) => l.priceRefs[0].priceId)).toEqual([
-      'aws.flink.kpuHours',
-      'aws.flink.runningStorage',
-    ]);
+    expect(metrics(run(doc), 'ga').latencyMs.read).toBe(0);
   });
 });
 

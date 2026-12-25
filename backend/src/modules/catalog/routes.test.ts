@@ -48,11 +48,8 @@ withDb('GET /api/catalog', () => {
     for (const v of body.variants) {
       expect(v.unselectableReason === undefined).toBe(v.selectable);
     }
-    // D-47: only variants waiting for a labelled benchmark are unselectable, each with its reason.
-    for (const v of body.variants.filter((x) => !x.selectable)) {
-      expect(v.pendingBenchmarks?.length, v.id).toBeGreaterThan(0);
-      expect(v.unselectableReason).toMatch(/^Benchmark needed: /);
-    }
+    // D-47: every one of the 33 components is selectable.
+    expect(body.variants.filter((v) => !v.selectable)).toEqual([]);
     expect(body.variantAliases.map((a) => a.from)).toContain('queue.sqsFifo');
     expect(price('rdbms.postgres')?.monthlyMicroUsd).toBe(94_900_000);
     expect(price('loadBalancer.alb')?.monthlyMicroUsd).toBe(45_630_000);

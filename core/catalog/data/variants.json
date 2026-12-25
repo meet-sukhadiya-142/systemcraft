@@ -727,8 +727,7 @@
     "latency": {
       "lfMs": 0,
       "model": "delay"
-    },
-    "pendingBenchmarks": ["latency"]
+    }
   },
   {
     "provider": "aws",
@@ -1454,8 +1453,7 @@
     "latency": {
       "lfMs": 0,
       "model": "delay"
-    },
-    "pendingBenchmarks": ["throughput", "latency"]
+    }
   },
   {
     "provider": "aws",
@@ -1534,8 +1532,7 @@
       "lfMs": 0,
       "model": "delay"
     },
-    "defaultTier": "emr.m7g.xlarge",
-    "pendingBenchmarks": ["throughput", "latency"]
+    "defaultTier": "emr.m7g.xlarge"
   },
   {
     "provider": "aws",
@@ -1726,8 +1723,7 @@
       "lfMs": 0,
       "model": "delay"
     },
-    "defaultTier": "memcached.t4g.medium",
-    "pendingBenchmarks": ["throughput", "latency"]
+    "defaultTier": "memcached.t4g.medium"
   },
   {
     "provider": "aws",
@@ -1790,8 +1786,7 @@
       "lfMs": 0,
       "model": "delay"
     },
-    "defaultTier": "dax.t3.medium",
-    "pendingBenchmarks": ["throughput", "latency"]
+    "defaultTier": "dax.t3.medium"
   },
   {
     "provider": "aws",
