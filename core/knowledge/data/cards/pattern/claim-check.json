@@ -38,7 +38,7 @@
       "factId": "claim-check-size-limit",
       "cardId": "claim-check",
       "subject": "Oversized SQS messages",
-      "variants": ["queue.sqs", "queue.sqsFifo"],
+      "variants": ["queue.sqs", "queue.sqs"],
       "conditions": [],
       "dimension": "limits",
       "statement": "Payloads too big for an SQS message can be sent with the SQS Extended Client Library for Java or Python, which stores the body in Amazon S3 and enqueues a reference to it, for payloads of up to 2 GB.",

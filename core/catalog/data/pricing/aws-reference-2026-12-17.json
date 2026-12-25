@@ -1,6 +1,6 @@
 {
-  "note": "Official AWS us-east-1 On-Demand prices for the meters the organiser chart does not cover (A§5.15, A§8.12.1). Recorded by hand from the public pricing pages and offer indexes: the VPC and data-transfer rows on 2026-12-17, every other row on 2026-12-23 (retrievedAt is the latest date). The snapshot source digest covers this file.",
-  "retrievedAt": "2026-12-23",
+  "note": "Official AWS us-east-1 On-Demand prices for the meters the organiser chart does not cover (A§5.15, A§8.12.1). Recorded by hand from the public pricing pages and offer indexes: the VPC and data-transfer rows on 2026-12-17, every other row on 2026-12-23 (retrievedAt is the latest date). The snapshot source digest covers this file. Rows added for the D-47 palette (the 33 components of the 25 December AWS reference and its boundary frames) were read from the AWS Price List offer files by SKU on 2026-12-24 and 2026-12-25; AWS Free Tier allowances are not applied (settings.freeTier is false), allowances that are part of a product price are kept.",
+  "retrievedAt": "2026-12-25",
   "offers": [
     {
       "offerCode": "AWSDataTransfer",
@@ -81,6 +81,61 @@
       "offerCode": "AmazonVPC",
       "version": "20261214171413",
       "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/20261214171413/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSGlobalAccelerator",
+      "version": "20260911124552",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSGlobalAccelerator/20260911124552/aws-other/index.csv"
+    },
+    {
+      "offerCode": "AmazonRoute53",
+      "version": "20261210175529",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/20261210175529/aws-other/index.csv"
+    },
+    {
+      "offerCode": "AWSShield",
+      "version": "20260916132208",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSShield/20260916132208/aws-other/index.csv"
+    },
+    {
+      "offerCode": "awswaf",
+      "version": "20261203020826",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/awswaf/20261203020826/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonEC2",
+      "version": "20261224013942",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261224013942/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonEKS",
+      "version": "20261215231041",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEKS/20261215231041/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonKinesisAnalytics",
+      "version": "20260911124444",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonKinesisAnalytics/20260911124444/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonDAX",
+      "version": "20261029174424",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDAX/20261029174424/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AmazonSNS",
+      "version": "20261215164132",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonSNS/20261215164132/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "AWSShield",
+      "version": "20260916132208",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSShield/20260916132208/us-east-1/index.csv"
+    },
+    {
+      "offerCode": "ElasticMapReduce",
+      "version": "20261210175549",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/ElasticMapReduce/20261210175549/us-east-1/index.csv"
     }
   ],
   "prices": [
@@ -857,6 +912,1652 @@
       "offerCode": "AmazonMSK",
       "offerVersion": "20261207033816",
       "gap": "Amazon MSK provisioned (Standard broker) EBS storage (USE1-Kafka.Storage.GP2); the organiser chart prices MSK brokers but not their storage."
+    },
+    {
+      "priceId": "aws.globalAccelerator.hours",
+      "unit": "accelerator-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.025"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/global-accelerator/pricing/",
+      "sku": "CCPK7CE8AERPKWBM",
+      "offerCode": "AWSGlobalAccelerator",
+      "offerVersion": "20260911124552",
+      "gap": "DNS / global traffic: Fixed fee per hour or partial hour. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.globalAccelerator.dtPremium.naNa",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.015"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/global-accelerator/pricing/",
+      "sku": "NCS4P6DUNRHXC5Z2",
+      "offerCode": "AWSGlobalAccelerator",
+      "offerVersion": "20260911124552",
+      "gap": "DNS / global traffic: DT-Premium, North America Regions out to North America internet clients. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.healthCheck.aws",
+      "unit": "health check-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0"
+        },
+        {
+          "from": 50,
+          "unitPriceUsd": "0.50"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "URRRFRNVRT3XZBG6",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: AWS endpoints; first 50 free. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.healthCheck.external",
+      "unit": "health check-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.75"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "EYUFFNGJ6B6EEPX3",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: Non-AWS endpoints. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.healthCheck.option",
+      "unit": "optional feature-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "T9BUZ8SXFA6XMDPT",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: Per optional feature (HTTPS, string match, fast interval, latency) on an AWS endpoint. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.queries.latency",
+      "unit": "1M queries",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.60"
+        },
+        {
+          "from": 1000,
+          "unitPriceUsd": "0.30"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "K5DP4A2QJU976SZ8",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: Latency-based routing queries, tiered at 1B a month. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.queries.geo",
+      "unit": "1M queries",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.70"
+        },
+        {
+          "from": 1000,
+          "unitPriceUsd": "0.35"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "2BC8RBBYQW6CCJUF",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: Geolocation routing queries, tiered at 1B a month. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.queries.alias",
+      "unit": "1M queries",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "SJ2RJA9FC4AMHVM9",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: Alias queries to AWS resources (CloudFront, ELB, S3 and others) are free. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.healthCheck.optionExternal",
+      "unit": "optional feature-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "2.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "MBK2VE4BV4W7GVGK",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "DNS / global traffic: Per optional feature on a non-AWS endpoint (AWS endpoints: 1.00). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.cloudfront.httpRequests",
+      "unit": "10,000 requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 10000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0075"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/cloudfront/pricing/",
+      "sku": "NJD45NCV7D7JXRXJ",
+      "offerCode": "AmazonCloudFront",
+      "offerVersion": "20261218175304",
+      "gap": "CDN: HTTP (not HTTPS) requests from United States edge locations. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.shield.advanced.monthly",
+      "unit": "subscription-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "3000.00"
+        },
+        {
+          "from": 1,
+          "unitPriceUsd": "0"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/shield/pricing/",
+      "sku": "GF3X85SG7UFVT4QG",
+      "offerCode": "AWSShield",
+      "offerVersion": "20260916132208",
+      "gap": "WAF / DDoS: Shield Advanced, first subscription per organisation; 1-year subscription commitment. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.shield.advanced.dtOut.elb",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.05"
+        },
+        {
+          "from": 102400,
+          "unitPriceUsd": "0.04"
+        },
+        {
+          "from": 512000,
+          "unitPriceUsd": "0.03"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/shield/pricing/",
+      "sku": "485HCTYSUBZ4SWVR",
+      "offerCode": "AWSShield",
+      "offerVersion": "20260916132208",
+      "gap": "WAF / DDoS: Shield Advanced data transfer out of ELB, us-east-1. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.shield.advanced.dtOut.cloudfront",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.025"
+        },
+        {
+          "from": 102400,
+          "unitPriceUsd": "0.02"
+        },
+        {
+          "from": 512000,
+          "unitPriceUsd": "0.015"
+        },
+        {
+          "from": 1024000,
+          "unitPriceUsd": "0.01"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/shield/pricing/",
+      "sku": "7FMZ7KQU3BTHFHZC",
+      "offerCode": "AWSShield",
+      "offerVersion": "20260916132208",
+      "gap": "WAF / DDoS: Shield Advanced data transfer out of CloudFront. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.shield.advanced.dtOut.eip",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.05"
+        },
+        {
+          "from": 102400,
+          "unitPriceUsd": "0.04"
+        },
+        {
+          "from": 512000,
+          "unitPriceUsd": "0.03"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/shield/pricing/",
+      "sku": "EMFAJFMT3HBR7HTY",
+      "offerCode": "AWSShield",
+      "offerVersion": "20260916132208",
+      "gap": "WAF / DDoS: Shield Advanced data transfer out of protected Elastic IPs, us-east-1. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.shield.advanced.dtOut.globalAccelerator",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.025"
+        },
+        {
+          "from": 102400,
+          "unitPriceUsd": "0.02"
+        },
+        {
+          "from": 512000,
+          "unitPriceUsd": "0.015"
+        },
+        {
+          "from": 1024000,
+          "unitPriceUsd": "0.01"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/shield/pricing/",
+      "sku": "X6A8D5JAXMWWXQ4S",
+      "offerCode": "AWSShield",
+      "offerVersion": "20260916132208",
+      "gap": "WAF / DDoS: Shield Advanced data transfer out of Global Accelerator. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.botControl.monthly",
+      "unit": "rule group-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "10.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "7NYZR4J2BFYVUSND",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Bot Control managed rule group, prorated hourly. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.botControl.requests",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0"
+        },
+        {
+          "from": 10,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "E6VDBNGHVCSV4N5D",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests inspected by Bot Control; first 10M a month free. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu2000",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.80"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "NJU3EFP2T59YT7QG",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 2,000 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu2500",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "YVUS282JV26AY2K3",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 2,500 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu3000",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.20"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "369ZWCEHA572ASKF",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 3,000 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu3500",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.40"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "4BDGZ2HHMYWZZ35M",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 3,500 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu4000",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.60"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "59NND22ZNZSN4NJS",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 4,000 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu4500",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.80"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "MNHJBKE8Q4PYM587",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 4,500 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.waf.requests.wcu5000",
+      "unit": "1M requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "2.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/waf/pricing/",
+      "sku": "ZWET5ZDZCMPPM845",
+      "offerCode": "awswaf",
+      "offerVersion": "20261203020826",
+      "gap": "WAF / DDoS: Requests to a web ACL using up to 5,000 WCU, in place of the 0.60 chart rate (which covers up to 1,500 WCU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.eks.extendedSupport",
+      "unit": "cluster-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.50"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/eks/pricing/",
+      "sku": "M7977BSVFGDUJZ67",
+      "offerCode": "AmazonEKS",
+      "offerVersion": "20261215231041",
+      "gap": "Compute service (EKS): EKS cluster on a Kubernetes version in extended support, in place of the 0.10 standard rate. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.flink.kpuHours",
+      "unit": "KPU-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.11"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/managed-service-apache-flink/pricing/",
+      "sku": "APZTX99SRBTV9ACQ",
+      "offerCode": "AmazonKinesisAnalytics",
+      "offerVersion": "20260911124444",
+      "gap": "Stream processor: 1 KPU = 1 vCPU, 4 GB; one extra KPU per application for orchestration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.flink.runningStorage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/managed-service-apache-flink/pricing/",
+      "sku": "V6GPW77PCCJVB3HT",
+      "offerCode": "AmazonKinesisAnalytics",
+      "offerVersion": "20260911124444",
+      "gap": "Stream processor: Running application storage (50 GB per KPU). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.flink.backups",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.023"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/managed-service-apache-flink/pricing/",
+      "sku": "W4XJUPQGUU49C47X",
+      "offerCode": "AmazonKinesisAnalytics",
+      "offerVersion": "20260911124444",
+      "gap": "Stream processor: Durable application backups. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.memcached.t4g.medium",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.065"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "BKWTR986SSVHJUEG",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: Memcached, 3.09 GiB. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.memcached.m7g.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.158"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "GV8CX2CTVE8PZTNN",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: Memcached, 6.38 GiB. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.memcached.r7g.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.219"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "HUDNNPCZC9YXTMEE",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: Memcached, 13.07 GiB. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.syncDurability.m7g.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0228"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "528B93K9HFA8DNZF",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: Durability with synchronous writes (zero data loss), added to the node rate. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.syncDurability.r7g.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0315"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "EPNBS66WU9ESY83Y",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: Durability with synchronous writes (zero data loss), added to the node rate; asynchronous writes cost nothing extra. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dax.t3.medium",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.08"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/",
+      "sku": "5MBJQG336MC9E523",
+      "offerCode": "AmazonDAX",
+      "offerVersion": "20261029174424",
+      "gap": "Cache: DynamoDB Accelerator. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dax.r5.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.255"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/",
+      "sku": "76T7QTQ6CY92BXFB",
+      "offerCode": "AmazonDAX",
+      "offerVersion": "20261029174424",
+      "gap": "Cache: DynamoDB Accelerator. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dax.r5.xlarge",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.509"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/",
+      "sku": "ESBJ5JPFJ7WAQYKV",
+      "offerCode": "AmazonDAX",
+      "offerVersion": "20261029174424",
+      "gap": "Cache: DynamoDB Accelerator. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.db.t4g.medium",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.095"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "CDZWC7RGVX96KVUD",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database (Aurora MySQL): Aurora MySQL, I/O-Optimized, single instance. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.db.r6g.large",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.338"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "WJD7AAF57MBUC6E6",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database (Aurora MySQL): Aurora MySQL, I/O-Optimized, single instance. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.db.r6g.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.675"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "SX8RKJKB8RRVR5ST",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database (Aurora MySQL): Aurora MySQL, I/O-Optimized, single instance. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.db.r6g.2xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.349"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "CBX9HTGCQDMFKA65",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database (Aurora MySQL): Aurora MySQL, I/O-Optimized, single instance. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.225"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "VQVGDTDBW45RK4QW",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database (Aurora MySQL): Aurora MySQL I/O-Optimized storage (no per-I/O charge). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.postgres.backup",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.095"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/postgresql/pricing/",
+      "sku": "6W8ECRFVDATCER7J",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database (RDS PostgreSQL): Backup storage above the free allowance (equal to provisioned storage). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dynamodb.ia.reads",
+      "unit": "1M read request units",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.155"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/",
+      "sku": "YR9NFVSXEN3QWYDU",
+      "offerCode": "AmazonDynamoDB",
+      "offerVersion": "20261210175451",
+      "gap": "NoSQL (key-value): On-demand reads, Standard-Infrequent Access table class. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dynamodb.ia.writes",
+      "unit": "1M write request units",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.78"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/",
+      "sku": "MJVXP493BSJ5SKSQ",
+      "offerCode": "AmazonDynamoDB",
+      "offerVersion": "20261210175451",
+      "gap": "NoSQL (key-value): On-demand writes, Standard-Infrequent Access table class. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.onDemand.streamHours",
+      "unit": "stream-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.04"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "S69RFKAH58MYJ6TF",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis on-demand): On-demand stream. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.onDemand.ingressGB",
+      "unit": "GB written",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.08"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "826E7FJQWVKN3CBH",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis on-demand): On-demand data in. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.onDemand.egressGB",
+      "unit": "GB read",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.04"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "PNHYMNK9TM59MTU8",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis on-demand): On-demand data out (shared-throughput consumers). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.onDemandAdvantage.ingressGB",
+      "unit": "GB written",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.032"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "YDRUFCJ9QK7K9MK5",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis on-demand): On-demand Advantage (account-level mode, no stream-hour fee; commits the account to at least 25 MiB/s in and 25 MiB/s out). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.onDemandAdvantage.egressGB",
+      "unit": "GB read",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.016"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "YENE958B9VU4WT5G",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis on-demand): On-demand Advantage data read; enhanced fan-out costs the same. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.efo.consumerShardHours",
+      "unit": "consumer-shard-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.015"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "QFHADPJ42UJZ4EUK",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis provisioned): Enhanced fan-out consumer, provisioned streams. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.kinesis.efo.dataRetrieved",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.013"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "sku": "4V6WBV2SGNWG4M9M",
+      "offerCode": "AmazonKinesis",
+      "offerVersion": "20261210175517",
+      "gap": "Event stream (Kinesis provisioned): Data read by enhanced fan-out consumers. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.msk.express.m7g.large",
+      "unit": "broker-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.408"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "sku": "PGY7H95GSQZZZ5U3",
+      "offerCode": "AmazonMSK",
+      "offerVersion": "20261207033816",
+      "gap": "Event stream (MSK): MSK Express broker; recommended 15.6 MBps in, 31.2 MBps out. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.msk.express.m7g.xlarge",
+      "unit": "broker-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.816"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "sku": "Z3QE8GAEH55NBAZU",
+      "offerCode": "AmazonMSK",
+      "offerVersion": "20261207033816",
+      "gap": "Event stream (MSK): MSK Express broker; recommended 31.2 MBps in, 62.5 MBps out. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.msk.express.dataIn",
+      "unit": "GB written",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.01"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "sku": "QBYGMEMD4JK9GSSF",
+      "offerCode": "AmazonMSK",
+      "offerVersion": "20261207033816",
+      "gap": "Event stream (MSK): Data written to Express brokers. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.msk.express.storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/msk/pricing/",
+      "sku": "Q9WTHNHGZ5CWMY3M",
+      "offerCode": "AmazonMSK",
+      "offerVersion": "20261207033816",
+      "gap": "Event stream (MSK): Express broker storage. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.sns.delivery.http",
+      "unit": "notification",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0000006"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/sns/pricing/",
+      "sku": "5N4XS8YGXD4JGDTN",
+      "offerCode": "AmazonSNS",
+      "offerVersion": "20261215164132",
+      "gap": "Pub/sub deliveries: HTTP/S deliveries; first 100,000 per month free ($0.06 per 100,000). The AWS Free Tier allowance in the offer is not applied (settings.freeTier is false, A§8.13). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.sns.delivery.email",
+      "unit": "notification",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.00002"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/sns/pricing/",
+      "sku": "BZ4UZ2ERDQACBPJ4",
+      "offerCode": "AmazonSNS",
+      "offerVersion": "20261215164132",
+      "gap": "Pub/sub deliveries: Email deliveries; first 1,000 free ($2.00 per 100,000). The AWS Free Tier allowance in the offer is not applied (settings.freeTier is false, A§8.13). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.sns.delivery.sqsLambda",
+      "unit": "notification",
+      "basis": {
+        "kind": "perCount",
+        "size": 1
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/sns/pricing/",
+      "sku": "RN6V7ZMAAKU36Y77",
+      "offerCode": "AmazonSNS",
+      "offerVersion": "20261215164132",
+      "gap": "Pub/sub deliveries: Deliveries to SQS and Lambda are free. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.sns.delivery.firehose",
+      "unit": "1M messages",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.19"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/sns/pricing/",
+      "sku": "TZEC9JEDUHUR523U",
+      "offerCode": "AmazonSNS",
+      "offerVersion": "20261215164132",
+      "gap": "Pub/sub deliveries: Deliveries to Data Firehose. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dataTransfer.interAz",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.01"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "83K59X2AV5V696PA",
+      "offerCode": "AmazonEC2",
+      "offerVersion": "20261224013942",
+      "gap": "Boundaries (availability zone): Data transfer between AZs in us-east-1; billed in each direction, so a GB crossing zones costs 0.01 out plus 0.01 in. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dataTransfer.interRegion.usw2",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "XGXYRYWGNXSSEUVT",
+      "offerCode": "AWSDataTransfer",
+      "offerVersion": "20261216201215",
+      "gap": "Boundaries (Region): us-east-1 to US West (Oregon); N. California, Ireland and Frankfurt are also 0.02. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dataTransfer.interRegion.euw1",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.02"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "NW4B786HNAH6HZ7R",
+      "offerCode": "AWSDataTransfer",
+      "offerVersion": "20261216201215",
+      "gap": "Boundaries (Region): us-east-1 to Europe (Ireland). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dataTransfer.interRegion.use2",
+      "unit": "GB",
+      "basis": {
+        "kind": "gb"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.01"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "GBSWCG32FV9G4PVY",
+      "offerCode": "AWSDataTransfer",
+      "offerVersion": "20261216201215",
+      "gap": "Boundaries (Region): us-east-1 to US East (Ohio), the cheaper paired Region. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.redis.t4g.medium",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.065"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "4MCMS36XAQKRDGW3",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: cache.t4g.medium node running Redis OSS (the chart cache.* rows are the Valkey rate). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.redis.m7g.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.158"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "3GVF2GRNVGCHRPSP",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: cache.m7g.large node running Redis OSS (the chart cache.* rows are the Valkey rate). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.elasticache.redis.r7g.large",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.219"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/elasticache/pricing/",
+      "sku": "MWNGNHD8QDQRAGKN",
+      "offerCode": "AmazonElastiCache",
+      "offerVersion": "20261210175511",
+      "gap": "Cache: cache.r7g.large node running Redis OSS (the chart cache.* rows are the Valkey rate). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.aurora.standard.db.t4g.medium",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.073"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "ZWNRVFAVVGZ57657",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora PostgreSQL db.t4g.medium, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.aurora.standard.db.r6g.large",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.26"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "4U9P9G87PY8QVQH5",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora PostgreSQL db.r6g.large, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.aurora.standard.db.r6g.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.519"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "WXWNJ3NDMFYNB5RF",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora PostgreSQL db.r6g.xlarge, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.aurora.standard.db.r6g.2xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.038"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "JAHSHHGJMS588E94",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora PostgreSQL db.r6g.2xlarge, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.aurora.standard.storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "7GYUVAA992PFJPCB",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora PostgreSQL consumed storage, Aurora Standard configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.aurora.standard.io",
+      "unit": "1M I/O requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.20"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "7JDSZP38DMKT9B86",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora PostgreSQL I/O requests, Aurora Standard configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.standard.db.t4g.medium",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.073"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "VVYXFW97QH2J3EM4",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora MySQL db.t4g.medium, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.standard.db.r6g.large",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.26"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "SVB4AAU3H83DPGMK",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora MySQL db.r6g.large, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.standard.db.r6g.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.519"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "JUTGUJ98TKRW5UEM",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora MySQL db.r6g.xlarge, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.standard.db.r6g.2xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "1.038"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "TC55JX9HEVZCCF87",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora MySQL db.r6g.2xlarge, Aurora Standard storage configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.standard.storage",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.10"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "VCW4CP6PUZ5JN68T",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora consumed storage (all Aurora engines), Aurora Standard configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.auroraMysql.standard.io",
+      "unit": "1M I/O requests",
+      "basis": {
+        "kind": "perCount",
+        "size": 1000000
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.20"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/aurora/pricing/",
+      "sku": "Z9GWDW2S5DY72YDV",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: Aurora I/O requests (all Aurora engines), Aurora Standard configuration. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dynamodb.ia.rcuHour",
+      "unit": "RCU-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.00016"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/provisioned/",
+      "sku": "P7CSCRKZN8P5MR8C",
+      "offerCode": "AmazonDynamoDB",
+      "offerVersion": "20261210175451",
+      "gap": "NoSQL database: provisioned read capacity, Standard-Infrequent Access table class. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dynamodb.ia.wcuHour",
+      "unit": "WCU-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.00081"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/provisioned/",
+      "sku": "4PEFGG9BW5Z8Z57U",
+      "offerCode": "AmazonDynamoDB",
+      "offerVersion": "20261210175451",
+      "gap": "NoSQL database: provisioned write capacity, Standard-Infrequent Access table class. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.rds.mysql.backup",
+      "unit": "GB-month",
+      "basis": {
+        "kind": "gbMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.095"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/rds/mysql/pricing/",
+      "sku": "K3UBKPV6YHHG5TMU",
+      "offerCode": "AmazonRDS",
+      "offerVersion": "20261218175724",
+      "gap": "Relational database: RDS MySQL backup storage above the free allowance. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.dax.t3.small",
+      "unit": "node-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.04"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/dynamodb/pricing/provisioned/",
+      "sku": "NC546J7YG4N4TABQ",
+      "offerCode": "AmazonDAX",
+      "offerVersion": "20261029174424",
+      "gap": "Cache: DynamoDB Accelerator dax.t3.small node. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.emr.m5.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.048"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/emr/pricing/",
+      "sku": "394XAA9GGEC5BPZG",
+      "offerCode": "ElasticMapReduce",
+      "offerVersion": "20261210175549",
+      "gap": "EMR (Flink): EMR charge for an m5.xlarge instance, added to its EC2 price. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.emr.m7g.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.0408"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/emr/pricing/",
+      "sku": "WZYE8PZRS7DUZQ56",
+      "offerCode": "ElasticMapReduce",
+      "offerVersion": "20261210175549",
+      "gap": "EMR (Flink): EMR charge for an m7g.xlarge instance, added to its EC2 price. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.emr.r7g.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.05355"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/emr/pricing/",
+      "sku": "4FD27NS336ZCWGZK",
+      "offerCode": "ElasticMapReduce",
+      "offerVersion": "20261210175549",
+      "gap": "EMR (Flink): EMR charge for an r7g.xlarge instance, added to its EC2 price. Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.ec2.m5.xlarge",
+      "unit": "instance-hour",
+      "basis": {
+        "kind": "resourceHour"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "0.192"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/ec2/pricing/on-demand/",
+      "sku": "5G4TA8Z4MUKE6MJB",
+      "offerCode": "AmazonEC2",
+      "offerVersion": "20261224013942",
+      "gap": "EMR (Flink): EC2 part of an m5.xlarge instance, Linux on-demand, shared tenancy (the chart has no m5 row). Added with the D-47 palette; the organiser chart has no row for this meter."
+    },
+    {
+      "priceId": "aws.route53.trafficFlow",
+      "unit": "policy record-month",
+      "basis": {
+        "kind": "resourceMonth"
+      },
+      "tiers": [
+        {
+          "from": 0,
+          "unitPriceUsd": "50.00"
+        }
+      ],
+      "sourceUrl": "https://aws.amazon.com/route53/pricing/",
+      "sku": "ME4YY7SKGMB4Z343",
+      "offerCode": "AmazonRoute53",
+      "offerVersion": "20261210175529",
+      "gap": "Route 53: Traffic Flow policy record. Added with the D-47 palette; the organiser chart has no row for this meter."
     }
   ]
 }

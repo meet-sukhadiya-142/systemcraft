@@ -38,10 +38,7 @@ describe('AIA-07 draft pipeline', () => {
     const { outcome } = await drive(pipeline, draftJob(FLASH), harness.deps);
     expect(questionOf(outcome)).toMatchObject({
       clarificationId: 'clr_aaaaaaaaaaaaaaaa',
-      items: [
-        { itemId: 'missing_required:rateLimitRps:payments.checkout' },
-        { itemId: 'missing_required:sendRatePerSec:notifications.email' },
-      ],
+      items: [{ itemId: 'missing_required:rateLimitRps:payments.checkout' }],
     });
     expect([harness.proposals, harness.reports]).toEqual([[], []]);
   });
@@ -113,8 +110,16 @@ describe('AIA-07 draft pipeline', () => {
     const result = evaluate({ doc }, bundles);
     if (!result.valid) throw new Error('invalid');
     const writes = doc.workload.rps * (1 - doc.workload.readShare);
-    const pay = doc.nodes.find((n) => n.variant === 'external.payment')!;
+    const pay = doc.nodes.find((n) => n.standsFor === 'payment')!;
     expect(result.regimes.baseline.nodes[pay.id]?.offered.writeRps).toBeCloseTo(writes * 0.05);
+  });
+
+  it('D-47 · the explanation is written about what a component stands for', async () => {
+    const { requests } = await drafted('b4-booking');
+    const asked = requests.filter((r) => r.task === 'draft_explain').at(-1)!;
+    const text = asked.messages.map((m) => m.content).join('');
+    for (const name of ['scheduler.eventbridge', 'external.payment', 'email.ses'])
+      expect(text).toContain(`"variant":"${name}"`);
   });
 
   it('AIA-10 · every write of a flash sale stays an order', async () => {

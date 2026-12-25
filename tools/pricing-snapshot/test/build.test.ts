@@ -55,11 +55,11 @@ describe('snapshot builder', () => {
   const snapshot = buildSnapshot(input);
   const price = (id: string) => snapshot.prices.find((entry) => entry.priceId === id);
 
-  it('has 70 chart prices plus 39 AWS reference prices, sorted by id', () => {
-    expect(snapshot.prices).toHaveLength(109);
+  it('has 70 chart prices plus 126 AWS reference prices (D-47), sorted by id', () => {
+    expect(snapshot.prices).toHaveLength(196);
     const ids = snapshot.prices.map((entry) => entry.priceId);
     expect(ids).toEqual([...ids].sort());
-    expect(snapshot.prices.filter((entry) => entry.origin === 'aws_reference')).toHaveLength(39);
+    expect(snapshot.prices.filter((entry) => entry.origin === 'aws_reference')).toHaveLength(126);
   });
 
   it('merges the API gateway rows into one tiered price', () => {

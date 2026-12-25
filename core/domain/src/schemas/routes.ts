@@ -7,6 +7,7 @@ import {
   catalogBundleSchema,
   edgeRuleSchema,
   familyDefSchema,
+  variantAliasSchema,
   latencyEntrySchema,
   moveDefSchema,
   pricedSnapshotSchema,
@@ -67,6 +68,7 @@ export const catalogResponseSchema = z
     swapMatrix: z.array(swapRuleSchema),
     edgeRules: z.array(edgeRuleSchema),
     moves: z.array(moveDefSchema),
+    variantAliases: z.array(variantAliasSchema),
   })
   .meta({ id: 'CatalogResponse' });
 export type CatalogResponse = z.infer<typeof catalogResponseSchema>;

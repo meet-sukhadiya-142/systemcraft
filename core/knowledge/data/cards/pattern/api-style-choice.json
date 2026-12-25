@@ -13,7 +13,7 @@
   ],
   "problem": "The API style decides how many requests a screen needs, whether HTTP caches and CDNs can help and how tightly clients and servers are coupled. Choosing by fashion rather than by client mix and caching need creates cost later.",
   "triggers": {},
-  "fragmentDsl": "N client client.mobile\nN api    apiGateway.http\nN app    compute.fargate\nE client->api sync rw\nE api->app sync rw",
+  "fragmentDsl": "N client client.web\nN api    apiGateway.http\nN app    compute.fargate\nE client->api sync rw\nE api->app sync rw",
   "engineEffect": "No engine input of its own. The style changes request counts and cacheability, which a user expresses in the workload (requests per user action, cache hit share); the engine does not model protocols.",
   "companions": ["api-gateway-edge-concerns", "cache-aside", "cdn-cacheable-reads"],
   "tradeOffs": [

@@ -108,8 +108,7 @@
     "cache-default-eviction",
     "cache-evictions-scale-signal",
     "cache-ttl-safety-net",
-    "cache-thundering-herd",
-    "cache-serverless-storage-max"
+    "cache-thundering-herd"
   ],
   "author": "Meet Sukhadiya",
   "reviewer": "Parth Darji",

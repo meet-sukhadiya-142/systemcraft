@@ -27,6 +27,7 @@ import { reportData } from '../context/report.js';
 import type { PromptLibrary } from '../prompts.js';
 import { askGrounded } from './grounded.js';
 import { RepairBudget } from './repair.js';
+import { namesOf } from '../proposal/palette.js';
 
 // AID-01 (module 13 §2.3, A§10.7): a stored comparison becomes a report. Its decision and figures are the stored ones;
 // the model adds cited pros, cons and notes, and nothing it says can change the decision.
@@ -92,7 +93,7 @@ export async function explainSet(
     capabilities: job.policy.capabilities.map((c) => c.id),
     domain: job.requirement?.spec.domain ?? 'generic',
     scaleBand: 'M',
-    variants: [...new Set(options.flatMap((o) => o.nodes.map((n) => n.variant)))].sort(),
+    variants: [...new Set(options.flatMap((o) => o.nodes.flatMap(namesOf)))].sort(),
     dimensions: [...dimensions, ...SUPPORTING_DIMENSIONS],
     cardIds: [],
   });

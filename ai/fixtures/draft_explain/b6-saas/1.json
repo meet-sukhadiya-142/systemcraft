@@ -17,8 +17,8 @@
       },
       {
         "kind": "consider",
-        "text": "A webhook call needs a timeout, because the receiver may never answer.",
-        "factIds": ["ext-timeout-bounds-wait"]
+        "text": "A provider that keeps failing can slow everything that waits for it, so the caller stops calling it for a while.",
+        "factIds": ["cb-stop-calling"]
       }
     ]
   },

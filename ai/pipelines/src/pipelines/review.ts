@@ -26,6 +26,7 @@ import type { PromptLibrary } from '../prompts.js';
 import { failed, gate, unavailable } from './outcomes.js';
 import { ask, RepairBudget } from './repair.js';
 import { beforeWrapUp } from './wrap-up.js';
+import { namesOf } from '../proposal/palette.js';
 
 // AID-03 (module 13 §2.6, A§10.9): an advisory second opinion on a stored design, for what the rule checks cannot judge.
 // It is blind to how the design was made, changes nothing, and names only what code can check and cite.
@@ -183,7 +184,7 @@ function subjectOf(
     capabilities: policy.capabilities.map((c) => c.id),
     domain: spec?.domain ?? 'generic',
     scaleBand: 'M',
-    variants: [...new Set(doc.nodes.map((n) => n.variant))].sort(),
+    variants: [...new Set(doc.nodes.flatMap(namesOf))].sort(),
     dimensions: [...FACT_DIMENSIONS],
     cardIds: [],
   });

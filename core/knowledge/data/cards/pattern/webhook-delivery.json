@@ -15,7 +15,7 @@
   "triggers": {
     "traits": ["third_party_dependency", "payments", "idempotency_required"]
   },
-  "fragmentDsl": "N app     compute.fargate\nN bus     eventBus.eventbridge\nN partner external.api\nN sender  client.partner\nN inbox   apiGateway.http\nN inq     queue.sqs dlq=on\nN handler worker.lambda\nE app->bus async w\nE bus->partner async w\nE sender->inbox sync w\nE inbox->inq async w\nE inq->handler async w",
+  "fragmentDsl": "N app     compute.fargate\nN bus     pubsub.eventbridge\nN partner external.api\nN sender  client.web\nN inbox   apiGateway.http\nN inq     queue.sqs dlq=on\nN handler worker.lambda\nE app->bus async w\nE bus->partner async w\nE sender->inbox sync w\nE inbox->inq async w\nE inq->handler async w",
   "engineEffect": "Outbound, the bus delivers each event to the partner asynchronously, so partner latency and outages stay off the user path; its send rate is bounded by the partner rate limit the user supplies. Inbound, the gateway writes the callback to a queue and acknowledges at once, so the handler drains the queue at its own pace and the engine checks that backlog against the async target. Retries on either side are at-least-once, which REL-04 expects idempotent consumers to absorb.",
   "companions": ["idempotency-keys", "dlq-redrive", "circuit-breaker", "async-request-reply"],
   "tradeOffs": [
@@ -166,7 +166,7 @@
     }
   },
   "requiredInputs": ["rateLimitRps"],
-  "requiredFactIds": ["ext-retry-backoff-jitter", "ext-retry-idempotency", "sqs-dlq"],
+  "requiredFactIds": ["sqs-dlq"],
   "bookRefs": [
     {
       "volume": 2,

@@ -168,7 +168,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     expect(stored.versions).toHaveLength(2);
     expect(stored.proposals).toHaveLength(1);
     const { doc } = stored.proposals[0]!;
-    expect(Object.keys(architectureDocSchema.parse(doc).layout)).toHaveLength(16);
+    expect(Object.keys(architectureDocSchema.parse(doc).layout)).toHaveLength(15);
   }, 60_000);
 
   it('answers to a second question keep the ones already given', async () => {
@@ -501,6 +501,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
             .select({ payload: jobEvents.payload })
             .from(jobEvents)
             .where(and(eq(jobEvents.jobId, jobId), eq(jobEvents.type, 'llm_call')))
+            .orderBy(jobEvents.seq)
         ).map((e) => (e.payload as { task: string }).task),
       );
 
@@ -604,8 +605,10 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
       const again = await settled(job.jobId);
       expect(again).toMatchObject({ attempt: 2, search: job.search });
       expect(again.proposal?.proposalId).toBe(job.proposal?.proposalId);
-      const after = (await callsOf(job.jobId)).slice(before.length);
-      expect(after).not.toContain('architect_moves');
+      const calls = await callsOf(job.jobId);
+      const rounds = (of: string[]) => of.filter((task) => task === 'architect_moves').length;
+      expect(rounds(calls)).toBe(rounds(before));
+      expect(calls.slice(before.length)).not.toContain('architect_moves');
     }, 60_000);
   });
 });

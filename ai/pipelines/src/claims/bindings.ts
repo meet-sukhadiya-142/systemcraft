@@ -5,16 +5,17 @@ import type {
   FactBinding,
   Knowledge,
 } from '@systemcraft/domain';
+import { namesOf } from '../proposal/palette.js';
 
-/** What one option actually runs: each node's variant with its settings, the catalog defaults filled in. */
-type Deployed = { variant: string; family: string; settings: Readonly<Record<string, unknown>> };
+/** What one option actually runs: each node's names with its settings, the catalog defaults filled in. */
+type Deployed = { names: string[]; family: string; settings: Readonly<Record<string, unknown>> };
 
 const deployed = (
   doc: Pick<ArchitectureDoc, 'nodes'>,
   catalog: Pick<CatalogBundle, 'variants'>,
 ): Deployed[] =>
   doc.nodes.map((node) => ({
-    variant: node.variant,
+    names: namesOf(node),
     family: node.type,
     settings: {
       ...catalog.variants.find((v) => v.id === node.variant)?.defaults,
@@ -51,7 +52,7 @@ export function bindFacts(
       (node) =>
         (fact.variants === 'all'
           ? family === undefined || node.family === family
-          : fact.variants.includes(node.variant)) &&
+          : node.names.some((name) => fact.variants.includes(name))) &&
         fact.conditions.every((c) => holds(c, node.settings)),
     );
   };

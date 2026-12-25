@@ -15,7 +15,7 @@ import {
 //   N id family.variant key=value…        E a->b sync|async r|w|rw key=value…
 //   W rps=… read=… payloadKB=… peak=10x/900s/8 batch=200M/14400s/30 …        C budget=… latencyMs=…
 // `|` separates statements and `#` starts a comment, both outside quotes. A value is a number, `on`, `off`, a bare
-// word or JSON. Node keys `tier`, `label` and `policies` are node fields; every other key is a setting, and
+// word or JSON. Node keys `tier`, `label`, `policies` and `standsFor` are node fields; every other key is a setting, and
 // `config={…}` holds settings whose key cannot be written bare. IDs of edges are never written.
 
 export type DslBase = Pick<ArchitectureDoc, 'id' | 'name' | 'settings'>;
@@ -25,7 +25,7 @@ export type DslParse =
 const BARE_WORD = /^[A-Za-z][\w.-]*$/;
 const KEY = /^[A-Za-z]\w*$/;
 const NUMBER = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i;
-const NODE_FIELDS = new Set(['tier', 'label', 'policies', 'config']);
+const NODE_FIELDS = new Set(['tier', 'label', 'policies', 'config', 'standsFor']);
 const CARRIES = { r: 'reads', w: 'writes', rw: 'both', auto: 'auto' } as const;
 const EDGE_FIELDS = [
   'weight',
@@ -58,6 +58,7 @@ function printNode(node: NodeSpec): string {
   return [
     `N ${node.id} ${node.variant}`,
     ...pair('tier', node.tier),
+    ...pair('standsFor', node.standsFor),
     ...entries
       .filter(bare)
       .sort(([a], [b]) => compare(a, b))
@@ -253,6 +254,7 @@ function parseNode(tokens: readonly string[], catalog: Pick<CatalogBundle, 'vari
     label: variant.label,
     ...field('label'),
     ...field('tier'),
+    ...field('standsFor'),
     config: { ...config, ...Object.fromEntries(settings.map(([k, v]) => [k, readValue(v)])) },
     ...field('policies'),
   };

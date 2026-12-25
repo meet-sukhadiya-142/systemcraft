@@ -57,6 +57,7 @@ type NodeSpec = {
   policies?: { syncCalls?: 'parallel' | 'sequential'; timeoutMs?: number;
                retries?: { max: number; backoff: boolean }; circuitBreaker?: boolean;
                idempotent?: boolean; autoscaling?: { min: number; max: number; target: number } };
+  standsFor?: 'payment' | 'third_party' | 'schedule' | 'workflow';   // errata 2026-12-25: what it represents; the engine ignores it
 };
 
 type EdgeSpec = {
@@ -95,7 +96,8 @@ type VariantId = `${string}.${string}`;   // '<family>.<variant>', e.g. 'rdbms.p
                                            // plus catalog membership (V1/V10), so 'queueWorker' can never be a node variant
 type TierId = string;            // catalog tier: the organisers' chart ID where one exists (A§5.15), e.g. 'compute.medium',
                                   // 'sql.small', 'cache.medium', 'lb.medium', 'vm.m7g.large'; otherwise a provider tier name
-type GroupSpec = { id: string; kind: 'subsystem' | 'az'; label: string; nodeIds: string[] };   // P1 UI only, excluded from hashes
+type GroupSpec = { id: string; kind: 'subsystem' | 'region' | 'az' | 'vpc' | 'cell'; label: string; nodeIds: string[];
+                   regionCode?: 'us-east-1' | 'us-east-2' | 'us-west-2' | 'eu-west-1' };   // D-47: AZ and region frames bill transfer; no UI yet
 type EngineInput = { doc: ArchitectureDoc; scenario?: ScenarioSpec };                         // A§8.1 comment
 
 // [GD] the only edge-ID generator (core/domain/src/ids.ts), used by the canvas, the DSL parser, applyMove and swaps.
@@ -149,8 +151,8 @@ type NodeRole = 'entry' | 'edge' | 'ingress' | 'compute' | 'orchestrator' | 'cac
               | 'buffer' | 'fanout' | 'batch' | 'sink';            // drives edge rules (COMPONENT-TAXONOMY §3)
 type Archetype =
   | 'source' | 'source.schedule' | 'source.batch' | 'router.quota' | 'router.elastic' | 'router.fanout'
-  | 'router.pool' | 'router.dns' | 'limiter' | 'filter' | 'cache.edge' | 'cache.distributed' | 'cache.local'
-  | 'pool.instances' | 'pool.concurrency' | 'buffer.queue' | 'buffer.stream' | 'store.primaryReplica'
+  | 'router.pool' | 'router.dns' | 'router.connections' | 'limiter' | 'filter' | 'cache.edge' | 'cache.distributed' | 'cache.local'
+  | 'pool.instances' | 'pool.concurrency' | 'pool.partitioned' | 'buffer.queue' | 'buffer.stream' | 'store.primaryReplica'
   | 'store.requestUnits' | 'store.requestQuota' | 'sink.external' | 'sink.quota' | 'batch.window'
   | 'infra.network' | 'cost.only';
 
@@ -164,11 +166,14 @@ type VariantDef = {
   configSchema: JsonSchema;                         // generated from the Zod config schema
   defaults: Record<string, unknown>; defaultTier?: TierId;
   features: string[];                               // capability flags, e.g. 'usagePlans', 'jwtAuthoriser', 'pathRouting'
-  limits: { maxPayloadKB?: number; maxItemKB?: number; maxDurationMs?: number };
+  limits: { maxPayloadKB?: number; maxItemKB?: number; maxDurationMs?: number;     // D-47 adds the rest:
+            maxResponseKB?: number; maxMessageKB?: number; maxFrameKB?: number; maxRecordKB?: number;
+            maxConnectionMs?: number; idleTimeoutMs?: number; maxNodesPerCluster?: number };
   latency: { lfMs: number; model: 'mmc' | 'delay'; lfWriteExtraMs?: number };
   meters: { meterId: string; priceIds: string[]; quantityFormulaId: string }[];   // every billable meter of this variant
   costExclusions: { meterId: string; reason: string }[];   // meters deliberately not costed, shown in the cost panel (never silent)
   deployments?: DeploymentDef[];                    // stateful variants only
+  pendingBenchmarks?: ('throughput' | 'latency')[];   // D-47: set to lock a variant that has no labelled figure; unselectable and refused by V1
   cardId: string;                                   // the family card (§3.6) that covers this variant
 };
 // Billed quantity and physical capacity are different things. Billing applies `billingFactor` to the chart lines
@@ -185,6 +190,7 @@ type TierDef = { id: TierId; variant: VariantId; vcpu?: number; memoryGB?: numbe
 type CapacityEntry = { variant: VariantId; tier?: TierId; dimension: string;
                        value?: number; formulaId?: string; unit: string;
                        scope: 'instance' | 'shard' | 'partition' | 'table' | 'account' | 'region' | 'prefix';
+                       quotaPool?: string;          // D-47: entries in one pool share an account quota across variants
                        sourceType: 'official_quota' | 'official_spec' | 'official_pricing_definition'
                                  | 'derived_formula' | 'benchmark_assumption' | 'organiser_assumption' | 'user_input';
                        sourceUrl?: string; rationale?: string; retrievedAt: string };
@@ -234,7 +240,10 @@ declare function resolveEdgeRule(rules: EdgeRule[], source: VariantDef, target: 
 
 type CatalogBundle = { version: string; digest: string; variants: VariantDef[]; tiers: TierDef[];
                        capacity: CapacityEntry[]; latency: LatencyEntry[]; swapMatrix: SwapRule[];
-                       moves: MoveDef[]; edgeRules: EdgeRule[] };
+                       moves: MoveDef[]; edgeRules: EdgeRule[]; variantAliases: VariantAlias[] };
+// D-47: a renamed variant ID; readers move the node to `to` (family `type`), merging `config` under the node's own values.
+type VariantAlias = { from: VariantId; to: VariantId; type: ComponentTypeId; config?: Record<string, unknown>;
+                      tier?: TierId; reason: string };
 type AssumptionsBundle = { version: string; digest: string; entries: AssumptionEntry[] };
 type Bundles = { catalog: CatalogBundle; pricing: PricingSnapshot & { digest: string }; assumptions: AssumptionsBundle };
 type BundleManifest = { engine: string; catalog: string; pricingSnapshot: string; assumptions: string;
@@ -1122,6 +1131,7 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | `E_LIMIT` [A] | Error | engine V11 | Payload above service maximum |
 | `I_CACHE_ASIDE` [A] | Info | engine R-CA | Implied cache-aside routing applied |
 | `I_FAILURE_EFFECT` [A] | Info | engine A§9.4 | What a failure test changed: one message per affected component, plus the placement assumption of a zone loss |
+| `I_VARIANT_RENAMED` | Info | engine V1 (D-47) | A node saved with a renamed variant ID is evaluated as its replacement |
 | `E_NUMERIC_RANGE` [A] | Error | engine | Overflow; never hash NaN/Infinity |
 | `E_PRICE_MISSING` [A] | Result state | engine cost | Missing rate → cost/budget `UNAVAILABLE` |
 | `E_BUNDLE_MISSING` [A] | 422 / startup failure | server, import | Pinned bundle absent or digest mismatch |
@@ -1266,11 +1276,12 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
   "swapMatrix": [ { "from": "apiGateway.*", "to": "loadBalancer.alb", "moveId": "apigw_to_alb", "mapping": "bypass or replace with one ALB",
                     "blockedWhen": [ { "predicateId": "requiresUsagePlans", "message": "Usage plans or API keys required" } ] } ],
   "edgeRules": [ { "from": "entry", "to": "store", "modes": ["sync"], "toVariants": ["objectStorage.*"], "note": "file drops and uploads only; a client → database edge is never allowed" } ],
-  "moves": [ { "moveId": "apigw_to_alb", "precondition": "…", "addresses": ["cost", "quota"], "searchedBy": ["enumerator", "checklist"], "inProof": true, "params": {} } ] }
+  "moves": [ { "moveId": "apigw_to_alb", "precondition": "…", "addresses": ["cost", "quota"], "searchedBy": ["enumerator", "checklist"], "inProof": true, "params": {} } ],
+  "variantAliases": [ { "from": "queue.sqsFifo", "to": "queue.sqs", "type": "queue", "config": { "queueType": "fifo" }, "reason": "SQS Standard and FIFO are one component (D-47)" } ] }
 ```
 
 - `palettePrices` are computed server-side at startup from the default tier and default deployment for one 730-hour month (chart line × `billingFactor`) with `PricingProvider` (module 02 code); a variant whose default tier lacks a price shows `monthlyMicroUsd: null` and the missing price ID, never zero (G7).
-- `selectable` is computed by `loadBundles` from the §3.2 completeness check. It is derived, not authored data, and not part of any digest. The palette makes only selectable `P0`/`P0-lite` variants draggable.
+- `selectable` is computed by `loadBundles` from the §3.2 completeness check. A variant with `pendingBenchmarks` is unselectable with the reason `Benchmark needed: AWS publishes no … figure` (D-47). It is derived, not authored data, and not part of any digest. The palette makes only selectable `P0`/`P0-lite` variants draggable.
 - **`GET /api/catalog/capacity`** → `{ "version": "…", "entries": CapacityEntry[] }`; **`GET /api/catalog/latency`** → `{ "version": "…", "entries": LatencyEntry[] }`. These and `GET /api/reference` carry an ETag (SHA-256 of the body) and answer `304` to a matching `If-None-Match`; every registry route sends `Cache-Control: private, no-cache`.
 - **`GET /api/pricing/:snapshotId`** → `PricingSnapshot & { digest }`; unknown ID → `404 E_NOT_FOUND`.
 - **`GET /api/reference`** → `{ "formulas": [{ "formulaId": "util.primaryReplica", "title": "Primary utilisation", "expression": "λw/μw + λr/μr", "section": "A§8.7" }], "assumptions": AssumptionEntry[], "capacity": CapacityEntry[], "latency": LatencyEntry[], "pricing": { "snapshotId": "…", "retrievedAt": "…", "entries": 312 } }` (generated by `tools/docs-gen` data, module 02).

@@ -144,13 +144,13 @@
       ]
     },
     "traits": [
-      "batch_ingestion",
       "streaming_ingestion",
       "write_heavy",
       "nightly_peak",
-      "completion_window",
       "no_data_loss",
-      "large_payloads"
+      "large_payloads",
+      "batch_ingestion",
+      "completion_window"
     ]
   },
   "B6": {

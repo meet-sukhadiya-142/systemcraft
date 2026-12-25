@@ -15,7 +15,7 @@
     {
       "id": "partner",
       "type": "client",
-      "variant": "client.partner",
+      "variant": "client.web",
       "label": "Partners",
       "config": {
         "share": 0.1
@@ -109,19 +109,24 @@
     },
     {
       "id": "pay",
-      "type": "external",
-      "variant": "external.payment",
-      "label": "Payment provider",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Payment provider (provider adapter)",
       "config": {
-        "rateLimitRps": 1000
-      }
+        "replicas": 2,
+        "cpuMsPerRequest": 2,
+        "ioOverheadMs": 300
+      },
+      "tier": "compute.small",
+      "standsFor": "payment"
     },
     {
       "id": "saga",
-      "type": "workflow",
-      "variant": "workflow.stepFunctions",
-      "label": "Booking saga",
-      "config": {}
+      "type": "serverless",
+      "variant": "serverless.lambda",
+      "label": "Booking saga (Lambda orchestrator)",
+      "config": {},
+      "standsFor": "workflow"
     },
     {
       "id": "hotelq",
@@ -150,18 +155,21 @@
     },
     {
       "id": "hotel",
-      "type": "external",
-      "variant": "external.api",
-      "label": "Hotel provider",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Hotel provider (provider adapter)",
       "config": {
-        "rateLimitRps": 20,
-        "baseLatencyMs": 150
-      }
+        "replicas": 2,
+        "cpuMsPerRequest": 100,
+        "ioOverheadMs": 150
+      },
+      "tier": "compute.small",
+      "standsFor": "third_party"
     },
     {
       "id": "events",
-      "type": "eventBus",
-      "variant": "eventBus.eventbridge",
+      "type": "pubsub",
+      "variant": "pubsub.eventbridge",
       "label": "Event bus",
       "config": {}
     },
@@ -186,19 +194,22 @@
     },
     {
       "id": "ses",
-      "type": "email",
-      "variant": "email.ses",
-      "label": "Email (SES)",
+      "type": "pubsub",
+      "variant": "pubsub.sns",
+      "label": "Email notifications (SNS email)",
       "config": {
-        "sendRateLimit": 500
+        "emailSubscribers": 1
       }
     },
     {
       "id": "cron",
-      "type": "scheduler",
-      "variant": "scheduler.eventbridge",
-      "label": "Scheduler",
-      "config": {}
+      "type": "client",
+      "variant": "client.web",
+      "label": "Scheduler (scheduled trigger)",
+      "config": {
+        "share": 1.11112e-5
+      },
+      "standsFor": "schedule"
     },
     {
       "id": "jobs",
@@ -367,7 +378,7 @@
       "id": "mailer__ses",
       "source": "mailer",
       "target": "ses",
-      "mode": "sync",
+      "mode": "async",
       "carries": "writes"
     },
     {
@@ -375,7 +386,15 @@
       "source": "cron",
       "target": "jobs",
       "mode": "async",
-      "carries": "writes"
+      "carries": "both",
+      "classMap": {
+        "read": {
+          "write": 1
+        },
+        "write": {
+          "write": 1
+        }
+      }
     },
     {
       "id": "jobs__db",

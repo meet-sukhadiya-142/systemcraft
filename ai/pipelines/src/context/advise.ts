@@ -8,6 +8,7 @@ import type {
 } from '@systemcraft/domain';
 import { parseQuantities } from '@systemcraft/quality';
 import { type PlanInputs, SURGE_PRESETS } from '../pipelines/plan.js';
+import { asNamed } from '../proposal/palette.js';
 import { printDsl } from './dsl.js';
 import { historyData } from './history.js';
 
@@ -24,7 +25,7 @@ export const planData = (
     .filter((q) => Object.hasOwn(known.inputs, q.inputId))
     .map((q) => ({ id: q.inputId, words: question.slice(...q.span) })),
   presets: Object.keys(SURGE_PRESETS),
-  design: doc && printDsl(doc),
+  design: doc && printDsl(asNamed(doc)),
   components: doc?.nodes.map(({ id, label }) => ({ id, label })) ?? [],
   scalable: known.scalable,
   swaps: known.swaps,

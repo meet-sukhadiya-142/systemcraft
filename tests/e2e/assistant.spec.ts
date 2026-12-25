@@ -27,7 +27,7 @@ test('AIA-09: describe a flash sale, answer, apply the draft, undo it', async ({
   await page.screenshot({ path: 'evidence/e2e/ai-proposal.png' });
   await proposal.getByRole('button', { name: 'Apply to the canvas' }).click();
   await expect(proposal.getByRole('button', { name: 'Applied' })).toBeDisabled();
-  await expect(page.locator('.react-flow__node')).toHaveCount(16);
+  await expect(page.locator('.react-flow__node')).toHaveCount(15);
   await expect(page.getByRole('button', { name: /^Save status: Verified/ })).toBeVisible();
   await page.screenshot({ path: 'evidence/e2e/ai-applied.png' });
 

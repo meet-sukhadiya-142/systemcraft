@@ -25,13 +25,6 @@
       "config": {}
     },
     {
-      "id": "idp",
-      "type": "identity",
-      "variant": "identity.cognito",
-      "label": "Sign-in (Cognito)",
-      "config": {}
-    },
-    {
       "id": "gw",
       "type": "apiGateway",
       "variant": "apiGateway.rest",
@@ -116,10 +109,13 @@
     },
     {
       "id": "billcron",
-      "type": "scheduler",
-      "variant": "scheduler.eventbridge",
-      "label": "Billing schedule",
-      "config": {}
+      "type": "client",
+      "variant": "client.web",
+      "label": "Billing schedule (scheduled trigger)",
+      "config": {
+        "share": 5.55559e-6
+      },
+      "standsFor": "schedule"
     },
     {
       "id": "billjob",
@@ -138,12 +134,16 @@
     },
     {
       "id": "biller",
-      "type": "external",
-      "variant": "external.payment",
-      "label": "Billing provider",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Billing provider (provider adapter)",
       "config": {
-        "rateLimitRps": 100
-      }
+        "replicas": 2,
+        "cpuMsPerRequest": 20,
+        "ioOverheadMs": 300
+      },
+      "tier": "compute.small",
+      "standsFor": "payment"
     },
     {
       "id": "hookq",
@@ -172,26 +172,19 @@
     },
     {
       "id": "targets",
-      "type": "external",
-      "variant": "external.api",
-      "label": "Webhook targets",
+      "type": "compute",
+      "variant": "compute.fargate",
+      "label": "Webhook targets (provider adapter)",
       "config": {
-        "rateLimitRps": 500
-      }
+        "replicas": 2,
+        "cpuMsPerRequest": 4,
+        "ioOverheadMs": 150
+      },
+      "tier": "compute.small",
+      "standsFor": "third_party"
     }
   ],
   "edges": [
-    {
-      "id": "users__idp",
-      "source": "users",
-      "target": "idp",
-      "mode": "sync",
-      "carries": "both",
-      "share": {
-        "read": 0.01,
-        "write": 0.01
-      }
-    },
     {
       "id": "users__cdn",
       "source": "users",
@@ -296,7 +289,15 @@
       "source": "billcron",
       "target": "billjob",
       "mode": "async",
-      "carries": "writes"
+      "carries": "both",
+      "classMap": {
+        "read": {
+          "write": 1
+        },
+        "write": {
+          "write": 1
+        }
+      }
     },
     {
       "id": "billjob__usagedb",
@@ -376,10 +377,6 @@
     "waf": {
       "x": 540,
       "y": 40
-    },
-    "idp": {
-      "x": 290,
-      "y": 170
     },
     "gw": {
       "x": 790,

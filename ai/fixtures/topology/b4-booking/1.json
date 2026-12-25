@@ -22,7 +22,7 @@
       {
         "id": "partner",
         "type": "client",
-        "variant": "client.partner",
+        "variant": "client.web",
         "label": "Partners",
         "rationale": {
           "text": "Sends the user traffic.",
@@ -60,7 +60,7 @@
         "rationale": {
           "text": "Filters abusive requests before they reach the gateway.",
           "patternIds": [],
-          "factIds": ["admission-waf-rate-rule"]
+          "factIds": ["waf-inspection"]
         }
       },
       {
@@ -68,13 +68,13 @@
         "type": "apiGateway",
         "variant": "apiGateway.rest",
         "label": "API Gateway (REST)",
-        "qualitative": {
-          "usagePlans": true
-        },
         "rationale": {
           "text": "Authenticates, throttles and routes API calls.",
           "patternIds": [],
           "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        },
+        "qualitative": {
+          "usagePlans": true
         }
       },
       {
@@ -115,13 +115,13 @@
         "type": "rdbms",
         "variant": "rdbms.postgres",
         "label": "Bookings DB",
-        "qualitative": {
-          "deployment": "multiAzInstance"
-        },
         "rationale": {
           "text": "Holds the system-of-record data with transactions.",
           "patternIds": [],
           "factIds": ["rds-read-replica-async", "rds-replicas-scale-reads"]
+        },
+        "qualitative": {
+          "deployment": "multiAzInstance"
         }
       },
       {
@@ -143,7 +143,7 @@
         "rationale": {
           "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["idem-client-request-id"]
         }
       },
       {
@@ -162,13 +162,13 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Hotel queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -190,13 +190,13 @@
         "rationale": {
           "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["cb-probe-recovery"]
         }
       },
       {
         "id": "events",
-        "type": "eventBus",
-        "variant": "eventBus.eventbridge",
+        "type": "pubsub",
+        "variant": "pubsub.eventbridge",
         "label": "Event bus",
         "rationale": {
           "text": "Routes domain events to their consumers.",
@@ -209,13 +209,13 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Mail queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {

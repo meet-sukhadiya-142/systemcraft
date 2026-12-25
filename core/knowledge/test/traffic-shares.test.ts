@@ -1,6 +1,7 @@
 import type { ArchitectureDoc, CapabilityId, EdgeSpec } from '@systemcraft/domain';
 import { describe, expect, it } from 'vitest';
 import { sidePaths, type SystemKind, withTrafficShares } from '../src/index.js';
+import { drawn } from './helpers.js';
 
 // AIA-10 · which connections are side paths, and what share of the traffic an AI draft assumes for each.
 
@@ -17,7 +18,6 @@ const VARIANTS: Record<string, string> = {
   search: 'search.opensearch',
   indexer: 'serverless.lambda',
   media: 'objectStorage.s3',
-  idp: 'identity.cognito',
   approval: 'workflow.stepFunctions',
   orderq: 'queue.sqs',
   checkout: 'worker.fargate',
@@ -26,7 +26,7 @@ const VARIANTS: Record<string, string> = {
   email: 'email.ses',
   pay: 'external.payment',
   hotel: 'external.api',
-  bus: 'eventBus.eventbridge',
+  bus: 'pubsub.eventbridge',
   usage: 'stream.kinesis',
   cron: 'scheduler.eventbridge',
   jobs: 'serverless.lambda',
@@ -60,8 +60,7 @@ const design = (...connections: string[]): ArchitectureDoc => {
       purchaseOption: 'onDemand',
     },
     nodes: ids.map((id) => {
-      const variant = VARIANTS[id] ?? id;
-      return { id, type: variant.split('.')[0], variant, label: id, config: {} };
+      return { id, label: id, ...drawn(VARIANTS[id] ?? id) };
     }) as ArchitectureDoc['nodes'],
     edges,
     workload: { rps: 100, readShare: 0.8, payloadKB: 4 },
@@ -91,11 +90,10 @@ describe('AIA-10 the side paths of a design', () => {
     expect(paths).toEqual({ 'app-orderq': 'order' });
   });
 
-  it('a payment called directly, an approval, search, sign-in and uploads are side paths', () => {
+  it('a payment called directly, an approval, search and uploads are side paths', () => {
     expect(
       kinds(
         ...FRONT,
-        'web>idp:b',
         'web>cdn:r',
         'cdn>media:r',
         'app>pay:w',
@@ -105,7 +103,6 @@ describe('AIA-10 the side paths of a design', () => {
         'app>media:w',
       ),
     ).toEqual({
-      'web-idp': 'sign_in',
       'app-pay': 'order',
       'app-approval': 'approval',
       'app-search': 'search',
@@ -182,7 +179,6 @@ describe('AIA-10 the side paths of a design', () => {
 describe('AIA-10 the assumed shares', () => {
   const doc = design(
     ...FRONT,
-    'web>idp:b',
     'app>orderq:~w',
     ...ORDERS,
     'app>approval:~w',
@@ -193,7 +189,6 @@ describe('AIA-10 the assumed shares', () => {
 
   it('depend on the type of system', () => {
     expect(shared(doc, SHOP)).toEqual({
-      'web-idp': { read: 0.02, write: 0.02 },
       'app-orderq': { write: 0.15 },
       'app-approval': { write: 0.01 },
       'app-search': { read: 0.2 },
@@ -210,14 +205,12 @@ describe('AIA-10 the assumed shares', () => {
 
   it('every write of a flash sale stays an order', () => {
     expect(shared(doc, { ...SHOP, domain: 'flash_sale' })).toEqual({
-      'web-idp': { read: 0.02, write: 0.02 },
       'app-search': { read: 0.1 },
     });
   });
 
   it('need the capability: a queue, workflow or bucket may be there for something else', () => {
     expect(Object.keys(shared(doc, { domain: 'marketplace', capabilities: [] }))).toEqual([
-      'web-idp',
       'app-search',
     ]);
   });

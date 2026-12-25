@@ -1,4 +1,10 @@
-import type { ArchitectureDoc, Bundles, PolicyContext, ValidResult } from '@systemcraft/domain';
+import {
+  type ArchitectureDoc,
+  type Bundles,
+  type PolicyContext,
+  type ValidResult,
+} from '@systemcraft/domain';
+import { nameOf } from './palette.js';
 
 /** Below this share of the customers' writes, a provider the requirement needs is as good as unused. */
 const NEGLIGIBLE = 0.01;
@@ -36,13 +42,15 @@ export function idleProviders(
     return offered ? offered.readRps + offered.writeRps : 0;
   };
   const archetype = (variant: string) => catalog.variants.find((v) => v.id === variant)?.archetype;
-  const customers = doc.nodes.filter((n) => archetype(n.variant) === 'source');
+  const customers = doc.nodes.filter(
+    (n) => archetype(n.variant) === 'source' && n.standsFor !== 'schedule',
+  );
   const writes = customers.reduce((sum, n) => sum + (nodes[n.id]?.offered.writeRps ?? 0), 0);
   if (writes === 0) return [];
   return Object.entries(PROVIDERS).flatMap(([variant, { serves, scheduled }]) => {
     const capability = serves.find((c) => musts.has(c));
     if (capability === undefined || scheduled.some((c) => musts.has(c))) return [];
-    const providers = doc.nodes.filter((n) => n.variant === variant);
+    const providers = doc.nodes.filter((n) => nameOf(n) === variant);
     if (providers.some((n) => requests(n.id) >= writes * NEGLIGIBLE)) return [];
     return providers.map((n) => ({ nodeId: n.id, capability }));
   });

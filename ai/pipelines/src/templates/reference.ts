@@ -2,6 +2,7 @@ import {
   type ArchitectureDoc,
   type CatalogBundle,
   type InputOrigins,
+  isOutside,
   type Issue,
   type ReferenceSystem,
   toPointer,
@@ -10,11 +11,12 @@ import { parseDsl } from '../context/dsl.js';
 import {
   type MapContext,
   providerLimits,
+  limitOf,
   type RequiredInput,
-  requires,
   settingsOf,
   subjectOf,
 } from '../proposal/map.js';
+import { paletteIdOf, withScheduleShares } from '../proposal/palette.js';
 
 // AIA-04: when no answer passes, a draft may offer a reviewed reference system instead, labelled as one.
 
@@ -61,14 +63,9 @@ export async function templateFor(
     nodes.forEach(({ config, policies }, i) => assume(['nodes', String(i)], { config, policies }));
     edges.forEach((edge, i) => assume(['edges', String(i)], edge));
     const limited = providerLimits(nodes, ctx, inputOrigins);
-    const unlimited = limited.filter((node) => {
-      const variant = variants.get(node.variant);
-      return (
-        variant && requires(variant, 'rateLimitRps') && node.config['rateLimitRps'] === undefined
-      );
-    });
+    const unlimited = limited.filter((node) => isOutside(node) && !limitOf(node, ctx));
     if (unlimited.length > 0) {
-      const subjects = new Set(unlimited.map((n) => subjectOf(n.variant, ctx.capabilities)));
+      const subjects = new Set(unlimited.map((n) => subjectOf(paletteIdOf(n), ctx.capabilities)));
       return {
         status: 'missing_inputs',
         requiredInputs: [...subjects].map((subject) => ({
@@ -77,12 +74,12 @@ export async function templateFor(
         })),
       };
     }
-    const doc: ArchitectureDoc = {
+    const doc = withScheduleShares({
       ...parsed.doc,
       nodes: limited,
       workload: ctx.workload,
       constraints: ctx.constraints,
-    };
+    });
     const issues = await validate(doc);
     if (issues.some((i) => i.severity === 'error')) continue;
     return { status: 'ok', referenceId: reference.id, title: reference.title, doc, inputOrigins };

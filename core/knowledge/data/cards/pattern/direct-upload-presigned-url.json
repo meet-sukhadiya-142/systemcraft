@@ -16,7 +16,7 @@
   "triggers": {
     "traits": ["media_uploads", "large_payloads"]
   },
-  "fragmentDsl": "N client  client.mobile\nN api     serverless.lambda\nN blobs   objectStorage.s3\nN uploadq queue.sqs dlq=on\nN worker  worker.fargate\nE client->api sync rw\nE client->blobs sync w\nE blobs->uploadq async w\nE uploadq->worker async w\nE worker->blobs sync r",
+  "fragmentDsl": "N client  client.web\nN api     serverless.lambda\nN blobs   objectStorage.s3\nN uploadq queue.sqs dlq=on\nN worker  worker.fargate\nE client->api sync rw\nE client->blobs sync w\nE blobs->uploadq async w\nE uploadq->worker async w\nE worker->blobs sync r",
   "engineEffect": "The API only issues the URL, so its request is small and fast; the upload itself is a direct client->blobs write that the engine checks against the bucket's per-prefix request limits and prices as S3 requests and storage. Each new object sends an event into the queue, and the worker's processing is checked against the async target through the queue's backlog and drain time.",
   "companions": ["claim-check", "batch-ingestion", "async-request-reply"],
   "tradeOffs": [

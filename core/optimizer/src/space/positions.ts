@@ -9,6 +9,7 @@ import {
   type SearchPosition,
   type SearchSpace,
   type SizingChoice,
+  standInOf,
 } from '@systemcraft/domain';
 import { swapGuard } from '@systemcraft/knowledge';
 import { applyMove } from '../moves/apply-move.js';
@@ -81,6 +82,8 @@ export function moveProblem(
   bundles: Bundles,
 ): MoveProblem | null {
   const site = move.targetIds[0] ?? '';
+  const standIn = doc.nodes.find((n) => n.id === site && standInOf(n));
+  if (standIn) return { kind: 'invalid', message: `${site} stands for something else` };
   const target = GUARDED_TARGET[move.moveId];
   if (!target) {
     const locked =

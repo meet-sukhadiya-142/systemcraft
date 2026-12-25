@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic topology for the flash-sale requirement (I2, Appendix B.3), written from the committed seed design.",
+  "description": "Synthetic topology for the flash-sale requirement (I2, Appendix B.3), written from the committed seed design; ",
   "match": {
     "task": "topology",
     "scenarioId": "flash-sale",
@@ -53,20 +53,6 @@
         }
       },
       {
-        "id": "room",
-        "type": "limiter",
-        "variant": "limiter.waitingRoom",
-        "label": "Waiting room",
-        "qualitative": {
-          "mode": "wait"
-        },
-        "rationale": {
-          "text": "Has a role in this design.",
-          "patternIds": [],
-          "factIds": ["adm-waiting-room-page"]
-        }
-      },
-      {
         "id": "lb",
         "type": "loadBalancer",
         "variant": "loadBalancer.alb",
@@ -93,13 +79,13 @@
         "type": "cache",
         "variant": "cache.redis",
         "label": "Product cache",
-        "qualitative": {
-          "writePolicy": "invalidate"
-        },
         "rationale": {
           "text": "Absorbs repeated reads in front of the store.",
           "patternIds": [],
           "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        },
+        "qualitative": {
+          "writePolicy": "invalidate"
         }
       },
       {
@@ -118,13 +104,13 @@
         "type": "nosql",
         "variant": "nosql.dynamodb",
         "label": "Stock table",
-        "qualitative": {
-          "readConsistency": "strong"
-        },
         "rationale": {
           "text": "Stores key-value records at high request rates.",
           "patternIds": [],
           "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        },
+        "qualitative": {
+          "readConsistency": "strong"
         }
       },
       {
@@ -132,13 +118,13 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Order queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -160,7 +146,7 @@
         "rationale": {
           "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["idem-client-request-id"]
         }
       },
       {
@@ -168,13 +154,13 @@
         "type": "queue",
         "variant": "queue.sqs",
         "label": "Notification queue",
-        "qualitative": {
-          "dlq": true
-        },
         "rationale": {
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -221,20 +207,6 @@
         "mode": "sync",
         "carries": "both",
         "purpose": "WAF to API Gateway, synchronous"
-      },
-      {
-        "source": "gw",
-        "target": "room",
-        "mode": "sync",
-        "carries": "both",
-        "purpose": "API Gateway to Waiting room, synchronous"
-      },
-      {
-        "source": "room",
-        "target": "lb",
-        "mode": "sync",
-        "carries": "both",
-        "purpose": "Waiting room to Load balancer, synchronous"
       },
       {
         "source": "lb",
@@ -312,6 +284,13 @@
         "mode": "sync",
         "carries": "writes",
         "purpose": "Mailer to Email (SES), synchronous"
+      },
+      {
+        "source": "gw",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "API Gateway to Load balancer, synchronous"
       }
     ]
   },

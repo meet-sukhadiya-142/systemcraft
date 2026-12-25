@@ -116,7 +116,13 @@ describe('AIA-04 repair and fallback', () => {
 
   it.each([
     ['B3', [['payments.checkout', 5000]]],
-    ['B4', [['payments.checkout', 1000]]],
+    [
+      'B4',
+      [
+        ['payments.checkout', 1000],
+        ['integration.third_party', 20],
+      ],
+    ],
     ['B5', []],
     [
       'B6',

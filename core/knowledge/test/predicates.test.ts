@@ -1,3 +1,4 @@
+// D-47 removed the external system from the palette; these legacy documents set its old defaults.
 import type { KnowledgeSubset, PolicyContext } from '@systemcraft/domain';
 import { describe, expect, it } from 'vitest';
 import { evaluatePredicate } from '../src/evaluate-predicate.js';
@@ -49,7 +50,7 @@ const syncCheckout = (apiPolicies: Record<string, unknown> = guarded) =>
       ['lb', 'loadBalancer.alb'],
       ['api', 'compute.fargate', {}, apiPolicies],
       ['db', 'rdbms.postgres', { deployment: 'multiAzInstance' }],
-      ['pay', 'external.payment'],
+      ['pay', 'external.payment', { timeoutMs: 3000 }],
     ],
     ['client->lb sync both', 'lb->api sync both', 'api->db sync writes', 'api->pay sync writes'],
   );
@@ -63,7 +64,7 @@ const queuedCheckout = design(
     ['orders', 'queue.sqs'],
     ['worker', 'worker.fargate', {}, guarded],
     ['db', 'rdbms.postgres', { deployment: 'multiAzInstance' }],
-    ['pay', 'external.payment'],
+    ['pay', 'external.payment', { timeoutMs: 3000 }],
   ],
   [
     'client->lb sync both',
@@ -180,7 +181,7 @@ describe('durability.no_data_loss (KNW-07)', () => {
   const pipeline = (retentionSec: number, consumer = { idempotent: true }) =>
     design(
       [
-        ['devices', 'client.partner'],
+        ['devices', 'client.web'],
         ['stream', 'stream.kinesis', { retentionSec }],
         ['enrich', 'worker.lambda', {}, consumer],
         ['lake', 'objectStorage.s3'],

@@ -22,8 +22,8 @@
       },
       {
         "kind": "consider",
-        "text": "A call to a provider needs a timeout, because the provider may never answer.",
-        "factIds": ["ext-timeout-bounds-wait"]
+        "text": "A provider that keeps failing can slow everything that waits for it, so the caller stops calling it for a while.",
+        "factIds": ["cb-stop-calling"]
       }
     ]
   },

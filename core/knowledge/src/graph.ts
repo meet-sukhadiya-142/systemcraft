@@ -1,5 +1,5 @@
 import type { ArchitectureDoc, Bundles, EdgeSpec, NodeSpec, VariantDef } from '@systemcraft/domain';
-import { toPointer } from '@systemcraft/domain';
+import { aliasNode, sendsEmail, standInOf, toPointer } from '@systemcraft/domain';
 
 // A structural view of a design for the predicates (A§10.4.4): every check reads catalog roles, archetypes and
 // durability classes, edges and policies — never a node's name or label. Pure and cached per document.
@@ -60,18 +60,26 @@ export function designGraph(doc: ArchitectureDoc, bundles: Bundles): DesignGraph
 
   const variants = new Map(bundles.catalog.variants.map((v) => [v.id, v]));
   const nodes = new Map<string, GNode>();
-  doc.nodes.forEach((spec, index) => {
+  doc.nodes.forEach((saved, index) => {
+    // D-47: a retired variant is read as its replacement, as the engine does.
+    const spec = aliasNode(saved, bundles.catalog.variantAliases);
     const variant = variants.get(spec.variant);
+    const standIn = standInOf(spec);
     nodes.set(spec.id, {
       id: spec.id,
       index,
       spec,
       variant,
-      family: variant?.family ?? spec.variant.split('.')[0] ?? spec.type,
-      role: variant?.role ?? null,
-      archetype: variant?.archetype ?? null,
+      family: standIn?.family ?? variant?.family ?? spec.variant.split('.')[0] ?? spec.type,
+      role: standIn?.role ?? variant?.role ?? null,
+      archetype: standIn?.archetype ?? variant?.archetype ?? null,
       durability: variant?.durability ?? null,
-      config: { ...(variant?.defaults ?? {}), ...spec.config },
+      config: {
+        ...(variant?.defaults ?? {}),
+        // Calls to someone else's system get a timeout unless the caller sets its own (team assumption).
+        ...(standIn?.role === 'sink' ? { timeoutMs: 3000 } : {}),
+        ...spec.config,
+      },
       policies: spec.policies ?? {},
     });
   });
@@ -136,8 +144,10 @@ export const isKeyValue = (n: GNode) => n.archetype === 'store.requestUnits';
 export const isDatabase = (n: GNode) => isRelational(n) || isKeyValue(n);
 export const isObjectStorage = (n: GNode) => n.archetype === 'store.requestQuota';
 export const isThirdParty = (n: GNode) => n.family === 'external';
-export const isPaymentSink = (n: GNode) => n.spec.variant === 'external.payment';
-export const isEmailSink = (n: GNode) => n.family === 'email';
+export const isPaymentSink = (n: GNode) =>
+  n.spec.variant === 'external.payment' || standInOf(n.spec)?.as === 'external.payment';
+/** An email sink: an SES node, or (D-47) an SNS topic with an email subscription. */
+export const isEmailSink = (n: GNode) => n.family === 'email' || sendsEmail(n.spec);
 export const isLimiter = (n: GNode) => n.archetype === 'limiter';
 export const isFilter = (n: GNode) => n.archetype === 'filter';
 export const isGateway = (n: GNode) => n.archetype === 'router.quota' && n.family === 'apiGateway';

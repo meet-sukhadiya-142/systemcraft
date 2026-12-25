@@ -8,6 +8,7 @@ import type {
   ValidResult,
 } from '@systemcraft/domain';
 import { eligibility } from '@systemcraft/knowledge';
+import { asNamed, nameOf } from '../proposal/palette.js';
 import { printDsl } from './dsl.js';
 
 /** One idea the model had, and what the engine made of it: codes and component IDs, never a figure. */
@@ -50,8 +51,8 @@ export function movesData(
   const report = eligibility(doc, result, policy, bundles);
   const cost = result.cost.status === 'AVAILABLE' ? Object.entries(result.cost.byNode) : [];
   return {
-    design: printDsl(doc),
-    components: doc.nodes.map(({ id, label, variant }) => ({ id, label, variant })),
+    design: printDsl(asNamed(doc)),
+    components: doc.nodes.map((n) => ({ id: n.id, label: n.label, variant: nameOf(n) })),
     diagnosis: {
       misses: missesOf(result),
       firstLimit: result.ceilings.breaksAtNodeId ?? null,

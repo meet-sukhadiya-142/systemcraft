@@ -52,7 +52,7 @@ The brief asks for an AI first draft and an Advisor, under the mandate that **ev
 | AIA-FR-22 | Keep every prompt as a versioned file with the standard hard rules, and rerun fixture contracts on any change | Must | ARCHITECTURE §10.3 |
 | AIA-FR-23 | Accept answers to clarifying questions raised on requirement documents | Later | Module map (REQ-03) |
 | AIA-FR-24 | Expose the extraction, topology and claim steps so approach sets can reuse them | Later | Module map (APR-03) |
-| AIA-FR-25 | Give the side paths of an AI draft (orders and payments, approvals, search, sign-in, uploads) an assumed share of the traffic, chosen by code; show each one as assumed, let the user change it, and mark older AI answers as out of date without rerunning them | Must | ARCHITECTURE §8.4; errata 2026-12-25 (traffic shares) |
+| AIA-FR-25 | Give the side paths of an AI draft (orders and payments, approvals, search, uploads) an assumed share of the traffic, chosen by code; show each one as assumed, let the user change it, and mark older AI answers as out of date without rerunning them | Must | ARCHITECTURE §8.4; errata 2026-12-25 (traffic shares) |
 
 ### 1.4 Non-functional requirements
 
@@ -653,6 +653,10 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 62. **Work behind a change feed** (found by that run). The engine now gives it one event for each write (module 03, E11). The share rules follow a feed: what leads to an email is a share of the orders, while a search index behind the same feed keeps every write. The same draft now costs $9,458, with 7.95 emails a second at $2,181 a month; without shares it would cost $197,915. It misses only its budget.
 63. **The same requirement through the screens (2026-12-25, `openai` preset, engine 0.5.0, $0.07).** Described, answered, drafted, applied and edited in the built app, with no page errors. The questions came after 37 s; the draft and its explanation were on the canvas 7 s after the answers. The draft cost $6,427 a month, and $6,513 with orders changed from 5% to 10%. The new value survived a reload and the explanation was marked as older.
 64. **Open: scheduled work counts as one item a run.** A schedule starts once a minute by default, so reminders cost one email a minute however many bookings there are. The user can raise the schedule's rate; a draft does not.
+65. **After D-47 (2026-12-25).** The model still picks a payment provider, an outside API, a schedule, a workflow or email by name, because the requirement and the pattern cards use those words. `proposal/palette.ts` draws the component that stands in for it and sets `standsFor`. A provider's limit, which the user is asked for, becomes the adapter's capacity (Appendix B). A schedule runs once a minute, and each run arrives as work. The email provider's send rate is no longer asked for: an SNS topic has none.
+66. **A must-have nothing can provide is not repaired.** The palette has no batch file source, so `ingest.batch` stays a listed gap, and no paid repair is spent on it.
+67. **No sign-in share.** D-47 removed Cognito, so there is no component to give it to. Items 57 to 63 were measured before D-47 and with the older palette; item 68 is on the current one.
+68. **Live booking draft after D-47 (2026-12-25, `openai` preset, $0.07, two rounds, no repair).** 17 components. The payment provider, hotel API, approval workflow, schedule and email were each drawn with their stand-in, every must-have is covered, and all four booking shares were set. It costs $7,634 a month and misses only its $4,000 budget. The explanation called the schedule a web client, so every prompt now names a component by what it stands for (`nameOf`, `asNamed`); that fix has not been run live.
 
 ## 4. Testing
 

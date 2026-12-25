@@ -47,7 +47,7 @@ describe('RES-02 the node on the canvas', () => {
     renderNode(dataOf('db'));
     expect(screen.getByText('80% cpu · Warning')).toBeInTheDocument();
     expect(
-      screen.getByLabelText(/^PostgreSQL, RDS PostgreSQL, 80% cpu · Warning/),
+      screen.getByLabelText(/^PostgreSQL, RDS \(PostgreSQL\), 80% cpu · Warning/),
     ).toBeInTheDocument();
     expect(screen.queryByText('unstable')).not.toBeInTheDocument();
   });
@@ -62,6 +62,14 @@ describe('RES-02 the node on the canvas', () => {
       'title',
       'New: health worsened from Warning to Critical since the previous run',
     );
+  });
+
+  it('D-47: a provider outside the system has no replicas to change', () => {
+    const { unmount } = renderNode(dataOf('app'));
+    expect(screen.getByRole('button', { name: /^More replicas/ })).toBeInTheDocument();
+    unmount();
+    renderNode(dataOf('app', (d) => void (node(d, 'app').standsFor = 'payment')));
+    expect(screen.queryByRole('button', { name: /^More replicas/ })).toBeNull();
   });
 
   it('RES-04: clicking PostgreSQL utilisation opens the inspector on its binding ρ', async () => {

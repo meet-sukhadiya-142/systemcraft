@@ -51,6 +51,10 @@ export const nodePoliciesSchema = z.strictObject({
   autoscaling: z.strictObject({ min: finite, max: finite, target: finite }).optional(),
 });
 
+/** What a component represents when the palette has none of its own for it (`stand-ins.ts`). */
+export const standsForSchema = z.enum(['payment', 'third_party', 'schedule', 'workflow']);
+export type StandsFor = z.infer<typeof standsForSchema>;
+
 export const nodeSpecSchema = z
   .strictObject({
     id: slugSchema,
@@ -60,6 +64,7 @@ export const nodeSpecSchema = z
     tier: tierIdSchema.optional(),
     config: z.record(z.string(), z.unknown()),
     policies: nodePoliciesSchema.optional(),
+    standsFor: standsForSchema.optional(),
   })
   .meta({ id: 'NodeSpec' });
 export type NodeSpec = z.infer<typeof nodeSpecSchema>;
@@ -137,8 +142,10 @@ export type Settings = z.infer<typeof settingsSchema>;
 
 export const groupSpecSchema = z.strictObject({
   id: slugSchema,
-  kind: z.enum(['subsystem', 'az']),
+  kind: z.enum(['subsystem', 'region', 'az', 'vpc', 'cell']),
   label: labelSchema,
+  /** A region frame's AWS Region; edges that leave it bill inter-Region transfer (D-47). */
+  regionCode: z.enum(['us-east-1', 'us-east-2', 'us-west-2', 'eu-west-1']).optional(),
   nodeIds: z.array(slugSchema),
 });
 export type GroupSpec = z.infer<typeof groupSpecSchema>;

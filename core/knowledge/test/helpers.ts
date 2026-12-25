@@ -1,11 +1,13 @@
 import { defaultRawBundles, loadBundles } from '@systemcraft/catalog';
-import type {
-  ArchitectureDoc,
-  Bundles,
-  EdgeSpec,
-  KnowledgeSubset,
-  NodeSpec,
-  ValidResult,
+import {
+  type ArchitectureDoc,
+  type Bundles,
+  type EdgeSpec,
+  type KnowledgeSubset,
+  type NodeSpec,
+  STAND_INS,
+  type StandsFor,
+  type ValidResult,
 } from '@systemcraft/domain';
 import type { RawKnowledge } from '../src/load.js';
 
@@ -24,6 +26,18 @@ type NodeTuple = [
   policies?: NodeSpec['policies'],
 ];
 
+/** The component drawn for a name the palette lost in D-47 (`external.payment`, `email.ses`), as the AI mapper draws it. */
+export function drawn(
+  variant: string,
+): Pick<NodeSpec, 'type' | 'variant' | 'standsFor' | 'config'> {
+  const typed = (id: string) => ({ type: id.split('.')[0]!, variant: id });
+  if (variant === 'email.ses') return { ...typed('pubsub.sns'), config: { emailSubscribers: 1 } };
+  const found = Object.entries(STAND_INS).find(([, s]) => s.as === variant);
+  return found
+    ? { ...typed(found[1].variant), standsFor: found[0] as StandsFor, config: {} }
+    : { ...typed(variant), config: {} };
+}
+
 /** `nodes`: [id, variant, config?, policies?]; `edges`: `'a->b sync|async reads|writes|both'`. */
 export function design(
   nodes: NodeTuple[],
@@ -36,10 +50,9 @@ export function design(
     name: 'Test design',
     nodes: nodes.map(([id, variant, config = {}, policies]) => ({
       id,
-      type: variant.split('.')[0]!,
-      variant,
       label: id,
-      config,
+      ...drawn(variant),
+      config: { ...drawn(variant).config, ...config },
       ...(policies ? { policies } : {}),
     })),
     edges: edges.map((line) => {

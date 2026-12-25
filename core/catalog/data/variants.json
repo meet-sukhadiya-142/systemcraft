@@ -14,98 +14,8 @@
     "cardId": "client",
     "id": "client.web",
     "family": "client",
-    "label": "Web client",
+    "label": "Client",
     "capabilityLevel": "CL0",
-    "priority": "P0",
-    "archetype": "source",
-    "role": "entry",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "share": {
-          "type": "number",
-          "title": "Traffic share",
-          "minimum": 0,
-          "maximum": 1,
-          "description": "Share of the workload RPS this client sends; shares are normalised over request clients",
-          "step": 0.05
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "share": 1
-    },
-    "latency": {
-      "lfMs": 0,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "egress",
-        "priceIds": ["aws.dataTransfer.internetOut"],
-        "quantityFormulaId": "cost.egress"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "client",
-    "id": "client.mobile",
-    "family": "client",
-    "label": "Mobile client",
-    "capabilityLevel": "CL1",
-    "priority": "P0",
-    "archetype": "source",
-    "role": "entry",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "share": {
-          "type": "number",
-          "title": "Traffic share",
-          "minimum": 0,
-          "maximum": 1,
-          "description": "Share of the workload RPS this client sends; shares are normalised over request clients",
-          "step": 0.05
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "share": 1
-    },
-    "latency": {
-      "lfMs": 0,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "egress",
-        "priceIds": ["aws.dataTransfer.internetOut"],
-        "quantityFormulaId": "cost.egress"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "client",
-    "id": "client.partner",
-    "family": "client",
-    "label": "Partner client",
-    "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "source",
     "role": "entry",
@@ -168,57 +78,13 @@
     "limits": {},
     "meters": [
       {
-        "meterId": "runs",
-        "priceIds": ["chart.scheduler"],
-        "quantityFormulaId": "cost.invocations"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "scheduler",
-    "id": "scheduler.eventbridge",
-    "family": "scheduler",
-    "label": "EventBridge Scheduler",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "source.schedule",
-    "role": "entry",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "invocationsPerMinute": {
-          "type": "number",
-          "title": "Invocations",
-          "minimum": 0,
-          "maximum": 100000,
-          "unit": "/min"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "invocationsPerMinute": 1
-    },
-    "latency": {
-      "lfMs": 0,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
         "meterId": "egress",
         "priceIds": ["chart.cdn"],
         "quantityFormulaId": "cost.cdnEgress"
       },
       {
         "meterId": "requests",
-        "priceIds": ["aws.cloudfront.httpsRequests"],
+        "priceIds": ["aws.cloudfront.httpsRequests", "aws.cloudfront.httpRequests"],
         "quantityFormulaId": "cost.requests"
       }
     ],
@@ -249,6 +115,27 @@
           "minimum": 0,
           "maximum": 1,
           "step": 0.05
+        },
+        "protocol": {
+          "type": "string",
+          "title": "Viewer protocol",
+          "enum": ["https", "http"],
+          "enumLabels": ["HTTPS", "HTTP"],
+          "description": "HTTP and HTTPS requests are billed at different rates"
+        },
+        "originResponseTimeoutSec": {
+          "type": "integer",
+          "title": "Origin response timeout",
+          "minimum": 1,
+          "maximum": 120,
+          "unit": "s"
+        },
+        "originConnectionTimeoutSec": {
+          "type": "integer",
+          "title": "Origin connection timeout",
+          "minimum": 1,
+          "maximum": 10,
+          "unit": "s"
         }
       },
       "required": [],
@@ -256,8 +143,81 @@
     },
     "defaults": {
       "cacheableFraction": 0.6,
-      "edgeHitRatio": 0.9
+      "edgeHitRatio": 0.9,
+      "protocol": "https",
+      "originResponseTimeoutSec": 30,
+      "originConnectionTimeoutSec": 10
     },
+    "latency": {
+      "lfMs": 1,
+      "model": "delay"
+    }
+  },
+  {
+    "provider": "aws",
+    "features": ["pathRouting", "hostRouting", "oidc", "waf", "websocket", "grpc"],
+    "limits": {},
+    "meters": [
+      {
+        "meterId": "instance",
+        "priceIds": ["chart.lb.small", "chart.lb.medium", "chart.lb.large"],
+        "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "publicIPv4",
+        "priceIds": ["aws.vpc.publicIPv4"],
+        "quantityFormulaId": "cost.ipv4Hours"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "loadBalancer",
+    "id": "loadBalancer.alb",
+    "family": "loadBalancer",
+    "label": "ALB",
+    "capabilityLevel": "CL2",
+    "priority": "P0",
+    "archetype": "router.elastic",
+    "role": "ingress",
+    "elasticity": "fixed",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "title": "Scheme",
+          "enum": ["internetFacing", "internal"],
+          "enumLabels": ["Internet-facing", "Internal"]
+        },
+        "publicIPv4Count": {
+          "type": "integer",
+          "title": "Public IPv4 addresses",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "requestsPerConnection": {
+          "type": "number",
+          "title": "Requests per connection",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "ruleCount": {
+          "type": "integer",
+          "title": "Listener rules",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "scheme": "internetFacing",
+      "publicIPv4Count": 2,
+      "requestsPerConnection": 20,
+      "ruleCount": 10
+    },
+    "defaultTier": "lb.medium",
     "latency": {
       "lfMs": 1,
       "model": "delay"
@@ -269,126 +229,50 @@
     "limits": {},
     "meters": [
       {
-        "meterId": "acl",
-        "priceIds": ["chart.waf.acl"],
+        "meterId": "hours",
+        "priceIds": ["aws.elb.nlb.hours"],
         "quantityFormulaId": "cost.fixedMonth"
       },
       {
-        "meterId": "rules",
-        "priceIds": ["chart.waf.rule"],
-        "quantityFormulaId": "cost.fixedMonth"
+        "meterId": "nlcu",
+        "priceIds": ["aws.elb.nlb.nlcuHours"],
+        "quantityFormulaId": "cost.nlcuHours"
       },
       {
-        "meterId": "requests",
-        "priceIds": ["chart.waf.request"],
-        "quantityFormulaId": "cost.requests"
+        "meterId": "publicIPv4",
+        "priceIds": ["aws.vpc.publicIPv4"],
+        "quantityFormulaId": "cost.ipv4Hours"
       }
     ],
     "costExclusions": [],
-    "cardId": "waf",
-    "id": "waf.webAcl",
-    "family": "waf",
-    "label": "WAF web ACL",
+    "cardId": "loadBalancer",
+    "id": "loadBalancer.nlb",
+    "family": "loadBalancer",
+    "label": "NLB",
     "capabilityLevel": "CL1",
-    "priority": "P0-lite",
-    "archetype": "filter",
-    "role": "edge",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "ruleCount": {
-          "type": "integer",
-          "title": "Rules",
-          "minimum": 0,
-          "maximum": 100
-        },
-        "blockShare": {
-          "type": "number",
-          "title": "Blocked share",
-          "minimum": 0,
-          "maximum": 1,
-          "step": 0.01
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "ruleCount": 5,
-      "blockShare": 0
-    },
-    "latency": {
-      "lfMs": 1,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": ["jwtAuthoriser", "throttling"],
-    "limits": {
-      "maxPayloadKB": 10240
-    },
-    "meters": [
-      {
-        "meterId": "requests",
-        "priceIds": ["chart.apigw"],
-        "quantityFormulaId": "cost.requestsTiered"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "apiGateway",
-    "id": "apiGateway.http",
-    "family": "apiGateway",
-    "label": "API Gateway HTTP API",
-    "capabilityLevel": "CL0",
     "priority": "P0",
-    "archetype": "router.quota",
+    "archetype": "router.elastic",
     "role": "ingress",
     "elasticity": "per-request",
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
       "properties": {
-        "throttleRps": {
-          "type": "number",
-          "title": "Throttle",
+        "publicIPv4Count": {
+          "type": "integer",
+          "title": "Public IPv4 addresses",
           "minimum": 0,
-          "maximum": 1000000,
-          "unit": "RPS"
-        },
-        "usagePlans": {
-          "type": "boolean",
-          "title": "Usage plans"
-        },
-        "apiKeys": {
-          "type": "boolean",
-          "title": "API keys"
-        },
-        "authoriser": {
-          "type": "string",
-          "title": "Authoriser",
-          "enum": ["none", "jwt", "lambda"],
-          "enumLabels": ["None", "JWT", "Lambda"]
-        },
-        "requestValidation": {
-          "type": "boolean",
-          "title": "Request validation"
+          "maximum": 32
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "throttleRps": 10000,
-      "usagePlans": false,
-      "apiKeys": false,
-      "authoriser": "none",
-      "requestValidation": false
+      "publicIPv4Count": 2
     },
     "latency": {
-      "lfMs": 5,
+      "lfMs": 0.3,
       "model": "delay"
     }
   },
@@ -396,7 +280,8 @@
     "provider": "aws",
     "features": ["usagePlans", "apiKeys", "requestValidation", "responseCache"],
     "limits": {
-      "maxPayloadKB": 10240
+      "maxPayloadKB": 10240,
+      "maxDurationMs": 29000
     },
     "meters": [
       {
@@ -423,7 +308,7 @@
     "cardId": "apiGateway",
     "id": "apiGateway.rest",
     "family": "apiGateway",
-    "label": "API Gateway REST API",
+    "label": "API Gateway (REST)",
     "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "router.quota",
@@ -477,26 +362,24 @@
   },
   {
     "provider": "aws",
-    "features": [],
-    "limits": {},
+    "features": ["jwtAuthoriser", "throttling"],
+    "limits": {
+      "maxPayloadKB": 10240,
+      "maxDurationMs": 30000
+    },
     "meters": [
       {
-        "meterId": "messages",
-        "priceIds": ["chart.websocket"],
-        "quantityFormulaId": "cost.messages"
-      },
-      {
-        "meterId": "connectionMinutes",
-        "priceIds": ["aws.apigw.websocket.connectionMinutes"],
-        "quantityFormulaId": "cost.connectionMinutes"
+        "meterId": "requests",
+        "priceIds": ["chart.apigw"],
+        "quantityFormulaId": "cost.requestsTiered"
       }
     ],
     "costExclusions": [],
     "cardId": "apiGateway",
-    "id": "apiGateway.websocket",
+    "id": "apiGateway.http",
     "family": "apiGateway",
-    "label": "API Gateway WebSocket",
-    "capabilityLevel": "CL2",
+    "label": "API Gateway (HTTP)",
+    "capabilityLevel": "CL0",
     "priority": "P0",
     "archetype": "router.quota",
     "role": "ingress",
@@ -505,17 +388,41 @@
     "configSchema": {
       "type": "object",
       "properties": {
-        "connections": {
+        "throttleRps": {
           "type": "number",
+          "title": "Throttle",
           "minimum": 0,
-          "title": "Concurrent connections (average)"
+          "maximum": 1000000,
+          "unit": "RPS"
+        },
+        "usagePlans": {
+          "type": "boolean",
+          "title": "Usage plans"
+        },
+        "apiKeys": {
+          "type": "boolean",
+          "title": "API keys"
+        },
+        "authoriser": {
+          "type": "string",
+          "title": "Authoriser",
+          "enum": ["none", "jwt", "lambda"],
+          "enumLabels": ["None", "JWT", "Lambda"]
+        },
+        "requestValidation": {
+          "type": "boolean",
+          "title": "Request validation"
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "connections": 1000
+      "throttleRps": 10000,
+      "usagePlans": false,
+      "apiKeys": false,
+      "authoriser": "none",
+      "requestValidation": false
     },
     "latency": {
       "lfMs": 5,
@@ -524,74 +431,121 @@
   },
   {
     "provider": "aws",
-    "features": ["pathRouting", "hostRouting", "oidc", "waf", "websocket", "grpc"],
+    "features": [],
     "limits": {},
     "meters": [
       {
-        "meterId": "instance",
-        "priceIds": ["chart.lb.small", "chart.lb.medium", "chart.lb.large"],
-        "quantityFormulaId": "cost.tierInstance"
+        "meterId": "acl",
+        "priceIds": ["chart.waf.acl"],
+        "quantityFormulaId": "cost.fixedMonth"
       },
       {
-        "meterId": "publicIPv4",
-        "priceIds": ["aws.vpc.publicIPv4"],
-        "quantityFormulaId": "cost.ipv4Hours"
+        "meterId": "rules",
+        "priceIds": ["chart.waf.rule"],
+        "quantityFormulaId": "cost.fixedMonth"
+      },
+      {
+        "meterId": "requests",
+        "priceIds": [
+          "chart.waf.request",
+          "aws.waf.requests.wcu2000",
+          "aws.waf.requests.wcu2500",
+          "aws.waf.requests.wcu3000",
+          "aws.waf.requests.wcu3500",
+          "aws.waf.requests.wcu4000",
+          "aws.waf.requests.wcu4500",
+          "aws.waf.requests.wcu5000"
+        ],
+        "quantityFormulaId": "cost.requests"
+      },
+      {
+        "meterId": "botControl",
+        "priceIds": ["aws.waf.botControl.monthly"],
+        "quantityFormulaId": "cost.flagMonth"
+      },
+      {
+        "meterId": "botControlRequests",
+        "priceIds": ["aws.waf.botControl.requests"],
+        "quantityFormulaId": "cost.botControlRequests"
+      },
+      {
+        "meterId": "shieldAdvanced",
+        "priceIds": ["aws.shield.advanced.monthly"],
+        "quantityFormulaId": "cost.flagMonth"
+      },
+      {
+        "meterId": "shieldDataTransfer",
+        "priceIds": [
+          "aws.shield.advanced.dtOut.elb",
+          "aws.shield.advanced.dtOut.cloudfront",
+          "aws.shield.advanced.dtOut.eip",
+          "aws.shield.advanced.dtOut.globalAccelerator"
+        ],
+        "quantityFormulaId": "cost.shieldEgress"
       }
     ],
     "costExclusions": [],
-    "cardId": "loadBalancer",
-    "id": "loadBalancer.alb",
-    "family": "loadBalancer",
-    "label": "Application Load Balancer",
-    "capabilityLevel": "CL2",
-    "priority": "P0",
-    "archetype": "router.elastic",
-    "role": "ingress",
-    "elasticity": "fixed",
+    "cardId": "waf",
+    "id": "waf.webAcl",
+    "family": "waf",
+    "label": "WAF",
+    "capabilityLevel": "CL1",
+    "priority": "P0-lite",
+    "archetype": "filter",
+    "role": "edge",
+    "elasticity": "per-request",
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
       "properties": {
-        "scheme": {
-          "type": "string",
-          "title": "Scheme",
-          "enum": ["internetFacing", "internal"],
-          "enumLabels": ["Internet-facing", "Internal"]
-        },
-        "publicIPv4Count": {
-          "type": "integer",
-          "title": "Public IPv4 addresses",
-          "minimum": 0,
-          "maximum": 32
-        },
-        "requestsPerConnection": {
-          "type": "number",
-          "title": "Requests per connection",
-          "minimum": 1,
-          "maximum": 10000
-        },
         "ruleCount": {
           "type": "integer",
-          "title": "Listener rules",
+          "title": "Rules",
           "minimum": 0,
           "maximum": 100
         },
-        "crossZone": {
+        "blockShare": {
+          "type": "number",
+          "title": "Blocked share",
+          "minimum": 0,
+          "maximum": 1,
+          "step": 0.01
+        },
+        "wcu": {
+          "type": "integer",
+          "title": "Web ACL capacity units (WCU)",
+          "description": "The base request rate covers up to 1,500 WCU; larger web ACLs pay a higher rate per 500 WCU",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "botControl": {
           "type": "boolean",
-          "title": "Cross-zone balancing"
+          "title": "Bot Control"
+        },
+        "shieldAdvanced": {
+          "type": "boolean",
+          "title": "Shield Advanced",
+          "description": "$3,000 a month for the first subscription per organisation, with a 1-year commitment"
+        },
+        "shieldProtects": {
+          "type": "string",
+          "title": "Shield-protected resource",
+          "enum": ["elb", "cloudfront", "eip", "globalAccelerator"],
+          "enumLabels": ["Load balancer", "CloudFront", "Elastic IP", "Global Accelerator"],
+          "description": "Shield Advanced bills data transfer out of the protected resource"
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "scheme": "internetFacing",
-      "publicIPv4Count": 2,
-      "requestsPerConnection": 20,
-      "ruleCount": 10,
-      "crossZone": true
+      "ruleCount": 5,
+      "blockShare": 0,
+      "wcu": 1500,
+      "botControl": false,
+      "shieldAdvanced": false,
+      "shieldProtects": "elb"
     },
-    "defaultTier": "lb.medium",
     "latency": {
       "lfMs": 1,
       "model": "delay"
@@ -603,75 +557,52 @@
     "limits": {},
     "meters": [
       {
-        "meterId": "hours",
-        "priceIds": ["aws.elb.nlb.hours"],
-        "quantityFormulaId": "cost.fixedMonth"
-      },
-      {
-        "meterId": "nlcu",
-        "priceIds": ["aws.elb.nlb.nlcuHours"],
-        "quantityFormulaId": "cost.nlcuHours"
-      },
-      {
-        "meterId": "publicIPv4",
-        "priceIds": ["aws.vpc.publicIPv4"],
-        "quantityFormulaId": "cost.ipv4Hours"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "loadBalancer",
-    "id": "loadBalancer.nlb",
-    "family": "loadBalancer",
-    "label": "Network Load Balancer",
-    "capabilityLevel": "CL1",
-    "priority": "P0",
-    "archetype": "router.elastic",
-    "role": "ingress",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "publicIPv4Count": {
-          "type": "integer",
-          "title": "Public IPv4 addresses",
-          "minimum": 0,
-          "maximum": 32
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "publicIPv4Count": 2
-    },
-    "latency": {
-      "lfMs": 0.3,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "zone",
+        "meterId": "hostedZones",
         "priceIds": ["chart.dns.zone"],
-        "quantityFormulaId": "cost.fixedMonth"
+        "quantityFormulaId": "cost.countMonth"
       },
       {
         "meterId": "queries",
-        "priceIds": ["chart.dns.query"],
+        "priceIds": [
+          "chart.dns.query",
+          "aws.route53.queries.latency",
+          "aws.route53.queries.geo",
+          "aws.route53.queries.alias"
+        ],
         "quantityFormulaId": "cost.dnsQueries"
+      },
+      {
+        "meterId": "healthChecks",
+        "priceIds": ["aws.route53.healthCheck.aws"],
+        "quantityFormulaId": "cost.countMonth"
+      },
+      {
+        "meterId": "externalHealthChecks",
+        "priceIds": ["aws.route53.healthCheck.external"],
+        "quantityFormulaId": "cost.countMonth"
+      },
+      {
+        "meterId": "healthCheckOptions",
+        "priceIds": ["aws.route53.healthCheck.option"],
+        "quantityFormulaId": "cost.countMonth"
+      },
+      {
+        "meterId": "externalHealthCheckOptions",
+        "priceIds": ["aws.route53.healthCheck.optionExternal"],
+        "quantityFormulaId": "cost.countMonth"
+      },
+      {
+        "meterId": "trafficPolicyRecords",
+        "priceIds": ["aws.route53.trafficFlow"],
+        "quantityFormulaId": "cost.countMonth"
       }
     ],
     "costExclusions": [],
-    "cardId": "loadBalancer",
-    "id": "loadBalancer.dns",
-    "family": "loadBalancer",
-    "label": "Route 53 DNS round-robin",
-    "capabilityLevel": "CL0",
+    "cardId": "dns",
+    "id": "dns.route53",
+    "family": "dns",
+    "label": "Route 53",
+    "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "router.dns",
     "role": "ingress",
@@ -684,54 +615,86 @@
           "type": "number",
           "title": "Queries per month",
           "minimum": 0
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {},
-    "latency": {
-      "lfMs": 0,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [],
-    "costExclusions": [],
-    "cardId": "limiter",
-    "id": "limiter.rate",
-    "family": "limiter",
-    "label": "Rate limiter",
-    "capabilityLevel": "CL1",
-    "priority": "P0-lite",
-    "archetype": "limiter",
-    "role": "ingress",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "limitRps": {
-          "type": "number",
-          "title": "Limit",
-          "minimum": 0,
-          "unit": "RPS"
         },
-        "mode": {
+        "routingPolicy": {
           "type": "string",
-          "title": "Excess traffic",
-          "enum": ["shed", "wait"],
-          "enumLabels": ["Shed", "Wait"]
+          "title": "Routing policy",
+          "enum": ["simple", "failover", "weighted", "latency", "geolocation"],
+          "enumLabels": ["Simple", "Failover", "Weighted", "Latency-based", "Geolocation"],
+          "description": "Latency-based and geolocation queries are billed at their own rates"
+        },
+        "aliasRecords": {
+          "type": "boolean",
+          "title": "Alias records to AWS resources",
+          "description": "Queries to alias records that point at AWS resources are free"
+        },
+        "hostedZones": {
+          "type": "integer",
+          "title": "Hosted zones",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "healthChecks": {
+          "type": "integer",
+          "title": "Health checks (AWS endpoints)",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "externalHealthChecks": {
+          "type": "integer",
+          "title": "Health checks (non-AWS endpoints)",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "healthCheckOptions": {
+          "type": "integer",
+          "title": "Optional health-check features (AWS endpoints)",
+          "description": "HTTPS, string matching, fast interval and latency measurement are each billed per check",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "externalHealthCheckOptions": {
+          "type": "integer",
+          "title": "Optional health-check features (non-AWS endpoints)",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "healthCheckProtocol": {
+          "type": "string",
+          "title": "Health-check protocol",
+          "enum": ["http", "https", "tcp"],
+          "enumLabels": ["HTTP", "HTTPS", "TCP"],
+          "description": "HTTP and HTTPS checks must connect within 4 s and answer 2xx/3xx within 2 s; TCP checks must connect within 10 s"
+        },
+        "healthCheckIntervalSec": {
+          "type": "integer",
+          "title": "Health-check interval",
+          "minimum": 10,
+          "maximum": 30,
+          "step": 20,
+          "unit": "s"
+        },
+        "trafficPolicyRecords": {
+          "type": "integer",
+          "title": "Traffic Flow policy records",
+          "minimum": 0,
+          "maximum": 1000
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "mode": "shed"
+      "routingPolicy": "simple",
+      "aliasRecords": false,
+      "hostedZones": 1,
+      "healthChecks": 0,
+      "externalHealthChecks": 0,
+      "healthCheckOptions": 0,
+      "externalHealthCheckOptions": 0,
+      "healthCheckProtocol": "http",
+      "healthCheckIntervalSec": 30,
+      "trafficPolicyRecords": 0
     },
     "latency": {
       "lfMs": 0,
@@ -742,39 +705,52 @@
     "provider": "aws",
     "features": [],
     "limits": {},
-    "meters": [],
+    "meters": [
+      {
+        "meterId": "hours",
+        "priceIds": ["aws.globalAccelerator.hours"],
+        "quantityFormulaId": "cost.fixedMonth"
+      },
+      {
+        "meterId": "dataTransferPremium",
+        "priceIds": ["aws.globalAccelerator.dtPremium.naNa"],
+        "quantityFormulaId": "cost.cdnEgress"
+      }
+    ],
     "costExclusions": [],
-    "cardId": "limiter",
-    "id": "limiter.waitingRoom",
-    "family": "limiter",
-    "label": "Virtual waiting room",
+    "cardId": "dns",
+    "id": "dns.globalAccelerator",
+    "family": "dns",
+    "label": "Global Accelerator",
     "capabilityLevel": "CL3",
     "priority": "P0-lite",
-    "archetype": "limiter",
-    "role": "ingress",
+    "archetype": "router.elastic",
+    "role": "edge",
     "elasticity": "per-request",
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
       "properties": {
-        "limitRps": {
-          "type": "number",
-          "title": "Admit rate",
-          "minimum": 0,
-          "unit": "RPS"
+        "listeners": {
+          "type": "integer",
+          "title": "Listeners",
+          "minimum": 1,
+          "maximum": 10
         },
-        "mode": {
-          "type": "string",
-          "title": "Over the limit",
-          "enum": ["wait", "reject"],
-          "enumLabels": ["Queue in the waiting room", "Reject"]
+        "endpointGroups": {
+          "type": "integer",
+          "title": "Endpoint groups",
+          "description": "At most 42 per accelerator across all listeners (one per Region)",
+          "minimum": 1,
+          "maximum": 42
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "mode": "wait"
+      "listeners": 1,
+      "endpointGroups": 1
     },
     "latency": {
       "lfMs": 0,
@@ -796,7 +772,7 @@
     "cardId": "compute",
     "id": "compute.fargate",
     "family": "compute",
-    "label": "ECS Fargate service",
+    "label": "ECS (Fargate)",
     "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "pool.instances",
@@ -896,7 +872,7 @@
     "cardId": "compute",
     "id": "compute.ec2",
     "family": "compute",
-    "label": "EC2 Auto Scaling group",
+    "label": "ECS (EC2)",
     "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "pool.instances",
@@ -993,7 +969,7 @@
       },
       {
         "meterId": "cluster",
-        "priceIds": ["chart.k8s.cluster"],
+        "priceIds": ["chart.k8s.cluster", "aws.eks.extendedSupport"],
         "quantityFormulaId": "cost.fixedMonth"
       }
     ],
@@ -1001,7 +977,7 @@
     "cardId": "compute",
     "id": "compute.eks",
     "family": "compute",
-    "label": "EKS node group",
+    "label": "EKS",
     "capabilityLevel": "CL2",
     "priority": "P0",
     "archetype": "pool.instances",
@@ -1048,6 +1024,13 @@
             "Bridge (pooled, enterprise siloed)"
           ],
           "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
+        },
+        "kubernetesSupport": {
+          "type": "string",
+          "title": "Kubernetes version support",
+          "enum": ["standard", "extended"],
+          "enumLabels": ["Standard", "Extended"],
+          "description": "A cluster on a version in extended support pays $0.50 instead of $0.10 per hour"
         }
       },
       "required": [],
@@ -1057,7 +1040,8 @@
       "replicas": 2,
       "cpuMsPerRequest": 4,
       "ioOverheadMs": 0,
-      "arch": "x86"
+      "arch": "x86",
+      "kubernetesSupport": "standard"
     },
     "latency": {
       "lfMs": 16,
@@ -1070,7 +1054,8 @@
     "features": [],
     "limits": {
       "maxPayloadKB": 6144,
-      "maxDurationMs": 900000
+      "maxResponseKB": 204800,
+      "maxDurationMs": 1800000
     },
     "meters": [
       {
@@ -1093,7 +1078,7 @@
     "cardId": "serverless",
     "id": "serverless.lambda",
     "family": "serverless",
-    "label": "Lambda function",
+    "label": "Lambda",
     "capabilityLevel": "CL0",
     "priority": "P0",
     "archetype": "pool.concurrency",
@@ -1114,7 +1099,7 @@
           "type": "number",
           "title": "Duration",
           "minimum": 1,
-          "maximum": 900000,
+          "maximum": 1800000,
           "unit": "ms"
         },
         "reservedConcurrency": {
@@ -1172,6 +1157,98 @@
   {
     "provider": "aws",
     "features": [],
+    "limits": {
+      "maxPayloadKB": 6144,
+      "maxResponseKB": 204800,
+      "maxDurationMs": 1800000
+    },
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["chart.function", "aws.lambda.requests"],
+        "quantityFormulaId": "cost.lambdaRequests"
+      },
+      {
+        "meterId": "duration",
+        "priceIds": ["aws.lambda.duration.x86", "aws.lambda.duration.arm"],
+        "quantityFormulaId": "cost.lambdaDuration"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "worker",
+    "id": "worker.lambda",
+    "family": "worker",
+    "label": "Lambda (Worker)",
+    "capabilityLevel": "CL1",
+    "priority": "P0",
+    "archetype": "pool.concurrency",
+    "role": "compute",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "memoryMB": {
+          "type": "integer",
+          "title": "Memory",
+          "minimum": 128,
+          "maximum": 10240,
+          "unit": "MB"
+        },
+        "durationMs": {
+          "type": "number",
+          "title": "Duration",
+          "minimum": 1,
+          "maximum": 1800000,
+          "unit": "ms"
+        },
+        "batchSize": {
+          "type": "integer",
+          "title": "Batch size",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "maxConcurrency": {
+          "type": "integer",
+          "title": "Maximum concurrency",
+          "minimum": 2,
+          "maximum": 1000
+        },
+        "arch": {
+          "type": "string",
+          "title": "Architecture",
+          "enum": ["x86", "arm64"],
+          "enumLabels": ["x86", "Graviton (arm64)"]
+        },
+        "isolation": {
+          "type": "string",
+          "title": "Tenant isolation",
+          "enum": ["silo", "pool", "bridge"],
+          "enumLabels": [
+            "Silo (one per tenant)",
+            "Pool (shared, tenant key)",
+            "Bridge (pooled, enterprise siloed)"
+          ],
+          "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "memoryMB": 512,
+      "durationMs": 28,
+      "batchSize": 10,
+      "arch": "x86"
+    },
+    "latency": {
+      "lfMs": 2,
+      "model": "mmc"
+    }
+  },
+  {
+    "provider": "aws",
+    "features": [],
     "limits": {},
     "meters": [
       {
@@ -1184,7 +1261,7 @@
     "cardId": "worker",
     "id": "worker.fargate",
     "family": "worker",
-    "label": "Queue worker (Fargate)",
+    "label": "ECS Worker",
     "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "pool.instances",
@@ -1280,132 +1357,61 @@
     "provider": "aws",
     "features": [],
     "limits": {
-      "maxDurationMs": 900000
+      "maxPayloadKB": 128,
+      "maxMessageKB": 128,
+      "maxFrameKB": 32,
+      "maxConnectionMs": 7200000,
+      "idleTimeoutMs": 600000
     },
     "meters": [
       {
-        "meterId": "requests",
-        "priceIds": ["chart.function", "aws.lambda.requests"],
-        "quantityFormulaId": "cost.lambdaRequests"
+        "meterId": "messages",
+        "priceIds": ["chart.websocket"],
+        "quantityFormulaId": "cost.messages"
       },
       {
-        "meterId": "duration",
-        "priceIds": ["aws.lambda.duration.x86", "aws.lambda.duration.arm"],
-        "quantityFormulaId": "cost.lambdaDuration"
+        "meterId": "connectionMinutes",
+        "priceIds": ["aws.apigw.websocket.connectionMinutes"],
+        "quantityFormulaId": "cost.connectionMinutes"
       }
     ],
     "costExclusions": [],
-    "cardId": "worker",
-    "id": "worker.lambda",
-    "family": "worker",
-    "label": "Queue worker (Lambda)",
+    "cardId": "realtime",
+    "id": "realtime.websocket",
+    "family": "realtime",
+    "label": "API Gateway (WebSocket)",
     "capabilityLevel": "CL1",
     "priority": "P0",
-    "archetype": "pool.concurrency",
-    "role": "compute",
+    "archetype": "router.connections",
+    "role": "ingress",
     "elasticity": "per-request",
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
       "properties": {
-        "memoryMB": {
-          "type": "integer",
-          "title": "Memory",
-          "minimum": 128,
-          "maximum": 10240,
-          "unit": "MB"
-        },
-        "durationMs": {
+        "connections": {
           "type": "number",
-          "title": "Duration",
+          "minimum": 0,
+          "title": "Concurrent connections (average)"
+        },
+        "connectionDurationSec": {
+          "type": "number",
+          "title": "Average connection lifetime",
+          "description": "New connections/s = connections ÷ lifetime; API Gateway closes a connection after 2 h",
           "minimum": 1,
-          "maximum": 900000,
-          "unit": "ms"
-        },
-        "batchSize": {
-          "type": "integer",
-          "title": "Batch size",
-          "minimum": 1,
-          "maximum": 10000
-        },
-        "maxConcurrency": {
-          "type": "integer",
-          "title": "Maximum concurrency",
-          "minimum": 2,
-          "maximum": 1000
-        },
-        "arch": {
-          "type": "string",
-          "title": "Architecture",
-          "enum": ["x86", "arm64"],
-          "enumLabels": ["x86", "Graviton (arm64)"]
-        },
-        "isolation": {
-          "type": "string",
-          "title": "Tenant isolation",
-          "enum": ["silo", "pool", "bridge"],
-          "enumLabels": [
-            "Silo (one per tenant)",
-            "Pool (shared, tenant key)",
-            "Bridge (pooled, enterprise siloed)"
-          ],
-          "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
+          "maximum": 7200,
+          "unit": "s"
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "memoryMB": 512,
-      "durationMs": 28,
-      "batchSize": 10,
-      "arch": "x86"
+      "connections": 1000,
+      "connectionDurationSec": 7200
     },
     "latency": {
-      "lfMs": 2,
-      "model": "mmc"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "steps",
-        "priceIds": ["chart.workflow"],
-        "quantityFormulaId": "cost.workflowSteps"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "workflow",
-    "id": "workflow.stepFunctions",
-    "family": "workflow",
-    "label": "Step Functions",
-    "capabilityLevel": "CL2",
-    "priority": "P0-lite",
-    "archetype": "router.quota",
-    "role": "orchestrator",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "stepsPerExecution": {
-          "type": "integer",
-          "title": "Steps per execution",
-          "minimum": 1,
-          "maximum": 25000
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "stepsPerExecution": 5
-    },
-    "latency": {
-      "lfMs": 10,
+      "lfMs": 5,
       "model": "delay"
     }
   },
@@ -1415,45 +1421,62 @@
     "limits": {},
     "meters": [
       {
-        "meterId": "dpuHours",
-        "priceIds": ["chart.etl"],
-        "quantityFormulaId": "cost.resourceHours"
+        "meterId": "kpuHours",
+        "priceIds": ["aws.flink.kpuHours"],
+        "quantityFormulaId": "cost.kpuHours"
+      },
+      {
+        "meterId": "runningStorage",
+        "priceIds": ["aws.flink.runningStorage"],
+        "quantityFormulaId": "cost.flinkStorage"
+      },
+      {
+        "meterId": "backupGB",
+        "priceIds": ["aws.flink.backups"],
+        "quantityFormulaId": "cost.configGBMonth"
       }
     ],
     "costExclusions": [],
-    "cardId": "batch",
-    "id": "batch.glue",
-    "family": "batch",
-    "label": "Glue ETL job",
-    "capabilityLevel": "CL1",
+    "cardId": "streamProcessor",
+    "id": "streamProcessor.flink",
+    "family": "streamProcessor",
+    "label": "Kinesis Data Analytics",
+    "capabilityLevel": "CL2",
     "priority": "P0-lite",
-    "archetype": "batch.window",
-    "role": "batch",
-    "elasticity": "per-request",
+    "archetype": "pool.partitioned",
+    "role": "compute",
+    "elasticity": "fixed",
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
       "properties": {
-        "dpus": {
+        "kpus": {
           "type": "integer",
-          "title": "DPUs",
-          "minimum": 2,
-          "maximum": 100
+          "title": "KPUs",
+          "description": "1 KPU = 1 vCPU, 4 GB memory and 50 GB running storage; one more KPU per application runs orchestration",
+          "minimum": 1,
+          "maximum": 64
         },
-        "hoursPerRun": {
+        "parallelismPerKpu": {
+          "type": "integer",
+          "title": "Parallelism per KPU",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "backupGB": {
           "type": "number",
-          "title": "Hours per run",
+          "title": "Durable backups",
           "minimum": 0,
-          "maximum": 48,
-          "unit": "h"
+          "unit": "GB"
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "dpus": 10,
-      "hoursPerRun": 0.5
+      "kpus": 2,
+      "parallelismPerKpu": 1,
+      "backupGB": 0
     },
     "latency": {
       "lfMs": 0,
@@ -1466,16 +1489,112 @@
     "limits": {},
     "meters": [
       {
+        "meterId": "emr",
+        "priceIds": ["aws.emr.m5.xlarge", "aws.emr.m7g.xlarge", "aws.emr.r7g.xlarge"],
+        "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "ec2",
+        "priceIds": ["aws.ec2.m5.xlarge", "chart.vm.m7g.xlarge", "chart.vm.r7g.xlarge"],
+        "quantityFormulaId": "cost.tierInstance"
+      }
+    ],
+    "costExclusions": [
+      {
+        "meterId": "ebs",
+        "reason": "EBS volumes on the EMR instances are not priced; Spot can cut the EC2 part by up to 90%"
+      }
+    ],
+    "cardId": "streamProcessor",
+    "id": "streamProcessor.emrFlink",
+    "family": "streamProcessor",
+    "label": "EMR (Flink)",
+    "capabilityLevel": "CL3",
+    "priority": "P0-lite",
+    "archetype": "pool.partitioned",
+    "role": "compute",
+    "elasticity": "fixed",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "instances": {
+          "type": "integer",
+          "title": "Cluster instances",
+          "description": "Primary, core and task instances; each bills the EMR charge plus EC2",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "taskInstances": {
+          "type": "integer",
+          "title": "Task instances",
+          "description": "Start with parallelism equal to the number of task instances",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "slotsPerInstance": {
+          "type": "integer",
+          "title": "Task slots per instance",
+          "description": "Keep at or below the instance vCPUs (4)",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "primaryNodes": {
+          "type": "integer",
+          "title": "Primary nodes",
+          "description": "With 3 primary nodes the JobManager survives a primary-node failover",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "instances": 3,
+      "taskInstances": 2,
+      "slotsPerInstance": 1,
+      "primaryNodes": 1
+    },
+    "latency": {
+      "lfMs": 0,
+      "model": "delay"
+    },
+    "defaultTier": "emr.m7g.xlarge"
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {
+      "maxNodesPerCluster": 90
+    },
+    "meters": [
+      {
         "meterId": "nodes",
-        "priceIds": ["chart.cache.small", "chart.cache.medium", "chart.cache.large"],
+        "priceIds": [
+          "chart.cache.small",
+          "chart.cache.medium",
+          "chart.cache.large",
+          "aws.elasticache.redis.t4g.medium",
+          "aws.elasticache.redis.m7g.large",
+          "aws.elasticache.redis.r7g.large"
+        ],
         "quantityFormulaId": "cost.cacheNodes"
+      },
+      {
+        "meterId": "durability",
+        "priceIds": [
+          "aws.elasticache.syncDurability.m7g.large",
+          "aws.elasticache.syncDurability.r7g.large"
+        ],
+        "quantityFormulaId": "cost.cacheDurability"
       }
     ],
     "costExclusions": [],
     "cardId": "cache",
     "id": "cache.redis",
     "family": "cache",
-    "label": "ElastiCache Redis / Valkey",
+    "label": "ElastiCache (Redis)",
     "capabilityLevel": "CL1",
     "priority": "P0",
     "archetype": "cache.distributed",
@@ -1542,6 +1661,20 @@
           "type": "string",
           "title": "Tenant key",
           "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "engine": {
+          "type": "string",
+          "title": "Engine",
+          "enum": ["valkey", "redisOss"],
+          "enumLabels": ["Valkey", "Redis OSS"],
+          "description": "The organiser chart cache.* rows are the Valkey node rate; Redis OSS uses the AWS rate"
+        },
+        "durability": {
+          "type": "string",
+          "title": "Durability",
+          "enum": ["none", "async", "sync"],
+          "enumLabels": ["Off", "Asynchronous writes", "Synchronous writes"],
+          "description": "Multi-AZ transaction log; synchronous writes (zero data loss) add a per-node fee"
         }
       },
       "required": [],
@@ -1553,7 +1686,9 @@
       "hitRatio": 0.75,
       "writePolicy": "invalidate",
       "coalesceFactor": 1,
-      "readFromReplica": false
+      "readFromReplica": false,
+      "engine": "valkey",
+      "durability": "none"
     },
     "defaultTier": "cache.medium",
     "latency": {
@@ -1564,81 +1699,122 @@
   {
     "provider": "aws",
     "features": [],
-    "limits": {},
+    "limits": {
+      "maxNodesPerCluster": 60
+    },
     "meters": [
       {
-        "meterId": "data",
-        "priceIds": ["aws.elasticache.serverless.redis.dataGbHour"],
-        "quantityFormulaId": "cost.serverlessData"
-      },
-      {
-        "meterId": "ecpu",
-        "priceIds": ["aws.elasticache.serverless.redis.ecpu"],
-        "quantityFormulaId": "cost.ecpu"
+        "meterId": "nodes",
+        "priceIds": [
+          "aws.elasticache.memcached.t4g.medium",
+          "aws.elasticache.memcached.m7g.large",
+          "aws.elasticache.memcached.r7g.large"
+        ],
+        "quantityFormulaId": "cost.cacheNodes"
       }
     ],
     "costExclusions": [],
     "cardId": "cache",
-    "id": "cache.redisServerless",
+    "id": "cache.memcached",
     "family": "cache",
-    "label": "ElastiCache Serverless",
-    "capabilityLevel": "CL2",
-    "priority": "P0",
+    "label": "ElastiCache (Memcached)",
+    "capabilityLevel": "CL1",
+    "priority": "P0-lite",
     "archetype": "cache.distributed",
     "role": "cache",
-    "elasticity": "per-request",
+    "elasticity": "fixed",
     "durability": "ephemeral",
     "configSchema": {
       "type": "object",
       "properties": {
+        "shards": {
+          "type": "integer",
+          "title": "Nodes",
+          "minimum": 1,
+          "maximum": 60
+        },
         "hitRatio": {
           "type": "number",
           "title": "Hit ratio",
           "minimum": 0,
-          "maximum": 1,
-          "step": 0.01
-        },
-        "writePolicy": {
-          "type": "string",
-          "title": "Write policy",
-          "enum": ["invalidate", "write-through", "write-behind"]
-        },
-        "dataGB": {
-          "type": "number",
-          "minimum": 0.1,
-          "maximum": 5000,
-          "title": "Data stored (average)",
-          "unit": "GB"
-        },
-        "isolation": {
-          "type": "string",
-          "title": "Tenant isolation",
-          "enum": ["silo", "pool", "bridge"],
-          "enumLabels": [
-            "Silo (one per tenant)",
-            "Pool (shared, tenant key)",
-            "Bridge (pooled, enterprise siloed)"
-          ],
-          "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
-        },
-        "tenantKey": {
-          "type": "string",
-          "title": "Tenant key",
-          "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+          "maximum": 1
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "hitRatio": 0.75,
-      "writePolicy": "invalidate",
-      "dataGB": 1
+      "shards": 1,
+      "hitRatio": 0.75
     },
     "latency": {
-      "lfMs": 0.3,
+      "lfMs": 0,
       "model": "delay"
-    }
+    },
+    "defaultTier": "memcached.t4g.medium"
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {},
+    "meters": [
+      {
+        "meterId": "nodes",
+        "priceIds": [
+          "aws.dax.t3.small",
+          "aws.dax.t3.medium",
+          "aws.dax.r5.large",
+          "aws.dax.r5.xlarge"
+        ],
+        "quantityFormulaId": "cost.cacheNodes"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "cache",
+    "id": "cache.dax",
+    "family": "cache",
+    "label": "DynamoDB DAX",
+    "capabilityLevel": "CL1",
+    "priority": "P0-lite",
+    "archetype": "cache.distributed",
+    "role": "cache",
+    "elasticity": "fixed",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "shards": {
+          "type": "integer",
+          "title": "Shards",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "replicasPerShard": {
+          "type": "integer",
+          "title": "Replicas per shard",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "hitRatio": {
+          "type": "number",
+          "title": "Hit ratio",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "shards": 1,
+      "replicasPerShard": 1,
+      "hitRatio": 0.75
+    },
+    "latency": {
+      "lfMs": 0,
+      "model": "delay"
+    },
+    "defaultTier": "dax.t3.medium"
   },
   {
     "provider": "aws",
@@ -1659,13 +1835,18 @@
         "meterId": "replicas",
         "priceIds": ["chart.sql.replica"],
         "quantityFormulaId": "cost.replicas"
+      },
+      {
+        "meterId": "backupStorageGB",
+        "priceIds": ["aws.rds.postgres.backup"],
+        "quantityFormulaId": "cost.configGBMonth"
       }
     ],
     "costExclusions": [],
     "cardId": "rdbms",
     "id": "rdbms.postgres",
     "family": "rdbms",
-    "label": "RDS PostgreSQL",
+    "label": "RDS (PostgreSQL)",
     "capabilityLevel": "CL0",
     "priority": "P0",
     "archetype": "store.primaryReplica",
@@ -1698,11 +1879,8 @@
           "type": "integer",
           "title": "Connection pool per client",
           "minimum": 1,
-          "maximum": 1000
-        },
-        "proxy": {
-          "type": "boolean",
-          "title": "RDS Proxy"
+          "maximum": 1000,
+          "description": "Connections each client replica or function holds open; compared with max_connections"
         },
         "isolation": {
           "type": "string",
@@ -1719,6 +1897,12 @@
           "type": "string",
           "title": "Tenant key",
           "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "backupStorageGB": {
+          "type": "number",
+          "title": "Backup storage above the free allowance",
+          "minimum": 0,
+          "unit": "GB"
         }
       },
       "required": [],
@@ -1729,7 +1913,7 @@
       "readReplicas": 0,
       "storageGB": 100,
       "poolSizePerClient": 10,
-      "proxy": false
+      "backupStorageGB": 0
     },
     "defaultTier": "sql.small",
     "latency": {
@@ -1795,13 +1979,18 @@
         "meterId": "replicas",
         "priceIds": ["chart.sql.replica"],
         "quantityFormulaId": "cost.replicas"
+      },
+      {
+        "meterId": "backupStorageGB",
+        "priceIds": ["aws.rds.mysql.backup"],
+        "quantityFormulaId": "cost.configGBMonth"
       }
     ],
     "costExclusions": [],
     "cardId": "rdbms",
     "id": "rdbms.mysql",
     "family": "rdbms",
-    "label": "RDS MySQL",
+    "label": "RDS (MySQL)",
     "capabilityLevel": "CL0",
     "priority": "P0",
     "archetype": "store.primaryReplica",
@@ -1834,11 +2023,8 @@
           "type": "integer",
           "title": "Connection pool per client",
           "minimum": 1,
-          "maximum": 1000
-        },
-        "proxy": {
-          "type": "boolean",
-          "title": "RDS Proxy"
+          "maximum": 1000,
+          "description": "Connections each client replica or function holds open; compared with max_connections"
         },
         "isolation": {
           "type": "string",
@@ -1855,6 +2041,12 @@
           "type": "string",
           "title": "Tenant key",
           "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "backupStorageGB": {
+          "type": "number",
+          "title": "Backup storage above the free allowance",
+          "minimum": 0,
+          "unit": "GB"
         }
       },
       "required": [],
@@ -1865,7 +2057,7 @@
       "readReplicas": 0,
       "storageGB": 100,
       "poolSizePerClient": 10,
-      "proxy": false
+      "backupStorageGB": 0
     },
     "defaultTier": "sql.small",
     "latency": {
@@ -1921,33 +2113,46 @@
         "meterId": "instance",
         "priceIds": [
           "aws.rds.aurora.db.t4g.medium",
+          "aws.rds.aurora.standard.db.t4g.medium",
           "aws.rds.aurora.db.r6g.large",
+          "aws.rds.aurora.standard.db.r6g.large",
           "aws.rds.aurora.db.r6g.xlarge",
-          "aws.rds.aurora.db.r6g.2xlarge"
+          "aws.rds.aurora.standard.db.r6g.xlarge",
+          "aws.rds.aurora.db.r6g.2xlarge",
+          "aws.rds.aurora.standard.db.r6g.2xlarge"
         ],
         "quantityFormulaId": "cost.tierInstance"
       },
       {
         "meterId": "storage",
-        "priceIds": ["aws.rds.aurora.storage"],
+        "priceIds": ["aws.rds.aurora.storage", "aws.rds.aurora.standard.storage"],
         "quantityFormulaId": "cost.storage"
       },
       {
         "meterId": "replicas",
         "priceIds": [
           "aws.rds.aurora.db.t4g.medium",
+          "aws.rds.aurora.standard.db.t4g.medium",
           "aws.rds.aurora.db.r6g.large",
+          "aws.rds.aurora.standard.db.r6g.large",
           "aws.rds.aurora.db.r6g.xlarge",
-          "aws.rds.aurora.db.r6g.2xlarge"
+          "aws.rds.aurora.standard.db.r6g.xlarge",
+          "aws.rds.aurora.db.r6g.2xlarge",
+          "aws.rds.aurora.standard.db.r6g.2xlarge"
         ],
         "quantityFormulaId": "cost.replicas"
+      },
+      {
+        "meterId": "io",
+        "priceIds": ["aws.rds.aurora.standard.io"],
+        "quantityFormulaId": "cost.ioRequests"
       }
     ],
     "costExclusions": [],
     "cardId": "rdbms",
     "id": "rdbms.aurora",
     "family": "rdbms",
-    "label": "Aurora PostgreSQL",
+    "label": "Aurora (PostgreSQL)",
     "capabilityLevel": "CL2",
     "priority": "P0",
     "archetype": "store.primaryReplica",
@@ -1980,11 +2185,8 @@
           "type": "integer",
           "title": "Connection pool per client",
           "minimum": 1,
-          "maximum": 1000
-        },
-        "proxy": {
-          "type": "boolean",
-          "title": "RDS Proxy"
+          "maximum": 1000,
+          "description": "Connections each client replica or function holds open; compared with max_connections"
         },
         "isolation": {
           "type": "string",
@@ -2001,6 +2203,13 @@
           "type": "string",
           "title": "Tenant key",
           "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "storageConfiguration": {
+          "type": "string",
+          "title": "Storage configuration",
+          "enum": ["ioOptimized", "standard"],
+          "enumLabels": ["I/O-Optimized", "Standard"],
+          "description": "Standard bills $0.10 per GB-month plus $0.20 per 1M I/O requests; I/O-Optimized has no I/O charge"
         }
       },
       "required": [],
@@ -2011,7 +2220,7 @@
       "readReplicas": 0,
       "storageGB": 100,
       "poolSizePerClient": 10,
-      "proxy": false
+      "storageConfiguration": "ioOptimized"
     },
     "latency": {
       "lfMs": 1,
@@ -2060,18 +2269,305 @@
   {
     "provider": "aws",
     "features": [],
+    "limits": {},
+    "meters": [
+      {
+        "meterId": "instance",
+        "priceIds": [
+          "aws.rds.auroraMysql.db.t4g.medium",
+          "aws.rds.auroraMysql.standard.db.t4g.medium",
+          "aws.rds.auroraMysql.db.r6g.large",
+          "aws.rds.auroraMysql.standard.db.r6g.large",
+          "aws.rds.auroraMysql.db.r6g.xlarge",
+          "aws.rds.auroraMysql.standard.db.r6g.xlarge",
+          "aws.rds.auroraMysql.db.r6g.2xlarge",
+          "aws.rds.auroraMysql.standard.db.r6g.2xlarge"
+        ],
+        "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["aws.rds.auroraMysql.storage", "aws.rds.auroraMysql.standard.storage"],
+        "quantityFormulaId": "cost.storage"
+      },
+      {
+        "meterId": "replicas",
+        "priceIds": [
+          "aws.rds.auroraMysql.db.t4g.medium",
+          "aws.rds.auroraMysql.standard.db.t4g.medium",
+          "aws.rds.auroraMysql.db.r6g.large",
+          "aws.rds.auroraMysql.standard.db.r6g.large",
+          "aws.rds.auroraMysql.db.r6g.xlarge",
+          "aws.rds.auroraMysql.standard.db.r6g.xlarge",
+          "aws.rds.auroraMysql.db.r6g.2xlarge",
+          "aws.rds.auroraMysql.standard.db.r6g.2xlarge"
+        ],
+        "quantityFormulaId": "cost.replicas"
+      },
+      {
+        "meterId": "io",
+        "priceIds": ["aws.rds.auroraMysql.standard.io"],
+        "quantityFormulaId": "cost.ioRequests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "rdbms",
+    "id": "rdbms.auroraMysql",
+    "family": "rdbms",
+    "label": "Aurora (MySQL)",
+    "capabilityLevel": "CL2",
+    "priority": "P0",
+    "archetype": "store.primaryReplica",
+    "role": "store",
+    "elasticity": "fixed",
+    "durability": "system_of_record",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "deployment": {
+          "type": "string",
+          "title": "Deployment",
+          "enum": ["singleAz", "multiAzInstance", "multiAzCluster"],
+          "enumLabels": ["Single-AZ", "Multi-AZ instance", "Multi-AZ DB cluster"]
+        },
+        "readReplicas": {
+          "type": "integer",
+          "title": "Read replicas",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "storageGB": {
+          "type": "number",
+          "title": "Storage",
+          "minimum": 20,
+          "maximum": 65536,
+          "unit": "GB"
+        },
+        "poolSizePerClient": {
+          "type": "integer",
+          "title": "Connection pool per client",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Connections each client replica or function holds open (Aurora MySQL max_connections is not modelled)"
+        },
+        "isolation": {
+          "type": "string",
+          "title": "Tenant isolation",
+          "enum": ["silo", "pool", "bridge"],
+          "enumLabels": [
+            "Silo (one per tenant)",
+            "Pool (shared, tenant key)",
+            "Bridge (pooled, enterprise siloed)"
+          ],
+          "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
+        },
+        "tenantKey": {
+          "type": "string",
+          "title": "Tenant key",
+          "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "storageConfiguration": {
+          "type": "string",
+          "title": "Storage configuration",
+          "enum": ["ioOptimized", "standard"],
+          "enumLabels": ["I/O-Optimized", "Standard"],
+          "description": "Standard bills $0.10 per GB-month plus $0.20 per 1M I/O requests; I/O-Optimized has no I/O charge"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "deployment": "multiAzCluster",
+      "readReplicas": 0,
+      "storageGB": 100,
+      "poolSizePerClient": 10,
+      "storageConfiguration": "ioOptimized"
+    },
+    "latency": {
+      "lfMs": 1,
+      "model": "mmc"
+    },
+    "deployments": [
+      {
+        "deployment": "singleAz",
+        "priceSelector": "single",
+        "physicalInstancesPerNode": 1,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 1,
+          "storage": 1,
+          "rationale": "One instance and one copy of storage (chart sql.<tier>, sql.storage single zone)"
+        }
+      },
+      {
+        "deployment": "multiAzInstance",
+        "priceSelector": "multiAz",
+        "physicalInstancesPerNode": 2,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 1,
+        "billingFactor": {
+          "instance": 2,
+          "storage": 2,
+          "rationale": "A synchronous standby doubles the instance and storage lines (A§5.6, A§8.9)"
+        }
+      },
+      {
+        "deployment": "multiAzCluster",
+        "priceSelector": "cluster",
+        "physicalInstancesPerNode": 3,
+        "readableInstancesPerNode": 3,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 3,
+          "storage": 1,
+          "rationale": "Writer plus two readable standbys on shared storage (A§5.6)"
+        }
+      }
+    ],
+    "defaultTier": "auroraMysql.r6g.large"
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {},
+    "meters": [
+      {
+        "meterId": "instance",
+        "priceIds": ["chart.search"],
+        "quantityFormulaId": "cost.tierInstance"
+      },
+      {
+        "meterId": "storage",
+        "priceIds": ["aws.opensearch.gp3Storage"],
+        "quantityFormulaId": "cost.storage"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "search",
+    "id": "search.opensearch",
+    "family": "search",
+    "label": "OpenSearch",
+    "capabilityLevel": "CL0",
+    "priority": "P0-lite",
+    "archetype": "pool.instances",
+    "role": "store",
+    "elasticity": "fixed",
+    "durability": "system_of_record",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "title": "Nodes",
+          "minimum": 1,
+          "maximum": 80
+        },
+        "cpuMsPerRequest": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10000,
+          "title": "CPU per query",
+          "unit": "ms"
+        },
+        "storageGB": {
+          "type": "number",
+          "minimum": 0,
+          "title": "Storage (gp3)",
+          "unit": "GB"
+        },
+        "isolation": {
+          "type": "string",
+          "title": "Tenant isolation",
+          "enum": ["silo", "pool", "bridge"],
+          "enumLabels": [
+            "Silo (one per tenant)",
+            "Pool (shared, tenant key)",
+            "Bridge (pooled, enterprise siloed)"
+          ],
+          "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
+        },
+        "tenantKey": {
+          "type": "string",
+          "title": "Tenant key",
+          "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "vectorDimensions": {
+          "type": "integer",
+          "title": "Vector dimensions",
+          "description": "0 = full-text only",
+          "minimum": 0,
+          "maximum": 16000
+        },
+        "vectorCount": {
+          "type": "number",
+          "title": "Vectors indexed",
+          "minimum": 0
+        },
+        "hnswM": {
+          "type": "integer",
+          "title": "HNSW m (links per element)",
+          "minimum": 2,
+          "maximum": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "replicas": 1,
+      "cpuMsPerRequest": 10,
+      "storageGB": 100,
+      "vectorDimensions": 0,
+      "vectorCount": 0,
+      "hnswM": 16
+    },
+    "latency": {
+      "lfMs": 1,
+      "model": "mmc"
+    },
+    "defaultTier": "search",
+    "deployments": [
+      {
+        "deployment": "singleAz",
+        "priceSelector": "single",
+        "physicalInstancesPerNode": 1,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 1,
+          "storage": 1,
+          "rationale": "One data node per replica and one gp3 volume each (chart search, AWS gp3)"
+        }
+      }
+    ]
+  },
+  {
+    "provider": "aws",
+    "features": [],
     "limits": {
       "maxItemKB": 400
     },
     "meters": [
       {
         "meterId": "reads",
-        "priceIds": ["chart.nosql.read", "aws.dynamodb.rcuHour"],
+        "priceIds": [
+          "chart.nosql.read",
+          "aws.dynamodb.rcuHour",
+          "aws.dynamodb.ia.reads",
+          "aws.dynamodb.ia.rcuHour"
+        ],
         "quantityFormulaId": "cost.dynamoReads"
       },
       {
         "meterId": "writes",
-        "priceIds": ["chart.nosql.write", "aws.dynamodb.wcuHour"],
+        "priceIds": [
+          "chart.nosql.write",
+          "aws.dynamodb.wcuHour",
+          "aws.dynamodb.ia.writes",
+          "aws.dynamodb.ia.wcuHour"
+        ],
         "quantityFormulaId": "cost.dynamoWrites"
       },
       {
@@ -2154,6 +2650,12 @@
           "type": "string",
           "title": "Tenant key",
           "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        },
+        "tableClass": {
+          "type": "string",
+          "title": "Table class",
+          "enum": ["standard", "standardIA"],
+          "enumLabels": ["Standard", "Standard-Infrequent Access"]
         }
       },
       "required": [],
@@ -2165,7 +2667,8 @@
       "transactionalShare": 0,
       "gsiCount": 0,
       "hotKeyShare": 0,
-      "storageGB": 10
+      "storageGB": 10,
+      "tableClass": "standard"
     },
     "latency": {
       "lfMs": 5,
@@ -2192,93 +2695,375 @@
     "limits": {},
     "meters": [
       {
-        "meterId": "instance",
-        "priceIds": ["chart.search"],
+        "meterId": "brokers",
+        "priceIds": [
+          "chart.broker.small",
+          "chart.broker.medium",
+          "chart.broker.large",
+          "aws.msk.express.m7g.large",
+          "aws.msk.express.m7g.xlarge"
+        ],
         "quantityFormulaId": "cost.tierInstance"
       },
       {
         "meterId": "storage",
-        "priceIds": ["aws.opensearch.gp3Storage"],
-        "quantityFormulaId": "cost.storage"
+        "priceIds": ["aws.msk.storage", "aws.msk.express.storage"],
+        "quantityFormulaId": "cost.brokerStorage"
+      },
+      {
+        "meterId": "dataIn",
+        "priceIds": ["aws.msk.express.dataIn"],
+        "quantityFormulaId": "cost.mskDataIn"
       }
     ],
     "costExclusions": [],
-    "cardId": "search",
-    "id": "search.opensearch",
-    "family": "search",
-    "label": "OpenSearch",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "pool.instances",
-    "role": "store",
+    "cardId": "stream",
+    "id": "stream.msk",
+    "family": "stream",
+    "label": "MSK (Kafka)",
+    "capabilityLevel": "CL2",
+    "priority": "P0",
+    "archetype": "buffer.stream",
+    "role": "buffer",
     "elasticity": "fixed",
-    "durability": "system_of_record",
+    "durability": "durable_buffer",
     "configSchema": {
       "type": "object",
       "properties": {
-        "replicas": {
+        "brokers": {
           "type": "integer",
-          "title": "Nodes",
-          "minimum": 1,
-          "maximum": 80
+          "title": "Brokers",
+          "minimum": 2,
+          "maximum": 30
         },
-        "cpuMsPerRequest": {
-          "type": "number",
-          "minimum": 0.1,
-          "maximum": 10000,
-          "title": "CPU per query",
-          "unit": "ms"
+        "partitions": {
+          "type": "integer",
+          "title": "Partitions",
+          "minimum": 1,
+          "maximum": 1000
         },
         "storageGB": {
           "type": "number",
-          "minimum": 0,
-          "title": "Storage (gp3)",
+          "minimum": 1,
+          "title": "Storage per broker",
           "unit": "GB"
         },
-        "isolation": {
-          "type": "string",
-          "title": "Tenant isolation",
-          "enum": ["silo", "pool", "bridge"],
-          "enumLabels": [
-            "Silo (one per tenant)",
-            "Pool (shared, tenant key)",
-            "Bridge (pooled, enterprise siloed)"
-          ],
-          "description": "Multi-tenant isolation model (A§10.4.4 TR-11); qualitative, never an engine input"
-        },
-        "tenantKey": {
-          "type": "string",
-          "title": "Tenant key",
-          "description": "Column or attribute that scopes pooled tenant data (TEN-02); qualitative, never an engine input"
+        "replicationFactor": {
+          "type": "integer",
+          "title": "Replication factor",
+          "minimum": 1,
+          "maximum": 3
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "defaults": {
-      "replicas": 1,
-      "cpuMsPerRequest": 10,
-      "storageGB": 100
+      "brokers": 2,
+      "partitions": 6,
+      "storageGB": 100,
+      "replicationFactor": 2
     },
     "latency": {
-      "lfMs": 1,
-      "model": "mmc"
+      "lfMs": 5,
+      "model": "delay"
     },
-    "defaultTier": "search",
-    "deployments": [
+    "defaultTier": "broker.small"
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {
+      "maxPayloadKB": 10240,
+      "maxRecordKB": 10240
+    },
+    "meters": [
       {
-        "deployment": "singleAz",
-        "priceSelector": "single",
-        "physicalInstancesPerNode": 1,
-        "readableInstancesPerNode": 1,
-        "writeLatencyExtraMs": 0,
-        "billingFactor": {
-          "instance": 1,
-          "storage": 1,
-          "rationale": "One data node per replica and one gp3 volume each (chart search, AWS gp3)"
-        }
+        "meterId": "shards",
+        "priceIds": ["chart.stream"],
+        "quantityFormulaId": "cost.kinesisShards"
+      },
+      {
+        "meterId": "putUnits",
+        "priceIds": ["aws.kinesis.putPayloadUnits"],
+        "quantityFormulaId": "cost.kinesisPut"
+      },
+      {
+        "meterId": "streamHours",
+        "priceIds": ["aws.kinesis.onDemand.streamHours"],
+        "quantityFormulaId": "cost.kinesisStreamHours"
+      },
+      {
+        "meterId": "ingress",
+        "priceIds": ["aws.kinesis.onDemand.ingressGB", "aws.kinesis.onDemandAdvantage.ingressGB"],
+        "quantityFormulaId": "cost.kinesisIngress"
+      },
+      {
+        "meterId": "egress",
+        "priceIds": ["aws.kinesis.onDemand.egressGB", "aws.kinesis.onDemandAdvantage.egressGB"],
+        "quantityFormulaId": "cost.kinesisEgress"
+      },
+      {
+        "meterId": "efoHours",
+        "priceIds": ["aws.kinesis.efo.consumerShardHours"],
+        "quantityFormulaId": "cost.efoHours"
+      },
+      {
+        "meterId": "efoData",
+        "priceIds": ["aws.kinesis.efo.dataRetrieved"],
+        "quantityFormulaId": "cost.efoData"
       }
-    ]
+    ],
+    "costExclusions": [],
+    "cardId": "stream",
+    "id": "stream.kinesis",
+    "family": "stream",
+    "label": "Kinesis Data Streams",
+    "capabilityLevel": "CL1",
+    "priority": "P0",
+    "archetype": "buffer.stream",
+    "role": "buffer",
+    "elasticity": "fixed",
+    "durability": "durable_buffer",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "shards": {
+          "type": "integer",
+          "title": "Shards",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "retentionSec": {
+          "type": "number",
+          "title": "Retention",
+          "minimum": 86400,
+          "maximum": 31536000,
+          "unit": "s"
+        },
+        "capacityMode": {
+          "type": "string",
+          "title": "Capacity mode",
+          "enum": ["provisioned", "onDemand", "onDemandAdvantage"],
+          "enumLabels": ["Provisioned", "On-demand Standard", "On-demand Advantage"],
+          "description": "On-demand Advantage is an account-level mode that commits to at least 25 MiB/s in and 25 MiB/s out"
+        },
+        "efoConsumers": {
+          "type": "integer",
+          "title": "Enhanced fan-out consumers",
+          "minimum": 0,
+          "maximum": 50
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "shards": 1,
+      "retentionSec": 86400,
+      "capacityMode": "provisioned",
+      "efoConsumers": 0
+    },
+    "latency": {
+      "lfMs": 10,
+      "model": "delay"
+    }
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {
+      "maxPayloadKB": 1024,
+      "maxMessageKB": 1024
+    },
+    "meters": [
+      {
+        "meterId": "requests",
+        "priceIds": ["aws.sqs.fifo.requests", "chart.dlq", "chart.queue"],
+        "quantityFormulaId": "cost.sqsRequests"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "queue",
+    "id": "queue.sqs",
+    "family": "queue",
+    "label": "SQS",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "buffer.queue",
+    "role": "buffer",
+    "elasticity": "per-request",
+    "durability": "durable_buffer",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "batchSize": {
+          "type": "integer",
+          "title": "Batch size",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "retentionSec": {
+          "type": "number",
+          "title": "Retention",
+          "minimum": 60,
+          "maximum": 1209600,
+          "unit": "s"
+        },
+        "dlq": {
+          "type": "boolean",
+          "title": "Dead-letter queue"
+        },
+        "maxReceives": {
+          "type": "integer",
+          "title": "Max receives",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "role": {
+          "type": "string",
+          "title": "Role",
+          "enum": ["processing", "deadLetter"],
+          "enumLabels": ["Processing queue", "Dead-letter queue"]
+        },
+        "queueType": {
+          "type": "string",
+          "title": "Queue type",
+          "enum": ["standard", "fifo"],
+          "enumLabels": ["Standard", "FIFO"],
+          "description": "FIFO keeps order per message group and is limited to 3,000 messages/s batched (700,000 in high-throughput mode)"
+        },
+        "highThroughput": {
+          "type": "boolean",
+          "title": "High-throughput mode",
+          "description": "Raises the FIFO limit to 700,000 messages/s batched in us-east-1"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "batchSize": 10,
+      "retentionSec": 345600,
+      "dlq": true,
+      "maxReceives": 5,
+      "role": "processing",
+      "queueType": "standard",
+      "highThroughput": false
+    },
+    "latency": {
+      "lfMs": 10,
+      "model": "delay"
+    }
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {
+      "maxPayloadKB": 1024,
+      "maxMessageKB": 1024
+    },
+    "meters": [
+      {
+        "meterId": "publishes",
+        "priceIds": ["chart.pubsub"],
+        "quantityFormulaId": "cost.publishes"
+      },
+      {
+        "meterId": "deliveriesHttp",
+        "priceIds": ["aws.sns.delivery.http"],
+        "quantityFormulaId": "cost.snsDeliveries"
+      },
+      {
+        "meterId": "deliveriesFirehose",
+        "priceIds": ["aws.sns.delivery.firehose"],
+        "quantityFormulaId": "cost.snsDeliveries"
+      },
+      {
+        "meterId": "deliveriesSqsLambda",
+        "priceIds": ["aws.sns.delivery.sqsLambda"],
+        "quantityFormulaId": "cost.snsDeliveries"
+      },
+      {
+        "meterId": "deliveriesEmail",
+        "priceIds": ["aws.sns.delivery.email"],
+        "quantityFormulaId": "cost.snsDeliveries"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "pubsub",
+    "id": "pubsub.sns",
+    "family": "pubsub",
+    "label": "SNS",
+    "capabilityLevel": "CL0",
+    "priority": "P0-lite",
+    "archetype": "router.fanout",
+    "role": "fanout",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "topicType": {
+          "type": "string",
+          "title": "Topic type",
+          "enum": ["standard", "fifo"],
+          "enumLabels": ["Standard", "FIFO"]
+        },
+        "emailSubscribers": {
+          "type": "integer",
+          "title": "Email subscriptions",
+          "minimum": 0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "topicType": "standard",
+      "emailSubscribers": 0
+    },
+    "latency": {
+      "lfMs": 10,
+      "model": "delay"
+    }
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {
+      "maxPayloadKB": 1024,
+      "maxMessageKB": 1024
+    },
+    "meters": [
+      {
+        "meterId": "events",
+        "priceIds": ["aws.eventbridge.customEvents"],
+        "quantityFormulaId": "cost.publishes"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "pubsub",
+    "id": "pubsub.eventbridge",
+    "family": "pubsub",
+    "label": "EventBridge",
+    "capabilityLevel": "CL0",
+    "priority": "P0-lite",
+    "archetype": "router.fanout",
+    "role": "fanout",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {},
+    "latency": {
+      "lfMs": 10,
+      "model": "delay"
+    }
   },
   {
     "provider": "aws",
@@ -2305,7 +3090,7 @@
     "cardId": "objectStorage",
     "id": "objectStorage.s3",
     "family": "objectStorage",
-    "label": "S3 Standard",
+    "label": "S3",
     "capabilityLevel": "CL0",
     "priority": "P0",
     "archetype": "store.requestQuota",
@@ -2433,573 +3218,5 @@
         }
       }
     ]
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {
-      "maxPayloadKB": 256
-    },
-    "meters": [
-      {
-        "meterId": "requests",
-        "priceIds": ["chart.queue", "chart.dlq"],
-        "quantityFormulaId": "cost.sqsRequests"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "queue",
-    "id": "queue.sqs",
-    "family": "queue",
-    "label": "SQS Standard",
-    "capabilityLevel": "CL0",
-    "priority": "P0",
-    "archetype": "buffer.queue",
-    "role": "buffer",
-    "elasticity": "per-request",
-    "durability": "durable_buffer",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "batchSize": {
-          "type": "integer",
-          "title": "Batch size",
-          "minimum": 1,
-          "maximum": 10
-        },
-        "retentionSec": {
-          "type": "number",
-          "title": "Retention",
-          "minimum": 60,
-          "maximum": 1209600,
-          "unit": "s"
-        },
-        "dlq": {
-          "type": "boolean",
-          "title": "Dead-letter queue"
-        },
-        "maxReceives": {
-          "type": "integer",
-          "title": "Max receives",
-          "minimum": 1,
-          "maximum": 1000
-        },
-        "role": {
-          "type": "string",
-          "title": "Role",
-          "enum": ["processing", "deadLetter"],
-          "enumLabels": ["Processing queue", "Dead-letter queue"]
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "batchSize": 10,
-      "retentionSec": 345600,
-      "dlq": true,
-      "maxReceives": 5,
-      "role": "processing"
-    },
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {
-      "maxPayloadKB": 256
-    },
-    "meters": [
-      {
-        "meterId": "requests",
-        "priceIds": ["aws.sqs.fifo.requests"],
-        "quantityFormulaId": "cost.sqsRequests"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "queue",
-    "id": "queue.sqsFifo",
-    "family": "queue",
-    "label": "SQS FIFO",
-    "capabilityLevel": "CL2",
-    "priority": "P0",
-    "archetype": "buffer.queue",
-    "role": "buffer",
-    "elasticity": "per-request",
-    "durability": "durable_buffer",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "batchSize": {
-          "type": "integer",
-          "title": "Batch size",
-          "minimum": 1,
-          "maximum": 10
-        },
-        "retentionSec": {
-          "type": "number",
-          "title": "Retention",
-          "minimum": 60,
-          "maximum": 1209600,
-          "unit": "s"
-        },
-        "role": {
-          "type": "string",
-          "title": "Role",
-          "enum": ["processing", "deadLetter"],
-          "enumLabels": ["Processing queue", "Dead-letter queue"]
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "batchSize": 10,
-      "retentionSec": 345600,
-      "role": "processing"
-    },
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {
-      "maxPayloadKB": 1024
-    },
-    "meters": [
-      {
-        "meterId": "shards",
-        "priceIds": ["chart.stream"],
-        "quantityFormulaId": "cost.fixedMonth"
-      },
-      {
-        "meterId": "putUnits",
-        "priceIds": ["aws.kinesis.putPayloadUnits"],
-        "quantityFormulaId": "cost.kinesisPut"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "stream",
-    "id": "stream.kinesis",
-    "family": "stream",
-    "label": "Kinesis Data Streams",
-    "capabilityLevel": "CL1",
-    "priority": "P0",
-    "archetype": "buffer.stream",
-    "role": "buffer",
-    "elasticity": "fixed",
-    "durability": "durable_buffer",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "shards": {
-          "type": "integer",
-          "title": "Shards",
-          "minimum": 1,
-          "maximum": 500
-        },
-        "retentionSec": {
-          "type": "number",
-          "title": "Retention",
-          "minimum": 86400,
-          "maximum": 31536000,
-          "unit": "s"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "shards": 1,
-      "retentionSec": 86400
-    },
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "brokers",
-        "priceIds": ["chart.broker.small", "chart.broker.medium", "chart.broker.large"],
-        "quantityFormulaId": "cost.tierInstance"
-      },
-      {
-        "meterId": "storage",
-        "priceIds": ["aws.msk.storage"],
-        "quantityFormulaId": "cost.brokerStorage"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "stream",
-    "id": "stream.msk",
-    "family": "stream",
-    "label": "MSK (Kafka)",
-    "capabilityLevel": "CL2",
-    "priority": "P0",
-    "archetype": "buffer.stream",
-    "role": "buffer",
-    "elasticity": "fixed",
-    "durability": "durable_buffer",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "brokers": {
-          "type": "integer",
-          "title": "Brokers",
-          "minimum": 2,
-          "maximum": 30
-        },
-        "partitions": {
-          "type": "integer",
-          "title": "Partitions",
-          "minimum": 1,
-          "maximum": 1000
-        },
-        "storageGB": {
-          "type": "number",
-          "minimum": 1,
-          "title": "Storage per broker",
-          "unit": "GB"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "brokers": 2,
-      "partitions": 6,
-      "storageGB": 100
-    },
-    "latency": {
-      "lfMs": 5,
-      "model": "delay"
-    },
-    "defaultTier": "broker.small"
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "ingest",
-        "priceIds": ["aws.firehose.ingestGB"],
-        "quantityFormulaId": "cost.firehoseIngest"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "delivery",
-    "id": "delivery.firehose",
-    "family": "delivery",
-    "label": "Data Firehose",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "buffer.stream",
-    "role": "buffer",
-    "elasticity": "per-request",
-    "durability": "durable_buffer",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "bufferSec": {
-          "type": "number",
-          "title": "Buffer interval",
-          "minimum": 0,
-          "maximum": 900,
-          "unit": "s"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "bufferSec": 300
-    },
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {
-      "maxPayloadKB": 256
-    },
-    "meters": [
-      {
-        "meterId": "publishes",
-        "priceIds": ["chart.pubsub"],
-        "quantityFormulaId": "cost.publishes"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "pubsub",
-    "id": "pubsub.sns",
-    "family": "pubsub",
-    "label": "SNS topic",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "router.fanout",
-    "role": "fanout",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {},
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {},
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {
-      "maxPayloadKB": 256
-    },
-    "meters": [
-      {
-        "meterId": "events",
-        "priceIds": ["aws.eventbridge.customEvents"],
-        "quantityFormulaId": "cost.publishes"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "eventBus",
-    "id": "eventBus.eventbridge",
-    "family": "eventBus",
-    "label": "EventBridge bus",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "router.fanout",
-    "role": "fanout",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {},
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {},
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [],
-    "costExclusions": [
-      {
-        "meterId": "providerFees",
-        "reason": "AWS infrastructure only; third-party fees excluded"
-      }
-    ],
-    "cardId": "external",
-    "id": "external.api",
-    "family": "external",
-    "label": "Third-party API",
-    "capabilityLevel": "CL0",
-    "priority": "P0",
-    "archetype": "sink.external",
-    "role": "sink",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "baseLatencyMs": {
-          "type": "number",
-          "title": "Base latency",
-          "minimum": 0,
-          "maximum": 60000,
-          "unit": "ms"
-        },
-        "rateLimitRps": {
-          "type": "number",
-          "title": "Rate limit",
-          "minimum": 0,
-          "unit": "RPS"
-        },
-        "timeoutMs": {
-          "type": "number",
-          "title": "Timeout",
-          "minimum": 1,
-          "maximum": 900000,
-          "unit": "ms"
-        }
-      },
-      "required": ["rateLimitRps"],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "baseLatencyMs": 150,
-      "timeoutMs": 1000
-    },
-    "latency": {
-      "lfMs": 150,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [],
-    "costExclusions": [
-      {
-        "meterId": "providerFees",
-        "reason": "AWS infrastructure only; payment fees excluded"
-      }
-    ],
-    "cardId": "external",
-    "id": "external.payment",
-    "family": "external",
-    "label": "Payment provider",
-    "capabilityLevel": "CL0",
-    "priority": "P0",
-    "archetype": "sink.external",
-    "role": "sink",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "baseLatencyMs": {
-          "type": "number",
-          "title": "Base latency",
-          "minimum": 0,
-          "maximum": 60000,
-          "unit": "ms"
-        },
-        "rateLimitRps": {
-          "type": "number",
-          "title": "Rate limit",
-          "minimum": 0,
-          "unit": "RPS"
-        },
-        "timeoutMs": {
-          "type": "number",
-          "title": "Timeout",
-          "minimum": 1,
-          "maximum": 900000,
-          "unit": "ms"
-        }
-      },
-      "required": ["rateLimitRps"],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "baseLatencyMs": 300,
-      "timeoutMs": 3000
-    },
-    "latency": {
-      "lfMs": 300,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "emails",
-        "priceIds": ["chart.email"],
-        "quantityFormulaId": "cost.requests"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "email",
-    "id": "email.ses",
-    "family": "email",
-    "label": "SES",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "sink.quota",
-    "role": "sink",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "sendRateLimit": {
-          "type": "number",
-          "title": "Sending quota",
-          "minimum": 0,
-          "unit": "msg/s"
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "sendRateLimit": 14
-    },
-    "latency": {
-      "lfMs": 10,
-      "model": "delay"
-    }
-  },
-  {
-    "provider": "aws",
-    "features": [],
-    "limits": {},
-    "meters": [
-      {
-        "meterId": "mau",
-        "priceIds": ["chart.auth"],
-        "quantityFormulaId": "cost.mau"
-      }
-    ],
-    "costExclusions": [],
-    "cardId": "identity",
-    "id": "identity.cognito",
-    "family": "identity",
-    "label": "Cognito user pool",
-    "capabilityLevel": "CL0",
-    "priority": "P0-lite",
-    "archetype": "sink.external",
-    "role": "sink",
-    "elasticity": "per-request",
-    "durability": "ephemeral",
-    "configSchema": {
-      "type": "object",
-      "properties": {
-        "monthlyActiveUsers": {
-          "type": "integer",
-          "title": "Monthly active users",
-          "minimum": 0
-        }
-      },
-      "required": [],
-      "additionalProperties": false
-    },
-    "defaults": {
-      "monthlyActiveUsers": 10000
-    },
-    "latency": {
-      "lfMs": 20,
-      "model": "delay"
-    }
   }
 ]

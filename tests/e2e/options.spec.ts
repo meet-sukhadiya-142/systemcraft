@@ -48,7 +48,7 @@ test('S-I1: scale, compare, then swap the gateway, apply it and undo', async ({ 
     .click();
   await page.getByRole('button', { name: 'Swap…' }).click();
   await dialog.getByRole('button', { name: /^Application Load Balancer/ }).click();
-  await expect(dialog).toContainText('API Gateway → Application Load Balancer');
+  await expect(dialog).toContainText('API Gateway → ALB');
   await expect(dialog).toContainText('$946.14');
   await expect(dialog).toContainText('35.4 ms');
   await page.screenshot({ path: 'evidence/e2e/swap-gateway.png' });

@@ -1,4 +1,5 @@
 import type { CatalogBundle, PatternCard, TopologyProposal, VariantDef } from '@systemcraft/domain';
+import { paletteOf } from './palette.js';
 
 // CONTRACTS §3.6: a proposal edge that names a pattern is one edge of that pattern's fragment, found by the roles
 // of its two ends. Component type, then what the edge carries, tells apart edges whose roles are the same.
@@ -11,11 +12,12 @@ export type Fragment = {
 
 export function fragmentOf(card: PatternCard, catalog: Pick<CatalogBundle, 'variants'>): Fragment {
   const nodes = new Map<string, VariantDef>();
+  const variants = paletteOf(catalog);
   const edges: Fragment['edges'] = [];
   for (const statement of card.fragmentDsl.split(/\n|\|/).map((s) => s.trim())) {
     const [kind, a = '', b = '', c = ''] = statement.split(/\s+/);
     if (kind === 'N') {
-      const variant = catalog.variants.find((v) => v.id === b);
+      const variant = variants.find((v) => v.id === b);
       if (variant) nodes.set(a, variant);
     } else if (kind === 'E') {
       const [source = '', target = ''] = a.split('->');

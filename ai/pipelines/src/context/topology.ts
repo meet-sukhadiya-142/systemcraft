@@ -1,13 +1,16 @@
-import type {
-  CatalogBundle,
-  Constraints,
-  Knowledge,
-  KnowledgeContext,
-  PolicyContext,
-  RequirementSpec,
-  Workload,
+import {
+  type CatalogBundle,
+  type Constraints,
+  type Knowledge,
+  type KnowledgeContext,
+  type PolicyContext,
+  type RequirementSpec,
+  STAND_INS,
+  standsForSchema,
+  type Workload,
 } from '@systemcraft/domain';
 import { allowedValues, settingsOf } from '../proposal/map.js';
+import { paletteOf } from '../proposal/palette.js';
 
 /** The builder shows at most two of the ranked examples (module 10 §1.5). */
 const EXAMPLES = 2;
@@ -16,7 +19,7 @@ const EXAMPLES = 2;
 const VARIANT_FACTS = 2;
 
 const delivered = (catalog: Pick<CatalogBundle, 'variants'>) =>
-  catalog.variants.filter((v) => v.priority === 'P0' || v.priority === 'P0-lite');
+  paletteOf(catalog).filter((v) => v.priority === 'P0' || v.priority === 'P0-lite');
 
 /**
  * Retrieval follows rules and patterns, so it may return nothing about a plain component such as a load balancer. The
@@ -56,6 +59,18 @@ export function withComponentFacts(
     manifest: { ...retrieved.manifest, factIds: chosen.map((f) => f.factId) },
   };
 }
+
+/** A reference design with its stand-ins under the names a proposal uses for them. */
+const named = (dsl: string): string =>
+  dsl
+    .replace(
+      /^(N\s+\S+\s+)\S+.*\bstandsFor=(\w+).*$/gm,
+      (line, start: string, standsFor: string) => {
+        const known = standsForSchema.safeParse(standsFor);
+        return known.success ? `${start}${STAND_INS[known.data].as}` : line;
+      },
+    )
+    .replace(/^(N\s+\S+\s+)pubsub\.sns\s.*\bemailSubscribers=.*$/gm, '$1email.ses');
 
 /** What the `topology` prompt sees, and nothing else (§2.4). */
 export const topologyData = (
@@ -110,5 +125,7 @@ export const topologyData = (
     ...(fromVariants === undefined ? {} : { fromVariants }),
     ...(toVariants === undefined ? {} : { toVariants }),
   })),
-  examples: retrieved.examples.slice(0, EXAMPLES).map(({ id, title, dsl }) => ({ id, title, dsl })),
+  examples: retrieved.examples
+    .slice(0, EXAMPLES)
+    .map(({ id, title, dsl }) => ({ id, title, dsl: named(dsl) })),
 });

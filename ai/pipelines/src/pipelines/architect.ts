@@ -40,6 +40,7 @@ import { askGrounded } from './grounded.js';
 import { failed } from './outcomes.js';
 import { RepairBudget } from './repair.js';
 import { beforeWrapUp } from './wrap-up.js';
+import { nameOf, namesOf } from '../proposal/palette.js';
 
 // AID-02 (module 13 §2.4, A§10.8): the enumerator searches a declared space while the model proposes changes. The search
 // alone proves the result; the model's ideas are checked by the same engine and never extend the proof. `continue` is
@@ -212,7 +213,7 @@ function evidenceFor(
     capabilities: job.policy.capabilities.map((c) => c.id),
     domain: job.requirement?.spec.domain ?? 'generic',
     scaleBand: 'M',
-    variants: [...new Set([...doc.nodes.map((n) => n.variant), ...targets])].sort(),
+    variants: [...new Set([...doc.nodes.flatMap(namesOf), ...targets])].sort(),
     dimensions: [...FACT_DIMENSIONS],
     cardIds: [],
   });
@@ -316,7 +317,7 @@ async function explain(
     variants:
       variants.length > 0
         ? variants
-        : [...new Set(baseline.input.doc.nodes.map((n) => n.variant))].sort(),
+        : [...new Set(baseline.input.doc.nodes.flatMap(namesOf))].sort(),
     dimensions: variants.length > 0 ? [...FACT_DIMENSIONS] : ['costModel', 'limits'],
     cardIds: [],
   });
@@ -362,7 +363,7 @@ async function explain(
             ],
             // With its variant, so a note is about the gateway that is there and not about gateways in general.
             [...new Map(docs.flatMap((d) => d.doc.nodes.map((n) => [n.id, n])))].map(
-              ([id, { label, variant }]) => ({ id, label, variant }),
+              ([id, node]) => ({ id, label: node.label, variant: nameOf(node) }),
             ),
             facts,
           ),

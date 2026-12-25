@@ -11,6 +11,7 @@ import type {
   ValidResult,
 } from '@systemcraft/domain';
 import { missesOf } from './architect.js';
+import { asNamed, nameOf } from '../proposal/palette.js';
 import { printDsl } from './dsl.js';
 
 /** What the rubric J1–J8 asks about. Prices, sizes and limits are the engine's subject, not the reviewer's. */
@@ -78,8 +79,8 @@ export const reviewData = (
     level,
     status: coverage?.capabilities.find((c) => c.id === id)?.status ?? 'not_assessed',
   })),
-  design: printDsl(doc),
-  components: doc.nodes.map(({ id, label, variant }) => ({ id, label, variant })),
+  design: printDsl(asNamed(doc)),
+  components: doc.nodes.map((n) => ({ id: n.id, label: n.label, variant: nameOf(n) })),
   alreadyFound: {
     misses: missesOf(result),
     brokenRules: (coverage?.rules ?? [])

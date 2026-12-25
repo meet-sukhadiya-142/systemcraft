@@ -8,7 +8,7 @@ import {
   type TopologyProposal,
   topologyProposalSchema,
 } from '@systemcraft/domain';
-import { validate } from '@systemcraft/engine';
+import { evaluate, validate } from '@systemcraft/engine';
 import { loadDefaultKnowledge, retrieve, SAMPLE_REQUIREMENTS } from '@systemcraft/knowledge';
 import { crossCheckExtraction } from '@systemcraft/quality';
 import { describe, expect, it } from 'vitest';
@@ -135,11 +135,12 @@ it('a component without a card gets the facts of the pattern its rules use, not 
     const { facts } = withComponentFacts(retrieve(nothing, k), k, { variants });
     return new Set(facts.map((f) => f.cardId));
   };
-  // Change data capture and a home-made job scheduler name these parts too, and come first by name.
-  expect(factsOf('search.opensearch')).toEqual(new Set(['search-index']));
-  expect(factsOf('scheduler.eventbridge')).toEqual(new Set(['scheduler-worker']));
+  // A home-made job scheduler names a schedule too, and comes first by name.
+  expect(factsOf('search.opensearch')).toEqual(new Set(['search']));
+  // A schedule is drawn as a client, and keeps the facts about schedules.
+  expect(factsOf('client.web')).toEqual(new Set(['client', 'scheduler-worker']));
   // Any card is better than none.
-  expect(factsOf('pubsub.sns')).toEqual(new Set(['pubsub-fanout']));
+  expect(factsOf('pubsub.sns')).toEqual(new Set(['pubsub', 'async-notifications']));
 });
 
 describe('AIA-03 proposal mapping', () => {
@@ -153,8 +154,15 @@ describe('AIA-03 proposal mapping', () => {
   );
 
   it('batchUnit file without recordsPerFile is a clarification, not a guess', () => {
-    const result = mapped('b5', undefined, []);
-    expect(result).toEqual({
+    // The palette has no batch source since D-47; the rule stays for one that has.
+    const client = bundles.catalog.variants.find((v) => v.id === 'client.web')!;
+    const files = { ...client, id: 'source.batch', family: 'source' };
+    const proposal = proposalOf('b5');
+    Object.assign(proposal.nodes[0]!, { type: 'source', variant: 'source.batch' });
+    proposal.edges[0]!.batchUnit = 'file';
+    const context = contextOf('b5', []);
+    const catalog = { variants: [...context.catalog.variants, files] };
+    expect(mapProposal(proposal, { ...context, catalog })).toEqual({
       status: 'missing_inputs',
       requiredInputs: [{ name: 'recordsPerFile' }],
     });
@@ -190,12 +198,35 @@ describe('AIA-03 proposal mapping', () => {
     );
   });
 
+  it('D-47 · what the palette has no part for is drawn with one it has, and says what it stands for', () => {
+    const { doc } = docOf('b4');
+    const drawn = (id: string) => {
+      const { variant, standsFor } = doc.nodes.find((n) => n.id === id)!;
+      return [variant, standsFor];
+    };
+    expect(['pay', 'hotel', 'saga', 'cron', 'ses', 'api'].map(drawn)).toEqual([
+      ['compute.fargate', 'payment'],
+      ['compute.fargate', 'third_party'],
+      ['serverless.lambda', 'workflow'],
+      ['client.web', 'schedule'],
+      ['pubsub.sns', undefined],
+      ['compute.fargate', undefined],
+    ]);
+    const result = evaluate({ doc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    // The schedule runs once a minute, and every run is work to do.
+    const jobs = result.regimes.baseline.nodes['jobs']!.offered;
+    expect(jobs).toMatchObject({ readRps: 0, writeRps: expect.closeTo(1 / 60, 4) });
+  });
+
   it('a typed limit reaches its own provider with the origin G0 gave it', () => {
     const { doc, inputOrigins } = docOf('b4');
-    const limit = (id: string) => doc.nodes.find((n) => n.id === id)?.config['rateLimitRps'];
+    const result = evaluate({ doc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    const limit = (id: string) => result.regimes.baseline.nodes[id]?.capacity['cpu'];
     expect([limit('pay'), limit('hotel')]).toEqual([1000, 20]);
     const index = doc.nodes.findIndex((n) => n.id === 'pay');
-    expect(inputOrigins[`/nodes/${index}/config/rateLimitRps`]).toBe('user');
+    expect(inputOrigins[`/nodes/${index}/config/cpuMsPerRequest`]).toBe('user');
     expect(inputOrigins['/workload/rps']).toBe('draft');
   });
 
@@ -276,7 +307,7 @@ describe('AIA-03 proposal mapping', () => {
       idempotent: true,
       retries: { max: 2, backoff: true },
     });
-    expect(node('ses')?.config['sendRateLimit']).toBe(500);
+    expect(node('ses')?.config['emailSubscribers']).toBe(1);
     // Only policies and limits: a pattern's traffic figures need the model to name it.
     expect(doc.edges.every((e) => e.retry === undefined)).toBe(true);
   });

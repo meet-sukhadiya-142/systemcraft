@@ -22,7 +22,7 @@
       {
         "id": "partner",
         "type": "client",
-        "variant": "client.partner",
+        "variant": "client.web",
         "label": "Partners",
         "rationale": {
           "text": "Sends the user traffic.",
@@ -60,7 +60,7 @@
         "rationale": {
           "text": "Filters abusive requests before they reach the gateway.",
           "patternIds": [],
-          "factIds": ["admission-waf-rate-rule"]
+          "factIds": ["waf-inspection"]
         }
       },
       {
@@ -143,7 +143,7 @@
         "rationale": {
           "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["idem-client-request-id"]
         }
       },
       {
@@ -190,13 +190,13 @@
         "rationale": {
           "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["ext-timeout-bounds-wait", "ext-default-timeouts"]
+          "factIds": ["cb-probe-recovery"]
         }
       },
       {
         "id": "events",
-        "type": "eventBus",
-        "variant": "eventBus.eventbridge",
+        "type": "pubsub",
+        "variant": "pubsub.eventbridge",
         "label": "Event bus",
         "rationale": {
           "text": "Routes domain events to their consumers.",

@@ -1,6 +1,6 @@
 # Traffic shares for AI drafts (proposal)
 
-> **Status: rows 1 to 5 and 9 are used in AI drafts as assumed values ([AIA-10](./modules/11-ai-draft-and-advisor.md#aia-10)); the team's review is still open.** Written by an AI assistant on 2026-12-25. Every value is an estimate that users see and can change. The values are in `core/knowledge/src/traffic-shares.ts`. Rows 6, 8 and 10 are not used. **Flash-sale orders use 100%, the rule of reference design B.3, not the 40% below.**
+> **Status: rows 1 to 4 and 9 are used in AI drafts as assumed values ([AIA-10](./modules/11-ai-draft-and-advisor.md#aia-10)); the team's review is still open.** Written by an AI assistant on 2026-12-25. Every value is an estimate that users see and can change. The values are in `core/knowledge/src/traffic-shares.ts`. Rows 6, 8 and 10 are not used, and row 5 (sign-in) no longer is: D-47 removed the sign-in component. **Flash-sale orders use 100%, the rule of reference design B.3, not the 40% below.**
 
 A traffic share says how much of a service's traffic takes a side path. A share of 5% of writes means that 5 of every 100 writes go that way. Without one, the engine sends every matching request down every connection, so a draft can price an approval workflow for every write.
 

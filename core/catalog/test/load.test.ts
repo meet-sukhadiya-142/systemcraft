@@ -31,7 +31,7 @@ describe('loadBundles', () => {
     expect(again.ok && again.bundles.catalog.digest).toBe(loaded.bundles.catalog.digest);
     expect(loaded.bundles.catalog.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(loaded.bundles.pricing.digest).toMatch(/^[0-9a-f]{64}$/);
-    expect(loaded.bundles.catalog.edgeRules).toHaveLength(52);
+    expect(loaded.bundles.catalog.edgeRules).toHaveLength(31);
   });
 
   it('makes every variant of the I1 design selectable', () => {
@@ -70,8 +70,86 @@ describe('loadBundles', () => {
   it('makes every P0 and P0-lite variant selectable', () => {
     const locked = Object.entries(loaded.selectable)
       .filter(([, s]) => !s.selectable)
-      .map(([id]) => id);
+      .map(([id, s]) => `${id}: ${s.reason ?? '?'}`);
     expect(locked).toEqual([]);
+  });
+
+  it('labels every figure AWS does not publish as an assumption, never an official quota', () => {
+    const { capacity, latency } = loaded.bundles.catalog;
+    const labelled = (variant: string) =>
+      [...capacity, ...latency].filter((e) => e.variant === variant);
+    for (const variant of [
+      'cache.memcached',
+      'cache.dax',
+      'dns.globalAccelerator',
+      'streamProcessor.flink',
+      'streamProcessor.emrFlink',
+    ]) {
+      const entries = labelled(variant).filter((e) =>
+        ['benchmark_assumption', 'derived_formula'].includes(e.sourceType),
+      );
+      expect(entries.length, variant).toBeGreaterThan(0);
+      for (const e of entries) expect(e.rationale?.length ?? 0, variant).toBeGreaterThan(20);
+    }
+  });
+
+  it('D-47 has the 33 reference components, named and grouped as in the reference, and the two parts of a batch pipeline', () => {
+    const { families, variants, variantAliases } = loaded.bundles.catalog;
+    const order = new Map(families.map((f) => [f.id, f]));
+    const palette = [...variants]
+      .sort((a, b) => (order.get(a.family)?.order ?? 0) - (order.get(b.family)?.order ?? 0))
+      .map((v) => [order.get(v.family)?.group, v.label]);
+    expect(palette).toEqual([
+      ['Source', 'Client'],
+      // This one and the warehouse are added for the data pipeline of the problem statement (errata 2026-12-25).
+      ['Source', 'File drops (batch)'],
+      ['Traffic', 'CloudFront'],
+      ['Traffic', 'ALB'],
+      ['Traffic', 'NLB'],
+      ['Traffic', 'API Gateway (REST)'],
+      ['Traffic', 'API Gateway (HTTP)'],
+      ['Traffic', 'WAF'],
+      ['Traffic', 'Route 53'],
+      ['Traffic', 'Global Accelerator'],
+      ['Compute', 'ECS (Fargate)'],
+      ['Compute', 'ECS (EC2)'],
+      ['Compute', 'EKS'],
+      ['Compute', 'Lambda'],
+      ['Compute', 'Lambda (Worker)'],
+      ['Compute', 'ECS Worker'],
+      ['Compute', 'API Gateway (WebSocket)'],
+      ['Compute', 'Kinesis Data Analytics'],
+      ['Compute', 'EMR (Flink)'],
+      ['Storage', 'ElastiCache (Redis)'],
+      ['Storage', 'ElastiCache (Memcached)'],
+      ['Storage', 'DynamoDB DAX'],
+      ['Storage', 'RDS (PostgreSQL)'],
+      ['Storage', 'RDS (MySQL)'],
+      ['Storage', 'Aurora (PostgreSQL)'],
+      ['Storage', 'Aurora (MySQL)'],
+      ['Storage', 'OpenSearch'],
+      ['Storage', 'DynamoDB'],
+      ['Storage', 'MSK (Kafka)'],
+      ['Storage', 'Kinesis Data Streams'],
+      ['Storage', 'SQS'],
+      ['Storage', 'SNS'],
+      ['Storage', 'EventBridge'],
+      ['Storage', 'S3'],
+      ['Storage', 'Redshift Serverless'],
+    ]);
+    const ids = new Set(variants.map((v) => v.id));
+    for (const alias of variantAliases) {
+      expect(ids.has(alias.from)).toBe(false);
+      expect(ids.has(alias.to)).toBe(true);
+    }
+    expect(variantAliases.map((a) => a.from).sort()).toEqual([
+      'apiGateway.websocket',
+      'client.mobile',
+      'client.partner',
+      'eventBus.eventbridge',
+      'loadBalancer.dns',
+      'queue.sqsFifo',
+    ]);
   });
 
   it('prices the palette at the default tier and deployment, never $0', () => {
@@ -79,7 +157,7 @@ describe('loadBundles', () => {
     expect(row('rdbms.postgres')).toMatchObject({
       tier: 'sql.small',
       monthlyMicroUsd: 94900000,
-      basis: '730 h, 1 instance, Multi-AZ instance (2 × chart line), storage excluded',
+      basis: '730 h, 1 instance, Multi-AZ instance (2 × chart line), storage, backups excluded',
       sources: [{ priceId: 'chart.sql.small', origin: 'organiser_chart', chartId: 'sql.small' }],
     });
     expect(row('loadBalancer.alb')?.monthlyMicroUsd).toBe(45630000);
@@ -88,7 +166,6 @@ describe('loadBundles', () => {
       monthlyMicroUsd: null,
       basis: 'usage-priced: $1.00 per 1M HTTP requests',
     });
-    expect(row('source.batch')).toBeUndefined();
     expect(loaded.palettePrices.every((p) => p.monthlyMicroUsd !== 0)).toBe(true);
   });
 

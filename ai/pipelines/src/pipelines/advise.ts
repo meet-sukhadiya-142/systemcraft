@@ -37,6 +37,7 @@ import { checkPlan, type Operations, planInputs, type PlanInputs } from './plan.
 import { ask, RepairBudget } from './repair.js';
 import { explainSet } from './report.js';
 import { beforeWrapUp } from './wrap-up.js';
+import { namesOf } from '../proposal/palette.js';
 
 // AIA-08 (module 11 §2.10, A§10.6): a question becomes a checked, read-only plan, the plan becomes stored evidence, and
 // the answer is written from that evidence. The model never sees a value, runs a failure test or changes a design.
@@ -593,13 +594,13 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
           })
         : null;
     // The components the question is about, or the whole design when it names none, as they run in every option.
-    const site = new Set(doc?.nodes.filter((n) => about.has(n.id)).map((n) => n.variant));
+    const site = new Set(doc?.nodes.filter((n) => about.has(n.id)).flatMap(namesOf));
     // What a search changed is what its answer has to explain.
     for (const variant of changedVariants((executed?.cheaper?.docs ?? []).map((d) => d.doc)))
       site.add(variant);
     const variants = [
       ...new Set([
-        ...(site.size > 0 ? site : (doc?.nodes.map((n) => n.variant) ?? [])),
+        ...(site.size > 0 ? site : (doc?.nodes.flatMap(namesOf) ?? [])),
         ...operations.swaps.map((s) => (s.target === 'queueWorker' ? 'queue.sqs' : s.target)),
       ]),
     ].sort();

@@ -1,0 +1,131 @@
+{
+  "cardId": "search",
+  "kind": "component",
+  "family": "search",
+  "variants": ["search.opensearch"],
+  "title": "Search engine (Amazon OpenSearch Service)",
+  "aliases": [
+    "opensearch",
+    "amazon opensearch service",
+    "elasticsearch",
+    "search index",
+    "shards",
+    "full-text search",
+    "search domain"
+  ],
+  "profile": "Amazon OpenSearch Service runs a domain of data nodes, with optional dedicated master nodes, that hold indexes split into primary shards and replica copies. Writes go to primary shards and then replicas; a search reads one copy of each primary shard, so replicas add read capacity as well as redundancy. Capacity is set by the number of shards, the instance type and its vCPUs and JVM heap, and the storage volume; there is no single throughput figure, so AWS advises estimating and then load-testing. For production, Multi-AZ with Standby spreads a domain over three zones. It is billed per instance-hour plus storage. Draft written from the AWS documentation for review.",
+  "facts": [
+    {
+      "factId": "os-shards-replicas",
+      "cardId": "search",
+      "subject": "Shards and replicas",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "An index is split into primary shards that are independent partitions of the data. OpenSearch puts a primary and its replicas on different data nodes; at least one replica should always be used, and more replicas add redundancy and read capacity.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices (shard strategy)",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-index-vs-search",
+      "cardId": "search",
+      "subject": "Writes and searches touch different shard counts",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "An indexing request goes to the primary shards and then the replicas, so with five primaries and one replica each it touches ten shards, while a search touches one copy of each primary shard, five.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices (shard strategy)",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-shards-per-heap",
+      "cardId": "search",
+      "subject": "Shards per node",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "The number of shards a node can hold is proportional to its JVM heap; AWS advises 25 or fewer shards per GiB of heap, so a node with 32 GiB of heap should hold no more than 800.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices (shard strategy)",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-shard-cpu",
+      "cardId": "search",
+      "subject": "Shards and vCPUs",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "performance",
+      "statement": "Every shard involved in an indexing or search request uses a vCPU. AWS suggests starting from about 1.5 vCPUs per shard, so a node with 8 vCPUs should hold at most about six shards.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices (shard strategy)",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-shard-balance",
+      "cardId": "search",
+      "subject": "Even shard spread",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "hotKeyRisk",
+      "statement": "Making the shard count a multiple of the data node count spreads shards evenly and avoids hot nodes; uneven storage across nodes (storage skew) shows up as uneven CPU, latency and queueing.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices (shard strategy)",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-index-size",
+      "cardId": "search",
+      "subject": "Index size on disk",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "limits",
+      "statement": "The on-disk size of an index depends on the source data and varies widely; it is usually around 1.1 times the source size, and indexing sample data is the way to measure the real ratio.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Operational best practices (shard strategy)",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-multi-az",
+      "cardId": "search",
+      "subject": "Multi-AZ",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "A domain can spread its nodes across two or three Availability Zones. For production AWS recommends Multi-AZ with Standby: three zones, three dedicated master nodes, data nodes in multiples of three and at least two replicas per index.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-multiaz.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Configuring a multi-AZ domain",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-standby",
+      "cardId": "search",
+      "subject": "Standby zone",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "availability",
+      "statement": "With Multi-AZ with Standby each zone holds a complete copy of the data and the nodes in one zone are reserved as standby, which do not serve search requests. AWS states 99.99% availability for this option.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-multiaz.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Configuring a multi-AZ domain",
+      "retrievedAt": "2026-12-25"
+    },
+    {
+      "factId": "os-sizing-test",
+      "cardId": "search",
+      "subject": "Sizing needs testing",
+      "variants": ["search.opensearch"],
+      "conditions": [],
+      "dimension": "effort",
+      "statement": "AWS says there is no perfect way to size a domain: estimate storage and shard counts first, then test with representative workloads and monitor performance.",
+      "sourceUrl": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/sizing-domains.html",
+      "sourceTitle": "Amazon OpenSearch Service Developer Guide: Sizing domains",
+      "retrievedAt": "2026-12-25"
+    }
+  ],
+  "author": "Meet Sukhadiya",
+  "reviewer": "Shivang Dave",
+  "version": "0.1.0",
+  "lastChecked": "2026-12-25"
+}

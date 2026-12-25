@@ -89,7 +89,7 @@ describe.skipIf(!testDatabaseUrl())('policy checks and findings (module 10 KNW-0
   const call = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) =>
     app.inject({ method, url, payload: payload as never, headers: { cookie } });
 
-  const create = async (name: string, sample: 'I1' | 'B4' | 'B6') => {
+  const create = async (name: string, sample: 'I1' | 'B4' | 'B5' | 'B6') => {
     const response = await call('POST', '/api/projects', { name, sample });
     expect(response.statusCode).toBe(201);
     return createProjectResponseSchema.parse(response.json());
@@ -114,10 +114,10 @@ describe.skipIf(!testDatabaseUrl())('policy checks and findings (module 10 KNW-0
   };
 
   it('a sample copy carries its confirmed requirement, and the project view reports G4 coverage', async () => {
-    const { project, version } = await create('Booking', 'B4');
+    const { project, version } = await create('Pipeline', 'B5');
     const shown = await detail(project.projectId);
     expect(shown.requirement).toMatchObject({ rev: 1, source: 'sample', confirmed: true });
-    expect(shown.requirement?.spec).toEqual(SAMPLE_REQUIREMENTS['B4']!.spec);
+    expect(shown.requirement?.spec).toEqual(SAMPLE_REQUIREMENTS['B5']!.spec);
     expect(shown.coverage).toMatchObject({ status: 'pass', mustCoverage: 1 });
     const findings = await findingsOf(project.projectId, `versionId=${version.versionId}`);
     expect(findings.length).toBeGreaterThan(0);

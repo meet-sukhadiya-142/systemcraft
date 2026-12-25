@@ -1,11 +1,12 @@
-import type {
-  ArchitectureDoc,
-  EdgeSpec,
-  EngineResult,
-  Issue,
-  NodeMetrics,
-  Regime,
-  ValidResult,
+import {
+  type ArchitectureDoc,
+  type EdgeSpec,
+  type EngineResult,
+  isOutside,
+  type Issue,
+  type NodeMetrics,
+  type Regime,
+  type ValidResult,
 } from '@systemcraft/domain';
 import {
   healthText,
@@ -127,7 +128,8 @@ export function deriveCanvas(
       variantLabel: variant?.label ?? spec.variant,
       tierLabel: spec.tier ?? null,
       replicas:
-        replicasProp && typeof config.replicas === 'number'
+        // A provider's capacity is its own limit, so there is no count of ours to change.
+        replicasProp && typeof config.replicas === 'number' && !isOutside(spec)
           ? {
               value: config.replicas,
               min: replicasProp.minimum ?? 1,

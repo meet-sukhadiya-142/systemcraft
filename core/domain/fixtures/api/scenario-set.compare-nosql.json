@@ -188,10 +188,10 @@
       "feasibilityMode": "no_critical"
     },
     "versions": {
-      "engine": "0.5.0",
-      "catalog": "cat-2026-12-23",
+      "engine": "0.6.0",
+      "catalog": "cat-2026-12-24",
       "pricingSnapshot": "org-chart-2026-12-18",
-      "assumptions": "asm-2026-12-23",
+      "assumptions": "asm-2026-12-24",
       "knowledge": "test"
     }
   },
@@ -237,8 +237,8 @@
         ]
       },
       "runId": "run_aaaaaaaaaaaaaaaa",
-      "inputHash": "8b3a9c233f8959c8ee2050fe26a4183fd3c1509aff793632d19b51d6af8c3d3d",
-      "resultHash": "10d2d06fdd4c1f024e1930d340797f6198454c95d80e89ab53c8912a6d31194e",
+      "inputHash": "1a9cdeb2f6fae39c187e536e94e74bec8e66759027f4795145ccfb5da79f00c4",
+      "resultHash": "8a17afb56fc27df2d4fec462e47212e2460f635c5b28216601bc9d494de111fc",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 8859782490,
       "systemMaxRps": 2000,
@@ -261,8 +261,8 @@
         ]
       },
       "runId": "run_bbbbbbbbbbbbbbbb",
-      "inputHash": "6cbaaae876a94b914b48840e331f13351201133fac7daec338d8042c7b1f20eb",
-      "resultHash": "befdc279d3616caeefd1a5324e4868497e7a3de72b2c77a2f16baddd7f99ee8a",
+      "inputHash": "596c9cba75a693acb72fd70f2cefb6d8e511b8fc25ace855484e5f8fd911669d",
+      "resultHash": "b395c1ac1ed95c5b29a62c41a18d4895db71986b1d88e1f30f26cee0faa79cfc",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 8907232490,
       "systemMaxRps": 2000,
@@ -296,8 +296,8 @@
         ]
       },
       "runId": "run_cccccccccccccccc",
-      "inputHash": "14daaea33987b38b77c6954261f1b49470c49babc5f625c5e55336c41cbb4d20",
-      "resultHash": "dbb601290be3e89a5f58ccec21255602819055a114b18aed3daf42fd7b2bf4e8",
+      "inputHash": "ee4c2ba9dc80cdb78eea1890f00a87c9eb5710876eba72d441f64b22ee0049d3",
+      "resultHash": "df4cc07a975f586c556f8c7e13a4e09044dad2750bca11fdae903f8fcb11705b",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 9941006490,
       "systemMaxRps": 3250,
@@ -328,8 +328,8 @@
         ]
       },
       "runId": "run_dddddddddddddddd",
-      "inputHash": "f36367aedb61e34cbdc6b7a05dbe00786c410cdbad5b3d2c32c2524d1b0d28bf",
-      "resultHash": "d977490e6eb29dc3b5226723b67a69da27b216329d4d456e6ce031bb04057b5a",
+      "inputHash": "c3f6fd0efd9ed8db702621785ea9beff62372aefeee039c58a151fff7b7bef8e",
+      "resultHash": "f23abd0d0efa20b3e5d0bb42d3972396d235abb4ff8a93f0b2221fe2fad770c8",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 11019602490,
       "systemMaxRps": 3250,
@@ -368,8 +368,8 @@
         ]
       },
       "runId": "run_eeeeeeeeeeeeeeee",
-      "inputHash": "db2594b118a94ead316138d5d2b86807bb3cbb8f8afdbacb296303b69cbbee68",
-      "resultHash": "e8548b37cf46c7b4068809fd23565dc6a55cf21d19431178298f35c53f09caa7",
+      "inputHash": "7858dfa51e7bc2eec62af9a05e035cb0c8742db43bd92eae2bb9372b21e846c5",
+      "resultHash": "6149881abd376e7061a7f4061536c82325ff3fe7e4da4bdc101c04cd76b400fe",
       "verdict": "INFEASIBLE",
       "totalMicroUsd": 2815406490,
       "systemMaxRps": 3250,

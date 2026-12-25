@@ -31,6 +31,7 @@ import { withComponentFacts } from '../context/topology.js';
 import type { PromptLibrary } from '../prompts.js';
 import { draftInputs } from '../proposal/inputs.js';
 import type { RequiredInput } from '../proposal/map.js';
+import { nameOf } from '../proposal/palette.js';
 import { draftSummary, propose } from '../proposal/propose.js';
 import { type IdleProvider, idleProviders } from '../proposal/traffic.js';
 import { askGrounded } from './grounded.js';
@@ -464,7 +465,7 @@ async function explain(
     spec,
     policy,
     covered,
-    doc.nodes.map(({ id, label, variant }) => ({ id, label, variant })),
+    doc.nodes.map((n) => ({ id: n.id, label: n.label, variant: nameOf(n) })),
     claimCatalog(open, spec.summary, doc.nodes, run.result),
     facts,
   );

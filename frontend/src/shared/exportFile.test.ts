@@ -10,7 +10,7 @@ import { buildExport, copyName, parseImport } from './exportFile';
 
 const meta = {
   versions: {
-    engine: '0.5.0',
+    engine: '0.6.0',
     catalog: 'cat',
     pricingSnapshot: 'snap',
     assumptions: 'asm',

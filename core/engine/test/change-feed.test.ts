@@ -27,10 +27,10 @@ const withFeed = (store: string, carries: Carries = 'writes'): ArchitectureDoc =
     doc.edges.push({ id: `${source}__${target}`, source, target, mode, carries: c });
   add('orders', store);
   add('relay', 'serverless.lambda');
-  add('mail', 'email.ses');
+  add('mail', 'pubsub.sns', { emailSubscribers: 1 });
   connect('app', 'orders', 'sync', 'writes');
   connect('orders', 'relay', 'async', carries);
-  connect('relay', 'mail', 'sync', 'writes');
+  connect('relay', 'mail', 'async', 'writes');
   return doc;
 };
 const offered = (doc: ArchitectureDoc, id: string) => run(doc).regimes.baseline.nodes[id]!.offered;
@@ -45,11 +45,12 @@ describe('A§8.4 what follows a store', () => {
     },
   );
 
-  it('and that work is on the bill: 200 emails a second at $0.10 a thousand', () => {
+  it('and that work is on the bill: 200 emails a second at $2 a hundred thousand', () => {
     const { cost } = run(withFeed('nosql.dynamodb'));
     if (cost.status !== 'AVAILABLE') throw new Error('not priced');
-    const usd = (WRITES * MONTH_SEC * 0.1) / 1000;
-    expect(cost.byNode['mail']! / 1e6).toBeCloseTo(usd, 0);
+    const emails = cost.lines.find((l) => l.nodeId === 'mail' && /email/i.test(l.item))!;
+    expect(emails.quantity).toBeCloseTo(WRITES * MONTH_SEC, 0);
+    expect(cost.byNode['mail']! / 1e6).toBeGreaterThan((WRITES * MONTH_SEC * 2) / 100_000);
   });
 
   it('every feed gets a copy, and reads are not events', () => {

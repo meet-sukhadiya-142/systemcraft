@@ -85,7 +85,7 @@
     ]
   },
   {
-    "from": "apiGateway.*",
+    "from": "apiGateway.http",
     "to": "loadBalancer.alb",
     "moveId": "apigw_to_alb",
     "mapping": "Bypass the gateway if the route already reaches a compatible ALB; otherwise replace it with one ALB",
@@ -105,11 +105,24 @@
     ]
   },
   {
-    "from": "cache.redis",
-    "to": "cache.redisServerless",
-    "moveId": "swap",
-    "mapping": "Data size and operations mapped",
-    "blockedWhen": []
+    "from": "apiGateway.rest",
+    "to": "loadBalancer.alb",
+    "moveId": "apigw_to_alb",
+    "mapping": "Bypass the gateway if the route already reaches a compatible ALB; otherwise replace it with one ALB",
+    "blockedWhen": [
+      {
+        "predicateId": "requiresUsagePlans",
+        "message": "Usage plans or API keys required"
+      },
+      {
+        "predicateId": "requiresAuthoriser",
+        "message": "A gateway authoriser is configured"
+      },
+      {
+        "predicateId": "requiresRequestValidation",
+        "message": "Request validation is configured"
+      }
+    ]
   },
   {
     "from": "queue.sqs",

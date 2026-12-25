@@ -5,6 +5,7 @@ import {
   type ClassMapPreset,
   type Constraints,
   edgeId,
+  isOutside,
   type EdgeSpec,
   type G0Report,
   type InputOrigins,
@@ -20,6 +21,13 @@ import {
   type Workload,
 } from '@systemcraft/domain';
 import { type Fragment, fragmentOf, matchEdge, matchNode } from './match.js';
+import {
+  limitSettings,
+  paletteIdOf,
+  paletteOf,
+  type PaletteVariant,
+  withScheduleShares,
+} from './palette.js';
 
 // AIA-03 (§2.7): the model names components, connections and patterns. Every number in the document is a catalog
 // default, a reviewed pattern preset or a value G0 resolved.
@@ -61,13 +69,6 @@ const PROVIDER_OF: Readonly<Record<string, readonly [string, ...string[]]>> = {
   'email.ses': ['notifications.email'],
 };
 
-/** Preset names of a sink, as the setting its variant calls them. */
-const SINK_SETTINGS = {
-  rateLimitRps: 'rateLimitRps',
-  sendRatePerSec: 'sendRateLimit',
-  baseLatencyMs: 'baseLatencyMs',
-} as const;
-
 const isRecord = (raw: unknown): raw is Record<string, unknown> =>
   typeof raw === 'object' && raw !== null && !Array.isArray(raw);
 
@@ -105,23 +106,29 @@ export const subjectOf = (
 /** Puts the limits G0 resolved on a reference system's own providers, with their origin. */
 export const providerLimits = (
   nodes: readonly NodeSpec[],
-  ctx: Pick<MapContext, 'capabilities' | 'resolved' | 'catalog'>,
+  ctx: Pick<MapContext, 'capabilities' | 'resolved'>,
   inputOrigins: InputOrigins,
 ): NodeSpec[] =>
   nodes.map((node, index) => {
-    const variant = ctx.catalog.variants.find((v) => v.id === node.variant);
-    const subject = subjectOf(node.variant, ctx.capabilities);
-    if (!variant || subject === undefined) return node;
-    const config = { ...node.config };
-    for (const { name, value, origin, subject: whose } of ctx.resolved) {
-      if (whose !== subject || (name !== 'rateLimitRps' && name !== 'sendRatePerSec')) continue;
-      const setting = SINK_SETTINGS[name];
-      if (!(setting in settingsOf(variant))) continue;
-      config[setting] = value;
-      inputOrigins[toPointer(['nodes', index, 'config', setting])] = origin;
-    }
-    return { ...node, config };
+    const limit = limitOf(node, ctx);
+    if (!limit) return node;
+    const settings = limitSettings(limit.value);
+    for (const key of Object.keys(settings))
+      inputOrigins[toPointer(['nodes', index, 'config', key])] = limit.origin;
+    return { ...node, config: { ...node.config, ...settings } };
   });
+
+/** The limit somebody gave for a system outside ours. */
+export const limitOf = (
+  node: NodeSpec,
+  { capabilities, resolved }: Pick<MapContext, 'capabilities' | 'resolved'>,
+) =>
+  isOutside(node)
+    ? resolved.find(
+        (r) =>
+          r.name === 'rateLimitRps' && r.subject === subjectOf(paletteIdOf(node), capabilities),
+      )
+    : undefined;
 
 /** A slug no other node has. Runs of `_` go, because `a__b` is how an edge ID is written. */
 function slugFor(raw: string, taken: ReadonlySet<string>): string {
@@ -174,15 +181,16 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
       .map((f) => f.factId);
 
   // 1 · Nodes: slugs, labels, catalog defaults and enum settings.
-  type Mapped = { node: NodeSpec; variant: VariantDef; roles: Map<string, string | null> };
+  type Mapped = { node: NodeSpec; variant: PaletteVariant; roles: Map<string, string | null> };
+  const palette = paletteOf(ctx.catalog);
   const byRawId = new Map<string, Mapped>();
   const mapped: Mapped[] = [];
   const nodeIds = new Set<string>();
   proposal.nodes.forEach((raw, index) => {
     const at = (...rest: (string | number)[]) => ['nodes', index, ...rest];
-    const variant = ctx.catalog.variants.find((v) => v.id === raw.variant);
+    const variant = palette.find((v) => v.id === raw.variant);
     if (!variant || variant.family !== raw.type) {
-      const same = ctx.catalog.variants.filter((v) => v.family === raw.type).map((v) => v.id);
+      const same = palette.filter((v) => v.family === raw.type).map((v) => v.id);
       bad(at('variant'), 'The variant is not one of its type', {
         code: 'E_UNKNOWN_VARIANT',
         nodeId: raw.id,
@@ -236,14 +244,18 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     });
     const id = slugFor(raw.id, nodeIds);
     nodeIds.add(id);
+    const drawn = variant.draws ?? {
+      type: variant.family,
+      variant: variant.id,
+      ...(variant.defaultTier === undefined ? {} : { tier: variant.defaultTier }),
+      config,
+    };
     const entry: Mapped = {
       node: {
+        ...drawn,
         id,
-        type: variant.family,
-        variant: variant.id,
         label: sanitiseLabel(raw.label) || variant.label,
-        ...(variant.defaultTier === undefined ? {} : { tier: variant.defaultTier }),
-        config,
+        config: { ...drawn.config },
       },
       variant,
       roles,
@@ -302,7 +314,8 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
       id,
       source: source.node.id,
       target: target.node.id,
-      mode: raw.mode,
+      // Mail is handed to a topic, and nobody waits for a topic.
+      mode: target.variant.id === 'email.ses' ? 'async' : raw.mode,
       carries: raw.carries,
     };
     const pointer = (...rest: string[]) => toPointer(['edges', edges.length, ...rest]);
@@ -355,6 +368,11 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     // Files are counted per batch run, so without a batch source the unit means nothing (a user's upload is a request).
     if (!hasBatchSource) batchUnit = undefined;
     if (batchUnit !== undefined) edge.batchUnit = batchUnit;
+    // A scheduled run is work to do, whichever kind of request the client that stands in for it sends.
+    if (source.node.standsFor === 'schedule') {
+      edge.carries = 'both';
+      classMap = 'rw_to_w';
+    }
     if (classMap !== undefined) edge.classMap = CLASS_MAPS[classMap];
     if (batchUnit === 'file') need({ name: 'recordsPerFile' });
     edges.push(edge);
@@ -379,19 +397,20 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
         // The first pattern in ID order decides a policy two patterns set.
         node.policies = { ...policies, ...node.policies };
       }
-      const sink = defaults.sinks?.[role];
-      for (const key of ['rateLimitRps', 'sendRatePerSec', 'baseLatencyMs'] as const) {
-        const preset = sink?.[key];
-        const setting = SINK_SETTINGS[key];
-        if (!preset || !(setting in settingsOf(variant))) continue;
-        const value = number(preset, pointer('config', setting), subject);
-        if (value !== undefined) node.config[setting] = value;
-      }
+      const latency = isOutside(node) ? defaults.sinks?.[role]?.baseLatencyMs : undefined;
+      const value = latency && number(latency, pointer('config', 'ioOverheadMs'), subject);
+      if (value !== undefined) node.config['ioOverheadMs'] = value;
     }
-    // A provider whose limit the catalog requires has no default to fall back on.
-    if (requires(variant, 'rateLimitRps') && node.config['rateLimitRps'] === undefined) {
-      const value = number({ input: 'rateLimitRps' }, pointer('config', 'rateLimitRps'), subject);
-      if (value !== undefined) node.config['rateLimitRps'] = value;
+    // A provider's limit has no default to fall back on.
+    if (isOutside(node)) {
+      const limit = number(
+        { input: 'rateLimitRps' },
+        pointer('config', 'cpuMsPerRequest'),
+        subject,
+      );
+      if (limit !== undefined) Object.assign(node.config, limitSettings(limit));
+      for (const key of ['ioOverheadMs', 'replicas'])
+        inputOrigins[pointer('config', key)] ??= 'assumed';
     }
     const hitRatio = ctx.resolved.find((r) => r.name === 'cacheHitRatio');
     if (hitRatio && variant.role === 'cache' && 'hitRatio' in settingsOf(variant)) {
@@ -422,7 +441,9 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     constraints: ctx.constraints,
     layout: {},
   });
-  if (parsed.success) return { status: 'ok', doc: parsed.data, inputOrigins };
+  if (parsed.success) {
+    return { status: 'ok', doc: withScheduleShares(parsed.data), inputOrigins };
+  }
   for (const issue of parsed.error.issues) bad([...issue.path].map(String), issue.message);
   return { status: 'invalid', issues };
 }

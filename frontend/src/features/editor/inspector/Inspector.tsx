@@ -1,6 +1,10 @@
 import {
   type EdgeSpec,
   type NodeSpec,
+  STAND_INS,
+  type StandsFor,
+  standInOf,
+  standsForSchema,
   type ValidResult,
   codePointLength,
   sanitiseLabel,
@@ -163,6 +167,36 @@ function LabelEditor({
         </p>
       )}
     </div>
+  );
+}
+
+/** D-47: what this component represents when the palette has none of its own for it. The checks read it, not the label. */
+function StandsForField({ node }: { node: NodeSpec }) {
+  const { updateNode } = useEditor.getState();
+  const choices = standsForSchema.options.filter((o) => STAND_INS[o].variant === node.variant);
+  if (choices.length === 0) return null;
+  return (
+    <Field
+      label="Stands for"
+      htmlFor={`stands-${node.id}`}
+      hint="Tells the checks and the AI what this component represents. Its load and cost stay the same."
+    >
+      <Select<StandsFor | 'itself'>
+        id={`stands-${node.id}`}
+        size="sm"
+        value={standInOf(node) && node.standsFor ? node.standsFor : 'itself'}
+        onValueChange={(next) =>
+          updateNode(node.id, (n) => {
+            if (next === 'itself') delete n.standsFor;
+            else n.standsFor = next;
+          })
+        }
+        options={[
+          { value: 'itself', label: 'Itself' },
+          ...choices.map((value) => ({ value, label: STAND_INS[value].label })),
+        ]}
+      />
+    </Field>
   );
 }
 
@@ -356,6 +390,7 @@ function NodeInspector({ node }: { node: NodeSpec }) {
             </Field>
           )}
           <ConfigForm node={node} variant={variant} />
+          <StandsForField node={node} />
         </div>
       </Section>
 

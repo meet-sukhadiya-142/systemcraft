@@ -33,8 +33,9 @@
 | **Access** | Public repository [meet-sukhadiya-142/systemcraft](https://github.com/meet-sukhadiya-142/systemcraft). GitHub Pages serves `docs/` from `main` unchanged (`docs/.nojekyll`). Never commit keys, the gateway origin or host mapping, the signing CA bundle, invitation details, the original organiser SOP or operational evidence; revoke any pushed secret before removing it. Protected application preview (§4.7) is not documentation hosting. |
 | **Errata 2026-12-25 (draft limits)** | Changed at the team's direction after a live run. The `topology` output cap is 4,000 tokens (was 2,000) and a draft attempt may take 120 s (was 60 s): with the old cap four of five sample drafts were cut off, and larger designs needed up to 3,400 tokens and 40 s for that step alone (§§7.4, 10.2; [measurements](./implementation/modules/11-ai-draft-and-advisor.md#build-status)). |
 | **Errata 2026-12-25 (Advisor plan limit)** | Changed at the team's direction after a live run: the `advisor_plan` output cap is 800 tokens (was 300). One of six questions was cut off at 300 and needed 514 (§10.2; [measurements](./implementation/modules/11-ai-draft-and-advisor.md#build-status)). |
-| **Errata 2026-12-25 (change feeds)** | §8.4 called every store terminal while the edge rules (taxonomy rules 50–52) allow asynchronous change feeds and notifications out of a store, so the work behind one carried no load and no cost. In a live booking draft that hid the confirmation emails and the search updates: $9,458 a month, shown as $6,640. Engine 0.5.0 sends each write to a store down every such connection as one event. Requests, latency and the cost of designs without one do not change ([E11](./implementation/modules/03-calculation-engine.md#build-status)). |
-| **Errata 2026-12-25 (traffic shares)** | An AI draft now gives its side paths (orders and payments, approvals, search, sign-in, uploads) an assumed `share` (§8.4) by type of system, set by code and shown as assumed. Without one, every write paid for a payment and an approval: a booking draft cost $72,801 a month instead of $6,355. The values are proposed estimates that await the team's review; the engine, samples and saved designs do not change ([AIA-10](./implementation/modules/11-ai-draft-and-advisor.md#aia-10)). |
+| **Errata 2026-12-25 (stand-ins and the warehouse)** | D-47 left no component for a payment provider, an outside API, a schedule or a workflow, so designs draw them with an ECS (Fargate) service, a Client or a Lambda. The checks never read labels, so they reported those must-haves as missing. A node may now say what it **stands for** (`standsFor`: `payment`, `third_party`, `schedule`, `workflow`), and the checks, the traffic shares and the AI read that. The engine ignores it: load, cost and hashes do not change. A provider's size is its own limit, so sizing, swaps and the search leave it alone. The warehouse (Redshift Serverless) returns as the 34th component, because the problem statement's data pipeline loads one; its price is the organiser chart's. There is still no batch file source ([module 11](./implementation/modules/11-ai-draft-and-advisor.md#build-status)). |
+| **Errata 2026-12-25 (change feeds)** | §8.4 called every store terminal while the edge rules (taxonomy rules 50–52) allow asynchronous change feeds and notifications out of a store, so the work behind one carried no load and no cost. In a live booking draft that hid the confirmation emails and the search updates: $9,458 a month, shown as $6,640. Engine 0.6.0 sends each write to a store down every such connection as one event. Requests, latency and the cost of designs without one do not change ([E11](./implementation/modules/03-calculation-engine.md#build-status)). |
+| **Errata 2026-12-25 (traffic shares)** | An AI draft now gives its side paths (orders and payments, approvals, search, uploads) an assumed `share` (§8.4) by type of system, set by code and shown as assumed. Without one, every write paid for a payment and an approval: a booking draft cost $72,801 a month instead of $6,355. The values are proposed estimates that await the team's review; the engine, samples and saved designs do not change ([AIA-10](./implementation/modules/11-ai-draft-and-advisor.md#aia-10)). |
 | **Diagram and note** | [HTML system flow, components and F1–F10](./index.html#architecture) are the single diagram source. [One-page PDF](./systemcraft-architecture-note.pdf) is a print output, not another drawing (§15.4). |
 | **Delivery · 2026-12-21 (module-wise plan)** | At the team's direction the implementation plan is organised by **module** instead of by developer, with no change to any design decision. Each module has one owner, a scope, its interfaces and a backlog of slices; a slice is one pull request against `main`, squash-merged when green. Modules depend on each other only through the frozen contracts and their committed fixtures, which replaces the per-developer guides, the shared line of day branches and the daily merge (§14.1, §14.6). The 112 tasks are unchanged and keep their IDs as aliases. Details: [implementation/modules/README.md](./implementation/modules/README.md) and [implementation/ROADMAP.md](./implementation/ROADMAP.md) |
 | **Scope decision · 2026-12-21 (tenancy, collaboration and onboarding)** | At the team's direction three capabilities join the Must scope (§14.5). **Multi-tenancy** (D-31): accounts, workspaces as tenants, roles, invitations and tenant isolation. **Real-time collaboration** (D-32): several people editing one diagram live, with presence and per-user undo. **Guided onboarding** (D-33): templates, a tour and a checklist leading to a first verified result within minutes. Collaboration leaves the Won't list; public links, SSO, email delivery and billing stay out. No engine, pricing or AI behaviour changes: every number still comes from the same engine, and versions stay immutable. Access codes become the judges' guest path and the sign-up gate, superseding GD-4, GD-5 and O-5. Design: §6.15, §7.9, §11.6, §12.1. Contracts: [implementation/CONTRACTS.md](./implementation/CONTRACTS.md) §11. Modules: [identity](./implementation/modules/06-accounts-workspaces-and-access.md), [collaboration](./implementation/modules/16-real-time-collaboration.md), [onboarding](./implementation/modules/15-onboarding-and-templates.md). Capacity: [ROADMAP §2](./implementation/ROADMAP.md#new-scope) |
@@ -131,6 +132,7 @@ The register starts from the consolidation decisions. "Origin" shows where each 
 | D-44 | **Workspace AI provider keys.** Owners and admins configure their workspace's own AI provider in the UI: the type (Crest gateway or OpenAI), the API endpoint and the API key. They enter no model data; internal routes choose the models. The endpoint must be HTTPS on a public host and is checked again on every connection, with no redirects. The key is bound to its endpoint, checked against the endpoint's model list, sealed with AES-256-GCM under a key-encryption key held in the environment, never returned, and decrypted only on the call path. Each job pins either the platform key or one workspace key and never falls back to the other. Calls on a workspace key are outside the team budget and the platform caps, but keep per-job reservations and their own limiter buckets. Never on `preview`; Crest only on approved hosts. Module 22 ([PLATFORM §13.5](./PLATFORM-ARCHITECTURE.md#135-workspace-ai-provider-keys-d-44)) | N (2026-12-21), proposed (M1) |
 | D-45 | **Native VM preview, no Docker.** The team preview on the company VM runs on the host, not in Compose: PostgreSQL 16 from the PostgreSQL apt repository, Node from nodejs.org, two systemd services and plain HTTP on 8080 with no proxy (`TRUST_PROXY=false`). Code reaches the VM only as a `scripts/make-zip.sh` zip of committed files, so deploys do not depend on where the repository is hosted. `scripts/setup-installation.sh` runs once; `systemcraft deploy` builds the zip on the VM, backs up, migrates, switches and rolls back when not ready. No CI deploy job. T1 keeps the Compose path until it moves ([SETUP-GUIDE §6](./SETUP-GUIDE.md#6-run-on-the-crest-vm), [module 01 D18](./implementation/modules/01-platform-and-operations.md#build-status)) | N (2026-12-24) |
 | D-46 | **Open sign-up by default.** Sign-up is email and password only on every deployment (`local`, `preview` and `crest`), so the app feels the same locally and on the VM. `auth.signup` defaults to `open` everywhere and may be set to `invite_or_code` or `invite_only` by a platform administrator on any deployment; `APP_ACCESS_CODE` stays required and is used only when that gate is chosen. Passwords (scrypt), server-side sessions, the login-failure limit and workspace isolation are unchanged. Accepted risk: anyone who can reach T1 can create an account and use the shared AI budget, which the budget guard still caps. Supersedes the sign-up gate of D-31 and D-41, and decides OD-8 ([PLATFORM §20.2](./PLATFORM-ARCHITECTURE.md#202-open-decisions)) | N (2026-12-24) |
+| D-47 | **AWS reference palette (33 components).** The catalog is exactly the 33 components and 4 boundary frames of `systemcraft-components-aws-reference.md` (25 December 2026, named and grouped as in the Vetora palette: Source, Traffic, Compute, Storage), with every limit, quota and price of the reference. Components the reference removed (batch source, scheduler, rate limiter, NAT, Step Functions, Glue, Firehose, ElastiCache Serverless, Redshift, the external system, SES, Cognito and others) leave the catalog; renamed IDs are read through `aliases.json` (`I_VARIANT_RENAMED`). Boundary groups gain `region`, `vpc` and `cell`, and AZ and Region frames bill transfer. The engine (0.5.0) adds the WebSocket connection model, the partitioned stream processor, shared quota pools and the max_connections dimension. A variant whose throughput or latency AWS does not publish runs on a labelled `benchmark_assumption` entry (Memcached, DAX, Global Accelerator, Kinesis Data Analytics, EMR (Flink)); `pendingBenchmarks` locks one that has none. The Appendix B samples B.3–B.6 are redesigned with the 33 components ([taxonomy §6](./implementation/COMPONENT-TAXONOMY.md#d47-palette), [Appendix B](#appendix-b--reference-designs)) | N (2026-12-25) |
 
 ### 1.4 What has and hasn't been validated
 
@@ -1043,17 +1045,19 @@ An async edge stops the user-facing latency path at the dispatch acknowledgement
 | Archetype | Load in | Capacity basis | Elasticity | Durability | Typical members |
 |---|---|---|---|---|---|
 | `source`, `source.schedule`, `source.batch` | — | Emits workload | — | — | Client, scheduler, file drops |
-| `router.quota` | RPS | Account and region quota (shared) | `per-request` | Ephemeral | API Gateway, Step Functions |
+| `router.quota` | RPS | Account and region quota, shared within a `quotaPool` (D-47: HTTP, REST and WebSocket share `apigw.account`) | `per-request` | Ephemeral | API Gateway, Step Functions |
 | `router.elastic` | RPS, bytes | Elastic; optional reservation. A chart tier is a provisioned limit (§5.15) | `per-request` + hourly base; a chart tier is one `fixed` monthly line | Ephemeral | ALB, NLB |
 | `router.fanout` | Messages | Duplicates per subscription | `per-request` | Ephemeral | SNS, EventBridge |
 | `router.pool` | Connections | Connection multiplexing | `fixed` | Ephemeral | RDS Proxy, PgBouncer |
 | `router.dns` | Queries | Elastic | `per-request` | Ephemeral | Route 53 |
+| `router.connections` (D-47) | Messages, connections | Pooled message quota, concurrent and new connections | `per-request` | Ephemeral | API Gateway WebSocket |
 | `limiter` | RPS | Admits up to a limit; sheds or queues the excess | — | Ephemeral | Rate limiter, waiting room |
 | `filter` | RPS | Pass-through with an optional block share | `per-request` | Ephemeral | WAF |
 | `cache.edge` | Reads, writes | Cacheable share × edge hit ratio | `per-request` | Ephemeral | CloudFront, gateway cache |
 | `cache.distributed`, `cache.local` | Reads, writes | Hit-ratio filter; operations/s, network, memory | `fixed` (serverless: `per-request`) | Ephemeral | Redis, Valkey, DAX, in-process |
 | `pool.instances` | RPS by class | Replicas × per-instance capacity (vCPU-based) | `autoscaled` or `fixed` | Ephemeral | EC2, Fargate, EKS, OpenSearch |
 | `pool.concurrency` | RPS × duration | Concurrency limit (Little's law), shared account pool | `per-request` | Ephemeral | Lambda |
+| `pool.partitioned` (D-47) | Records | min(KPUs × parallelism per KPU, or task instances × slots, against the upstream partitions) × records per subtask | `fixed` | Ephemeral | Kinesis Data Analytics, EMR (Flink) |
 | `buffer.queue`, `buffer.stream` | Messages, bytes | Quotas, in-flight, shard or partition throughput; drained by consumers | `per-request` (shards: `fixed`) | Durable buffer | SQS, Kinesis, MSK, Firehose |
 | `store.primaryReplica` | Reads, writes, connections | Writes on the primary; reads on replicas | `fixed` (Serverless v2: `autoscaled`) | System of record | RDS, Aurora, DocumentDB |
 | `store.requestUnits` | Read and write units | Units by item size; table and partition limits | `per-request` or `fixed` | System of record | DynamoDB |
@@ -1063,6 +1067,8 @@ An async edge stops the user-facing latency path at the dispatch acknowledgement
 | `infra.network`, `cost.only` | Bytes | Cost only | `fixed` + `per-request` | — | NAT, endpoints, logs, KMS |
 
 ### 5.8 Palette: P0 components (13, full fidelity)
+
+> **D-47 (2026-12-25).** The palette is the 33 components of the AWS reference and the warehouse (errata 2026-12-25); [COMPONENT-TAXONOMY §6](./implementation/COMPONENT-TAXONOMY.md#d47-palette) lists every variant with its config, limits, capacity, latency and meters and is authoritative. Rows below that name a removed component (Worker survives as Lambda (Worker) and ECS Worker; the waiting room, scheduler, workflow, email, identity, batch ETL, warehouse and stream delivery are gone) describe the pre-D-47 palette.
 
 Every field has a Zod schema with a range (replicas 1–1,000; hit ratio 0–1; Lambda memory 128–10,240 MB and duration within the catalog limit; DynamoDB item size ≤ 400 KB). Violations raise `E_CONFIG_RANGE` next to the field. **Bold** rows are the 8 components the brief requires.
 
@@ -1236,7 +1242,7 @@ See the [searchable 71-row chart](./pricing.html), [I1 bill and two AWS referenc
 | `nosql.read`, `.write`, `.storage` | `nosql.dynamodb`, on demand | Table and partition quotas (§5.11) | 5 ms |
 | `broker.small`, `.medium`, `.large` | `stream.msk` brokers | 1,000, 10,000, 20,000 messages/s per broker | 5 ms |
 
-The single-meter rows map one to one and keep §5.11's quotas and §5.12's latencies: `queue` → `queue.sqs`, `dlq` → its dead-letter queue, `pubsub` → `pubsub.sns`, `stream` → `stream.kinesis` shards, `websocket` → `apiGateway.websocket` messages, `scheduler` → `scheduler.eventbridge`, `workflow` → `workflow.stepFunctions` (Standard), `etl` → `batch.glue`, `warehouse` → `warehouse.redshiftServerless`, `objectstore` → `objectStorage.s3` storage, `search` → `search.opensearch` instances, `cdn` → `cdn.cloudfront` data out, `dns.*` → `loadBalancer.dns`, `waf.*` → `waf.webAcl`, `auth` → `identity.cognito` and `email` → `email.ses`. `secrets`, `logging`, `monitoring` and `nat.*` price the P1/P2 cost-only components (`security.*`, `observability.*`, `network.nat`). No P0 variant uses `batch`.
+The single-meter rows map one to one and keep §5.11's quotas and §5.12's latencies: `queue` → `queue.sqs`, `dlq` → its dead-letter queue, `pubsub` → `pubsub.sns`, `stream` → `stream.kinesis` shards, `websocket` → `realtime.websocket` messages (D-47), `scheduler` → `scheduler.eventbridge`, `workflow` → `workflow.stepFunctions` (Standard), `etl` → `batch.glue`, `warehouse` → `warehouse.redshiftServerless`, `objectstore` → `objectStorage.s3` storage, `search` → `search.opensearch` instances, `cdn` → `cdn.cloudfront` data out, `dns.*` → `dns.route53` (D-47), `waf.*` → `waf.webAcl`, `auth` → `identity.cognito` and `email` → `email.ses`. `secrets`, `logging`, `monitoring` and `nat.*` price the P1/P2 cost-only components (`security.*`, `observability.*`, `network.nat`). No P0 variant uses `batch`.
 
 **[R] Capacity rules.**
 
@@ -1527,7 +1533,9 @@ For rejected candidates retain the immutable base version, ordered move and sizi
 | `review` | After `draft` and `architect`; on demand | §10.9 | opus | 45 s | Findings |
 | `alternatives` | "Is there a cheaper design?" | Enumerator only (G10) | None | 10 s | Verified alternative, cost gap and coverage status |
 
-*Errata 2026-12-18 (recheck):* "Max duration" is per attempt. A job has at most two attempts, so its window, including one recovery, is at most twice that limit plus one 60 s lease: 300 s for `draft` and 180 s for `architect`. A lease is never renewed past the attempt deadline. A requeue or the final status revokes the old worker's ownership in the same update, so that worker can no longer write, reserve or publish.
+*D-47 redesign (2026-12-25):* B.3–B.6 use only the 33 components of the AWS reference. A third-party API or payment provider is an ECS (Fargate) adapter of two `compute.small` tasks whose capacity equals the provider's rate limit (`cpuMsPerRequest` = 2,000 ÷ limit) and whose latency is the provider's (`ioOverheadMs`); SES email is an SNS topic with an email subscription; the waiting room is removed and the gateway's 10,000 RPS throttle admits; a schedule is a Client with the share of one run a minute; Step Functions is a Lambda orchestrator; Cognito is removed. B.5 keeps only its streaming path: the palette has no batch source, Glue, Redshift or Firehose, so Lambda writes one 100-record object per batch to the lake. Insights below that depend on a removed component (the waiting room, provider rate limits as sinks, SES quotas, the nightly file batch) no longer apply; the knowledge capabilities that need an external system, payment provider, scheduler or workflow orchestrator are reported as gaps. *Superseded for all but the batch source (errata 2026-12-25, stand-ins and the warehouse).*
+
+*Errata 2026-12-18 (recheck):* "Max duration" is per attempt. A job has at most two attempts, so its window, including one recovery, is at most twice that limit plus one 60 s lease: 180 s for `draft` and `architect`. A lease is never renewed past the attempt deadline. A requeue or the final status revokes the old worker's ownership in the same update, so that worker can no longer write, reserve or publish.
 
 - **Queue:** pg-boss on PostgreSQL (`SKIP LOCKED`). Jobs tagged `demo` are claimed first.
 - **Concurrency:** at most 2 LLM-using jobs per process and 4 `alternatives` jobs [A].
@@ -3465,7 +3473,6 @@ N shopper  client.web
 N cdn      cdn.cloudfront cacheableFraction=0.7
 N waf      waf.webAcl
 N gw       apiGateway.http
-N room     limiter.waitingRoom excessMode=wait limitRps=20000
 N lb       loadBalancer.alb
 N checkout compute.fargate autoscaling=on prewarm=scheduled
 N pcache   cache.redis hitRatio=0.95 writePolicy=invalidate
@@ -3473,16 +3480,16 @@ N shopdb   rdbms.aurora
 N stock    nosql.dynamodb readConsistency=strong hotKeyShare=0.3
 N orderq   queue.sqs dlq=on
 N orderw   worker.fargate
-N pay      external.payment timeoutMs=1000
+N pay      compute.fargate tier=compute.small replicas=2 cpuMsPerRequest=0.4 ioOverheadMs=300   # payment provider adapter: 5,000 RPS, 300 ms
 N notifyq  queue.sqs dlq=on
 N mailer   worker.lambda
-N ses      email.ses
-E shopper->cdn sync rw | E cdn->waf sync rw | E waf->gw sync rw | E gw->room sync rw | E room->lb sync rw
+N ses      pubsub.sns emailSubscribers=1
+E shopper->cdn sync rw | E cdn->waf sync rw | E waf->gw sync rw | E gw->lb sync rw
 E lb->checkout sync rw | E checkout->pcache sync r | E pcache->shopdb sync r(miss)
 E checkout->stock sync w                 # conditional decrement = reservation
 E checkout->orderq async w | E orderq->orderw async w
 E orderw->shopdb sync w | E orderw->pay sync w | E orderw->notifyq async w
-E notifyq->mailer async w | E mailer->ses sync w
+E notifyq->mailer async w | E mailer->ses async w
 W rps=2000 read=0.7 payloadKB=2 peak=10x/900s/8 allowShedding=off | C budget=3000 latencyMs=300
 ```
 
@@ -3503,7 +3510,7 @@ Traits: `payments`, `third_party_dependency`, `notifications`, `scheduled_jobs`,
 
 ```text
 N customer client.web share=0.9
-N partner  client.partner share=0.1
+N partner  client.web share=0.1
 N cdn      cdn.cloudfront
 N media    objectStorage.s3
 N waf      waf.webAcl
@@ -3513,24 +3520,24 @@ N api      compute.fargate
 N cache    cache.redis hitRatio=0.8
 N db       rdbms.postgres deployment=multiAzInstance
 N search   search.opensearch
-N pay      external.payment
-N saga     workflow.stepFunctions
+N pay      compute.fargate tier=compute.small replicas=2 cpuMsPerRequest=2 ioOverheadMs=300   # payment provider adapter: 1,000 RPS
+N saga     serverless.lambda   # booking saga orchestrator
 N hotelq   queue.sqs dlq=on
 N hotelw   worker.fargate
-N hotel    external.api rateLimitRps=20 baseLatencyMs=150
-N events   eventBus.eventbridge
+N hotel    compute.fargate tier=compute.small replicas=2 cpuMsPerRequest=100 ioOverheadMs=150   # hotel API adapter: 20 RPS, 150 ms
+N events   pubsub.eventbridge
 N mailq    queue.sqs dlq=on
 N mailer   worker.lambda
-N ses      email.ses
-N cron     scheduler.eventbridge
+N ses      pubsub.sns emailSubscribers=1
+N cron     client.web share=1.11112e-05   # scheduled trigger, one run a minute
 N jobs     worker.lambda
 E customer->cdn sync rw | E cdn->media sync r(miss) | E cdn->waf sync rw | E partner->waf sync rw
 E waf->gw sync rw | E gw->lb sync rw | E lb->api sync rw
 E api->cache sync r | E cache->db sync r(miss) | E api->db sync w | E api->search sync r share=0.3
 E api->pay sync w share=0.2 | E api->saga async w share=0.2 | E saga->hotelq async w | E hotelq->hotelw async w
 E hotelw->hotel sync w | E hotelw->db sync w
-E api->events async w | E events->mailq async w | E mailq->mailer async w | E mailer->ses sync w
-E cron->jobs async w | E jobs->db sync w→rw
+E api->events async w | E events->mailq async w | E mailq->mailer async w | E mailer->ses async w
+E cron->jobs async rw | E jobs->db sync w→rw
 W rps=1500 read=0.9 payloadKB=4 peak=3x/7200s/8 | C budget=4000 latencyMs=300
 ```
 
@@ -3543,30 +3550,19 @@ W rps=1500 read=0.9 payloadKB=4 peak=3x/7200s/8 | C budget=4000 latencyMs=300
 Traits: `batch_ingestion`, `streaming_ingestion`, `write_heavy`, `nightly_peak`, `completion_window`, `no_data_loss`, `large_payloads`. Profile (Assumed): 5,000 events/s, nightly 5× for 2 hours 30 times a month, payload 1 KB, reads 0 (lookups use `w→r`), nightly batch of 200 M records in a 4-hour window, **10,000 records per file**, async target 900 s, budget $5,000.
 
 ```text
-N devices  client.partner
-N files    source.batch
+N devices  client.web
 N ingest   apiGateway.http
 N stream   stream.kinesis
 N enrich   worker.lambda
 N refcache cache.redis hitRatio=0.9
 N ref      nosql.dynamodb readConsistency=eventual
-N deliver  delivery.firehose
 N lake     objectStorage.s3
-N landing  objectStorage.s3
-N fileq    queue.sqs dlq=on
-N cron     scheduler.eventbridge
-N orch     workflow.stepFunctions
-N etl      batch.glue
-N dw       warehouse.redshiftServerless
 N poison   queue.sqs role=deadLetter
 E devices->ingest sync w | E ingest->stream async w | E stream->enrich async w
 E enrich->refcache sync w→r | E refcache->ref sync r(miss)
-E enrich->deliver async w | E deliver->lake async w | E enrich->poison async w share=0.001
-E files->landing sync w batchUnit=file | E files->fileq async w batchUnit=file payloadKB=1
-E cron->orch async w | E orch->etl async w | E fileq->etl async w
-E etl->landing sync w→r batchUnit=file | E etl->lake sync w→rw batchUnit=file
-E etl->dw sync w batchUnit=record
-W rps=5000 read=0 payloadKB=1 peak=5x/7200s/30 batch=200M/14400s/30 recordsPerFile=10000 | C budget=5000 latencyMs=300
+E enrich->lake sync w share=0.01 payloadKB=100   # one 100-record object per batch
+E enrich->poison async w share=0.001
+W rps=5000 read=0 payloadKB=1 peak=5x/7200s/30 | C budget=5000 latencyMs=300
 ```
 
 **Coverage check:** ingest streams and batch files separately. The worker enriches stream records from the reference store; Firehose buffers them into the lake. File-ready events and the schedule trigger one nightly transformation and warehouse load, not two copies of the batch. Reconcile source, committed, pending and quarantined counts by record ID. Exercise a failed load and replay: retention, checkpointing, DLQ redrive and idempotent sinks protect against silent loss and duplicates (TR-09). A capacity calculation alone cannot prove no data loss.
@@ -3583,7 +3579,6 @@ Traits: `multi_tenant`, `noisy_neighbor`, `usage_billing`, `subscriptions`, `hig
 N users    client.web
 N cdn      cdn.cloudfront
 N waf      waf.webAcl
-N idp      identity.cognito
 N gw       apiGateway.rest usagePlans=on
 N lb       loadBalancer.alb
 N app      compute.fargate isolation=pool
@@ -3593,17 +3588,17 @@ N config   nosql.dynamodb
 N usage    stream.kinesis
 N meter    worker.lambda
 N usagedb  nosql.dynamodb
-N billcron scheduler.eventbridge
+N billcron client.web share=5.55559e-06   # monthly billing trigger
 N billjob  worker.lambda
-N biller   external.payment
+N biller   compute.fargate tier=compute.small replicas=2 cpuMsPerRequest=20 ioOverheadMs=300   # billing provider adapter: 100 RPS
 N hookq    queue.sqs dlq=on
 N hookw    worker.fargate
-N targets  external.api
-E users->idp sync rw share=0.01 | E users->cdn sync rw | E cdn->waf sync rw | E waf->gw sync rw
+N targets  compute.fargate tier=compute.small replicas=2 cpuMsPerRequest=4 ioOverheadMs=150   # webhook targets adapter: 500 RPS
+E users->cdn sync rw | E cdn->waf sync rw | E waf->gw sync rw
 E gw->lb sync rw | E lb->app sync rw | E app->config sync r share=1 | E app->cache sync r
 E cache->tenantdb sync r(miss) | E app->tenantdb sync w
 E app->usage async r→w,w→w | E usage->meter async w | E meter->usagedb sync w
-E billcron->billjob async w | E billjob->usagedb sync w→r | E billjob->biller sync w
+E billcron->billjob async rw | E billjob->usagedb sync w→r | E billjob->biller sync w
 E app->hookq async w share=0.05 | E hookq->hookw async w | E hookw->targets sync w
 W rps=3000 read=0.85 payloadKB=2 tenants=500/0.15 | C budget=8000 latencyMs=250
 ```

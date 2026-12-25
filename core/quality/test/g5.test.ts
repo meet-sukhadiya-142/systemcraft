@@ -1,3 +1,4 @@
+// D-47 removed the external system from the palette; these legacy documents set its old defaults.
 import {
   type ArchitectureDoc,
   type Counterfactual,
@@ -104,7 +105,7 @@ const CASES: [string, Case, Case][] = [
       doc: design(
         [
           ['w', 'worker.fargate'],
-          ['api', 'external.api'],
+          ['api', 'external.api', { timeoutMs: 1000 }],
         ],
         ['w->api sync writes'],
       ),
@@ -113,7 +114,7 @@ const CASES: [string, Case, Case][] = [
       doc: design(
         [
           ['w', 'worker.fargate', {}, guarded],
-          ['api', 'external.api'],
+          ['api', 'external.api', { timeoutMs: 1000 }],
         ],
         ['w->api sync writes'],
       ),
@@ -228,9 +229,10 @@ const CASES: [string, Case, Case][] = [
       doc: design(
         [
           ['fn', 'serverless.lambda'],
-          ['db', 'rdbms.postgres', { proxy: true }],
+          ['svc', 'compute.fargate'],
+          ['db', 'rdbms.postgres'],
         ],
-        ['fn->db sync both'],
+        ['fn->svc sync both', 'svc->db sync both'],
       ),
     },
   ],
