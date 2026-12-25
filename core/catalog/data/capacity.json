@@ -1758,5 +1758,111 @@
     "sourceUrl": "https://docs.aws.amazon.com/general/latest/gr/sqs-service.html",
     "rationale": "High-throughput FIFO in us-east-1: 70,000 transactions/s unbatched, 700,000 messages/s batched; each partition 3,000 messages/s batched",
     "retrievedAt": "2026-12-24"
+  },
+  {
+    "variant": "cache.memcached",
+    "tier": "memcached.t4g.medium",
+    "dimension": "ops",
+    "value": 10000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "Reuses the chart ops/s of the same node class (cache.small); the reference file notes the nodes are the same. Not an AWS figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.memcached",
+    "tier": "memcached.m7g.large",
+    "dimension": "ops",
+    "value": 30000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "Reuses the chart ops/s of the same node class (cache.medium); the reference file notes the nodes are the same. Not an AWS figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.memcached",
+    "tier": "memcached.r7g.large",
+    "dimension": "ops",
+    "value": 60000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "Reuses the chart ops/s of the same node class (cache.large); the reference file notes the nodes are the same. Not an AWS figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.t3.small",
+    "dimension": "ops",
+    "value": 90000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "derived_formula",
+    "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html",
+    "rationale": "AWS gives 'millions of requests per second' per cluster (up to 11 nodes): 1,000,000 ÷ 11 ≈ 90,000 per node, the lower bound. Not an AWS per-node figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.t3.medium",
+    "dimension": "ops",
+    "value": 90000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "derived_formula",
+    "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html",
+    "rationale": "AWS gives 'millions of requests per second' per cluster (up to 11 nodes): 1,000,000 ÷ 11 ≈ 90,000 per node, the lower bound. Not an AWS per-node figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.r5.large",
+    "dimension": "ops",
+    "value": 90000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "derived_formula",
+    "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html",
+    "rationale": "AWS gives 'millions of requests per second' per cluster (up to 11 nodes): 1,000,000 ÷ 11 ≈ 90,000 per node, the lower bound. Not an AWS per-node figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.r5.xlarge",
+    "dimension": "ops",
+    "value": 90000,
+    "unit": "ops/s",
+    "scope": "shard",
+    "sourceType": "derived_formula",
+    "sourceUrl": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html",
+    "rationale": "AWS gives 'millions of requests per second' per cluster (up to 11 nodes): 1,000,000 ÷ 11 ≈ 90,000 per node, the lower bound. Not an AWS per-node figure.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "streamProcessor.flink",
+    "dimension": "recordsPerSubtask",
+    "value": 50,
+    "unit": "records/s",
+    "scope": "instance",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS publishes no records/s. Vetora's default processing time is 20 ms ± 5 per record, so one subtask handles 1,000 ÷ 20 = 50 records/s. Real Flink subtasks are usually far faster: replace with a measured value.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "streamProcessor.emrFlink",
+    "dimension": "recordsPerSubtask",
+    "value": 100,
+    "unit": "records/s",
+    "scope": "instance",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS publishes no records/s. Vetora's default processing time is 10 ms ± 3 per record, so one subtask handles 1,000 ÷ 10 = 100 records/s. Real Flink subtasks are usually far faster: replace with a measured value.",
+    "retrievedAt": "2026-12-25"
   }
 ]

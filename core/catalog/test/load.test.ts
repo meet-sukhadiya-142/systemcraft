@@ -67,16 +67,29 @@ describe('loadBundles', () => {
     });
   });
 
-  it('makes every P0 and P0-lite variant selectable unless it waits for a benchmark', () => {
-    const pending = new Set(
-      loaded.bundles.catalog.variants.filter((v) => v.pendingBenchmarks?.length).map((v) => v.id),
-    );
+  it('makes every P0 and P0-lite variant selectable', () => {
     const locked = Object.entries(loaded.selectable)
-      .filter(([id, s]) => !s.selectable && !pending.has(id))
-      .map(([id]) => id);
+      .filter(([, s]) => !s.selectable)
+      .map(([id, s]) => `${id}: ${s.reason ?? '?'}`);
     expect(locked).toEqual([]);
-    for (const id of pending) {
-      expect(loaded.selectable[id]?.reason).toMatch(/^Benchmark needed: AWS publishes no /);
+  });
+
+  it('labels every figure AWS does not publish as an assumption, never an official quota', () => {
+    const { capacity, latency } = loaded.bundles.catalog;
+    const labelled = (variant: string) =>
+      [...capacity, ...latency].filter((e) => e.variant === variant);
+    for (const variant of [
+      'cache.memcached',
+      'cache.dax',
+      'dns.globalAccelerator',
+      'streamProcessor.flink',
+      'streamProcessor.emrFlink',
+    ]) {
+      const entries = labelled(variant).filter((e) =>
+        ['benchmark_assumption', 'derived_formula'].includes(e.sourceType),
+      );
+      expect(entries.length, variant).toBeGreaterThan(0);
+      for (const e of entries) expect(e.rationale?.length ?? 0, variant).toBeGreaterThan(20);
     }
   });
 

@@ -172,7 +172,7 @@ type VariantDef = {
   meters: { meterId: string; priceIds: string[]; quantityFormulaId: string }[];   // every billable meter of this variant
   costExclusions: { meterId: string; reason: string }[];   // meters deliberately not costed, shown in the cost panel (never silent)
   deployments?: DeploymentDef[];                    // stateful variants only
-  pendingBenchmarks?: ('throughput' | 'latency')[];   // D-47: unselectable, and refused by V1, until benchmarked
+  pendingBenchmarks?: ('throughput' | 'latency')[];   // D-47: set to lock a variant that has no labelled figure; unselectable and refused by V1
   cardId: string;                                   // the family card (§3.6) that covers this variant
 };
 // Billed quantity and physical capacity are different things. Billing applies `billingFactor` to the chart lines

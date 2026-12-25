@@ -464,5 +464,115 @@
     "sourceType": "derived_formula",
     "rationale": "Chart sql latency 5 ms = Lf + S0 (8 vCPU, 6000 ops/s)",
     "retrievedAt": "2026-12-23"
+  },
+  {
+    "variant": "cache.memcached",
+    "tier": "memcached.t4g.medium",
+    "lfMs": 0.9,
+    "model": "mmc",
+    "baseMs": 1,
+    "serviceFrom": "cpu",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "Same node class as cache.small: 1 ms unloaded (Lf 0.9 + S0). Vetora's Memcached default is 1.5 ms; the chart's cache latency is used so Memcached and Redis compare on the same basis.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.memcached",
+    "tier": "memcached.m7g.large",
+    "lfMs": 0.9666666666666667,
+    "model": "mmc",
+    "baseMs": 1,
+    "serviceFrom": "cpu",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "Same node class as cache.medium: 1 ms unloaded (Lf 0.9666666666666667 + S0). Vetora's Memcached default is 1.5 ms; the chart's cache latency is used so Memcached and Redis compare on the same basis.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.memcached",
+    "tier": "memcached.r7g.large",
+    "lfMs": 0.9833333333333333,
+    "model": "mmc",
+    "baseMs": 1,
+    "serviceFrom": "cpu",
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "Same node class as cache.large: 1 ms unloaded (Lf 0.9833333333333333 + S0). Vetora's Memcached default is 1.5 ms; the chart's cache latency is used so Memcached and Redis compare on the same basis.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.t3.small",
+    "lfMs": 0.5,
+    "model": "delay",
+    "baseMs": 0.5,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS states microseconds; 0.5 ms is Vetora's DAX default (latency_ms 0.5), the smallest value the model carries.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.t3.medium",
+    "lfMs": 0.5,
+    "model": "delay",
+    "baseMs": 0.5,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS states microseconds; 0.5 ms is Vetora's DAX default (latency_ms 0.5), the smallest value the model carries.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.r5.large",
+    "lfMs": 0.5,
+    "model": "delay",
+    "baseMs": 0.5,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS states microseconds; 0.5 ms is Vetora's DAX default (latency_ms 0.5), the smallest value the model carries.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "cache.dax",
+    "tier": "dax.r5.xlarge",
+    "lfMs": 0.5,
+    "model": "delay",
+    "baseMs": 0.5,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS states microseconds; 0.5 ms is Vetora's DAX default (latency_ms 0.5), the smallest value the model carries.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "dns.globalAccelerator",
+    "lfMs": 0,
+    "model": "delay",
+    "baseMs": 0,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS publishes no latency; Vetora models Global Accelerator with no latency parameter. 0 ms added (pass-through): treat as a lower bound, it ignores the real network path.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "streamProcessor.flink",
+    "lfMs": 20,
+    "model": "delay",
+    "baseMs": 20,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS publishes no latency. 20 ms is Vetora's default per-record processing time for this service.",
+    "retrievedAt": "2026-12-25"
+  },
+  {
+    "variant": "streamProcessor.emrFlink",
+    "lfMs": 10,
+    "model": "delay",
+    "baseMs": 10,
+    "sourceType": "benchmark_assumption",
+    "sourceUrl": "https://staging.vetoralabs.com/api/v1/clouds/aws",
+    "rationale": "AWS publishes no latency. 10 ms is Vetora's default per-record processing time for this service.",
+    "retrievedAt": "2026-12-25"
   }
 ]
