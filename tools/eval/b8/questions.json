@@ -93,7 +93,6 @@
         "timeout-bound-wait",
         "cb-probe-recovery",
         "retry-backoff-jitter",
-        "ext-timeout-bounds-wait",
         "cb-retry-idempotent"
       ],
       "mandatoryFactIds": ["cb-stop-calling", "timeout-bound-wait"],
