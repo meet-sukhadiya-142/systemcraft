@@ -7,10 +7,13 @@ import {
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
 import { savings } from '@systemcraft/optimizer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { nameOf } from '../src/proposal/palette.js';
 import { drafted } from './drafts.js';
 import { bundles, noPolicy, seed } from './helpers.js';
+
+// Whole designs are sized here, several a test: about a second each, and several times that on a busy CI machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 // AIA-11 · a draft over its budget is made cheaper, by code or by a second look of the model. Neither may lose anything
 // the first design provides.

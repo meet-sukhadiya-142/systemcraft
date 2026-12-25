@@ -13,7 +13,7 @@ import {
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
 import { applyMove, declareSpace, enumerate, inputAt, legalMoves } from '@systemcraft/optimizer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createArchitectPipeline } from '../src/index.js';
 import {
   bundles,
@@ -25,6 +25,9 @@ import {
   scenarioHarness,
   seed,
 } from './helpers.js';
+
+// Whole designs are sized here, several a test: about a second each, and several times that on a busy CI machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 // AID-02 · the model proposes, the engine checks, and only the finished search proves. The search here is the real
 // enumerator behind the port; the stored search, its certificate and Apply run in the server's own tests.

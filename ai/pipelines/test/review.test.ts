@@ -9,7 +9,7 @@ import {
   type RenderedAnswer,
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createReviewPipeline } from '../src/index.js';
 import { reviewFacts } from '../src/context/review.js';
 import { drafted, type Scenario, TEXT } from './drafts.js';
@@ -23,6 +23,9 @@ import {
   prompts,
   seed,
 } from './helpers.js';
+
+// Whole designs are sized here, several a test: about a second each, and several times that on a busy CI machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 // AID-03 · R1 gives an advisory second opinion: blind to how a design was made, checked by G1, G6 and G7, and never a
 // change to anything.

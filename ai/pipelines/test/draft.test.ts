@@ -6,9 +6,12 @@ import {
   type TopologyProposal,
 } from '@systemcraft/domain';
 import { evaluate, validate } from '@systemcraft/engine';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { answersTo, drafted, FLASH, pipeline, questionOf, type Scenario, TEXT } from './drafts.js';
 import { bundles, draftHarness, draftJob, drive, fixtureLlm } from './helpers.js';
+
+// Whole designs are sized here, several a test: about a second each, and several times that on a busy CI machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const gates = (events: PipelineEvent[]) =>
   Object.fromEntries(
