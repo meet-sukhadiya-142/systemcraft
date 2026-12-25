@@ -358,6 +358,7 @@ Viewers can respond to reviews while `workspace.viewersCanComment` is on (the de
 2. Type the requirement (up to 2,000 characters), or start from an example chip.
 3. Follow the staged progress. If the text has conflicting targets or misses a required value, a clarification form asks you to choose. No graph is drafted until you answer.
 4. The draft arrives as a checked proposal, labelled "Valid and engine-verified" or "As built — does not meet the target" with its failed checks. It is never called the best or the optimal design.
+   A draft over your budget is made cheaper where that costs nothing you asked for, such as leaving out a gateway nobody needs. The summary says what changed.
 5. Choose Apply. The draft becomes one new version, and Undo reverts it in one step. The explanation and the review may arrive later; they never block Apply.
 6. Review the requirements checklist beside it: edit values, check the trait chips and the "Assumed" chips, and choose Confirm. In M1 the draft also fills the requirement document's sections from its text ([ARCHITECTURE §10.5](./ARCHITECTURE.md#105-ai-first-draft)).
 

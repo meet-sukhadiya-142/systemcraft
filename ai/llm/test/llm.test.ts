@@ -150,7 +150,7 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     expect(result).toMatchObject({ status: 'ok', text: 'pong', model: 'm-fast' });
     const call = double.requests.at(-1)!;
     expect(call.path).toBe('/v1/chat/completions'); // exactly one /v1
-    expect(call.body).toMatchObject({ model: 'm-fast', [param]: 800 });
+    expect(call.body).toMatchObject({ model: 'm-fast', [param]: 1600 });
     expect(call.body).not.toHaveProperty(other);
   });
 
@@ -221,7 +221,7 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     const body = JSON.stringify(double.requests.at(-1)!.body);
     const bound = Buffer.byteLength(body) + OVERHEAD_TOKENS;
     expect(result.status === 'ok' && result.reservationMicroUsd).toBe(
-      Math.ceil((bound * 1_000_000 + 800 * 2_000_000) / 1_000_000),
+      Math.ceil((bound * 1_000_000 + 1600 * 2_000_000) / 1_000_000),
     );
   });
 

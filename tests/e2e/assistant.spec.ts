@@ -27,7 +27,7 @@ test('AIA-09: describe a flash sale, answer, apply the draft, undo it', async ({
   await page.screenshot({ path: 'evidence/e2e/ai-proposal.png' });
   await proposal.getByRole('button', { name: 'Apply to the canvas' }).click();
   await expect(proposal.getByRole('button', { name: 'Applied' })).toBeDisabled();
-  await expect(page.locator('.react-flow__node')).toHaveCount(15);
+  await expect(page.locator('.react-flow__node')).toHaveCount(14);
   await expect(page.getByRole('button', { name: /^Save status: Verified/ })).toBeVisible();
   await page.screenshot({ path: 'evidence/e2e/ai-applied.png' });
 
@@ -107,7 +107,7 @@ test('AIA-09: "Why is the database amber?" opens the derivation behind the answe
   await page.screenshot({ path: 'evidence/e2e/ai-answer.png' });
   await assistant.getByRole('button', { name: /^80%/ }).click();
   const inspector = page.getByRole('dialog', { name: 'Explain this number' });
-  await expect(inspector).toContainText('80');
+  await expect(inspector).toContainText('200 ÷ 500 + 200 ÷ 500 = 0.8');
   await page.screenshot({ path: 'evidence/e2e/ai-derivation.png' });
   await inspector.getByRole('button', { name: 'Close' }).click();
 

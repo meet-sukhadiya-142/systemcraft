@@ -1,0 +1,16 @@
+{
+  "description": "A repair for a draft of I1, whose gateway code has already left out (AIA-11): nothing is left to say about it.",
+  "match": {
+    "task": "review",
+    "scenarioId": "i1",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": []
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 180
+  }
+}

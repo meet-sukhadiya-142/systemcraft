@@ -165,6 +165,21 @@ describe('AIA-10 the side paths of a design', () => {
     });
   });
 
+  it('a call to an outside service is a side path of its own, also behind a change feed', () => {
+    const hotel = ['orderq>checkout:~w', 'checkout>hotel:w'];
+    expect(kinds(...FRONT, 'app>orderq:~w', ...hotel)).toEqual({ 'app-orderq': 'outside' });
+    // The live booking draft of 2026-12-25: one relay for the index, the hotel and the confirmations.
+    const relay = ['db>jobs:~w', 'jobs>search:w', 'jobs>orderq:~w', ...hotel];
+    expect(kinds(...FRONT, ...relay, 'jobs>mailq:~w', ...MAIL)).toEqual({
+      'jobs-orderq': 'outside',
+      'jobs-mailq': 'order',
+    });
+    const doc = design(...FRONT, ...relay);
+    expect(shared(doc, BOOKING)).toEqual({ 'jobs-orderq': { write: 0.05 } });
+    // Only a booking is known to call its provider once an order.
+    expect(shared(doc, { ...SHOP, capabilities: [...ALL, 'integration.third_party'] })).toEqual({});
+  });
+
   it('scheduled work and metering are not side paths of the customers', () => {
     expect(kinds(...FRONT, 'app>usage:~b', 'cron>jobs:~w', 'jobs>mailq:~w', ...MAIL)).toEqual({});
   });

@@ -1,4 +1,4 @@
-import type { ArchitectureDoc, InputOrigins } from '@systemcraft/domain';
+import type { ArchitectureDoc, InputOrigins } from './schemas/graph.js';
 
 // Where a value came from is stored by position (`/edges/3/share/write`), so it has to move when the list does.
 

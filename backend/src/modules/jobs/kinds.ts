@@ -17,7 +17,8 @@ export interface KindSpec {
 
 /**
  * Allowances: the Architect's are A§10.8's (4 LLM calls plus 2 repairs, 256 topologies); the others follow
- * their pipeline steps in A§10.5 (draft: extract, topology and explanation; advise: plan and answer; report,
+ * their pipeline steps in A§10.5 (draft: extract, topology and explanation; a fourth
+ * call would let a draft over its budget ask the model for a cheaper one, AIA-11; advise: plan and answer; report,
  * review: one call), each with A§10.5's two repairs (D-09).
  */
 export const KINDS: Readonly<Record<JobKind, KindSpec>> = {

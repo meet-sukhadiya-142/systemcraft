@@ -293,7 +293,7 @@ describe('AID-03 reviewer', () => {
       'J7',
       'J8',
     ]);
-    expect(data['alreadyFound'].misses).toContain('throughput at peak: gw');
+    expect(data['alreadyFound'].misses).toEqual(['budget']);
     for (const claim of data['claims']) {
       expect(Object.keys(claim)).not.toContain('value');
       expect(Object.keys(claim)).not.toContain('operand');
@@ -369,7 +369,8 @@ describe('AID-03 reviewer', () => {
     expect([requests, saved]).toEqual([[], []]);
   });
 
-  it.each(Object.keys(TEXT) as Scenario[])(
+  // I1's saved review is about its gateway, which a draft no longer has (AIA-11), so that one needs its repair.
+  it.each((Object.keys(TEXT) as Scenario[]).filter((s) => s !== 'i1'))(
     'the %s draft has a simulated review that passes every check at once',
     async (scenario) => {
       const { proposals } = await drafted(scenario);

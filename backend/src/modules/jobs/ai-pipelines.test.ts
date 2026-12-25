@@ -168,7 +168,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     expect(stored.versions).toHaveLength(2);
     expect(stored.proposals).toHaveLength(1);
     const { doc } = stored.proposals[0]!;
-    expect(Object.keys(architectureDocSchema.parse(doc).layout)).toHaveLength(15);
+    expect(Object.keys(architectureDocSchema.parse(doc).layout)).toHaveLength(14);
   }, 60_000);
 
   it('answers to a second question keep the ones already given', async () => {
@@ -344,7 +344,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
     beforeAll(async () => {
       ({ cookie } = await signUp(t.app));
     });
-    const ITEMS = ['J1', 'J2', 'J6'];
+    const ITEMS = ['J1', 'J2'];
     /** The flash-sale draft, its one question answered. */
     const draftOf = async (projectId: string) => {
       const input = { kind: 'draft', requirement: FLASH };

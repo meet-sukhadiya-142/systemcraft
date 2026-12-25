@@ -25,15 +25,6 @@
         "factIds": ["idem-client-request-id", "cb-retry-idempotent"],
         "claimIds": [],
         "confidence": "medium"
-      },
-      {
-        "item": "J6",
-        "severity": "warn",
-        "nodeIds": ["gw"],
-        "rationale": "API Gateway accepts calls without checking who sent them, because no authoriser is set. Anyone who finds the address can reach the services behind it. Check where callers are identified, and set an authoriser if nothing else does it.",
-        "factIds": ["apigw-authorizer-options"],
-        "claimIds": [],
-        "confidence": "high"
       }
     ]
   },

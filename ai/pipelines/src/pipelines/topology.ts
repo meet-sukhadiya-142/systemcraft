@@ -53,7 +53,7 @@ export type TopologyOutcome =
   | Extract<AskResult<never>, { status: 'stopped' }>;
 
 /** Long labels and reasons are trimmed, not refused: they carry no decision, and a refusal costs the whole graph. */
-const clipped = z.preprocess((answer) => {
+export const clippedTopology = z.preprocess((answer) => {
   const clip = (value: unknown, limits: Readonly<Record<string, number>>): unknown => {
     if (Array.isArray(value)) return value.map((item) => clip(item, limits));
     if (typeof value !== 'object' || value === null) return value;
@@ -124,7 +124,7 @@ export async function draftTopology(
   };
   const asking = ask(llm, prompts, budget, {
     task: 'topology',
-    schema: clipped,
+    schema: clippedTopology,
     projectId: job.projectId,
     data: topologyData(requirement, policy, retrieved, inputs, catalog),
     manifest: retrieved.manifest,

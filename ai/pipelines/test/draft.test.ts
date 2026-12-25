@@ -43,7 +43,7 @@ describe('AIA-07 draft pipeline', () => {
     expect([harness.proposals, harness.reports]).toEqual([[], []]);
   });
 
-  it('B.3 lands an INFEASIBLE as-built proposal that names the gateway', async () => {
+  it('B.3 lands an INFEASIBLE as-built proposal without the gateway that limited it', async () => {
     const { outcome, events, proposals, reports } = await drafted('flash-sale');
     expect(outcome.status).toBe('succeeded');
     expect(proposals).toHaveLength(1);
@@ -52,7 +52,9 @@ describe('AIA-07 draft pipeline', () => {
     expect(result.verdict.overall).toBe('INFEASIBLE');
     const { G3, G4 } = gates(events);
     expect(G3).toMatchObject({ status: 'warn' });
-    expect(G3?.details.map((d) => d.message)).toContain('throughput at peak: gw misses its target');
+    // The gateway cannot carry the peak and nothing asks for it, so code leaves it out (AIA-11). The budget stays missed.
+    expect(proposals[0]!.diffSummary).toContain('API Gateway replaced by a load balancer');
+    expect(G3?.details.map((d) => d.message)).toEqual(['budget misses its target']);
     // Retries, breakers and idempotency come from the MUST rules, whatever the model cited.
     expect(G4).toMatchObject({ status: 'pass' });
     const text = reports[0]!.narrative.segments;
@@ -279,7 +281,7 @@ describe('AIA-07 draft pipeline', () => {
     ]);
     // The verdict is code's, so it is still there.
     const shown = JSON.stringify(reports[0]?.narrative.segments);
-    expect(shown).toContain('This draft does not meet every target.');
+    expect(shown).toContain('This draft meets every target the engine checks.');
     expect(shown).toContain('AI explanation unavailable');
   });
 

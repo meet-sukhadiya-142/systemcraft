@@ -1,7 +1,6 @@
-import type { ArchitectureDoc, InputOrigins } from '@systemcraft/domain';
+import { type ArchitectureDoc, type InputOrigins, movedOrigins } from '@systemcraft/domain';
 import b4 from '@systemcraft/domain/fixtures/api/architecture-doc.b4.json' with { type: 'json' };
 import { beforeEach, describe, expect, it } from 'vitest';
-import { movedOrigins } from './origins';
 import { rebase } from './rebase';
 import { useEditor } from './store';
 

@@ -24,6 +24,11 @@ Answer with one JSON object that matches the output schema: a complete design fo
 - Traffic starts at a client, a batch source or a schedule. Every queue and stream needs a consumer, and calls never form a cycle.
 - `examples` are other systems in a compact notation. Use them for structure only; do not copy components this system does not need.
 
+When the data block has a `cheaper` block, an earlier design was right but cost more than the budget. Answer with a complete design that costs less to run and still does everything:
+
+- Start from `cheaper.design`. The parts in `costliest` cost the most, so change those first: leave out a gateway, content network or cache that no rule or capability needs, pick a component of the same purpose that suits the load better, or send less traffic through a part that charges for every call.
+- Keep every part in `keep`, every capability and every phrase of `alsoAskedFor`. Never leave out a need, a rule or a provider to save money, and never cut its traffic. When nothing can go, repeat the design as it is.
+
 When the data block has a `repair` list, an earlier answer had those errors. Answer again in full and avoid each one; use the allowed values it gives.
 
 ## Hard rules

@@ -16,7 +16,9 @@ import {
   type RequirementSpec,
   requirementSpecSchema,
   type RunRef,
+  movedOrigins,
   toPointer,
+  type ValidResult,
 } from '@systemcraft/domain';
 import { deriveTraits, knowledgeSubset, proposedPolicy } from '@systemcraft/knowledge';
 import { allowList, checklist, coverage, crossCheckExtraction } from '@systemcraft/quality';
@@ -34,6 +36,7 @@ import type { RequiredInput } from '../proposal/map.js';
 import { nameOf } from '../proposal/palette.js';
 import { draftSummary, propose } from '../proposal/propose.js';
 import { type IdleProvider, idleProviders } from '../proposal/traffic.js';
+import { cheaperDesign, savedDesign, tooDear, worthARound } from './cheaper.js';
 import { askGrounded } from './grounded.js';
 import { failed, gate, unavailable } from './outcomes.js';
 import { ask, RepairBudget } from './repair.js';
@@ -54,6 +57,19 @@ const stage = (index: 1 | 2 | 3 | 4 | 5, name: string): PipelineEvent => ({
   type: 'stage',
   data: { stage: name, label: STAGES[index - 1] ?? name, index, total: STAGES.length },
 });
+
+const CHEAPER = { stage: 'cheaper', label: 'Looking for a cheaper structure' };
+
+/** What the second look did, said by code with the engine's figures. */
+function costNote(before: ValidResult, after: ValidResult | null, changes: string[]): string {
+  const usd = ({ cost }: ValidResult) =>
+    cost.status === 'AVAILABLE'
+      ? `$${Math.round(cost.totalMicroUsd / 1_000_000).toLocaleString('en-US')}`
+      : 'no price';
+  return after === null
+    ? '. Cheaper variants were tried, and none kept everything this one provides.'
+    : `. It was made cheaper with every must-have still covered: ${usd(after)} a month instead of ${usd(before)}${changes.length > 0 ? ` (${changes.join('; ')})` : ''}.`;
+}
 
 /** One draft raises at most one clarification, so its ID is the job's own: a retry raises the same one. */
 const clarificationIdOf = (jobId: string): string => jobId.replace(/^job_/, 'clr_');
@@ -234,12 +250,31 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
 
     // The sizer's configuration is the draft, whether or not it meets the targets.
     yield stage(3, 'size');
-    const checked = await assess(graph.doc);
+    const first = await assess(graph.doc);
     yield stage(4, 'check');
-    if (!checked.ok) {
-      yield gate('G2', 'fail', checked.issues);
+    if (!first.ok) {
+      yield gate('G2', 'fail', first.issues);
       return failed('E_GRAPH_INVALID', 'The sized design is not valid.');
     }
+    // A draft that provides everything but is over its budget is asked for once more. Nothing it provides may be lost.
+    const supplied = inputsOf(report);
+    const again = graph.status === 'drafted' && supplied !== null && worthARound(first, job);
+    if (again) yield { type: 'stage', data: { ...CHEAPER, index: 4, total: STAGES.length } };
+    const cheaper = again
+      ? await cheaperDesign(first, job, deps, prompts, spec, policy, retrieved, supplied, (doc) =>
+          assess(doc).then((a) => (a.ok ? a : null)),
+        )
+      : null;
+    const drawn = cheaper?.graph ?? graph;
+    const redrawn = cheaper?.checked ?? first;
+    // Code's own changes need no model call. A reference template is a reviewed whole, so it stays as it is.
+    const dear = graph.status === 'drafted' && tooDear(redrawn);
+    const saved = dear
+      ? await savedDesign(redrawn, job, deps, policy, (doc) =>
+          assess(doc).then((a) => (a.ok ? a : null)),
+        )
+      : null;
+    const checked = saved?.checked ?? redrawn;
     yield gate('G2', 'pass');
     const { doc, run, covered, idle, results } = checked;
     for (const g of results) yield gate(g.gate, g.status, g.details);
@@ -253,9 +288,13 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
     ];
     const { event } = await propose(job, deps, {
       doc,
-      inputOrigins: sizedOrigins(graph.doc, doc, graph.inputOrigins),
+      inputOrigins: sizedOrigins(drawn.doc, doc, movedOrigins(drawn.doc, doc, drawn.inputOrigins)),
       versionOrigin: graph.versionOrigin,
-      diffSummary: draftSummary(doc, graph.status === 'template' ? graph : undefined),
+      diffSummary:
+        draftSummary(doc, graph.status === 'template' ? graph : undefined) +
+        (again || dear
+          ? costNote(first.run.result, checked === first ? null : run.result, saved?.changes ?? [])
+          : ''),
       checks,
       checkRunId: run.runId,
       policy,
@@ -294,6 +333,8 @@ type Assessment =
       idle: IdleProvider[];
       /** Must-haves the graph does not provide, for a repair. */
       shortfalls: Issue[];
+      /** Best-practice findings of the highest severity. */
+      serious: number;
       results: { gate: 'G3' | 'G4' | 'G5'; status: 'pass' | 'warn'; details: Detail[] }[];
     };
 
@@ -350,7 +391,8 @@ async function assessment(
     ...missing.map((c): Detail => ({ code: c.id, message: c.reason ?? 'Not covered' })),
     ...violated.map((r): Detail => ({ code: r.ruleId, message: r.reason ?? 'Violated' })),
   ];
-  const findings = checklist(doc, run.result, policy, subset, bundles).map((f): Detail => ({
+  const found = checklist(doc, run.result, policy, subset, bundles);
+  const findings = found.map((f): Detail => ({
     code: f.item,
     message: typeof f.message === 'string' ? f.message : f.item,
   }));
@@ -390,7 +432,8 @@ async function assessment(
     { gate: 'G4' as const, details: gaps },
     { gate: 'G5' as const, details: findings },
   ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
-  return { ok: true, doc, run, covered, idle, shortfalls, results };
+  const serious = found.filter((f) => f.severity === 'error').length;
+  return { ok: true, doc, run, covered, idle, shortfalls, serious, results };
 }
 
 function* asking(report: G0Report): Generator<PipelineEvent, void, void> {

@@ -3,7 +3,7 @@ import { canonicalJson } from '@systemcraft/domain';
 import { freeSpot } from '../canvas/placement';
 import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { edgeId, nodeId } from './ids';
-import { originsById, originsByPosition } from './origins';
+import { originsById, originsByPosition } from '@systemcraft/domain';
 
 // Stale-parent rebase (EDT-07): replay my draft's changes since `base` onto the server head (`theirs`),
 // entity by entity. My edits win field-for-field over untouched or concurrently edited entities; the

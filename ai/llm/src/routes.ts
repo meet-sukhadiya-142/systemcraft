@@ -20,7 +20,7 @@ export type Task = keyof typeof TASK_PROFILE;
 export const TASKS = Object.keys(TASK_PROFILE) as Task[];
 
 export const OUTPUT_CAPS: Record<Task, number> = {
-  extract: 800,
+  extract: 1600,
   advisor_plan: 800,
   topology: 4000,
   architect_moves: 600,

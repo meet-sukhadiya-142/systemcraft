@@ -16,7 +16,7 @@ import {
 // TRAFFIC-SHARES-PROPOSAL.md says how each was reached. They are applied to AI drafts only, always marked "assumed",
 // and the user can change them.
 
-export type SidePathKind = 'order' | 'approval' | 'search' | 'upload';
+export type SidePathKind = 'order' | 'outside' | 'approval' | 'search' | 'upload';
 type DomainId = RequirementSpec['domain'];
 
 /** What the screens say about each side path. */
@@ -24,6 +24,10 @@ export const SIDE_PATHS: Readonly<Record<SidePathKind, { label: string; reason: 
   order: {
     label: 'Orders and payments',
     reason: 'Most changes are carts, profiles and similar. Only some of them become an order.',
+  },
+  outside: {
+    label: 'Calls to outside services',
+    reason: 'An outside provider hears about a booking, not about every change.',
   },
   approval: {
     label: 'Admin approvals',
@@ -41,7 +45,7 @@ export const SIDE_PATHS: Readonly<Record<SidePathKind, { label: string; reason: 
 
 type Shares = Readonly<Partial<Record<SidePathKind, number>>>;
 const SHOP: Shares = { order: 0.15, search: 0.2, approval: 0.01, upload: 0.01 };
-const BOOKING: Shares = { order: 0.05, search: 0.3, approval: 0.01, upload: 0.05 };
+const BOOKING: Shares = { order: 0.05, outside: 0.05, search: 0.3, approval: 0.01, upload: 0.05 };
 /** A missing side path keeps all its traffic: in a flash sale every write is an order (reference design B.3). */
 const BY_DOMAIN: Readonly<Record<DomainId, Shares>> = {
   marketplace: SHOP,
@@ -54,6 +58,7 @@ const BY_DOMAIN: Readonly<Record<DomainId, Shares>> = {
 /** A side path only counts when the requirement asks for it: a queue or bucket may be there for something else. */
 const NEEDS: Readonly<Partial<Record<SidePathKind, CapabilityId>>> = {
   order: 'payments.checkout',
+  outside: 'integration.third_party',
   approval: 'workflow.approvals',
   upload: 'media.storage',
 };
@@ -110,6 +115,7 @@ export function sidePaths(
     return false;
   };
   const orderEnd = (id: string) => nodes.get(id)?.standsFor === 'payment' || family(id) === 'email';
+  const outsideEnd = (id: string) => family(id) === 'external';
   /** A workflow that calls an outside service is an order in several steps, not an approval. */
   const sagaEnd = (id: string) => orderEnd(id) || family(id) === 'external';
 
@@ -124,21 +130,28 @@ export function sidePaths(
     // A database keeps every write; only what leaves it can be a side path.
     if (!carriesWrites(edge) || route.has(edge.target) || STORE.has(target)) return null;
     if (target === 'workflow') return leadsTo(edge.target, sagaEnd) ? 'order' : 'approval';
-    if (!leadsTo(edge.target, orderEnd)) return null;
+    const [kind, end] = leadsTo(edge.target, orderEnd)
+      ? (['order', orderEnd] as const)
+      : (['outside', outsideEnd] as const);
+    if (!leadsTo(edge.target, end)) return null;
     // An event with other work behind it is not a side path: the connections after that point are.
     const event = FAN_OUT.has(target) || passesOn(edge.source);
-    return event && hasOtherWork(edge.target) ? null : 'order';
+    return event && hasOtherWork(edge.target, end) ? null : kind;
   };
   /** Stores, topics and queues pass events on; which of them are orders shows only behind them. */
   const passesOn = (id: string): boolean =>
     [STORE, FAN_OUT, BUFFER].some((families) => families.has(family(id)));
   /** Whether what handles these events also does something else. Its own record in a database is not something else. */
-  const hasOtherWork = (id: string, seen: ReadonlySet<string> = new Set()): boolean => {
+  const hasOtherWork = (
+    id: string,
+    end: (id: string) => boolean,
+    seen: ReadonlySet<string> = new Set(),
+  ): boolean => {
     if (seen.has(id)) return false;
     const next = new Set([...seen, id]);
     return outOf(id).some((e) => {
       if (!carriesWrites(e) || route.has(e.target)) return false;
-      if (leadsTo(e.target, orderEnd)) return passesOn(id) && hasOtherWork(e.target, next);
+      if (leadsTo(e.target, end)) return passesOn(id) && hasOtherWork(e.target, end, next);
       const target = family(e.target);
       return target === 'search' || !STORE.has(target);
     });
@@ -165,7 +178,7 @@ export function sidePaths(
       // A store keeps every write itself, so nothing has to go down its feed.
       const otherWay =
         STORE.has(family(id)) || out.some((e) => e !== edge && carried(e) && kinds.get(e) === null);
-      const ends = orderEnd(edge.target);
+      const ends = orderEnd(edge.target) || outsideEnd(edge.target);
       if (ends || otherWay) found.set(edge.id, kind);
       // The only way for the requests is the main road, whatever lies at its end.
       else if (!STORE.has(family(edge.target))) route.add(edge.target);

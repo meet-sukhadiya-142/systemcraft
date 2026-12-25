@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** AIA-01 to AIA-10 are built: drafts, the Advisor, their screens and the traffic assumptions work in the app. Both were also run with a real model. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-11 are built: drafts, the Advisor, their screens, the traffic assumptions and the second look at a draft over its budget work in the app. Both were also run with a real model. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -53,6 +53,7 @@ The brief asks for an AI first draft and an Advisor, under the mandate that **ev
 | AIA-FR-23 | Accept answers to clarifying questions raised on requirement documents | Later | Module map (REQ-03) |
 | AIA-FR-24 | Expose the extraction, topology and claim steps so approach sets can reuse them | Later | Module map (APR-03) |
 | AIA-FR-25 | Give the side paths of an AI draft (orders and payments, approvals, search, uploads) an assumed share of the traffic, chosen by code; show each one as assumed, let the user change it, and mark older AI answers as out of date without rerunning them | Must | ARCHITECTURE §8.4; errata 2026-12-25 (traffic shares) |
+| AIA-FR-26 | Make a draft that provides everything but is over its budget cheaper, with changes from code's own list, and only when no feature, rule, component kind, workload or met target is lost | Should | Brief, evaluation criteria (constraints met, low-cost fixes) |
 
 ### 1.4 Non-functional requirements
 
@@ -304,6 +305,7 @@ Model names in brackets are the Crest gateway profiles; the actual model for eac
   - If sizing found a feasible design, it is that design.
   - If not (for example B.3 at 11,180 RPS against the 10,000 RPS quota), it is the closest configuration, carrying its **failed checks**. The proposal and the explanation say INFEASIBLE with the limiting figure and offer the structural fix separately (`apigw_to_alb` through the Architect or swap). A draft is never labelled feasible because sizing was attempted.
 - **(H)** Repeat G1/G2 on the sized graph, then G3 at 1× and peak, G4 and G5, all under `draftPolicy`.
+- **(H2) Cost** ([AIA-11](#aia-11)). A draft that provides everything but is over its budget is made cheaper where code finds nothing lost.
 - **(I)** Layout. **Store the checked proposal** with `proposedRequirement` (the G0-checked spec and code-derived traits; the app stores it as an unconfirmed revision on apply, CONTRACTS §5.8, GD-22), the input origin of every value (`user`, `draft`, `assumed`, `profile_default`), **its check run and its effective policy** (`checkRunId` and `policy: draftPolicy`; the store computes `policy_digest`). Emit `partial_result { kind: 'proposal' }`; Apply is now enabled. Only now schedule G10, as an `alternatives` job with this `proposalId`, for eligible, priced inputs: it needs the stored proposal.
 - **(J)** `draft_explain` over issued claims (G6/G7).
 - **(K)** Enqueue `review` with the `proposalId` stored in step I.
@@ -409,6 +411,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 | [AIA-08](#aia-08) | Advisor v1 | 4 | AIA-FR-15, AIA-FR-16 |
 | [AIA-09](#aia-09) | Draft dialog, clarification form, requirements checklist and Advisor chat v1 | 5 | AIA-FR-17–21 |
 | [AIA-10](#aia-10) | Traffic assumptions of a draft | 5 | AIA-FR-25 |
+| [AIA-11](#aia-11) | A draft over its budget is made cheaper | 5 | AIA-FR-26 |
 
 ### 3.4 Slices
 
@@ -570,10 +573,30 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **Tests.** The side paths of a shop, a booking system, a pipeline and a topic; the values by type of system; the payment provider of the booking draft receives 5% of writes; an origin stays with its connection when others are deleted; a changed value moves load and cost; an older answer is marked and nothing is sent. Journey: `tests/e2e/assistant.spec.ts`.
 - **Done when.** All tests pass. The values also need the team's review ([proposal](../TRAFFIC-SHARES-PROPOSAL.md)).
 
+<a id="aia-11"></a>
+#### AIA-11 · A draft over its budget is made cheaper
+
+*Increment 5 · implements AIA-FR-26*
+
+- **Goal.** A draft over its budget is not left at that. A right design matters more than a cheap one, so nothing it provides may be lost.
+- **Needs.** [AIA-07](#aia-07), [AIA-10](#aia-10), the reviewed moves of [module 12](./12-scenarios-and-optimisation.md).
+- **Build.** `core/optimizer/src/savings.ts` (the changes), `ai/pipelines/src/pipelines/cheaper.ts` (the rules), called from `draft.ts` between checking and storing.
+- **Code's own changes (on).** No model call. Each step sizes every change below, tries the cheapest results first and keeps one; at most four steps.
+  - An API gateway nobody needs replaced by a load balancer, or a REST API as an HTTP API.
+  - A service on Lambda, a VM on Graviton, a cache in front of a database.
+  - Booked DynamoDB capacity, only without a peak or with a slow one (at most 3× for at least an hour): it follows a sharper one too late.
+  - A DynamoDB table on PostgreSQL in two zones, only when nothing listens to its changes and no function calls it.
+  - Left to a person: a queue in front of a write, and a relational database as a key-value one.
+- **Another structure from the model (off).** One more `topology` call with the design, its costliest parts and what must stay. In its one live run the model repeated its design. Setting the draft's `llmCalls` in `backend/src/modules/jobs/kinds.ts` to 4 turns it on.
+- **Rules for both.** A cheaper design is used only when all of this holds: every covered feature is still covered; no rule is newly broken; every kind of component is still there, except a CDN, cache, API gateway, DNS or load balancer; no provider, schedule or workflow is fewer; at least 90% of the work still reaches each provider, search index and bucket; no speed or capacity target is newly missed; no new serious finding; and the engine's price is lower (1% a step, 5% for another structure). Otherwise the design stays exactly as it was. The summary says what happened.
+- **Turning it off.** Remove the `savedDesign` call in `draft.ts`.
+- **Tests.** `ai/pipelines/test/cheaper.test.ts`: 13 cheaper designs that lose something are not used, and the conditions of each change.
+- **Done when.** All tests pass.
+
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01 to AIA-10. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
+**Built:** AIA-01 to AIA-11. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
@@ -654,9 +677,13 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 63. **The same requirement through the screens (2026-12-25, `openai` preset, engine 0.5.0, $0.07).** Described, answered, drafted, applied and edited in the built app, with no page errors. The questions came after 37 s; the draft and its explanation were on the canvas 7 s after the answers. The draft cost $6,427 a month, and $6,513 with orders changed from 5% to 10%. The new value survived a reload and the explanation was marked as older.
 64. **Open: scheduled work counts as one item a run.** A schedule starts once a minute by default, so reminders cost one email a minute however many bookings there are. The user can raise the schedule's rate; a draft does not.
 65. **After D-47 (2026-12-25).** The model still picks a payment provider, an outside API, a schedule, a workflow or email by name, because the requirement and the pattern cards use those words. `proposal/palette.ts` draws the component that stands in for it and sets `standsFor`. A provider's limit, which the user is asked for, becomes the adapter's capacity (Appendix B). A schedule runs once a minute, and each run arrives as work. The email provider's send rate is no longer asked for: an SNS topic has none.
-66. **A must-have nothing can provide is not repaired.** The palette has no batch file source, so `ingest.batch` stays a listed gap, and no paid repair is spent on it.
+66. **Batch files are back.** The palette has a batch file source and a warehouse again, so the pipeline sample covers its nightly batch (4 of 4 must-haves). A drafted loader counts one message a file: its CPU time for a file of many records is the catalog default, so its size may be too small until the user sets it.
 67. **No sign-in share.** D-47 removed Cognito, so there is no component to give it to. Items 57 to 63 were measured before D-47 and with the older palette; item 68 is on the current one.
 68. **Live booking draft after D-47 (2026-12-25, `openai` preset, $0.07, two rounds, no repair).** 17 components. The payment provider, hotel API, approval workflow, schedule and email were each drawn with their stand-in, every must-have is covered, and all four booking shares were set. It costs $7,634 a month and misses only its $4,000 budget. The explanation called the schedule a web client, so every prompt now names a component by what it stands for (`nameOf`, `asNamed`); that fix has not been run live.
+69. **The model's second look, live (2026-12-25, `openai` preset, $0.20 with the draft, of which $0.05 was this round).** It repeated its design, so nothing was saved, and the round is off.
+70. **Code's changes on the two saved live drafts (engine 0.6.0, replayed, no model called).** $7,634 → $6,507 and $6,252 → $5,532 a month, both by booking DynamoDB capacity, every must-have covered, in under a second. Neither reaches $4,000. The flash sale loses the gateway that could not carry its peak, and I1 meets its budget at $729. No live draft has run with this yet.
+71. **Outside services get a share too.** In that draft the hotel provider hung off the table's change stream and got every write. A call to an outside service is now a side path of its own; a booking gives it the share of its orders (5%). Other systems keep all of it.
+72. **Extraction cap raised to 1,600 tokens (errata 2026-12-25).** One live extraction of the booking text was cut off at 800, which ends the draft; others used 477 to 729.
 
 ## 4. Testing
 

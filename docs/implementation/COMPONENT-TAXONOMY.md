@@ -376,7 +376,7 @@ A component missing any step is **not selectable** in the palette. `loadBundles`
 <a id="d47-palette"></a>
 ## 6. D-47 palette: field-level reference
 
-Generated from `core/catalog/data` for the warehouse (added afterwards, row 34) and the 33 components of `systemcraft-components-aws-reference.md` (D-47, 25 December 2026), in palette order and grouped as there (Source, Traffic, Compute, Storage). Each row lists where a reference field lives: **config** = `VariantDef.configSchema` and `defaults`; **limits** = `VariantDef.limits` (V11 and swap guards); **capacity** = `capacity.json` (utilisation dimensions and provider limits, each with its source type); **latency** = `latency.json` or `VariantDef.latency`; **meters** = `VariantDef.meters` → price IDs in the `org-chart-2026-12-18` snapshot. A variant marked *benchmark needed* is in the catalog, priced and modelled, but unselectable until the team records a labelled benchmark for the figure AWS does not publish (`pendingBenchmarks`).
+Generated from `core/catalog/data` for the warehouse and the batch file source (added afterwards, rows 34 and 35) and the 33 components of `systemcraft-components-aws-reference.md` (D-47, 25 December 2026), in palette order and grouped as there (Source, Traffic, Compute, Storage). Each row lists where a reference field lives: **config** = `VariantDef.configSchema` and `defaults`; **limits** = `VariantDef.limits` (V11 and swap guards); **capacity** = `capacity.json` (utilisation dimensions and provider limits, each with its source type); **latency** = `latency.json` or `VariantDef.latency`; **meters** = `VariantDef.meters` → price IDs in the `org-chart-2026-12-18` snapshot. A variant marked *benchmark needed* is in the catalog, priced and modelled, but unselectable until the team records a labelled benchmark for the figure AWS does not publish (`pendingBenchmarks`).
 
 
 ### Source
@@ -432,6 +432,7 @@ Generated from `core/catalog/data` for the warehouse (added afterwards, row 34) 
 | 32 | Pub/sub | `pubsub.eventbridge` EventBridge | `router.fanout` · fanout | — | maxPayloadKB 1,024; maxMessageKB 1,024 | requests 10,000 events/s [official quota]; invocations 18,750 invocations/s [official quota]; requestBytes 1,048,576 bytes [official quota] | 10 ms delay [benchmark assumption] | events → `aws.eventbridge.customEvents` | selectable · P0-lite CL0 |
 | 33 | Object storage | `objectStorage.s3` S3 | `store.requestQuota` · store | storageGB (100); prefixes (1); isolation; tenantKey | — | writes 3,500 requests/s [official quota]; reads 5,500 requests/s [official quota] | 100 ms delay [official spec] | storage → `chart.objectstore`; puts → `aws.s3.putRequests`; gets → `aws.s3.getRequests` | selectable · P0 CL0 |
 | 34 | Data warehouse | `warehouse.redshiftServerless` Redshift Serverless | `batch.window` · store | rpus (8); hoursPerRun (1) | — | 5,000 records/s per RPU [benchmark assumption] | 0 ms delay [derived formula] | rpuHours → `chart.warehouse` | selectable · P0-lite CL0 (errata 2026-12-25) |
+| 35 | Batch files | `source.batch` File drops (batch) | `source.batch` · entry | — | — | — | 0 ms delay [derived formula] | — | selectable · P0 CL0 (errata 2026-12-25) |
 
 ### Boundaries
 

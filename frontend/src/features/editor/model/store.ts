@@ -13,7 +13,7 @@ import { freeShift } from '../canvas/placement';
 import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { edgeId, nodeId } from './ids';
 import { familySlug } from './meta';
-import { movedOrigins, originsById, originsByPosition } from './origins';
+import { movedOrigins, originsById, originsByPosition } from '@systemcraft/domain';
 
 enableMapSet();
 
