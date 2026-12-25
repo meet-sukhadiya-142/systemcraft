@@ -93,7 +93,7 @@ export function createJobsCore(
   const transport: LlmTransport = provider
     ? liveTransport({
         provider,
-        routes: () => ctx.ai.routes() ?? provider.routes,
+        routes: () => ctx.ai.routes() ?? provider.efforts,
         appEnv: env.appEnv,
       })
     : fixtureTransport(fixtures);

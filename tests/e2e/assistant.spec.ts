@@ -124,3 +124,31 @@ test('AIA-09: "Why is the database amber?" opens the derivation behind the answe
   await expect(assistant).toContainText('costs less than this one');
   await page.screenshot({ path: 'evidence/e2e/ai-conversation.png' });
 });
+
+test('AIA-09: picking High effort sends it on the job and shows it in the runs', async ({
+  page,
+}) => {
+  await signUp(page);
+  await openCheckoutSample(page);
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  await assistant.getByRole('combobox', { name: 'AI effort' }).click();
+  await page.getByRole('option', { name: 'High' }).click();
+  await expect(assistant).toContainText(
+    'A stronger model drafts and optimises the design. Slower, and several times the cost of Medium.',
+  );
+
+  const posted = page.waitForRequest(
+    (request) => request.url().includes('/api/jobs') && request.method() === 'POST',
+  );
+  await assistant.getByRole('button', { name: 'Why is the database amber?' }).click();
+  const request = await posted;
+  expect((request.postDataJSON() as { input: { effort?: string } }).input.effort).toBe('high');
+  await page.screenshot({ path: 'evidence/e2e/ai-effort-high.png' });
+
+  await assistant.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'AI runs' }).click();
+  const runs = page.getByRole('dialog', { name: 'AI runs' });
+  await expect(runs.getByText('AI effort')).toBeVisible();
+  await expect(runs.getByText('High', { exact: true })).toBeVisible();
+});

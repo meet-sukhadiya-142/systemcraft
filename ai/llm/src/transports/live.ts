@@ -9,7 +9,13 @@ import {
   type SpendEnv,
   usdToMicro,
 } from '../rates.js';
-import { OUTPUT_CAPS, type Routes, TASK_PROFILE } from '../routes.js';
+import {
+  type EffortRoutes,
+  OUTPUT_CAPS,
+  type OutputMode,
+  routeFor,
+  TASK_PROFILE,
+} from '../routes.js';
 import { INPUT_TOKEN_LIMIT } from '../tokens.js';
 import { answer, type AttemptRequest, type LlmTransport, type Plan } from '../transport.js';
 import {
@@ -26,7 +32,7 @@ import {
 export interface LiveOptions {
   provider: ProviderConfig;
   /** Discovery's effective routes; defaults to the configured ones. */
-  routes?: () => Routes;
+  routes?: () => EffortRoutes;
   appEnv: SpendEnv;
   rates?: RatesCard;
   direct?: DirectTransport;
@@ -48,17 +54,27 @@ export function liveTransport(options: LiveOptions): LlmTransport & {
 } {
   const { provider, appEnv } = options;
   const rates = options.rates ?? RATES_CARD;
-  const routes = options.routes ?? (() => provider.routes);
+  const routes = options.routes ?? (() => provider.efforts);
   const direct = options.direct ?? createDirectTransport(provider);
 
-  const routeOf = (request: AttemptRequest) => routes()[TASK_PROFILE[request.task]];
+  /** The profile's route at the request's effort, stepping down only; null when none routes it. */
+  const resolvedOf = (request: AttemptRequest) =>
+    routeFor(routes(), request.effort, TASK_PROFILE[request.task]);
 
-  const outputOf = (request: AttemptRequest) =>
-    request.output ?? routeOf(request).output ?? 'json_object';
+  /** The task cap times the route's `outputCapFactor`; `request.maxOutputTokens` may only lower it. */
+  const capOf = (request: AttemptRequest, route: { outputCapFactor?: number }) => {
+    const cap = Math.round(OUTPUT_CAPS[request.task] * (route.outputCapFactor ?? 1));
+    return Math.min(request.maxOutputTokens ?? cap, cap);
+  };
+
+  const outputOf = (request: AttemptRequest, route: { output?: OutputMode }) =>
+    request.output ?? route.output ?? 'json_object';
 
   function chatOf(request: AttemptRequest, model: string): ChatRequest {
-    const route = routeOf(request);
-    const output = outputOf(request);
+    const resolved = resolvedOf(request);
+    if (!resolved) throw new Error('unrouted');
+    const { route } = resolved;
+    const output = outputOf(request, route);
     const responseFormat: ResponseFormat | undefined =
       output === 'json_schema' && request.jsonSchema
         ? {
@@ -68,22 +84,25 @@ export function liveTransport(options: LiveOptions): LlmTransport & {
         : output === 'text'
           ? undefined
           : { type: 'json_object' };
-    const cap = OUTPUT_CAPS[request.task];
     return {
       model,
       messages: request.messages,
-      maxOutputTokens: Math.min(request.maxOutputTokens ?? cap, cap),
+      maxOutputTokens: capOf(request, route),
       ...(route.reasoningEffort ? { reasoningEffort: route.reasoningEffort } : {}),
       ...(responseFormat ? { responseFormat } : {}),
     };
   }
 
   function plan(request: AttemptRequest): Plan {
-    const route = routeOf(request);
+    const resolved = resolvedOf(request);
+    if (!resolved) return { ok: false, code: 'E_ROUTE_UNAVAILABLE', model: null };
+    const { route, effort } = resolved;
+    // The second transport retry uses the fallback of the same effective effort's route.
     const model = request.route === 'fallback' ? route.fallback : route.primary;
     if (model === null) return { ok: false, code: 'E_ROUTE_UNAVAILABLE', model: null };
     const chat = chatOf(request, model);
     const bytes = Buffer.byteLength(direct.body(chat), 'utf8');
+    // The reservation counts the chat's cap, so a route's outputCapFactor is reserved too.
     const reservation = reservationFor(model, bytes, chat.maxOutputTokens, appEnv, rates);
     if (!reservation.ok) {
       // The guard still applies with the card's estimate allowance when no bound source exists.
@@ -99,9 +118,12 @@ export function liveTransport(options: LiveOptions): LlmTransport & {
     return {
       ok: true,
       model,
+      effort,
+      maxOutputTokens: chat.maxOutputTokens,
+      reasoningEffort: route.reasoningEffort ?? null,
       reservationMicroUsd: reservation.microUsd,
       bound: reservation.bound,
-      output: outputOf(request),
+      output: outputOf(request, route),
     };
   }
 

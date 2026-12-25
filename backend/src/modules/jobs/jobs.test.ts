@@ -7,6 +7,7 @@ import {
   createProjectResponseSchema,
   errorEnvelopeSchema,
   jobSchema,
+  metaSchema,
   type Pipeline,
   projectDetailSchema,
   projectTracesResponseSchema,
@@ -176,7 +177,7 @@ describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () =
   afterAll(async () => t?.close());
 
   const call = (
-    method: 'GET' | 'POST' | 'PUT',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH',
     url: string,
     payload?: unknown,
     headers: Record<string, string> = {},
@@ -641,6 +642,86 @@ describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () =
       confirmChangedHead: true,
     });
     expect(confirmed.statusCode).toBe(201);
+  });
+  it("effort · the request's effort is stored, clamped to the platform cap, inherited by the review and traced", async () => {
+    const project = await newProject('Effort');
+    await t.asSystem(async (tx) => {
+      await tx.insert(schema.platformSettings).values({ key: 'ai.maxEffort', value: 'high' });
+      await tx.execute(sql`SELECT pg_notify('settings_changed', 'platform')`);
+    });
+    try {
+      for (let i = 0; i < 50; i++) {
+        const effective = await call('GET', `/api/workspaces/${project.workspaceId}/settings`);
+        if (effective.json().values['ai.maxEffort'] === 'high') break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const response = await submit({
+        kind: 'draft',
+        projectId: project.projectId,
+        idempotencyKey: 'effort-draft-1',
+        input: { kind: 'draft', requirement: 'A checkout under a cap', effort: 'advanced' },
+      });
+      expect(response.statusCode).toBe(202);
+      const jobId = createJobResponseSchema.parse(response.json()).jobId;
+      const job = await settle(jobId);
+      expect(job.effort).toBe('high');
+      const [row] = await t.asSystem((tx) => tx.select().from(jobs).where(eq(jobs.id, jobId)));
+      expect(row).toBeDefined();
+      if (!row) return;
+      expect((row.config as Record<string, unknown>)['ai.effort']).toBe('high');
+      // The automatic review copies the draft's settings snapshot, effort included.
+      const [review] = await t.asSystem((tx) =>
+        tx
+          .select()
+          .from(jobs)
+          .where(and(eq(jobs.kind, 'review'), eq(jobs.projectId, project.projectId))),
+      );
+      expect(review).toBeDefined();
+      if (!review) return;
+      expect((review.config as Record<string, unknown>)['ai.effort']).toBe('high');
+      const followUp = await settle(review.id);
+      expect(followUp.effort).toBe('high');
+      await jobsOf(app)!.core.spans.flush();
+      const trace = traceResponseSchema.parse(
+        (await call('GET', `/api/traces/${traceIdOf(review.id)}`)).json(),
+      );
+      expect(trace.spans.find((s) => s.kind === 'llm')?.attrs['effort']).toBe('high');
+      const runs = projectTracesResponseSchema.parse(
+        (await call('GET', `/api/projects/${project.projectId}/traces`)).json(),
+      );
+      expect(runs.runs.find((r) => r.jobId === jobId)?.effort).toBe('high');
+    } finally {
+      await t.asSystem(async (tx) => {
+        await tx
+          .delete(schema.platformSettings)
+          .where(eq(schema.platformSettings.key, 'ai.maxEffort'));
+        await tx.execute(sql`SELECT pg_notify('settings_changed', 'platform')`);
+      });
+    }
+  });
+
+  it('effort · the workspace default applies when the request has none; meta lists every level', async () => {
+    const meta = metaSchema.parse((await call('GET', '/api/meta')).json());
+    expect(meta.aiEfforts).toEqual(['low', 'medium', 'high', 'advanced']);
+    const project = await newProject('EffortDefault');
+    const patched = await call('PATCH', `/api/workspaces/${project.workspaceId}/settings`, {
+      patch: { 'ai.effort': 'low' },
+    });
+    expect(patched.statusCode).toBe(200);
+    const response = await submit({
+      kind: 'review',
+      projectId: project.projectId,
+      versionId: project.headVersionId,
+      idempotencyKey: 'effort-review-1',
+      input: { kind: 'review' },
+    });
+    expect(response.statusCode).toBe(202);
+    const job = await settle(createJobResponseSchema.parse(response.json()).jobId);
+    expect(job.effort).toBe('low');
+    const [row] = await t.asSystem((tx) => tx.select().from(jobs).where(eq(jobs.id, job.jobId)));
+    expect(row).toBeDefined();
+    if (!row) return;
+    expect((row.config as Record<string, unknown>)['ai.effort']).toBe('low');
   });
 });
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AI_EFFORTS, aiEffortSchema, effortRoutesOverrideSchema } from './llm.js';
 
 // Module 07 ADM-01 (CONTRACTS §12.3): the settings registry. Each key has a schema, a code default, code
 // bounds and a tier; a few take their default from an environment variable. Settings never hold a secret, a
@@ -86,15 +87,8 @@ const enumDef = <const T extends readonly [string, ...string[]]>(
 
 export const PROFILE_IDS = ['fast', 'design', 'explain', 'critic'] as const;
 
-/** `LLM_MODEL_ROUTES`' shape: per task profile, a primary and a fallback model name. */
-export const routesOverrideSchema = z.partialRecord(
-  z.enum(PROFILE_IDS),
-  z.strictObject({
-    primary: z.string().min(1).max(120).nullable(),
-    fallback: z.string().min(1).max(120).nullable(),
-    reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
-  }),
-);
+/** `LLM_MODEL_ROUTES`' shape (the canonical route schema of schemas/llm.ts). */
+export const routesOverrideSchema = effortRoutesOverrideSchema;
 export type RoutesOverride = z.infer<typeof routesOverrideSchema>;
 
 const parseRoutes = (raw: string): RoutesOverride | undefined => {
@@ -177,6 +171,24 @@ export const SETTINGS = {
       'Model per task profile, merged over the provider preset; listed and rated models only (writes: ADM-05)',
     readBy: '09 AI gateway',
   } satisfies SettingDef<RoutesOverride>,
+  'ai.effort': {
+    tier: 'workspace',
+    schema: aiEffortSchema,
+    default: constant('medium' as const),
+    bounds: constant({ allowed: [...AI_EFFORTS] }),
+    visibleToWorkspaces: true,
+    description: "Default AI effort for this workspace's AI jobs",
+    readBy: '09 AI gateway',
+  } satisfies SettingDef<'low' | 'medium' | 'high' | 'advanced'>,
+  'ai.maxEffort': {
+    tier: 'platform',
+    schema: aiEffortSchema,
+    default: (env) => (env.appEnv === 'crest' ? ('high' as const) : ('advanced' as const)),
+    bounds: constant({ allowed: [...AI_EFFORTS] }),
+    visibleToWorkspaces: true,
+    description: 'Highest AI effort any job may use',
+    readBy: '09 AI gateway',
+  } satisfies SettingDef<'low' | 'medium' | 'high' | 'advanced'>,
   'workspace.defaultInviteRole': enumDef(
     'workspace',
     ['editor', 'viewer'] as const,

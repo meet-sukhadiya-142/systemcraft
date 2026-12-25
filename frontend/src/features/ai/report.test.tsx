@@ -26,6 +26,7 @@ import {
 } from '@/shared/testing';
 import { bundles } from '@/workers/testing';
 import { ReportDialog } from './ReportDialog';
+import { useAssistant } from './store';
 import { closeReport, openReport, openStoredReport } from './reportStore';
 import { reportText } from './reportText';
 
@@ -212,7 +213,7 @@ describe('AID-04 decision report', () => {
     const keys = api
       .calls('POST', '/api/jobs')
       .map((r) => (r.body as Job & { idempotencyKey: string }).idempotencyKey);
-    expect(keys[0]).toBe(`report:${set.scenarioSetId}`);
+    expect(keys[0]).toBe(`report:${set.scenarioSetId}:medium`);
     expect(keys[1]).not.toBe(keys[0]);
   });
 
@@ -226,7 +227,35 @@ describe('AID-04 decision report', () => {
     const keys = api
       .calls('POST', '/api/jobs')
       .map((r) => (r.body as { idempotencyKey: string }).idempotencyKey);
-    expect(new Set(keys)).toEqual(new Set([`report:${set.scenarioSetId}`]));
+    expect(new Set(keys)).toEqual(new Set([`report:${set.scenarioSetId}:medium`]));
+  });
+
+  it('changing the AI effort while the dialog is open does not submit again', async () => {
+    openReport(set);
+    const api = show(report());
+    await region('Decision');
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+    useAssistant.setState({ effort: 'high' });
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.calls('POST', '/api/jobs')).toHaveLength(1);
+  });
+
+  it('"Try again" is a new attempt: it asks with the AI effort chosen by then', async () => {
+    useAssistant.setState({ effort: 'medium' });
+    openReport(set);
+    const api = show(
+      report({ status: 'degraded', prosCons: [], risks: [] }),
+      finished({ status: 'degraded' }),
+    );
+    await region('Decision');
+    useAssistant.setState({ effort: 'high' });
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(2));
+    const efforts = api
+      .calls('POST', '/api/jobs')
+      .map((r) => (r.body as { input: { effort: string } }).input.effort);
+    expect(efforts).toEqual(['medium', 'high']);
   });
 
   it('a changed requirement makes a new report; a job without one gives its reason', async () => {

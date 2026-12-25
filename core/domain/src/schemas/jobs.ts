@@ -18,6 +18,7 @@ import {
   moveIdSchema,
   workloadSchema,
 } from './graph.js';
+import { aiEffortSchema } from './llm.js';
 import { versionOriginSchema } from './routes.js';
 import {
   basisRequestSchema,
@@ -75,6 +76,7 @@ export const jobInputSchema = z
       kind: z.literal('draft'),
       requirement: requirementTextSchema,
       answers: clarificationAnswersSchema.optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
@@ -82,12 +84,14 @@ export const jobInputSchema = z
       threadId: idSchema('thr').optional(),
       question: requirementTextSchema,
       basis: basisRequestSchema.optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
       kind: z.literal('report'),
       scenarioSetId: idSchema('scn'),
       question: requirementTextSchema.optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
@@ -97,6 +101,7 @@ export const jobInputSchema = z
       pinnedMove: z
         .strictObject({ moveId: moveIdSchema, targetIds: z.array(z.string().max(40)).max(20) })
         .optional(),
+      effort: aiEffortSchema.optional(),
       ...space,
       ...replay,
     }),
@@ -104,6 +109,7 @@ export const jobInputSchema = z
       kind: z.literal('architect'),
       mode: z.literal('from_proposal'),
       proposalId: idSchema('prp'),
+      effort: aiEffortSchema.optional(),
       ...space,
       ...replay,
     }),
@@ -112,6 +118,7 @@ export const jobInputSchema = z
       mode: z.literal('from_numbers'),
       workload: workloadSchema,
       constraints: constraintsSchema,
+      effort: aiEffortSchema.optional(),
       ...space,
     }),
     z.strictObject({
@@ -122,6 +129,7 @@ export const jobInputSchema = z
     z.strictObject({
       kind: z.literal('review'),
       proposalId: idSchema('prp').optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
@@ -226,6 +234,8 @@ export const jobSchema = z
     versionId: idSchema('ver').nullable(),
     kind: jobKindSchema,
     status: jobStatusSchema,
+    /** The effort the job was admitted with; null for kinds that make no model call. */
+    effort: aiEffortSchema.nullable(),
     stage: z.string().nullable(),
     progress: z.strictObject({ done: z.number(), total: z.number().nullable() }).nullable(),
     origin: jobOriginSchema,
@@ -486,6 +496,8 @@ export const projectTraceRunSchema = z.strictObject({
   /** Summed from the job's ledger rows; null when any is unknown. */
   llmCostMicroUsd: z.number().int().nullable(),
   engineRuns: z.number().int(),
+  /** The effort the run's job was admitted with; null for kinds that make no model call. */
+  effort: aiEffortSchema.nullable(),
   origin: jobOriginSchema,
 });
 export type ProjectTraceRun = z.infer<typeof projectTraceRunSchema>;

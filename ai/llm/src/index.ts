@@ -48,10 +48,14 @@ export {
   type SpendEnv,
 } from './rates.js';
 export {
+  type EffortRoutes,
+  type EffortRoutesOverride,
+  effortRoutesOverrideSchema,
   OUTPUT_CAPS,
   OUTPUT_MODES,
   parseRoutesOverride,
   PROFILES,
+  routeFor,
   routedModels,
   TASK_PROFILE,
   TASKS,
@@ -59,6 +63,7 @@ export {
   type OutputMode,
   type Profile,
   type Route,
+  type RouteVerification,
   type Routes,
   type Task,
 } from './routes.js';

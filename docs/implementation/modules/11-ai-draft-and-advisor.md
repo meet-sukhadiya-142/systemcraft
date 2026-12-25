@@ -609,6 +609,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **AIA-09**: `frontend/src/features/ai/` (the Assistant panel with the tabs Ask, Draft a design and Requirements), "Describe it" on the start screen (`features/projects/DescribeDialog.tsx`) and the editor's side of it (`features/editor/EditorAssistant.tsx`). Journeys: `tests/e2e/assistant.spec.ts`.
 - **AIA-10**: `core/knowledge/src/traffic-shares.ts`, `frontend/src/features/editor/inspector/TrafficShares.tsx` and `frontend/src/features/ai/Outdated.tsx`.
 - **AIA-06**: `ai/pipelines/src/claims/` (issue, catalog, bindings, words, render) and `ground()` with G6 and G7 (`core/quality/src/ground.ts`, `g6/`, `g7/`).
+- **AI effort level** (D-48, 2026-12-25): an accessible selector in the Assistant header applies to every tab; options above `ai.maxEffort` or outside `meta.aiEfforts` are disabled with a reason, and Medium is marked Recommended. The store seeds from the workspace setting `ai.effort` (else `medium`), and every draft and advise submission sends `effort` in `input`; a clarification's resubmission keeps the captured level.
 
 **Deviations and decisions**
 

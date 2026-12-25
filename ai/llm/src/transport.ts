@@ -1,3 +1,4 @@
+import type { AiEffort } from '@systemcraft/domain';
 import type { Failure } from './check.js';
 import type { BoundSource } from './rates.js';
 import type { OutputMode, Task } from './routes.js';
@@ -9,6 +10,8 @@ import type { ChatMessage } from './transports/direct.js';
 
 export interface AttemptRequest {
   task: Task;
+  /** The AI effort the job was admitted with; the transport may step it down, never up. */
+  effort: AiEffort;
   messages: ChatMessage[];
   promptVersion: string;
   /** The second transport retry uses the task's fallback route when one is set. */
@@ -30,6 +33,12 @@ export type Plan =
   | {
       ok: true;
       model: string;
+      /** The effort actually routed, after any step-down (the requested effort for fixtures). */
+      effort: AiEffort;
+      /** The effective output cap of this attempt; null for fixtures. */
+      maxOutputTokens: number | null;
+      /** The routed reasoning effort, when the route asks for one. */
+      reasoningEffort: string | null;
       /** Upper bound on this attempt's charge; 0 for fixtures. */
       reservationMicroUsd: number;
       bound: BoundSource | null;

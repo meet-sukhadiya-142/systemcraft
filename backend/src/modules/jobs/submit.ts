@@ -1,7 +1,10 @@
 import { schema, type Tx } from '@systemcraft/db';
 import {
+  type AiEffort,
+  aiEffortSchema,
   AppError,
   type BasisRequest,
+  clampEffort,
   clarificationSchema,
   type ClarificationAnswers,
   type createJobRequestSchema,
@@ -20,7 +23,16 @@ import { newId } from '#core/ids.js';
 import { callerKey, rateLimited } from '#core/security/rate-limit.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
 import { fixtureTag } from './fixture-tags.js';
-import { allowanceOf, countsAsAiJob, isReplay, pipelineOf, priorityOf } from './kinds.js';
+import {
+  allowanceOf,
+  countsAsAiJob,
+  isContinue,
+  isReplay,
+  KINDS,
+  pipelineOf,
+  priorityOf,
+  resumeOf,
+} from './kinds.js';
 import type { JobsCore } from './core.js';
 
 const {
@@ -245,6 +257,15 @@ async function resolvePins(
   return pins;
 }
 
+/** The effort a `continue`'s search was admitted with; the workspace default when it had none. */
+async function resumedEffort(tx: Tx, resumeOf: string, fallback: unknown): Promise<AiEffort> {
+  const [source] = await tx.select().from(jobs).where(eq(jobs.id, resumeOf));
+  const parsed = aiEffortSchema.safeParse(
+    z.record(z.string(), z.unknown()).parse(source?.config ?? {})['ai.effort'],
+  );
+  return parsed.success ? parsed.data : aiEffortSchema.parse(fallback);
+}
+
 /** A `continue` job copies every pin of the INCOMPLETE search it resumes (CONTRACTS §5.8). */
 async function copyPins(core: JobsCore, tx: Tx, projectId: string, resumeOf: string, pins: Pins) {
   await core.search.resumable(tx, projectId, resumeOf);
@@ -395,6 +416,23 @@ export async function submitJob(
         : []),
     ];
     const jobId = newId('job');
+    // The effort the job may use: its request's, else the workspace's, capped by the platform ceiling.
+    // Follow-ups copy this snapshot, so the automatic review and alternatives inherit it.
+    const resume = resumeOf(input);
+    const config =
+      KINDS[input.kind].usesLlm && !isContinue(input)
+        ? {
+            ...c.config,
+            'ai.effort': clampEffort(
+              'effort' in input && input.effort ? input.effort : c.config['ai.effort'],
+              c.config['ai.maxEffort'],
+            ),
+          }
+        : resume
+          ? // A `continue` resumes a search: it shows the effort that search was admitted with,
+            // whatever the workspace default is now.
+            { ...c.config, 'ai.effort': await resumedEffort(tx, resume, c.config['ai.effort']) }
+          : c.config;
     const inserted = await tx
       .insert(jobs)
       .values({
@@ -414,7 +452,7 @@ export async function submitJob(
         destinationHeadId: pins.destinationHeadId,
         proposalId: pins.proposalId,
         remaining: allowanceOf(input),
-        config: c.config,
+        config,
         priority: priorityOf(tags),
         tags,
       })

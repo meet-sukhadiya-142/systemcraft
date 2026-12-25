@@ -1,4 +1,5 @@
 import type {
+  AiEffort,
   ArchitectureDoc,
   BasisRequest,
   ClarificationAnswers,
@@ -60,6 +61,10 @@ interface AssistantState {
   asked: { jobId: string; question: string } | null;
   /** The Architect job on screen, and one that still has to be sent. */
   optimise: { jobId: string | null; request: ArchitectInput | null };
+  /** The AI effort level used for every job this project submits. */
+  effort: AiEffort;
+  /** The workspace whose default already seeded `effort`; null before the settings reply arrives. */
+  effortWorkspace: string | null;
   set: (patch: Partial<Omit<AssistantState, 'set' | 'draft'>>) => void;
   setDraft: (patch: Partial<Draft>) => void;
 }
@@ -82,6 +87,8 @@ export const useAssistant = create<AssistantState>((set) => ({
   threadId: null,
   asked: null,
   optimise: NO_SEARCH,
+  effort: 'medium',
+  effortWorkspace: null,
   set: (patch) => set(patch),
   setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
 }));

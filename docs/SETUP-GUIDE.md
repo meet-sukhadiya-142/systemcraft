@@ -147,7 +147,7 @@ The app talks to **any OpenAI-compatible endpoint** through the `openai` SDK ([`
 | `LLM_BASE_URL` | The origin, without `/v1` (the SDK adds it). Required for `crest` (private, from the invitation); optional for `openai` |
 | `LLM_CA_BUNDLE` | Comma-separated PEM files, **added** to the normal trusted roots: the Crest `CDSYS-CA-bundle.crt`, or your company root behind Zscaler. Never set `NODE_TLS_REJECT_UNAUTHORIZED=0` (refused) |
 | `LLM_BUDGET_USD` | Hard spending cap, exactly `10`. Required on `crest`; the `llm:try` command defaults to 10 |
-| `LLM_MODEL_ROUTES` | Optional JSON override per task profile (`fast`, `design`, `explain`, `critic`), merged over the preset, for example `{"fast":{"primary":"gpt-4.1-mini","fallback":null}}`. A route may also set `"output"`: `json_object` (default), `json_schema` (strict, where the probe shows support) or `text` |
+| `LLM_MODEL_ROUTES` | Optional JSON override per task profile **and effort**, merged over the preset. Flat profile keys (`fast`, `design`, `explain`, `critic`) override the **medium** effort, for example `{"fast":{"primary":"gpt-4.1-mini","fallback":null}}`; effort keys (`low`, `medium`, `high`, `advanced`) hold a partial profile map for that effort, for example `{"high":{"critic":{"primary":"gpt-6.3-astra","reasoningEffort":"high"}}}`. A route may also set `"output"` (`json_object` default, `json_schema` strict, `text`) and `"outputCapFactor"` (1–2, longer answers) |
 | `LLM_TOKEN_PARAM` | Optional override of the preset's `max_tokens` / `max_completion_tokens` |
 | `LLM_CHECK_TIMEOUT_SEC`, `LLM_DISCOVERY_RETRY_SEC` | Connection-check timeout (default 10) and model-discovery retry period (default 60) |
 
@@ -184,7 +184,31 @@ LLM_BUDGET_USD=10
 | `pnpm llm:try "Reply with exactly: pong"` | about $0.00001 | One plain-text completion through the same live transport as every job (route, input guard, bound-source gate, budget reservation, settlement). Options: `--task <task>`, `--max-tokens <n>`, `--system "<text>"`. Prints model, tokens, cost and latency. On `crest` it is held with `E_RATES_UNCONFIRMED` until a bound source exists |
 | `APP_ENV=spike pnpm probe --dry-run` | free | The route-qualification probe against a local double: no network, no key. A live run (`APP_ENV=spike pnpm probe`) spends up to $1.00 of the shared budget and needs the team's explicit go-ahead ([LLM-04](./implementation/modules/09-ai-gateway-and-providers.md#llm-04)) |
 
-With `direct`, the server runs the same free check in the background after it starts (retrying every `LLM_DISCOVERY_RETRY_SEC`) and `GET /api/meta` reports `routesVerified`. The server refuses `direct` on `local` when `LLM_CA_BUNDLE` is the VM's mounted gateway CA path.
+With `direct`, the server runs the same free check in the background after it starts (retrying every `LLM_DISCOVERY_RETRY_SEC`) and `GET /api/meta` reports `routesVerified` (true only when every routed model of every effort is listed) and `aiEfforts`, the effort levels that verified. The server refuses `direct` on `local` when `LLM_CA_BUNDLE` is the VM's mounted gateway CA path.
+
+**AI effort levels** (D-48). Users pick `low`, `medium`, `high` or `advanced` in the Assistant; the preset maps effort × task profile to a route, `medium` being identical to the single route set. `ai.effort` (workspace setting) is the default and `ai.maxEffort` (platform setting, `high` on `APP_ENV=crest`, `advanced` elsewhere) the ceiling requests are clamped to. No environment variable is needed; `LLM_MODEL_ROUTES` can override any effort's routes as above.
+
+### 3.1 Run the AI evaluation
+
+The module-18 harness drives whole AI cases through the real API and reports per effort ([module 18 build status](./implementation/modules/18-evaluation-and-release.md#build-status)). Start the eval server on its own database, then run the cases:
+
+```sh
+# fixture mode (free; simulated AI answers from the fixture library)
+./scripts/dev.sh --run node tools/setup/with-db.mjs node tools/eval/scripts/eval-server.mjs \
+    --fixture --tsx --port 3101 --database systemcraft_eval_fixture
+# live mode (paid; uses the LLM_* values of .env; LLM_CA_BUNDLE comes from your environment)
+./scripts/dev.sh --run node tools/setup/with-db.mjs node tools/eval/scripts/eval-server.mjs \
+    --live --tsx --port 3101 --database systemcraft_eval
+
+pnpm eval ai --base-url http://localhost:3101 --db-url <the url the script prints> \
+    --efforts low,medium --cases all --repeat 1 --cap-usd 1 --workspace-quota-usd 1
+pnpm eval report --run evidence/eval/runs/<timestamp>-ai        # regenerate the report, no network
+pnpm eval report --run <dirA>,<dirB>                            # merge runs; the later record wins
+```
+
+- The script drops and recreates `--database` (default `systemcraft_eval`), migrates it and keeps `APP_ENV=local` with `REVIEW_AUTORUN=false`; it refuses a non-local `DATABASE_URL`. Use a different `--port`/`--database` when a dev server is already running.
+- **Spend guards:** `--workspace-quota-usd` writes the workspace's ledger quota before the run (the hard stop), and `--cap-usd` declines a case whose worst-case estimate would exceed it. **Cost warning:** a live full sweep of every case × effort × repeat is the most expensive thing you can run locally — start with a low cap and `--cases`, and use only your own key, never the Crest key. The eval also refuses a server whose `appEnv` is not `local` unless `--allow-env` is given.
+- Results land under `evidence/eval/runs/` (git-ignored): `run.json`, `results.jsonl`, `report.md`, `summary.json`.
 
 ## 4. Everyday commands
 
@@ -317,7 +341,8 @@ bash scripts/vm.sh t1 promote systemcraft:src-<hash12>    # the image vm.sh buil
 `promote` checks the Compose files and the server rules (`--check-config`) before anything starts, and names the broken rule (never its value). `bash scripts/vm.sh t1 config` runs the same checks on their own.
 
 - **Accounts.** Sign-up is open on T1 too (D-46); T1 has its own database, so accounts are separate from the preview's. Its `APP_ACCESS_CODE` (in `t1/app.env`) is used only if an administrator gates sign-up.
-- **The gateway check.** `http://<vm-address>/api/meta` shows `aiMode: "live"`. `routesVerified: true` means the server reached the gateway's free model list. If it stays `false`, check the VPN, `GATEWAY_*` and the CA bundle (`bash scripts/vm.sh t1 logs app`). A failed check never stops the app.
+- **The gateway check.** `http://<vm-address>/api/meta` shows `aiMode: "live"`. `routesVerified: true` means the server reached the gateway's free model list (verified for every effort's routes; `aiEfforts` names the levels that passed). If it stays `false`, check the VPN, `GATEWAY_*` and the CA bundle (`bash scripts/vm.sh t1 logs app`). A failed check never stops the app.
+- **AI effort levels need no new variable.** The existing `app.env` keeps working: `ai.maxEffort` defaults to `high` on `APP_ENV=crest`, so users may pick up to High unless a platform administrator changes it; `LLM_MODEL_ROUTES` may override any effort's routes (§3).
 - **AI budget and the ledger opening.** The budget ledger (module 08) is the app-side cap for every paid AI call. On T1 the app stays not ready (`/readyz` reports `ledgerOpening: "missing"`) and refuses paid calls with `E_LEDGER_UNRECONCILED` until the one opening entry records the probe's spend. Record it once, after the migrations and before traffic ([PLT-10](./implementation/modules/01-platform-and-operations.md#plt-10) step 5), from `/srv/systemcraft/src`:
 
   ```sh

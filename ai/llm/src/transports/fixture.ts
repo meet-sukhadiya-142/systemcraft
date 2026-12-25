@@ -68,7 +68,17 @@ export function parseFixture(raw: unknown, task: string, scenarioId: string): Ll
 export function fixtureTransport(source: FixtureSource): LlmTransport {
   return {
     origin: 'fixture',
-    plan: () => ({ ok: true, model: 'fixture', reservationMicroUsd: 0, bound: null, output: null }),
+    // Effort does not pick the fixture; the plan echoes the requested effort as the effective one.
+    plan: (request) => ({
+      ok: true,
+      model: 'fixture',
+      effort: request.effort,
+      maxOutputTokens: null,
+      reasoningEffort: null,
+      reservationMicroUsd: 0,
+      bound: null,
+      output: null,
+    }),
 
     async send(request) {
       const started = performance.now();

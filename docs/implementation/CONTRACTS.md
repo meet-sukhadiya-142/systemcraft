@@ -12,6 +12,11 @@
 | Breaking changes | Not allowed after the [Stage 4](./ROADMAP.md#stage-4) checkpoint except to fix a P0 defect; then announced to every affected module with a migration note |
 | Verification | CI job `contracts` (module 01 Platform and operations): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
+**Contract changes since `contracts-v1`** (each labelled and reviewed as above):
+
+- **2026-12-25 (AI effort levels, additive):** `AiEffort` (`'low' | 'medium' | 'high' | 'advanced'`) is new; `effort?` joins the JobInputs of `draft`, `advise`, `report`, `review` and Architect `improve`, `from_proposal` and `from_numbers` (not `continue` or `alternatives`, which keep the admitted level). `Job.effort` and `ProjectTraceRun.effort` (`AiEffort | null`, null for kinds with no model call) and `Meta.aiEfforts` are new. `LlmRoute` gains `outputCapFactor` (1–2), and `LLM_MODEL_ROUTES`/`ai.routes` take `EffortRoutesOverride` (flat profile keys override `medium` for backward compatibility; effort keys override that effort per profile; `medium` wins a profile named by both). A§11.1 does not change ([D-48](../ARCHITECTURE.md#13-decision-register)).
+
+
 ## 2. Conventions
 
 | Topic | Convention |
@@ -737,6 +742,21 @@ type KnowledgeContext = { facts: Fact[]; patterns: PatternCard[]; rules: TraitRu
 LLM output schemas contain no numeric metric, verdict, ranking or URL fields. IDs are strings restricted to the current call's issued set and validated in code.
 
 ```ts
+// [GD, errata 2026-12-25] Route types (core/domain/src/schemas/llm.ts; D-48). Users choose an effort level, never a
+// model; a preset maps effort × task profile to a route and a missing route steps down, never up.
+type LlmRoute = { primary: string | null; fallback: string | null;       // model names, 1–200 chars or null
+                  reasoningEffort?: 'low' | 'medium' | 'high';           // OpenAI routes only
+                  output?: 'json_schema' | 'json_object' | 'text';
+                  outputCapFactor?: number };                            // 1–2, multiplies the task's output cap
+// LLM_MODEL_ROUTES and the ai.routes setting: flat profile keys override the MEDIUM effort (the pre-effort shape,
+// still accepted); an effort key overrides that effort's routes per profile; medium wins a profile named by both.
+type EffortRoutesOverride = { fast?: LlmRoute; design?: LlmRoute; explain?: LlmRoute; critic?: LlmRoute;
+                              low?:    { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute };
+                              medium?: { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute };
+                              high?:   { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute };
+                              advanced?: { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute } };
+
+
 type RequirementSpec = { domain: DomainId; summary: string;
   capabilities: { id: CapabilityId; level: 'must' | 'should' }[];
   stated: { name: 'rps' | 'peakMultiplier' | 'peakDurationSec' | 'peaksPerMonth' | 'budgetUsd'
@@ -900,16 +920,19 @@ type GroundingReport = { accepted: ClaimSet; withheld: { path: string; code: str
 type JobKind = 'draft' | 'advise' | 'report' | 'architect' | 'review' | 'alternatives';
 type JobStatus = 'queued' | 'running' | 'succeeded' | 'degraded' | 'failed' | 'blocked' | 'cancelled';
 type ReplayRef = { recordingId: string };   // replay a recorded, verified live run; never falls back to a live call (§5.13)
+type AiEffort = 'low' | 'medium' | 'high' | 'advanced';   // [GD, errata 2026-12-25] user-chosen level, D-48; never a model
+// effort? [GD, errata 2026-12-25] optional on every LLM-using input below except continue and alternatives (they keep
+// the admitted level): the request is clamped to ai.maxEffort and frozen into jobs.config['ai.effort'] at submission.
 type JobInput =
-  | { kind: 'draft'; requirement: string; answers?: ClarificationAnswers; replay?: ReplayRef }   // ≤ 2,000 code points
-  | { kind: 'advise'; threadId?: string; question: string; basis?: BasisRequest; replay?: ReplayRef }
-  | { kind: 'report'; scenarioSetId: string; question?: string; replay?: ReplayRef }
+  | { kind: 'draft'; requirement: string; answers?: ClarificationAnswers; replay?: ReplayRef; effort?: AiEffort }   // ≤ 2,000 code points
+  | { kind: 'advise'; threadId?: string; question: string; basis?: BasisRequest; replay?: ReplayRef; effort?: AiEffort }
+  | { kind: 'report'; scenarioSetId: string; question?: string; replay?: ReplayRef; effort?: AiEffort }
   | { kind: 'architect'; mode: 'improve'; basis: BasisRequest; space?: SpaceRequest;
-      pinnedMove?: { moveId: MoveId; targetIds: string[] }; replay?: ReplayRef }
+      pinnedMove?: { moveId: MoveId; targetIds: string[] }; replay?: ReplayRef; effort?: AiEffort }
   // A§10.8 "design from a requirement (draft first)" is a normal draft job (its own budget, clarifications and answers),
   // then this job on the draft's checked proposal, which the UI submits automatically. Each job keeps its own A§10.8 limits.
-  | { kind: 'architect'; mode: 'from_proposal'; proposalId: string; space?: SpaceRequest; replay?: ReplayRef }
-  | { kind: 'architect'; mode: 'from_numbers'; workload: Workload; constraints: Constraints; space?: SpaceRequest }   // generic B.1
+  | { kind: 'architect'; mode: 'from_proposal'; proposalId: string; space?: SpaceRequest; replay?: ReplayRef; effort?: AiEffort }
+  | { kind: 'architect'; mode: 'from_numbers'; workload: Workload; constraints: Constraints; space?: SpaceRequest; effort?: AiEffort }   // generic B.1
   | { kind: 'architect'; mode: 'continue'; resumeOf: string }   // jobId of an INCOMPLETE search; same scope, no model calls;
                                                                // inherits that job's pins and its scope's stored policy (§3.5)
   // [GD, errata 2026-12-19] What R1 and G10 bind to. With `proposalId`, the job reviews or searches that stored, checked proposal
@@ -917,7 +940,7 @@ type JobInput =
   // naming a `proposalId` (these two and Architect `from_proposal`) pins that stored policy and its requirement revision, never the
   // project's current requirement. Without it, `versionId` (review) or `basis` (alternatives) names a saved version, with the
   // requirement revision current at submission.
-  | { kind: 'review'; proposalId?: string; replay?: ReplayRef }
+  | { kind: 'review'; proposalId?: string; replay?: ReplayRef; effort?: AiEffort }
   | { kind: 'alternatives'; basis?: BasisRequest; proposalId?: string };   // deterministic; never budget-gated
 type VersionOrigin = 'ai_draft' | 'reference_template' | 'ai_architect' | 'reviewer_fix';
 type ReadyToApply = { proposalId: string; proposedVersionDoc: ArchitectureDoc; diffSummary: string;
@@ -939,6 +962,7 @@ type ProposalRecord = ReadyToApply & { checks: Proposal['checks']; checkRunId: s
 type Job = {
   jobId: string; projectId: string; versionId: string | null; kind: JobKind; status: JobStatus;
   stage: string | null; progress: { done: number; total: number | null } | null;
+  effort: AiEffort | null;                                              // [GD, errata 2026-12-25] the admitted level; null without a model call
   origin: 'none' | 'fixture' | 'live' | 'replay' | 'mixed';      // derived from linked spans
   llmCostMicroUsd: number | null;                                   // sum of this job's ledger rows; null if any is unknown
   proposal: Proposal | null;                                        // drafts and Architect results
@@ -1241,6 +1265,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 ```json
 { "appEnv": "preview", "role": "all", "aiMode": "simulated", "reviewAutoRun": true, "routesVerified": null,
+  "aiEfforts": ["low", "medium", "high", "advanced"],
   "build": { "sha": "3f1c2ab", "builtAt": "2026-12-20T17:40:00.000Z" },
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
@@ -1251,7 +1276,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 - **`editor`** carries the platform's browser settings (module 04 P-6, adopted 2026-12-24): `editor.autosaveIdleMs` (500–10,000), `editor.recentProjects` (3–20) and `preview.typingDebounceMs` (0–250), resolved from the settings registry (module 07) like every other platform value.
 
-`aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
+`aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19) — and, since effort levels (errata 2026-12-25), only when every routed model of every effort is listed. `aiEfforts` names the levels available on this deployment: all four in `simulated` mode; in `live` mode the efforts whose four profiles verified without stepping down, and `[]` before discovery succeeds (D-48).
 
 ### 5.3 Catalog, pricing, reference and cards
 
@@ -1600,7 +1625,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 - **`GET /api/traces/:traceId/spans/:spanId/prompt`** (project-restricted, A§12.4) → `{ "promptVersion", "promptHash", "redactedMessages": [ { "role": "system" | "user", "text": "…" } ], "retrievalManifest": RetrievalManifest, "expiresAt": "…" }`.
   - Access codes, keys and other projects' data are never present; the user's own requirement text is shown to members of that project only.
   - Records expire after the evaluation/demo retention window (7 days [GD]), without deleting the evidence behind retained reports.
-- **`GET /api/projects/:id/traces?limit=50`** → `{ "runs": [ { "traceId", "jobId", "kind", "status", "startedAt", "durationMs", "llmCalls", "tokensIn", "tokensOut", "llmCostMicroUsd", "engineRuns", "origin" } ] }`. `llmCostMicroUsd` is summed from the job's **ledger** rows (job and attempt are stored on every reservation), not from spans, so a crash before a span flush cannot hide spend.
+- **`GET /api/projects/:id/traces?limit=50`** → `{ "runs": [ { "traceId", "jobId", "kind", "status", "startedAt", "durationMs", "llmCalls", "tokensIn", "tokensOut", "llmCostMicroUsd", "engineRuns", "origin", "effort" } ] }`. `effort` (`AiEffort | null`) is the level the run's job was admitted with, null for kinds that make no model call (errata 2026-12-25). `llmCostMicroUsd` is summed from the job's **ledger** rows (job and attempt are stored on every reservation), not from spans, so a crash before a span flush cannot hide spend.
 - **`GET /api/budget`** → `BudgetSummary` (§3.8).
   - In preview the totals are zero and `state` is `ok`; simulated calls are listed with `costMicroUsd: 0` and `origin: "fixture"`, never as live spend.
   - On T1, `state` is `unreconciled` until the one opening entry exists; paid calls are refused with `E_LEDGER_UNRECONCILED` until then.

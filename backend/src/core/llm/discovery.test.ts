@@ -15,9 +15,12 @@ const listed = (models: string[]): CheckResult => ({
   ok: true,
   models,
   latencyMs: 1,
-  routes: provider.routes,
+  routes: provider.efforts,
   verified: models.includes('Hack-C-opus-5-5'),
   missing: models.includes('Hack-C-opus-5-5') ? [] : ['Hack-C-opus-5-5'],
+  available: models.includes('Hack-C-opus-5-5')
+    ? (['low', 'medium', 'high', 'advanced'] as const).slice()
+    : [],
 });
 
 describe('model discovery', () => {

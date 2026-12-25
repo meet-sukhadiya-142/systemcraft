@@ -672,6 +672,7 @@ Any editor can optimise any version of a shared architecture: the head, an appro
 36. "Fix" is offered only for a finding with a change that applies. In the live run the model never suggested one, so with a real model it may be rare.
 37. A finished job is not streamed again (module 08), so after a reload the list of designs tried is gone; the counts, scope and certificate stay.
 38. **Open:** the comparison's "Try the Architect" hint and the import summary do not link to the Optimise tab yet; two browsers at once wait for module 16.
+39. **AI effort level (D-48, 2026-12-25).** Report, review and Architect submissions (improve, from_proposal, from_numbers — never continue or alternatives, which keep the search's level) send `effort` in `input` from the Assistant's selector. The report's idempotency key is now `report:<scenarioSetId>:<effort>` of the level captured when the dialog opened, so a level change while it is open does not start a second paid report (item 28 applies per level). In live mode "Run review" is enabled when the selected effort is in `meta.aiEfforts` — one missing model of another level no longer blocks it; simulated mode is unchanged.
 
 ## 4. Testing
 

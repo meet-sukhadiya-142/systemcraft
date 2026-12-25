@@ -363,6 +363,7 @@ export async function runAttempt(
         attempt: job.attempt,
         traceId: traceIdOf(job.id),
         tags: job.tags,
+        config: z.record(z.string(), z.unknown()).parse(job.config),
         versionId: job.versionId,
         requirementRev: job.requirementRev,
         basisId: job.basisId,

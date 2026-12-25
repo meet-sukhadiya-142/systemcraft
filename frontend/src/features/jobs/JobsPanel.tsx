@@ -1,7 +1,7 @@
 import { Activity, ArrowLeft, Clapperboard, ListTree, X } from 'lucide-react';
 import { Dialog as D, Tabs } from 'radix-ui';
-import { type ReactNode, useState } from 'react';
-import { Button, Tooltip } from '@/shared/ui';
+import { type CSSProperties, type ReactNode, useState } from 'react';
+import { Button, SheetResizeHandle, Tooltip, useSheetWidth } from '@/shared/ui';
 import { BudgetIndicator } from './BudgetIndicator';
 import { KIND_LABEL, STATUS_LABEL } from './labels';
 import { ReplayPicker } from './ReplayPicker';
@@ -138,6 +138,7 @@ function PanelBody({ projectId, versionId, readOnly }: Required<JobsButtonProps>
 /** The header button and its non-modal "AI runs" side sheet. */
 export function JobsButton({ projectId, versionId = null, readOnly = false }: JobsButtonProps) {
   const [open, setOpen] = useState(false);
+  const sheet = useSheetWidth('systemcraft.jobs.width', { label: 'Resize AI runs' });
   return (
     <D.Root open={open} onOpenChange={setOpen} modal={false}>
       <Tooltip content="AI runs: traces, costs and replays">
@@ -151,8 +152,10 @@ export function JobsButton({ projectId, versionId = null, readOnly = false }: Jo
       <D.Portal>
         <D.Content
           onInteractOutside={(event) => event.preventDefault()}
-          className="fixed inset-y-0 right-0 z-50 flex w-[min(100vw,440px)] flex-col border-l border-line bg-surface shadow-panel motion-safe:animate-[slide-in_180ms_ease-out]"
+          style={{ '--sheet-w': `${sheet.width}px` } as CSSProperties}
+          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col sm:w-[var(--sheet-w)] border-l border-line bg-surface shadow-panel motion-safe:animate-[slide-in_180ms_ease-out]"
         >
+          <SheetResizeHandle {...sheet.handleProps} />
           <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0">
               <D.Title className="text-base font-semibold text-text">AI runs</D.Title>

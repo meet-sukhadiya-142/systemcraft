@@ -106,9 +106,9 @@ describe.skipIf(!testDatabaseUrl())('module 12 search jobs', () => {
     t.app.inject({ method, url, payload: payload as never, headers: { cookie: as } });
   const code = (r: { json: () => unknown }) => errorEnvelopeSchema.parse(r.json()).code;
 
-  const newProject = async (doc?: ArchitectureDoc) => {
+  const newProject = async (doc?: ArchitectureDoc, as = cookie) => {
     const { project, version } = createProjectResponseSchema.parse(
-      (await call('POST', '/api/projects', { name: 'Search', sample: 'I1' })).json(),
+      (await call('POST', '/api/projects', { name: 'Search', sample: 'I1' }, as)).json(),
     );
     if (!doc) return { projectId: project.projectId, versionId: version.versionId };
     const saved = await call('POST', `/api/projects/${project.projectId}/versions`, {
@@ -131,18 +131,18 @@ describe.skipIf(!testDatabaseUrl())('module 12 search jobs', () => {
       { kind: input.kind, projectId, idempotencyKey: `search-key-${(keys += 1)}`, input },
       as,
     );
-  const settle = async (jobId: string): Promise<Job> => {
+  const settle = async (jobId: string, as = cookie): Promise<Job> => {
     for (let i = 0; i < 300; i += 1) {
-      const job = jobSchema.parse((await call('GET', `/api/jobs/${jobId}`)).json());
+      const job = jobSchema.parse((await call('GET', `/api/jobs/${jobId}`, undefined, as)).json());
       if (TERMINAL.includes(job.status)) return job;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error(`job ${jobId} did not finish`);
   };
-  const run = async (projectId: string, input: { kind: string }): Promise<Job> => {
-    const response = await submit(projectId, input);
+  const run = async (projectId: string, input: { kind: string }, as = cookie): Promise<Job> => {
+    const response = await submit(projectId, input, as);
     expect(response.statusCode, response.body).toBe(202);
-    return settle(createJobResponseSchema.parse(response.json()).jobId);
+    return settle(createJobResponseSchema.parse(response.json()).jobId, as);
   };
   const found = <S extends SearchResult['status']>(job: Job, status: S) => {
     expect(job.search?.status, JSON.stringify(job.error ?? job.search)).toBe(status);
@@ -339,6 +339,31 @@ describe.skipIf(!testDatabaseUrl())('module 12 search jobs', () => {
       tx.select({ proposalId: jobs.proposalId }).from(jobs).where(eq(jobs.id, second.jobId)),
     );
     expect(row?.proposalId).toBe(proposalId);
+  }, 60_000);
+
+  it('a continue shows the effort its search was admitted with, not the workspace default', async () => {
+    // `other`'s workspace: the suite's main user is already at its per-user job allowance.
+    const { projectId, versionId } = await newProject(undefined, other);
+    caps.value = 2;
+    const first = await run(
+      projectId,
+      {
+        kind: 'architect',
+        mode: 'improve',
+        basis: { versionId },
+        space: { preset: 'b10_01' },
+        effort: 'high',
+      } as never,
+      other,
+    );
+    caps.value = 256;
+    expect(first.effort).toBe('high');
+    const second = await run(projectId, proceed(projectId, first.jobId).input, other);
+    expect(second.effort).toBe('high');
+    const [row] = await t.asSystem((tx) =>
+      tx.select({ config: jobs.config }).from(jobs).where(eq(jobs.id, second.jobId)),
+    );
+    expect((row?.config as Record<string, unknown>)['ai.effort']).toBe('high');
   }, 60_000);
 
   it.each([
