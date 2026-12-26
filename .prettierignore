@@ -16,3 +16,4 @@ core/domain/fixtures/api/preview-bundle.json
 # vendored agent skills (installed by `npx skills`)
 .agents/
 .claude/skills/
+.github/skills/

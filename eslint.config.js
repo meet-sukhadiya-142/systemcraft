@@ -53,6 +53,10 @@ export default defineConfig([
     '.turbo/**',
     'docs/**',
     'evidence/**',
+    // vendored agent skills (installed by `npx skills` or a skill's own installer)
+    '.agents/**',
+    '.claude/skills/**',
+    '.github/skills/**',
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,
