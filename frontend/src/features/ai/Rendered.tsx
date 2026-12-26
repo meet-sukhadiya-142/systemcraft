@@ -1,5 +1,6 @@
 import type { RenderedAnswer, RenderedSegment } from '@systemcraft/domain';
 import { ExternalLink } from 'lucide-react';
+import { Fragment } from 'react';
 import { explainRunNumber } from '@/features/results';
 import { Popover, cn } from '@/shared/ui';
 
@@ -93,6 +94,95 @@ export function sourceNumbers(answers: readonly RenderedAnswer[]): Map<string, n
   return numbers;
 }
 
+type Line = RenderedSegment[];
+type Block =
+  | { kind: 'text'; lines: Line[] }
+  | { kind: 'title' | 'heading'; text: string }
+  | { kind: 'list'; items: Line[] };
+
+const BULLET = '• ';
+/** A label at the start of a list item or line that is short enough to read as one. */
+const LABEL = /^([^.:]{1,40}):(?= )/;
+
+/** The words of a line without figures or sources; null when it has any. */
+const wordsOf = (line: Line | undefined): string | null =>
+  line && line.length > 0 && line.every((s) => s.kind === 'text')
+    ? line.map((s) => s.text).join('')
+    : null;
+
+const isHeading = (line: Line | undefined): boolean => /^[^•]{1,40}:$/.test(wordsOf(line) ?? '');
+
+/**
+ * The layout of an answer (module 11 §2.10): "• " starts a list item, a short line ending in ":" is a heading, and a
+ * short line above a heading is the title of its part. Anything else is a paragraph, so older answers look as before.
+ */
+export function blocksOf(segments: readonly RenderedSegment[]): Block[] {
+  const lines: Line[] = [[]];
+  for (const segment of segments) {
+    if (segment.kind !== 'text') {
+      lines.at(-1)!.push(segment);
+      continue;
+    }
+    segment.text.split('\n').forEach((text, index) => {
+      if (index > 0) lines.push([]);
+      if (text !== '') lines.at(-1)!.push({ kind: 'text', text });
+    });
+  }
+  const blocks: Block[] = [];
+  let open = false;
+  lines.forEach((line, index) => {
+    const [first] = line;
+    if (!first) {
+      open = false;
+      return;
+    }
+    const last = blocks.at(-1);
+    const words = wordsOf(line);
+    if (first.kind === 'text' && first.text.startsWith(BULLET)) {
+      const rest = first.text.slice(BULLET.length);
+      const item: Line = [
+        ...(rest === '' ? [] : [{ kind: 'text' as const, text: rest }]),
+        ...line.slice(1),
+      ];
+      if (open && last?.kind === 'list') last.items.push(item);
+      else blocks.push({ kind: 'list', items: [item] });
+    } else if (words !== null && isHeading(line)) {
+      blocks.push({ kind: 'heading', text: words.slice(0, -1) });
+    } else if (words !== null && /^[^•.:]{1,40}$/.test(words) && isHeading(lines[index + 1])) {
+      blocks.push({ kind: 'title', text: words });
+    } else if (open && last?.kind === 'text') last.lines.push(line);
+    else blocks.push({ kind: 'text', lines: [line] });
+    open = true;
+  });
+  return blocks;
+}
+
+function Inline({ line, numbers }: { line: Line; numbers: ReadonlyMap<string, number> }) {
+  return line.map((s, i) => {
+    switch (s.kind) {
+      case 'text': {
+        const label = i === 0 ? LABEL.exec(s.text)?.[0] : undefined;
+        return (
+          <span key={i}>
+            {label && <strong className="font-semibold">{label}</strong>}
+            {label ? s.text.slice(label.length) : s.text}
+          </span>
+        );
+      }
+      case 'metric':
+        return <Metric key={i} segment={s} />;
+      case 'citation':
+        return <Citation key={i} segment={s} number={numbers.get(s.factId) ?? 0} />;
+      case 'price':
+        return (
+          <a key={i} href={s.sourceUrl} target="_blank" rel="noreferrer" className={chip}>
+            {s.display}
+          </a>
+        );
+    }
+  });
+}
+
 export function Rendered({
   answer,
   numbers = sourceNumbers([answer]),
@@ -105,24 +195,45 @@ export function Rendered({
 }) {
   return (
     <div className={cn('text-[13px] leading-6 text-text', className)}>
-      <p className="break-words whitespace-pre-line">
-        {answer.segments.map((s, i) => {
-          switch (s.kind) {
-            case 'text':
-              return <span key={i}>{s.text}</span>;
-            case 'metric':
-              return <Metric key={i} segment={s} />;
-            case 'citation':
-              return <Citation key={i} segment={s} number={numbers.get(s.factId) ?? 0} />;
-            case 'price':
+      <div className="space-y-2 break-words">
+        {blocksOf(answer.segments).map((block, i) => {
+          switch (block.kind) {
+            case 'title':
               return (
-                <a key={i} href={s.sourceUrl} target="_blank" rel="noreferrer" className={chip}>
-                  {s.display}
-                </a>
+                <h4 key={i} className="border-t border-line pt-3 text-sm font-semibold text-text">
+                  {block.text}
+                </h4>
+              );
+            case 'heading':
+              return (
+                <h5 key={i} className="pt-1 text-xs font-medium text-muted">
+                  {block.text}
+                </h5>
+              );
+            case 'list':
+              return (
+                <ul key={i} className="list-disc space-y-1.5 pl-4 marker:text-muted">
+                  {block.items.map((item, n) => (
+                    <li key={n}>
+                      <Inline line={item} numbers={numbers} />
+                    </li>
+                  ))}
+                </ul>
+              );
+            case 'text':
+              return (
+                <p key={i}>
+                  {block.lines.map((line, n) => (
+                    <Fragment key={n}>
+                      {n > 0 && <br />}
+                      <Inline line={line} numbers={numbers} />
+                    </Fragment>
+                  ))}
+                </p>
               );
           }
         })}
-      </p>
+      </div>
       {answer.withheldClaims > 0 && (
         <p className="mt-1 text-xs text-muted">
           {answer.withheldClaims === 1

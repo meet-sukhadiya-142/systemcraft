@@ -42,7 +42,7 @@ export function ComparisonOutcome({
       className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs text-text"
     >
       {outcome === 'all_blocked' && (
-        <p className="font-medium">Every option is blocked by your confirmed requirements.</p>
+        <p className="font-medium">Every option breaks one of this project’s requirements.</p>
       )}
       {withheld && (
         <>

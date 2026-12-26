@@ -12,7 +12,14 @@ import {
   type SearchScope,
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
-import { applyMove, declareSpace, enumerate, inputAt, legalMoves } from '@systemcraft/optimizer';
+import {
+  applyMove,
+  cheapestWithoutBudget,
+  declareSpace,
+  enumerate,
+  inputAt,
+  legalMoves,
+} from '@systemcraft/optimizer';
 import { describe, expect, it, vi } from 'vitest';
 import { createArchitectPipeline } from '../src/index.js';
 import {
@@ -158,6 +165,10 @@ async function architect(
         const next = search.next(control);
         if (next.done) {
           const summary = next.value;
+          if (summary.status === 'INFEASIBLE') {
+            const priced = cheapestWithoutBudget({ doc }, declared.space, bundles, policy);
+            if (priced) summary.withoutBudget = priced;
+          }
           const position = summary.winner?.position ?? summary.continuation?.incumbent?.position;
           const input = position && inputAt({ doc }, declared.space, position, policy, bundles);
           const best = input && evaluate(input, bundles);
@@ -297,6 +308,41 @@ describe('AID-02 the proof', () => {
     expect(text).toMatch(/^Proven: no design in the searched space meets every target\. .*budget/);
   });
 
+  it('over a budget nothing fits, it says the least the budget has to be, and what that design changes', async () => {
+    const doc = structuredClone(i1);
+    doc.constraints.monthlyBudgetUsd = 300;
+    const { text, reports, proposals } = await architect({ doc });
+    expect(proposals).toEqual([]);
+    expect(text).toMatch(
+      /^Proven: no design in the searched space meets every target\. Only the budget stands in the way\. The cheapest design that meets the other targets: monthly cost is \$729\.40, which violates the target of \$300\.00\. Raise the budget to at least that/,
+    );
+    expect(text).toContain(
+      '• The cheapest design would replace API Gateway with an Application Load Balancer; resize App service, Redis cache.',
+    );
+    // Its figure opens a stored run, like every other one.
+    const figure = reports[0]!.narrative.segments.find(
+      (s) => s.kind === 'metric' && s.display === '$729.40',
+    );
+    expect(figure).toMatchObject({ links: [{ runId: expect.stringMatching(/^run_/) }] });
+  });
+
+  it('when more than the budget is missed, it names each miss with its component and promises no budget', async () => {
+    const doc = structuredClone(i1);
+    doc.constraints.monthlyBudgetUsd = 300;
+    doc.constraints.maxLatencyMs = 1;
+    const { text } = await architect({ doc });
+    expect(text).toMatch(/The closest one still misses: .*latency/);
+    expect(text).not.toMatch(/Only the budget|Raise the budget to at least/);
+  });
+
+  it('puts the answer first and what the saving costs in speed beside it', async () => {
+    const { text } = await architect({});
+    const [lead, figures] = text.split('\n\n');
+    expect(lead).toMatch(/^Proven: .*saves \$[\d,.]+ a month/);
+    expect(figures).toMatch(/^What the numbers show:\n• /);
+    expect(figures).toMatch(/• Proposed design has a slowest-path latency .* ms higher/);
+  });
+
   it('a design that is already the cheapest stays as it is', async () => {
     const first = await architect({ input: INGRESS });
     const { outcome, proposals, text } = await architect({
@@ -379,7 +425,7 @@ describe('AID-02 model rounds', () => {
     });
     expect(outcome).toMatchObject({ status: 'degraded', search: { status: 'OPTIMAL' } });
     expect(proposals).toHaveLength(1);
-    expect(text).toMatch(/^Proven: .*AI explanation unavailable/);
+    expect(text).toMatch(/^Proven: .*AI explanation unavailable/s);
   });
 
   it('a second attempt repeats no completed round and writes no second report', async () => {

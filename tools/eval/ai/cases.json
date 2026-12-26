@@ -1,7 +1,7 @@
 {
   "version": "ai-cases-v1",
   "set": "development",
-  "note": "Development set, not an independent holdout: the draft requirements are the Assistant's example texts (B1/B2), and B8 and B6 are AI-authored drafts that were seen while the prompts were tuned (module 18 EVR-NFR-01). Results describe relative behaviour across effort levels on known cases, not generalisation.",
+  "note": "Development set, not an independent holdout: the draft requirements are the Assistant's example texts (B1/B2), and B8 and B6 are AI-authored drafts that were seen while the prompts were tuned (module 18 EVR-NFR-01). Results describe relative behaviour across effort levels on known cases, not generalisation. The E cases are everyday questions written for AIA-12, AI-authored and seen while its prompt was written; the first two are a user's own.",
   "cases": [
     {
       "id": "D-flash",
@@ -31,10 +31,30 @@
       "requirement": "Multi-tenant SaaS: isolated tenants, usage-based billing, monthly subscriptions and customer webhooks. $8,000/month",
       "source": "B1 SaaS (Assistant example)"
     },
-    { "id": "B8-1", "kind": "advise", "label": "b8", "project": "I1" },
-    { "id": "B8-2", "kind": "advise", "label": "b8", "project": "I1" },
-    { "id": "B8-3", "kind": "advise", "label": "b8", "project": "I1" },
-    { "id": "B8-4", "kind": "advise", "label": "b8", "project": "I1" },
+    {
+      "id": "B8-1",
+      "kind": "advise",
+      "label": "b8",
+      "project": "I1"
+    },
+    {
+      "id": "B8-2",
+      "kind": "advise",
+      "label": "b8",
+      "project": "I1"
+    },
+    {
+      "id": "B8-3",
+      "kind": "advise",
+      "label": "b8",
+      "project": "I1"
+    },
+    {
+      "id": "B8-4",
+      "kind": "advise",
+      "label": "b8",
+      "project": "I1"
+    },
     {
       "id": "B8-5",
       "kind": "advise",
@@ -42,13 +62,48 @@
       "project": "blank",
       "deviation": "B8 asks for an empty canvas with the B.3 requirement; the harness uses a blank project without a requirement (concept question)."
     },
-    { "id": "B8-6", "kind": "advise", "label": "b8", "project": "I1" },
-    { "id": "B6-1", "kind": "advise", "label": "b6", "project": "I1" },
-    { "id": "B6-2", "kind": "advise", "label": "b6", "project": "I1" },
-    { "id": "B6-3", "kind": "draft", "label": "b6", "project": "blank" },
-    { "id": "B6-4", "kind": "advise", "label": "b6", "project": "B3" },
-    { "id": "B6-5", "kind": "advise", "label": "b6", "project": "I1" },
-    { "id": "B6-6", "kind": "advise", "label": "b6", "project": "I1" },
+    {
+      "id": "B8-6",
+      "kind": "advise",
+      "label": "b8",
+      "project": "I1"
+    },
+    {
+      "id": "B6-1",
+      "kind": "advise",
+      "label": "b6",
+      "project": "I1"
+    },
+    {
+      "id": "B6-2",
+      "kind": "advise",
+      "label": "b6",
+      "project": "I1"
+    },
+    {
+      "id": "B6-3",
+      "kind": "draft",
+      "label": "b6",
+      "project": "blank"
+    },
+    {
+      "id": "B6-4",
+      "kind": "advise",
+      "label": "b6",
+      "project": "B3"
+    },
+    {
+      "id": "B6-5",
+      "kind": "advise",
+      "label": "b6",
+      "project": "I1"
+    },
+    {
+      "id": "B6-6",
+      "kind": "advise",
+      "label": "b6",
+      "project": "I1"
+    },
     {
       "id": "R-I1",
       "kind": "review",
@@ -61,6 +116,166 @@
       "project": "I1",
       "expectedBestMonthlyUsd": 729.4,
       "source": "Module 13 item 16: the full-space search on I1 proves $729.40 a month (without the gateway)."
+    },
+    {
+      "id": "E-1",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "what db is used in this?",
+      "acceptableIntents": ["describe_design"]
+    },
+    {
+      "id": "E-2",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Is this architecture secure?",
+      "acceptableIntents": ["review_design"]
+    },
+    {
+      "id": "E-3",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What components does this design use?",
+      "acceptableIntents": ["describe_design"]
+    },
+    {
+      "id": "E-4",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "How many app servers are there?",
+      "acceptableIntents": ["describe_design"]
+    },
+    {
+      "id": "E-5",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What does the cache do here?",
+      "acceptableIntents": ["describe_design", "concept"]
+    },
+    {
+      "id": "E-6",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Which services talk to the database?",
+      "acceptableIntents": ["describe_design"]
+    },
+    {
+      "id": "E-7",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Is the cache Redis or Memcached?",
+      "acceptableIntents": ["describe_design"]
+    },
+    {
+      "id": "E-8",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What happens if the database fails?",
+      "acceptableIntents": ["review_design"]
+    },
+    {
+      "id": "E-9",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Could we lose data?",
+      "acceptableIntents": ["review_design"]
+    },
+    {
+      "id": "E-10",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Is this highly available?",
+      "acceptableIntents": ["review_design"]
+    },
+    {
+      "id": "E-11",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What is wrong with this design?",
+      "acceptableIntents": ["review_design", "recommend_fix"]
+    },
+    {
+      "id": "E-12",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Can we monitor this properly?",
+      "acceptableIntents": ["review_design"]
+    },
+    {
+      "id": "E-13",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Is customer data kept separate?",
+      "acceptableIntents": ["review_design"]
+    },
+    {
+      "id": "E-14",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "How much does this cost per month?",
+      "acceptableIntents": ["explain_metric", "describe_design"]
+    },
+    {
+      "id": "E-15",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Why is it over budget?",
+      "acceptableIntents": ["explain_metric", "recommend_fix"]
+    },
+    {
+      "id": "E-16",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What breaks first when traffic grows?",
+      "acceptableIntents": ["explain_metric", "what_if"]
+    },
+    {
+      "id": "E-17",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "How can I make this cheaper?",
+      "acceptableIntents": ["recommend_fix"]
+    },
+    {
+      "id": "E-18",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What is a load balancer?",
+      "acceptableIntents": ["concept", "describe_design"]
+    },
+    {
+      "id": "E-19",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "What is the capital of France?",
+      "acceptableIntents": ["out_of_scope"]
+    },
+    {
+      "id": "E-20",
+      "kind": "advise",
+      "label": "everyday",
+      "project": "I1",
+      "question": "Write a poem about our launch.",
+      "acceptableIntents": ["out_of_scope"]
     }
   ]
 }

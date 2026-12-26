@@ -22,7 +22,7 @@ function PanelTab({ value, children }: { value: AssistantTab; children: ReactNod
   return (
     <Tabs.Trigger
       value={value}
-      className="flex h-7 shrink-0 items-center rounded-md px-2 text-xs text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-tile data-[state=active]:text-text"
+      className="flex h-7 shrink-0 items-center rounded-md px-1.5 text-xs text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-tile data-[state=active]:text-text"
     >
       {children}
     </Tabs.Trigger>
@@ -62,7 +62,8 @@ function ViewSwitch({
   );
 }
 
-const body = 'min-h-0 flex-1 overflow-y-auto outline-none data-[state=inactive]:hidden';
+// `relative` keeps hidden labels inside the scrolling part; without it they make the whole page taller.
+const body = 'relative min-h-0 flex-1 overflow-y-auto outline-none data-[state=inactive]:hidden';
 
 /** The non-modal side sheet: the canvas stays usable beside it. */
 export function AssistantPanel({ port, doc }: AssistantPanelProps) {
@@ -127,7 +128,8 @@ export function AssistantPanel({ port, doc }: AssistantPanelProps) {
             >
               <Tabs.List
                 aria-label="Assistant views"
-                className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2"
+                // They fit the narrowest panel; with larger text the row scrolls by itself, never the page.
+                className="flex w-full min-w-0 shrink-0 items-center overflow-x-auto border-b border-line px-1.5 py-2 [scrollbar-width:none]"
               >
                 <PanelTab value="ask">Ask</PanelTab>
                 <PanelTab value="draft">Draft a design</PanelTab>

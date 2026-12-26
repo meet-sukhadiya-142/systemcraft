@@ -1,0 +1,22 @@
+{
+  "description": "\"What db is used in this?\" on the I1 sample: the plan names the database and code describes it.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "describe-database",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "describe_design",
+    "steps": [
+      {
+        "tool": "describeComponents",
+        "nodeIds": ["db"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

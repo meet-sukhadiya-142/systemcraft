@@ -2,7 +2,7 @@
 
 > **In one line:** from one sentence to a checked, engine-verified first draft, and from a question to a grounded answer. It covers requirement extraction with quantity checks (G0), topology proposals with repair, deterministic layout, issued claims and the renderer that inserts every number from stored engine output (G6, G7), the draft pipeline, the Advisor, and their panels.
 >
-> **Status:** AIA-01 to AIA-11 are built: drafts, the Advisor, their screens, the traffic assumptions and the second look at a draft over its budget work in the app. Both were also run with a real model. See [build status](#build-status).
+> **Status:** AIA-01 to AIA-12 are built: drafts, the Advisor, their screens, the traffic assumptions and the second look at a draft over its budget work in the app. Both were also run with a real model. See [build status](#build-status).
 >
 > Area: Intelligence · Release: Core · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 
@@ -54,6 +54,7 @@ The brief asks for an AI first draft and an Advisor, under the mandate that **ev
 | AIA-FR-24 | Expose the extraction, topology and claim steps so approach sets can reuse them | Later | Module map (APR-03) |
 | AIA-FR-25 | Give the side paths of an AI draft (orders and payments, approvals, search, uploads) an assumed share of the traffic, chosen by code; show each one as assumed, let the user change it, and mark older AI answers as out of date without rerunning them | Must | ARCHITECTURE §8.4; errata 2026-12-25 (traffic shares) |
 | AIA-FR-26 | Make a draft that provides everything but is over its budget cheaper, with changes from code's own list, and only when no feature, rule, component kind, workload or met target is lost | Should | Brief, evaluation criteria (constraints met, low-cost fixes) |
+| AIA-FR-27 | Answer what a design is made of from the design itself, and how sound it is from the rule checks and the last AI review; never conclude that it is secure or reliable, and refuse only what none of these can answer | Must | Brief, pillar 4 (Advisor: "reads the architecture… and answers design questions in plain language") |
 
 ### 1.4 Non-functional requirements
 
@@ -327,6 +328,8 @@ Model names in brackets are the Crest gateway profiles; the actual model for eac
 - **Execution.** Through `await deps.scenarios.run(…)` and `await deps.engine.run(…)`, the same services as the UI routes, so every claim cites a stored run or comparison. A what-if is one workload transformation bound to the basis, and each alternative forks from that common basis.
 - **Evidence boundary.** The model does not execute failure tests or override the existing policy checks, feasibility verdict or ranking. Diagnostic runs stay out of comparison options.
 - **Answering.** Explain with issued claims and bound facts (`advisor_answer`). `concept` uses cited card facts only. `out_of_scope` makes no tool or synthesis call.
+- **The design itself** ([AIA-12](#aia-12)). `describe_design` is written by code (`claims/describe.ts`) from the saved design: technology, size, count and connections. `review_design` names topics (`security`, `reliability`, `data_safety`, `tenant_isolation`, `operations`); code (`claims/posture.ts`) reports what is in place, what to check (G5 and `store.reviewOf`) and what the design does not show, and the model adds cited notes.
+- **Refusals.** `out_of_scope` for a question that names a component or a design topic goes back once (`maybe_in_scope`). A second refusal, or a failed second look, stands. A refusal offers questions the design can answer (`suggestedQuestions`) and is left out of the history.
 - **History** is limited to the last 6 relevant messages of the thread.
 
 <a id="draft-and-advisor-screens"></a>
@@ -412,6 +415,7 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 | [AIA-09](#aia-09) | Draft dialog, clarification form, requirements checklist and Advisor chat v1 | 5 | AIA-FR-17–21 |
 | [AIA-10](#aia-10) | Traffic assumptions of a draft | 5 | AIA-FR-25 |
 | [AIA-11](#aia-11) | A draft over its budget is made cheaper | 5 | AIA-FR-26 |
+| [AIA-12](#aia-12) | Questions about the design itself | 5 | AIA-FR-27 |
 
 ### 3.4 Slices
 
@@ -599,10 +603,20 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 - **Tests.** `ai/pipelines/test/cheaper.test.ts`: 13 cheaper designs that lose something are not used, and the conditions of each change.
 - **Done when.** All tests pass.
 
+<a id="aia-12"></a>
+#### AIA-12 · Questions about the design itself
+
+*Increment 5 · implements AIA-FR-27*
+
+- **Goal.** "What database is used?" and "Is this secure?" get an answer instead of a refusal.
+- **Build.** The two intents, their plan checks, `describe.ts`, `posture.ts`, `PipelineStore.reviewOf`, the second look at a refusal, and the suggested questions and actions in the chat.
+- **Tests.** `ai/pipelines/test/advise.test.ts` (AIA-12), the server journey in `backend/src/modules/jobs/ai-pipelines.test.ts`, `tests/e2e/assistant.spec.ts`, and 20 everyday questions (`E-1` to `E-20` in `tools/eval/ai/cases.json`) for a live run.
+- **Done when.** All tests pass, and a live run picks an acceptable intent for the everyday questions.
+
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** AIA-01 to AIA-11. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
+**Built:** AIA-01 to AIA-12. `draft` and `advise` jobs run on the server through `POST /api/jobs`, and the editor's Assistant panel uses them. The draft was run live (items 29 to 36); the Advisor was asked the six B8 questions live (items 44 and 45).
 
 - **Contracts** (`core/domain/src/schemas/ai.ts`, `claims.ts`): `ParsedSpan`, `ClarificationOption`, `Clarification`, `G0Report`, `ClaimOperand`, `IssuedClaim`, `ClaimCatalogEntry`, `FactBinding`, `GroundingContext`, `GroundingReport`, the `clr_` ID prefix, a typed `JobResult.clarification`, and their fixtures.
 - **AIA-01**: `core/quality/src/g0/parse.ts` and `reconcile.ts` (`crossCheckExtraction`, `checkAnswers`), `ai/pipelines/prompts/extract@v1.md`, the prompt loader (`src/prompts.ts`) and the extraction context (`src/context/extract.ts`).
@@ -704,6 +718,16 @@ Submitting starts a new draft job with `answers: { clarificationId, sourceJobId,
 83. **Connections without a name** (errata 2026-12-26). A live flight booking draft (five airlines, two payment providers) drew all seven and named none of the five searches, so each airline got a sixth of them. With the two defaults, the same stored answer gives 180 searches to each airline, 3 payments in all instead of 6, and $2,083 instead of $783; the ad server's answer costs $6,463 with or without its names. A second live draft, with the clearer prompt, named the searches itself. A booking still goes to every airline instead of the chosen one: the components cannot tell "book with one" from "tell all".
 84. **The SaaS draft, corrected** (errata 2026-12-26). The stored answer of a live draft, replayed: $7,453 instead of $12,468. Records of 1 KB counted once take the usage table from $3,582 to $599, and the savings put the main service on two servers ($144) instead of functions ($2,165). The REST gateway ($5,657) stays: the requirement asks for limits per customer, which only its usage plans give, so $5,000 is out of reach for this structure. Of 24 stored drafts, only the three SaaS ones change.
 78. **No assumed peak** (errata 2026-12-26). A requirement that names no peak gets none, whatever its domain, and the summary says that the draft is for steady traffic. The Booking and Data pipeline examples name none, so their drafts lose their 3× and 5× peaks; figures measured before this include them. A peak described without a number ("busy at night") also counts as none.
+
+85. **Questions about the design itself** (AIA-12, errata 2026-12-26). A user asked "Is this architecture secure?" and "what db is used in this?"; both plans were `out_of_scope`, although the second prompt held `db rdbms.postgres`. The answer's model could not have named the database either: it saw labels without technologies, which it now gets.
+86. **Settings in a description are text, not figure chips.** They are read from the saved design, not from a run, so there is no derivation to open.
+87. **The words that trigger a second look are English** (`ABOUT_A_DESIGN` in `pipelines/advise.ts`), or a component's name. The second look costs one more plan call and one of the job's two repairs.
+88. **What no rule checks.** `OPS-01` never fires and no card covers encryption at rest or secrets (module 13 item 25), so operations and those parts of security are always "not shown in the design".
+89. **Live run of the 20 everyday questions (2026-12-26, `openai` preset, medium effort, I1, one repeat, $0.15 with the rechecks).** Every plan was valid at the first try and had an acceptable intent, and both unrelated questions were refused. A description took 1 to 2 s and $0.0008, a review 4 to 9 s and $0.005 to $0.011. Reading the answers showed what the score does not, fixed and asked again: a database in one zone was missing from "Could we lose data?"; a design without tenants had a "point to check" about them; a cost question did not name the largest cost; and answers spoke of "the facts". The questions were seen while the prompt was written, and I1 is the smallest sample, so this is not a measure of quality.
+90. **Answers are laid out by code** (`claims/layout.ts`, 2026-12-26). A user found an answer hard to read: one paragraph, figures first. The answer now comes first, in at most two sentences: what code decided, or the model's first note when the question is general. Figures, reasons and advice follow as lists. The text stays plain ("• " and a line ending in ":"), and `Rendered.tsx` shows it as headings and lists. Answers stored before stay paragraphs. The step after a comparison is called "The next step", not by its change's ID.
+91. **Why every option is ruled out** (2026-12-26). A user's "Should we move the database to NoSQL?" was answered "Every option is blocked." and nothing else: only options blocked before they ran carried a message, and these failed a requirement afterwards (a flash-sale trait added by hand). Code now says to keep the design when no alternative is faster, carries more, costs less or breaks fewer rules, and names each requirement in plain words (`claims/reasons.ts`; a test covers every MUST rule and capability). A recommendation of the current design reads "keep the current design". Checked on that stored comparison, without a model.
+92. **The direct answer first.** A review of the whole design opens with the model's first note, and "should we add a cache, or is this fine?" is planned as `recommend_fix`. Asked live in the app on the shop design (2026-12-26, `openai` preset): the cache answer opened with "Hold off on adding a cache…". The new wording also drew "Should we move the database to NoSQL?" to `recommend_fix` without a comparison, so code now sends back a plan that does not try a replacement the question names (`replacement_not_compared`); asked again, it compared both and recommended the current design.
+93. **Open:** "What happens if the database fails?" describes the outage but runs no failure test; it offers them instead.
 
 ## 4. Testing
 

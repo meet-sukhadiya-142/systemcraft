@@ -40,6 +40,7 @@ export function SaveStatus({ className }: { className?: string }) {
     verifying,
     serverState,
     serverHashes,
+    rechecked,
     savedAt,
   } = useEditor(
     useShallow((s) => ({
@@ -51,6 +52,7 @@ export function SaveStatus({ className }: { className?: string }) {
       verifying: s.verifying,
       serverState: s.serverState,
       serverHashes: s.serverHashes,
+      rechecked: s.recheckedVersionId !== null && s.recheckedVersionId === s.headVersionId,
       savedAt: s.savedAt,
     })),
   );
@@ -105,6 +107,12 @@ export function SaveStatus({ className }: { className?: string }) {
     text = 'Unverified · preview differs';
     hint =
       'Saved, but the result in your browser differs from the server engine for the same input. The server result is the one stored; the difference has been reported.';
+    tone = 'text-warning';
+  } else if (serverState === 'verified' && match === 'waiting' && rechecked) {
+    // Run again and still about another input: this page and the server are not the same release.
+    icon = <CircleAlert className="h-3.5 w-3.5 text-warning" />;
+    text = 'Saved · reload to verify';
+    hint = 'Saved. SystemCraft was updated since this page was opened; reload it to verify.';
     tone = 'text-warning';
   } else if (serverState === 'verified' && match === 'waiting') {
     icon = <Spinner className="h-3.5 w-3.5" />;

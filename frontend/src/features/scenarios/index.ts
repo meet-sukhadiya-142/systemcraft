@@ -15,5 +15,5 @@ export {
 } from './options';
 export { basisAt, loadLabel, type ScenarioLoad } from './load';
 export { ScenarioBar } from './ScenarioBar';
-export { chooseLoad, type EditorPort, resetScenarios, useScenarios } from './store';
+export { chooseLoad, type EditorPort, openFailures, resetScenarios, useScenarios } from './store';
 export { SurgeSummary } from './SurgeSummary';

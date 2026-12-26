@@ -19,7 +19,7 @@ import {
 } from '@systemcraft/domain';
 import { versionsOf } from '@systemcraft/engine';
 import { blockedByDesign, eligibility, policyDigest } from '@systemcraft/knowledge';
-import { type Bound, BranchModel, type Limits } from '../bounds/bounds.js';
+import { type Bound, type BranchBounds, boundsOf, type Limits } from '../bounds/bounds.js';
 import { type Assessed, assess, byRank, inputHash } from '../sizer/assess.js';
 import { applySizing } from '../sizer/choices.js';
 import {
@@ -50,6 +50,8 @@ import {
 const MAX_CLOSEST = 64;
 /** Unpriced designs read for their nearest misses. */
 const MAX_NEAREST = 400;
+/** Engine runs spent on ordering the branches by their floor; the ones after that keep their ID order, last. */
+const MAX_FLOOR_PROBES = 256;
 
 type Counted = keyof ContinuationRecord['counts'];
 type Row = Omit<ComputedCandidate, 'source' | 'switchesOn' | 'sizing' | 'position'>;
@@ -59,7 +61,7 @@ export const spaceDigest = (space: SearchSpace): string => hashCanonical(space);
 export interface Branch {
   doc: ArchitectureDoc;
   applies: boolean[];
-  readonly model: BranchModel | null;
+  readonly model: BranchBounds | null;
 }
 
 const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -108,13 +110,13 @@ export class Search {
       const { input, space, bundles } = this;
       const { doc } = topology;
       const applies = sizable(space, input.doc, doc);
-      let model: BranchModel | null | undefined;
+      let model: BranchBounds | null | undefined;
       branch = {
         doc,
         applies,
         // Built when first read: a branch that repeats another never needs its bounds.
         get model() {
-          return (model ??= BranchModel.of(input, space, doc, applies, bundles));
+          return (model ??= boundsOf(input, space, doc, applies, bundles));
         },
       };
     }
@@ -183,18 +185,6 @@ function begin(
   versions?: ScenarioVersions,
 ): ContinuationRecord {
   const { space, bundles } = search;
-  const frontier = branchIds(space)
-    .map((branchId) => {
-      const branch = search.branch(branchId);
-      const settled = 'problem' in branch || search.twinOf(branchId) !== undefined;
-      return { branchId, floorMicroUsd: settled ? null : (branch.model?.floorMicroUsd ?? null) };
-    })
-    .sort(
-      (a, b) =>
-        Number(a.floorMicroUsd === null) - Number(b.floorMicroUsd === null) ||
-        (a.floorMicroUsd ?? 0) - (b.floorMicroUsd ?? 0) ||
-        text(a.branchId, b.branchId),
-    );
   const { engine, catalog, pricingSnapshot, assumptions } = versionsOf(bundles);
   return {
     scopeId: space.scopeId,
@@ -209,7 +199,7 @@ function begin(
     },
     slice: 1,
     cursor: null,
-    frontier,
+    frontier: branchIds(space).map((branchId) => ({ branchId, floorMicroUsd: null })),
     covered: [],
     incumbent: null,
     unresolved: [],
@@ -223,6 +213,28 @@ function begin(
     },
     remaining: { evaluations: space.limits.maxEvaluations },
   };
+}
+
+/**
+ * The branches by their floor, so a cheap design is found early and rules out the rest. It takes many engine runs, so
+ * the search does it as its first step, on its own thread, and not `startRecord`.
+ */
+function ranked(search: Search): ContinuationRecord['frontier'] {
+  let probes = 0;
+  return branchIds(search.space)
+    .map((branchId) => {
+      const branch = search.branch(branchId);
+      const settled = 'problem' in branch || search.twinOf(branchId) !== undefined;
+      if (settled || probes >= MAX_FLOOR_PROBES) return { branchId, floorMicroUsd: null };
+      probes += branch.model?.probes ?? 0;
+      return { branchId, floorMicroUsd: branch.model?.floorMicroUsd ?? null };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.floorMicroUsd === null) - Number(b.floorMicroUsd === null) ||
+        (a.floorMicroUsd ?? 0) - (b.floorMicroUsd ?? 0) ||
+        text(a.branchId, b.branchId),
+    );
 }
 
 /** The record for "Continue search": the next slice with a fresh allowance. A retry passes the old record as it is. */
@@ -265,6 +277,7 @@ export function* enumerate(
 ): Generator<SearchEvent, SearchSummary, EnumerateControl | undefined> {
   const search = new Search(input, space, bundles, policy);
   let state = resume ?? begin(search, policy);
+  if (state.covered.length === 0) state = { ...state, frontier: ranked(search) };
   const tried = new Map<string, Assessed | null>();
   const settledBy = new Map<BranchId, Set<'evaluated' | 'bound' | 'excluded'>>();
   let best: { assessed: Assessed; position: SearchPosition } | null = null;

@@ -2188,6 +2188,8 @@
               "intent": {
                 "type": "string",
                 "enum": [
+                  "describe_design",
+                  "review_design",
                   "explain_metric",
                   "what_if",
                   "compare_options",
@@ -2200,6 +2202,59 @@
                 "type": "array",
                 "items": {
                   "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string",
+                          "const": "describeComponents"
+                        },
+                        "nodeIds": {
+                          "minItems": 1,
+                          "maxItems": 12,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        }
+                      },
+                      "required": [
+                        "tool",
+                        "nodeIds"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string",
+                          "const": "reviewDesign"
+                        },
+                        "topics": {
+                          "minItems": 1,
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "security",
+                              "reliability",
+                              "data_safety",
+                              "tenant_isolation",
+                              "operations"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "tool",
+                        "topics"
+                      ],
+                      "additionalProperties": false
+                    },
                     {
                       "type": "object",
                       "properties": {
@@ -20003,6 +20058,10 @@
                 "type": "null"
               }
             ]
+          },
+          "earlierVersionId": {
+            "type": "string",
+            "pattern": "^ver_[a-z2-7]{16}$"
           }
         },
         "required": [
@@ -20018,7 +20077,8 @@
             "type": "string",
             "enum": [
               "open",
-              "dismissed"
+              "dismissed",
+              "fixed"
             ]
           }
         },
@@ -22287,6 +22347,8 @@
               "intent": {
                 "type": "string",
                 "enum": [
+                  "describe_design",
+                  "review_design",
                   "explain_metric",
                   "what_if",
                   "compare_options",
@@ -22299,6 +22361,59 @@
                 "type": "array",
                 "items": {
                   "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string",
+                          "const": "describeComponents"
+                        },
+                        "nodeIds": {
+                          "minItems": 1,
+                          "maxItems": 12,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        }
+                      },
+                      "required": [
+                        "tool",
+                        "nodeIds"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string",
+                          "const": "reviewDesign"
+                        },
+                        "topics": {
+                          "minItems": 1,
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "security",
+                              "reliability",
+                              "data_safety",
+                              "tenant_isolation",
+                              "operations"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "tool",
+                        "topics"
+                      ],
+                      "additionalProperties": false
+                    },
                     {
                       "type": "object",
                       "properties": {
@@ -40126,6 +40241,10 @@
                 "type": "null"
               }
             ]
+          },
+          "earlierVersionId": {
+            "type": "string",
+            "pattern": "^ver_[a-z2-7]{16}$"
           }
         },
         "required": [
@@ -40141,7 +40260,8 @@
             "type": "string",
             "enum": [
               "open",
-              "dismissed"
+              "dismissed",
+              "fixed"
             ]
           }
         },
@@ -41802,6 +41922,18 @@
             },
             "in": "query",
             "name": "proposalId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "earlier",
             "required": false
           }
         ],

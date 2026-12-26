@@ -18,7 +18,7 @@ import {
   type StoredRun,
 } from '@systemcraft/domain';
 import { FACT_DIMENSIONS } from '@systemcraft/knowledge';
-import { legalMoves, sizingDiff, winnerProposal } from '@systemcraft/optimizer';
+import { inputAt, legalMoves, sizingDiff, winnerProposal } from '@systemcraft/optimizer';
 import { allowList } from '@systemcraft/quality';
 import { deltasBetween } from '@systemcraft/scenarios';
 import { bindFacts, changedVariants } from '../claims/bindings.js';
@@ -31,6 +31,7 @@ import {
   type SearchFinding,
 } from '../claims/decision.js';
 import { type ClaimRun, issueClaims } from '../claims/issue.js';
+import { listOf, noteLists, sections } from '../claims/layout.js';
 import { renderAnswer, type RenderInput, unstated } from '../claims/render.js';
 import { answerData } from '../context/advise.js';
 import { moveKey } from '../context/architect.js';
@@ -272,17 +273,24 @@ async function explain(
     { optionId: 'original', doc: baseline.input.doc },
     ...(changed ? [{ optionId: 'proposed', doc: winner.input.doc }] : []),
   ];
+  const cheapest = await cheapestOf(job, deps, found);
+  if (cheapest) runs.push(cheapest.run);
   const names: Record<string, string> = {
+    cheapest: 'The cheapest design that meets the other targets',
     ...Object.fromEntries(docs.flatMap((d) => d.doc.nodes.map((n) => [n.id, n.label]))),
     original: 'This design',
     proposed: found.found.status === 'INCOMPLETE' ? 'Best design so far' : 'Proposed design',
   };
-  const input: RenderInput = { issued, runs, facts: [], names };
+  const input: RenderInput = {
+    issued: [...issued, ...(cheapest?.issued ?? [])],
+    runs,
+    facts: [],
+    names,
+  };
   const obstacle = improved ? [] : renderBudgetObstacle(baseline.result, legal, input);
-  const lead = [
-    ...renderSearch(findingOf(deps, found, issued), input),
-    ...(obstacle.length > 0 ? [{ kind: 'text' as const, text: ' ' }, ...obstacle] : []),
-  ];
+  const said = renderSearch(findingOf(deps, found, issued, cheapest), input);
+  const figures = spaced([said.figures, obstacle]);
+  const lead = spaced([said.lead, figures]);
 
   // An idea outside the space is worth a line only when it beats what the search can offer.
   const { outside } = found;
@@ -375,32 +383,100 @@ async function explain(
   const grounded = answer?.grounded ?? null;
   const origin: RenderedAnswer['origin'] =
     answer?.origin ?? (job.tags.some((t) => t.startsWith('fixture:')) ? 'fixture' : 'live');
-  const explanation: RenderedAnswer = grounded
-    ? renderAnswer(
-        {
-          ...grounded,
-          accepted: {
-            ...grounded.accepted,
-            claimIds: unstated(grounded.accepted.claimIds, input, lead),
-          },
-        },
-        { ...input, facts },
-        origin,
-      )
-    : { segments: [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }], withheldClaims: 0, origin };
-  const segments = [lead, extra, explanation.segments]
-    .filter((part) => part.length > 0)
-    .flatMap((part, i): RenderedSegment[] =>
-      i === 0 ? part : [{ kind: 'text', text: ' ' }, ...part],
-    );
+  const chosen = renderAnswer(
+    {
+      accepted: {
+        claimIds: grounded ? unstated(grounded.accepted.claimIds, input, lead) : [],
+        prosCons: [],
+        notes: [],
+      },
+      withheld: grounded?.withheld ?? [],
+    },
+    { ...input, facts },
+    origin,
+  );
+  const notes = noteLists(grounded?.accepted.notes ?? [], facts, {
+    explain: 'Why',
+    consider: 'Check before you apply it',
+  });
+  const explanation: RenderedAnswer = {
+    ...chosen,
+    withheldClaims: chosen.withheldClaims + notes.dropped,
+    segments: sections([
+      said.lead,
+      listOf('What the numbers show', spaced([figures, chosen.segments])),
+      extra,
+      grounded ? notes.segments : [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }],
+    ]),
+  };
   const reportId = await deps.store.saveReport({
     scenarioSetId: 'none',
     question: 'What is the cheapest design that meets every target?',
-    narrative: { ...explanation, segments },
+    narrative: explanation,
     status: grounded ? 'complete' : 'degraded',
     versions: { ...scope.versions, scopeId: scope.scopeId, search: summary.status },
   });
   return { reportId, complete: grounded !== null };
+}
+
+/** Parts after each other, with a space between them. */
+const spaced = (parts: readonly (readonly RenderedSegment[])[]): RenderedSegment[] =>
+  parts
+    .filter((part) => part.length > 0)
+    .flatMap((part, i): RenderedSegment[] =>
+      i === 0 ? [...part] : [{ kind: 'text', text: ' ' }, ...part],
+    );
+
+interface Cheapest {
+  run: ClaimRun;
+  issued: IssuedClaim[];
+  changes: string;
+}
+
+/** The cheapest design that misses only the budget, run and stored so that its cost has a source. */
+async function cheapestOf(
+  job: JobContext,
+  deps: PipelineDeps,
+  {
+    baseline,
+    scope,
+    summary,
+    found,
+  }: Pick<Parameters<typeof explain>[4], 'baseline' | 'scope' | 'summary' | 'found'>,
+): Promise<Cheapest | null> {
+  const position = found.status === 'INFEASIBLE' ? summary.withoutBudget?.position : undefined;
+  const input =
+    position && inputAt(baseline.input, scope.space, position, job.policy, deps.bundles);
+  if (!position || !input) return null;
+  const checked = await deps.engine.run(input);
+  if (!checked.ok) return null;
+  const { runId, result } = checked.run;
+  const run: ClaimRun = { optionId: 'cheapest', runId, result };
+  return {
+    run,
+    issued: issueClaims([run])
+      .filter((c) => c.subject === 'design' && c.comparator === 'violates' && c.metric === 'budget')
+      .map((c) => ({ ...c, claimId: `b${c.claimId}` })),
+    changes: changesAt(deps, baseline, scope, position.branchId, input.doc),
+  };
+}
+
+/** What a design of the space changes, by component name. */
+function changesAt(
+  deps: PipelineDeps,
+  baseline: Baseline,
+  scope: SearchScope,
+  branchId: string,
+  doc: ArchitectureDoc,
+): string {
+  const moves = scope.space.switches.filter((_, i) => branchId[i + 1] === '1').map((s) => s.move);
+  let moved = baseline.input.doc;
+  for (const move of moves) {
+    const next = deps.optimizer.applyMove(moved, move);
+    if ('nodes' in next) moved = next;
+  }
+  const resized = sizingDiff(moved, doc, deps.bundles).map((s) => s.nodeId);
+  return changesText(moves, resized, merged(baseline.input.doc, doc));
 }
 
 /** What the design and its changed parts say comes first. */
@@ -417,29 +493,34 @@ function findingOf(
   deps: PipelineDeps,
   { baseline, scope, summary, found, winner, improved }: Parameters<typeof explain>[4],
   issued: readonly IssuedClaim[],
+  cheapest: Cheapest | null,
 ): SearchFinding {
-  if (found.status === 'INFEASIBLE') return { status: 'infeasible', limiting: found.limiting };
+  if (found.status === 'INFEASIBLE') {
+    return {
+      status: 'infeasible',
+      limiting: found.limiting,
+      cheapest:
+        cheapest && cheapest.issued.length > 0
+          ? { claimIds: cheapest.issued.map((c) => c.claimId), changes: cheapest.changes }
+          : null,
+    };
+  }
+  const ids = (keep: (claim: IssuedClaim) => boolean) => issued.filter(keep).map((c) => c.claimId);
+  const figures = {
+    saving: ids((c) => c.operand.kind === 'delta' && c.metric === 'monthlyCost'),
+    // What the saving costs in speed and room to grow belongs beside it.
+    compared: ids((c) => c.operand.kind === 'delta' && c.metric !== 'monthlyCost'),
+    proposed: ids((c) => c.optionId === 'proposed' && c.comparator === 'meets'),
+  };
   if (found.status === 'INCOMPLETE') {
-    return { status: 'incomplete', reason: found.reason, found: winner !== null };
+    return { status: 'incomplete', reason: found.reason, found: winner !== null, ...figures };
   }
   if (improved && winner && summary.winner) {
     const { branchId } = summary.winner.position;
-    const moves = scope.space.switches.filter((_, i) => branchId[i + 1] === '1').map((s) => s.move);
-    let moved = baseline.input.doc;
-    for (const move of moves) {
-      const next = deps.optimizer.applyMove(moved, move);
-      if ('nodes' in next) moved = next;
-    }
-    const resized = sizingDiff(moved, winner.input.doc, deps.bundles).map((s) => s.nodeId);
     return {
       status: 'improved',
-      changes: changesText(moves, resized, merged(baseline.input.doc, winner.input.doc)),
-      saving: issued
-        .filter((c) => c.operand.kind === 'delta' && c.metric === 'monthlyCost')
-        .map((c) => c.claimId),
-      proposed: issued
-        .filter((c) => c.optionId === 'proposed' && c.comparator === 'meets')
-        .map((c) => c.claimId),
+      changes: changesAt(deps, baseline, scope, branchId, winner.input.doc),
+      ...figures,
     };
   }
   if (baseline.result.cost.status !== 'AVAILABLE') return { status: 'unpriced' };
