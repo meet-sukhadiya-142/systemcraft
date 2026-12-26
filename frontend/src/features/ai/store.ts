@@ -55,6 +55,8 @@ interface AssistantState {
   projectId: string | null;
   open: boolean;
   tab: AssistantTab;
+  /** The dock's two views: the Assistant, or the project's AI runs. */
+  view: 'assistant' | 'runs';
   draft: Draft;
   threadId: string | null;
   /** The question being answered. */
@@ -83,6 +85,7 @@ export const useAssistant = create<AssistantState>((set) => ({
   projectId: null,
   open: false,
   tab: 'ask',
+  view: 'assistant',
   draft: NO_DRAFT,
   threadId: null,
   asked: null,
@@ -225,4 +228,5 @@ export function describeProject(projectId: string, text: string) {
   });
 }
 
-export const openAssistant = (tab: AssistantTab) => useAssistant.setState({ open: true, tab });
+export const openAssistant = (tab: AssistantTab) =>
+  useAssistant.setState({ open: true, tab, view: 'assistant' });

@@ -31,6 +31,8 @@ export const projects = pgTable(
     requirementRevSeq: integer('requirement_rev_seq').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Soft delete: a deleted project is hidden from every list and lookup, and its history stays intact. */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (t) => [
     check('projects_owner', sql`${t.isTemplate} OR ${t.workspaceId} IS NOT NULL`),

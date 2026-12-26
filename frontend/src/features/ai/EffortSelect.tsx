@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useMeta, useWorkspaceSettings } from '@/shared/api/queries';
 import { clampEffort, type AiEffort } from '@systemcraft/domain';
 import { Select, type SelectOption } from '@/shared/ui';
-import { EFFORT_LEVELS, effortBlockedReason, effortLevel, effortOf } from './effort';
+import { EFFORT_LEVELS, effortBlockedReason, effortOf } from './effort';
 import { useAssistant } from './store';
 
 // The "AI effort" selector in the Assistant header: one level applies to every tab and to reports.
@@ -52,7 +52,6 @@ export function EffortSelect({ workspaceId }: { workspaceId: string }) {
       disabled: Boolean(blocked),
     };
   });
-  const selected = effortLevel(effort);
   return (
     <div className="flex flex-col gap-1">
       <Select
@@ -63,7 +62,6 @@ export function EffortSelect({ workspaceId }: { workspaceId: string }) {
         options={options}
         className="w-full"
       />
-      <p className="text-xs text-muted">{selected.description}</p>
       {meta.data?.aiMode === 'live' && meta.data.aiEfforts.length === 0 && (
         <p role="status" className="text-xs text-warning">
           The AI provider is not verified yet, so AI requests may fail until it is.

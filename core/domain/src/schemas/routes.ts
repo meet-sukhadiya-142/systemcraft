@@ -208,6 +208,15 @@ export const renameProjectRequestSchema = z
 
 export const renameProjectResponseSchema = z.strictObject({ project: projectSummarySchema });
 
+/** `DELETE /api/projects/:id`: a soft delete; the project disappears from every list and link. */
+export const deleteProjectResponseSchema = z
+  .strictObject({ projectId: idSchema('prj'), deletedAt: z.iso.datetime() })
+  .meta({ id: 'DeleteProjectResponse' });
+export type DeleteProjectResponse = z.infer<typeof deleteProjectResponseSchema>;
+
+/** `POST /api/projects/:id/restore`: undoes a delete made within the last hour. */
+export const restoreProjectResponseSchema = renameProjectResponseSchema;
+
 // ── §5.5 Versions and head ──────────────────────────────────────────────────────────────────────
 
 /**

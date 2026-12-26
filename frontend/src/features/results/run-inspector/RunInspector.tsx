@@ -57,7 +57,7 @@ function show(value: unknown, pointer?: string): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
-      <h3 className="text-[11px] font-semibold tracking-wide text-subtle uppercase">{title}</h3>
+      <h3 className="text-xs font-semibold text-muted">{title}</h3>
       {children}
     </section>
   );
@@ -119,31 +119,22 @@ function Explanation({
 
   return (
     <div className="flex min-w-0 flex-col gap-5 p-5 text-xs">
-      <Section title="Source">
+      <Section title="About this number">
         {source.kind === 'run' && source.heading && (
           <p className="text-[13px] font-semibold text-text">{source.heading}</p>
         )}
         <dl className="flex flex-col gap-1">
-          <Field label="Result">
-            {source.kind === 'preview' ? (
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                Live preview · this edit
-                {source.stale && <Badge tone="warning">Stale</Badge>}
-              </span>
-            ) : (
-              <span className="font-mono">Run {source.runId}</span>
-            )}
-          </Field>
-          {context.regime && <Field label="Regime">{context.regime}</Field>}
           {context.nodeId && (
             <Field label="Component">
               <span className="inline-flex flex-wrap items-center gap-1.5">
                 {labelOf(context.nodeId)}
-                <span className="font-mono text-subtle">{context.nodeId}</span>
                 {onSelectNode && source.kind === 'preview' && (
                   <button
                     type="button"
-                    onClick={() => onSelectNode(context.nodeId!)}
+                    onClick={() => {
+                      onSelectNode(context.nodeId!);
+                      useInspector.getState().close();
+                    }}
                     className="inline-flex items-center gap-1 rounded text-info outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <MousePointerClick className="size-3" aria-hidden /> Show on canvas
@@ -157,18 +148,16 @@ function Explanation({
               <span className="font-mono">{context.edgeId}</span>
             </Field>
           )}
-          <Field label="resultHash">
-            <span className="font-mono break-all">{result.resultHash}</span>
-          </Field>
-          <Field label="inputHash">
-            <span className="font-mono break-all">{result.inputHash}</span>
-          </Field>
-          <Field label="Versions">
-            <span className="font-mono">
-              engine {result.versions.engine} · {result.versions.catalog} ·{' '}
-              {result.versions.pricingSnapshot} · {result.versions.assumptions}
-            </span>
-          </Field>
+          {context.regime && (
+            <Field label="Scenario">
+              <span className="capitalize">{context.regime}</span>
+            </Field>
+          )}
+          {source.kind === 'preview' && source.stale && (
+            <Field label="Status">
+              <Badge tone="warning">From an earlier edit</Badge>
+            </Field>
+          )}
         </dl>
       </Section>
 
@@ -206,7 +195,7 @@ function Explanation({
                 href={`/reference?q=${encodeURIComponent(derivation.formulaId)}`}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="font-mono text-info hover:underline"
+                className="font-mono text-xs text-muted hover:text-info hover:underline"
                 title="Open this formula in the engine reference"
               >
                 {derivation.formulaId}
@@ -287,10 +276,11 @@ function Explanation({
                   <Badge tone="neutral">{SOURCE_TYPE[e.sourceType]}</Badge>
                 </div>
                 {e.rationale && <p className="mt-0.5 text-muted">{e.rationale}</p>}
-                <p className="mt-0.5 text-subtle">
-                  {e.sourceUrl && <SourceLink href={e.sourceUrl}>{e.sourceUrl}</SourceLink>}{' '}
-                  retrieved {e.retrievedAt}
-                </p>
+                {e.sourceUrl && (
+                  <p className="mt-0.5 text-subtle" title={`Retrieved ${e.retrievedAt}`}>
+                    <SourceLink href={e.sourceUrl}>Source</SourceLink>
+                  </p>
+                )}
               </li>
             ))}
             {entries.latency.map((e) => (
@@ -312,10 +302,11 @@ function Explanation({
                   <Badge tone="neutral">{SOURCE_TYPE[e.sourceType]}</Badge>
                 </div>
                 {e.rationale && <p className="mt-0.5 text-muted">{e.rationale}</p>}
-                <p className="mt-0.5 text-subtle">
-                  {e.sourceUrl && <SourceLink href={e.sourceUrl}>{e.sourceUrl}</SourceLink>}{' '}
-                  retrieved {e.retrievedAt}
-                </p>
+                {e.sourceUrl && (
+                  <p className="mt-0.5 text-subtle" title={`Retrieved ${e.retrievedAt}`}>
+                    <SourceLink href={e.sourceUrl}>Source</SourceLink>
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -324,10 +315,7 @@ function Explanation({
 
       {lines.length > 0 && result.cost.status === 'AVAILABLE' && (
         <Section title="Prices">
-          <p className="text-muted">
-            Snapshot <span className="font-mono text-text">{result.cost.snapshot.id}</span>,
-            retrieved {result.cost.snapshot.retrievedAt}
-          </p>
+          <p className="text-muted">Prices as of {result.cost.snapshot.retrievedAt}.</p>
           <ul className="flex flex-col gap-1.5">
             {lines.map(({ line, index }) => (
               <li key={index} className="rounded-lg border border-line px-2.5 py-1.5">
@@ -344,16 +332,14 @@ function Explanation({
                 <ul className="mt-0.5 flex flex-col gap-0.5 text-subtle">
                   {line.priceRefs.map((ref, i) => (
                     <li key={`${ref.priceId}-${i}`}>
-                      <span className="font-mono">{ref.priceId}</span>{' '}
-                      {ref.origin === 'organiser_chart' ? ref.chartId : `SKU ${ref.sku}`} ·{' '}
-                      {formatUnitPrice(ref.unitPriceUsd, ref.unit)} · retrieved {ref.retrievedAt}
+                      {formatUnitPrice(ref.unitPriceUsd, ref.unit)}
                     </li>
                   ))}
                 </ul>
                 <p className="mt-0.5 flex flex-wrap gap-2">
-                  {sourceUrls(line.priceRefs).map((url) => (
+                  {sourceUrls(line.priceRefs).map((url, i) => (
                     <SourceLink key={url} href={url}>
-                      {url}
+                      {i === 0 ? 'Price source' : `Price source ${i + 1}`}
                     </SourceLink>
                   ))}
                 </p>
@@ -363,7 +349,7 @@ function Explanation({
         </Section>
       )}
 
-      <Section title="Assumptions applied">
+      <Section title="Assumptions used">
         {result.assumptionsApplied.length === 0 ? (
           <p className="text-muted">None: the design states every value the engine needed.</p>
         ) : (
@@ -495,7 +481,7 @@ export interface RunInspectorProps {
   onSelectNode?: (nodeId: string) => void;
 }
 
-/** The side sheet; non-modal, so other numbers stay clickable while it is open. */
+/** A centred dialog over the editor, so it never covers the canvas for good; Esc or the close button returns to it. */
 export function RunInspector({ projectId, onSelectNode }: RunInspectorProps) {
   const target = useInspector((s) => s.target);
   const canGoBack = useInspector((s) => s.history.length > 0);
@@ -511,18 +497,14 @@ export function RunInspector({ projectId, onSelectNode }: RunInspectorProps) {
   };
 
   return (
-    <D.Root
-      open={target !== null}
-      onOpenChange={(open) => (open ? undefined : close())}
-      modal={false}
-    >
+    <D.Root open={target !== null} onOpenChange={(open) => (open ? undefined : close())}>
       <D.Portal>
+        <D.Overlay className="fixed inset-0 z-50 bg-black/50 motion-safe:animate-[pop_120ms_ease-out]" />
         <D.Content
           aria-describedby={undefined}
-          onInteractOutside={(event) => event.preventDefault()}
           className={cn(
-            'fixed inset-y-0 right-0 z-50 flex flex-col border-l border-line bg-surface shadow-panel motion-safe:animate-[slide-in_180ms_ease-out]',
-            compare ? 'w-[min(100vw,880px)]' : 'w-[min(100vw,440px)]',
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-line bg-surface shadow-panel motion-safe:animate-[pop_150ms_ease-out]',
+            compare ? 'w-[min(calc(100vw-2rem),1000px)]' : 'w-[min(calc(100vw-2rem),620px)]',
           )}
         >
           <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
@@ -532,21 +514,11 @@ export function RunInspector({ projectId, onSelectNode }: RunInspectorProps) {
                   <ArrowLeft className="size-4" />
                 </Button>
               )}
-              <div className="min-w-0">
-                <D.Title className="text-base font-semibold text-text">Explain this number</D.Title>
-                {target && (
-                  <code
-                    className="mt-1 block truncate font-mono text-[11px] text-muted"
-                    title={target.pointer}
-                  >
-                    {target.pointer}
-                  </code>
-                )}
-              </div>
+              <D.Title className="text-base font-semibold text-text">Explain this number</D.Title>
             </div>
             <D.Close
               aria-label="Close"
-              className="rounded-md p-1 text-muted hover:bg-tile-hover hover:text-text"
+              className="rounded-md p-1 text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="size-4" />
             </D.Close>

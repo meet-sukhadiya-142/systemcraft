@@ -17,20 +17,21 @@ export function Assistant(props: AssistantPanelProps) {
   );
 }
 
+/** The Assistant is the product's main feature, so its button is the one filled button in the header. */
 export function AssistantButton() {
   const { open, set } = useAssistant();
   return (
     <Tooltip content="Ask about the design, or draft one from a description">
       <Button
-        variant="ghost"
+        variant={open ? 'secondary' : 'primary'}
         size="sm"
         aria-label="Assistant"
         aria-pressed={open}
-        className="h-8"
-        onClick={() => set({ open: !open })}
+        className="h-8 gap-1.5"
+        onClick={() => set({ open: !open, view: 'assistant' })}
       >
-        <Sparkles className="h-3.5 w-3.5" />
-        <span className="hidden lg:inline">Assistant</span>
+        <Sparkles className="h-3.5 w-3.5" aria-hidden />
+        <span className="hidden sm:inline">AI Assistant</span>
       </Button>
     </Tooltip>
   );

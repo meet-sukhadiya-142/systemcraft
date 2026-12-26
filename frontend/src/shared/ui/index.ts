@@ -1,3 +1,5 @@
+export { AiConnectionDialog } from './AiConnection';
+export { DeleteProjectDialog, type DeletableProject } from './DeleteProjectDialog';
 export { Button, type ButtonProps } from './button';
 export { cn } from './cn';
 export { Input, Select, type SelectOption } from './input';

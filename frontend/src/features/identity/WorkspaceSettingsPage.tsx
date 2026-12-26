@@ -510,7 +510,7 @@ function Settings({ workspaceId, manager }: { workspaceId: string; manager: bool
               disabled={!manager || update.isPending}
               onValueChange={(effort) => saveSetting('ai.effort', effort)}
               options={effortOptions}
-              className="w-[190px]"
+              className="w-[240px] max-w-full"
             />
           </div>
         </div>
@@ -530,6 +530,8 @@ const ACTION_LABEL: Record<string, string> = {
   'invitation.accepted': 'accepted an invitation',
   'settings.changed': 'changed a setting',
   'project.restored': 'restored a version',
+  'project.deleted': 'deleted a project',
+  'project.undeleted': 'restored a deleted project',
   'requirement.changed': 'changed a requirement',
   'job.applied': 'applied an AI result',
 };

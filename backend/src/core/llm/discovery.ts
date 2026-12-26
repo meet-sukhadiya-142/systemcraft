@@ -1,6 +1,7 @@
-import type { AiEffort } from '@systemcraft/domain';
+import { AI_EFFORTS, type AiCheck, type AiEffort } from '@systemcraft/domain';
 import {
   checkConnection,
+  NEXT_STEP,
   type CheckResult,
   type EffortRoutes,
   type ProviderConfig,
@@ -17,6 +18,8 @@ export interface AiStatus {
   routes(): EffortRoutes | null;
   /** Efforts whose four profiles verified with no step-down; null in simulated mode. */
   efforts(): AiEffort[] | null;
+  /** A free connection test on demand (the model list, no paid call); also refreshes the routes. */
+  check(): Promise<AiCheck>;
   stop(): void;
 }
 
@@ -29,6 +32,18 @@ export const simulatedAiStatus: AiStatus = {
   routesVerified: () => null,
   routes: () => null,
   efforts: () => null,
+  check: async () => ({
+    mode: 'simulated',
+    ok: true,
+    checkedAt: new Date().toISOString(),
+    latencyMs: null,
+    modelsListed: null,
+    routesVerified: null,
+    efforts: [...AI_EFFORTS],
+    missingModels: 0,
+    reason: null,
+    message: 'Simulated AI is on: answers come from recorded fixtures, so no model is called.',
+  }),
   stop: () => {},
 };
 
@@ -69,8 +84,50 @@ export function createDiscovery(
     report(await check(provider));
     if (!verified && !stopped) timer = setTimeout(() => void run(), options.retryMs).unref();
   };
+  // One check at a time, and none more often than every few seconds: a button must not hammer the endpoint.
+  let last: { at: number; result: Promise<AiCheck> } | null = null;
+  const COOLDOWN_MS = 3000;
+  const checkNow = (): Promise<AiCheck> => {
+    if (last && Date.now() - last.at < COOLDOWN_MS) return last.result;
+    const result = (async (): Promise<AiCheck> => {
+      const outcome = await check(provider);
+      report(outcome);
+      const checkedAt = new Date().toISOString();
+      if (!outcome.ok) {
+        return {
+          mode: 'live',
+          ok: false,
+          checkedAt,
+          latencyMs: outcome.latencyMs,
+          modelsListed: null,
+          routesVerified: false,
+          efforts: [],
+          missingModels: 0,
+          reason: outcome.reason,
+          message: `The AI provider did not answer: ${NEXT_STEP[outcome.reason]}.`,
+        };
+      }
+      return {
+        mode: 'live',
+        ok: true,
+        checkedAt,
+        latencyMs: outcome.latencyMs,
+        modelsListed: outcome.models.length,
+        routesVerified: outcome.verified,
+        efforts: outcome.available,
+        missingModels: outcome.missing.length,
+        reason: null,
+        message: outcome.verified
+          ? 'The AI provider answered and every routed model is available.'
+          : 'The AI provider answered, but some routed models are not listed; those AI levels are limited.',
+      };
+    })();
+    last = { at: Date.now(), result };
+    return result;
+  };
   return {
     start: run,
+    check: checkNow,
     routesVerified: () => verified,
     routes: () => routes,
     efforts: () => efforts,

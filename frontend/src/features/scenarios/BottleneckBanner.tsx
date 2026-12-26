@@ -34,18 +34,23 @@ export function BottleneckBanner({
     <div
       role="group"
       aria-label="Bottlenecks"
-      className="flex flex-wrap items-center gap-2 text-xs"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs min-w-[24rem] flex-1"
     >
       {nodes.length > 0 && <span className="text-subtle">Busiest</span>}
       <ol className="flex flex-wrap items-center gap-1.5">
-        {nodes.map((n) => {
+        {nodes.map((n, index) => {
           const { icon: Icon, label, color } = HEALTH[n.health];
           const fixable = nodeToFix?.(n.nodeId);
           const load = n.rho === 'unbounded' ? 'No capacity' : percent(n.rho);
           return (
             <li
               key={n.nodeId}
-              className={cn('flex h-7 items-center gap-1.5 rounded-lg border px-2', TONE[n.health])}
+              className={cn(
+                'flex h-7 items-center gap-1.5 rounded-lg border px-2',
+                TONE[n.health],
+                // Two chips keep the line short enough to sit beside the scenario controls.
+                index >= 2 && 'hidden',
+              )}
             >
               <span style={{ color }} aria-hidden>
                 <Icon className="size-3.5" />
@@ -94,7 +99,7 @@ export function BottleneckBanner({
             </button>
           </>
         )}
-        <span className="text-subtle">
+        <span className="hidden text-subtle 2xl:inline">
           · maximum{' '}
           <ExplainNumber
             pointer="/ceilings/systemMaxRps"

@@ -1,7 +1,14 @@
 import type { ArchitectureDoc } from '@systemcraft/domain';
 import { useQuery } from '@tanstack/react-query';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { FileWarning, PanelLeft, PanelRight, ServerCrash } from 'lucide-react';
+import {
+  ChevronDown,
+  FileWarning,
+  FlaskConical,
+  PanelLeft,
+  PanelRight,
+  ServerCrash,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -32,7 +39,7 @@ import {
   SurgeSummary,
   useScenarios,
 } from '@/features/scenarios';
-import { enterProject, openReport, ReportDialog } from '@/features/ai';
+import { enterProject, openReport, ReportDialog, useAssistant } from '@/features/ai';
 import { SwitchWorkspaceOffer, workspaceOfMissing } from '@/features/identity';
 import type { Role } from '@systemcraft/domain';
 import {
@@ -47,7 +54,7 @@ import {
 } from '@/shared/api/queries';
 import { blockingError, refreshError } from '@/shared/api/refresh';
 import { Tour } from '@/shared/tour';
-import { Button, EmptyState, Spinner, Tooltip } from '@/shared/ui';
+import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
 import { viewport } from './canvas/viewport';
 import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
 import { CommandPalette } from './chrome/CommandPalette';
@@ -346,101 +353,140 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
     [flow, select],
   );
 
+  // The AI panel takes the inspector's place while it is open, so the canvas keeps room to work in.
+  const aiOpen = useAssistant((s) => s.open);
+  useEffect(() => {
+    if (aiOpen) useView.getState().set({ inspectorOpen: false });
+  }, [aiOpen]);
+
+  const [scenariosOpen, setScenariosOpen] = useState(false);
+
   const togglePalette = () =>
     view.set({ paletteOpen: !view.paletteOpen, ...(narrow ? { inspectorOpen: false } : {}) });
-  const toggleInspector = () =>
+  const toggleInspector = () => {
+    // One panel on the right at a time: the inspector or the AI panel (its state is kept).
+    if (!view.inspectorOpen && !narrow) useAssistant.setState({ open: false });
     view.set({ inspectorOpen: !view.inspectorOpen, ...(narrow ? { paletteOpen: false } : {}) });
+  };
 
   return (
     <div className="flex h-full flex-col bg-page text-text">
       <EditorHeader projectId={projectId} name={name} role={role} />
-      <WorkloadBar />
-      <VerdictBar
-        result={result}
-        status={status}
-        regime={view.regime}
-        onRegime={(regime) => view.set({ regime })}
-        labelOf={labelOf}
-        onFocusNode={focusNode}
-        onShowIssues={() => view.set({ dockOpen: true, dockTab: 'issues' })}
-        extra={
-          <div className="flex items-center gap-1">
-            {!readOnly && (
-              <Tooltip content={view.paletteOpen ? 'Hide components' : 'Show components'}>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Components panel"
-                  aria-pressed={view.paletteOpen}
-                  onClick={togglePalette}
-                >
-                  <PanelLeft className="h-4 w-4" />
-                </Button>
-              </Tooltip>
-            )}
-            <Tooltip content={view.inspectorOpen ? 'Hide inspector' : 'Show inspector'}>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Inspector panel"
-                aria-pressed={view.inspectorOpen}
-                onClick={toggleInspector}
-              >
-                <PanelRight className="h-4 w-4" />
-              </Button>
-            </Tooltip>
-          </div>
-        }
-      />
-      <div
-        role="region"
-        aria-label="Scenarios"
-        className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/40 px-3 py-1.5"
-      >
-        <ScenarioBar editor={editor} />
-        {!readOnly && <CompareButton />}
-        <FailureButton />
-        {result?.valid && (
-          <BottleneckBanner
+      {/* The AI panel docks beside everything under the header, so the canvas gives way to it. */}
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <WorkloadBar />
+          <VerdictBar
+            empty={nodes.length === 0}
             result={result}
+            status={status}
             regime={view.regime}
+            onRegime={(regime) => view.set({ regime })}
             labelOf={labelOf}
             onFocusNode={focusNode}
-            nodeToFix={nodeToFix}
+            onShowIssues={() => view.set({ dockOpen: true, dockTab: 'issues' })}
+            extra={
+              <div className="flex items-center gap-1">
+                {!readOnly && (
+                  <Tooltip content={view.paletteOpen ? 'Hide components' : 'Show components'}>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Components panel"
+                      aria-pressed={view.paletteOpen}
+                      onClick={togglePalette}
+                    >
+                      <PanelLeft className="h-4 w-4" />
+                    </Button>
+                  </Tooltip>
+                )}
+                <Tooltip content={view.inspectorOpen ? 'Hide inspector' : 'Show inspector'}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Inspector panel"
+                    aria-pressed={view.inspectorOpen}
+                    onClick={toggleInspector}
+                  >
+                    <PanelRight className="h-4 w-4" />
+                  </Button>
+                </Tooltip>
+              </div>
+            }
           />
-        )}
-      </div>
-      <SurgeSummary
-        editor={editor}
-        currentVersionId={savedHead}
-        labelOf={labelOf}
-        onFocusNode={focusNode}
-        onReport={openReport}
-      />
-      <FailureStrip labelOf={labelOf} nodeToFix={nodeToFix} />
-      <PreviewAlerts />
-      <EditorPanels
-        narrow={narrow}
-        showPalette={view.paletteOpen && !readOnly}
-        showInspector={view.inspectorOpen}
-        dockOpen={view.dockOpen}
-        dock={(fill) => (
-          <ResultsDock
-            fill={fill}
-            regime={view.regime}
-            open={view.dockOpen}
-            onOpenChange={(dockOpen) => view.set({ dockOpen })}
-            tab={view.dockTab}
-            onTab={(dockTab) => view.set({ dockTab })}
+          <div className="flex items-center border-b border-line bg-surface/40 px-3 py-1 md:hidden">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={scenariosOpen}
+              aria-controls="scenario-tools"
+              onClick={() => setScenariosOpen((open) => !open)}
+            >
+              <FlaskConical className="size-3.5" aria-hidden />
+              Scenarios
+              <ChevronDown
+                className={cn('size-3.5 transition-transform', scenariosOpen && 'rotate-180')}
+                aria-hidden
+              />
+            </Button>
+          </div>
+          <div
+            id="scenario-tools"
+            role="region"
+            aria-label="Scenarios"
+            className={cn(
+              'flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-surface/40 px-3 py-1.5 md:flex',
+              scenariosOpen ? 'flex' : 'hidden',
+            )}
+          >
+            <ScenarioBar editor={editor} />
+            {!readOnly && <CompareButton />}
+            <FailureButton />
+            {result?.valid && (
+              <BottleneckBanner
+                result={result}
+                regime={view.regime}
+                labelOf={labelOf}
+                onFocusNode={focusNode}
+                nodeToFix={nodeToFix}
+              />
+            )}
+          </div>
+          <SurgeSummary
+            editor={editor}
+            currentVersionId={savedHead}
             labelOf={labelOf}
-            onSelectNode={focusNode}
-            onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
-            highlightedPath={view.highlightedPath}
-            onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
-            savedFindings={savedFindings.data?.findings}
+            onFocusNode={focusNode}
+            onReport={openReport}
           />
-        )}
-      />
+          <FailureStrip labelOf={labelOf} nodeToFix={nodeToFix} />
+          <PreviewAlerts />
+          <EditorPanels
+            narrow={narrow}
+            showPalette={view.paletteOpen && !readOnly}
+            showInspector={view.inspectorOpen}
+            dockOpen={view.dockOpen}
+            dock={(fill) => (
+              <ResultsDock
+                empty={nodes.length === 0}
+                fill={fill}
+                regime={view.regime}
+                open={view.dockOpen}
+                onOpenChange={(dockOpen) => view.set({ dockOpen })}
+                tab={view.dockTab}
+                onTab={(dockTab) => view.set({ dockTab })}
+                labelOf={labelOf}
+                onSelectNode={focusNode}
+                onSelectEdge={(id) => select({ nodes: [], edges: [id] })}
+                highlightedPath={view.highlightedPath}
+                onHighlightPath={(highlightedPath) => view.set({ highlightedPath })}
+                savedFindings={savedFindings.data?.findings}
+              />
+            )}
+          />
+        </div>
+        <EditorAssistant editor={editor} onFocusNode={focusNode} />
+      </div>
       <StatusBar />
       <EditorKeys />
       <ShortcutsDialog />
@@ -448,7 +494,6 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       <ConflictDialog />
       <HistoryPanel projectId={projectId} />
       <ScenarioOptions editor={editor} labelOf={labelOf} />
-      <EditorAssistant editor={editor} onFocusNode={focusNode} />
       <ReportDialog projectId={projectId} readOnly={readOnly} />
       <RunInspector projectId={projectId} onSelectNode={focusNode} />
       <Tour id="editor" steps={readOnly ? VIEWER_TOUR : EDITOR_TOUR} ready />

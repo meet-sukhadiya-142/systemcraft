@@ -11,10 +11,12 @@ import {
   FilePlus2,
   FileUp,
   FolderOpen,
+  MoreHorizontal,
   PencilRuler,
   Search,
-  Sparkles,
+  Trash2,
 } from 'lucide-react';
+import { DropdownMenu as M } from 'radix-ui';
 import { type ChangeEvent, type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -28,11 +30,13 @@ import {
 } from '@/shared/api/queries';
 import { copyName, parseImport } from '@/shared/exportFile';
 import { relativeTime } from '@/shared/format';
+import { canDeleteProject } from '@/shared/projects';
 import { Tour } from '@/shared/tour';
 import {
   Avatar,
   Badge,
   Button,
+  DeleteProjectDialog,
   Dialog,
   EmptyState,
   EnvBadge,
@@ -44,10 +48,17 @@ import {
 } from '@/shared/ui';
 import { ImportError, ImportSummary, bundleMismatches } from './ImportSummary';
 import { DescribeDialog } from './DescribeDialog';
+import { Overview } from './Overview';
 import { HOME_TOUR } from './tour';
 
-/** The Appendix B samples (EDT-08): seeded documents with their own workloads and budgets. */
-const MORE_SAMPLES: readonly { id: SampleId; title: string; body: string }[] = [
+/** The samples (EDT-08): the checkout reference and the Appendix B designs, with their own workloads and budgets. */
+const SAMPLES: readonly { id: SampleId; title: string; body: string; badge?: string }[] = [
+  {
+    id: 'I1',
+    title: 'Checkout API',
+    body: 'Gateway, load balancer, 4 Fargate tasks, Redis and PostgreSQL.',
+    badge: 'Reference',
+  },
   {
     id: 'B3',
     title: 'Flash-sale checkout',
@@ -72,7 +83,7 @@ const MORE_SAMPLES: readonly { id: SampleId; title: string; body: string }[] = [
 
 const SAMPLE_NAMES: Partial<Record<SampleId, string>> = {
   I1: 'Checkout API',
-  ...Object.fromEntries(MORE_SAMPLES.map((s) => [s.id, s.title])),
+  ...Object.fromEntries(SAMPLES.map((s) => [s.id, s.title])),
 };
 
 /** Home (EDT-08, IAM-02): start a project, then the active workspace's projects. */
@@ -149,6 +160,35 @@ export function ProjectsPage() {
     );
   };
 
+  const projectsSection = (
+    <ProjectSection
+      title={me ? `Projects in ${me.activeWorkspace.name}` : 'Projects'}
+      filter={filter}
+      aside={
+        hasProjects && (
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-subtle" />
+            <Input
+              aria-label="Filter projects"
+              type="search"
+              placeholder="Filter by name"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+        )
+      }
+      empty={{
+        icon: <FolderOpen className="h-6 w-6" />,
+        title: 'No projects yet',
+        body: viewer
+          ? 'Projects your teammates create in this workspace appear here.'
+          : 'Create a blank project or load the checkout sample to begin. Everyone in this workspace will see it.',
+      }}
+    />
+  );
+
   return (
     <div className="min-h-full">
       <header className="sticky top-0 z-20 border-b border-line bg-page/85 backdrop-blur">
@@ -175,6 +215,8 @@ export function ProjectsPage() {
           </p>
         </section>
 
+        <Overview />
+
         {viewer && (
           <p
             role="note"
@@ -187,7 +229,10 @@ export function ProjectsPage() {
         )}
         {!viewer && (
           <>
-            <section aria-label="Start" className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section
+              aria-label="Start"
+              className="mt-8 grid gap-4 motion-safe:animate-[fade-up_240ms_ease-out] sm:grid-cols-2"
+            >
               <StartCard
                 tour="new-project"
                 icon={<FilePlus2 className="h-5 w-5" />}
@@ -202,20 +247,6 @@ export function ProjectsPage() {
                 badge="AI"
                 onClick={() => setDescribing(true)}
               />
-              <StartCard
-                tour="sample"
-                icon={<Sparkles className="h-5 w-5" />}
-                title="Load the checkout sample"
-                body="A checkout API: gateway, load balancer, 4 Fargate tasks, Redis and PostgreSQL."
-                badge="Reference"
-                onClick={() => open('I1')}
-              />
-              <StartCard
-                icon={<FileUp className="h-5 w-5" />}
-                title="Import a JSON file"
-                body="Open a SystemCraft export as a new project with its origins and verified hashes."
-                onClick={() => fileInput.current?.click()}
-              />
               <input
                 ref={fileInput}
                 type="file"
@@ -226,21 +257,35 @@ export function ProjectsPage() {
                 onChange={(event) => void pickFile(event)}
               />
             </section>
-
-            <section aria-labelledby="more-samples" className="mt-6">
-              <h2 id="more-samples" className="mb-3 text-sm font-medium text-muted">
-                More samples
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {MORE_SAMPLES.map((sample) => (
+            {hasProjects && projectsSection}
+            <section aria-labelledby="samples" className="mt-10">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h2 id="samples" className="text-sm font-medium text-muted">
+                  Start from a sample
+                </h2>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-mr-2"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <FileUp className="size-3.5" aria-hidden />
+                  Import a JSON file
+                </Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {SAMPLES.map((sample) => (
                   <button
                     key={sample.id}
                     type="button"
+                    data-tour={sample.id === 'I1' ? 'sample' : undefined}
+                    aria-label={sample.id === 'I1' ? 'Load the checkout sample' : undefined}
                     onClick={() => open(sample.id)}
-                    className="group flex flex-col justify-start rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-panel"
+                    className="group flex flex-col justify-start rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:bg-tile hover:shadow-panel"
                   >
                     <div className="flex items-center gap-2 text-sm font-semibold">
                       {sample.title}
+                      {sample.badge && <Badge tone="accent">{sample.badge}</Badge>}
                       <ArrowRight className="ml-auto h-3.5 w-3.5 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
                     </div>
                     <p className="mt-1 text-xs text-muted">{sample.body}</p>
@@ -250,33 +295,7 @@ export function ProjectsPage() {
             </section>
           </>
         )}
-
-        <ProjectSection
-          title={me ? `Projects in ${me.activeWorkspace.name}` : 'Projects'}
-          filter={filter}
-          aside={
-            hasProjects && (
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-subtle" />
-                <Input
-                  aria-label="Filter projects"
-                  type="search"
-                  placeholder="Filter by name"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-            )
-          }
-          empty={{
-            icon: <FolderOpen className="h-6 w-6" />,
-            title: 'No projects yet',
-            body: viewer
-              ? 'Projects your teammates create in this workspace appear here.'
-              : 'Create a blank project or load the checkout sample to begin. Everyone in this workspace will see it.',
-          }}
-        />
+        {(viewer || !hasProjects) && projectsSection}
       </main>
 
       <Dialog
@@ -442,7 +461,7 @@ function StartCard({
       onClick={onClick}
       className="group flex items-start gap-4 rounded-2xl border border-line bg-surface p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-panel"
     >
-      <div className="rounded-xl border border-line bg-tile p-2.5 text-accent transition-colors group-hover:border-accent/40">
+      <div className="rounded-xl border border-line bg-tile p-2.5 text-accent transition-colors group-hover:border-line-strong">
         {icon}
       </div>
       <div className="min-w-0 flex-1">
@@ -459,11 +478,15 @@ function StartCard({
 
 function ProjectCard({ project }: { project: ProjectSummary }) {
   const { data: me } = useMe();
+  const [deleting, setDeleting] = useState(false);
+  const mayDelete = me
+    ? canDeleteProject(project.role, project.createdBy?.userId ?? null, me.user.userId)
+    : false;
   const creator = project.createdBy;
   const byOther = creator !== null && creator.userId !== me?.user.userId;
   const creatorName = creator ? `${creator.firstName} ${creator.lastName}` : '';
   return (
-    <li>
+    <li className="relative">
       <Link
         to={`/p/${project.projectId}`}
         className="group flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-4 text-left transition-all duration-150 hover:border-line-strong hover:bg-tile"
@@ -485,10 +508,44 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
         </div>
         {project.role === 'viewer' ? (
           <Badge>{ROLE_LABEL.viewer}</Badge>
+        ) : mayDelete ? (
+          // Room for the menu button that sits over this corner.
+          <span className="w-7" aria-hidden />
         ) : (
           <ArrowRight className="h-4 w-4 text-subtle opacity-0 transition-opacity group-hover:opacity-100" />
         )}
       </Link>
+      {mayDelete && (
+        <>
+          <M.Root>
+            <M.Trigger
+              aria-label={`More actions for ${project.name}`}
+              className="absolute top-1/2 right-3 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-tile-hover"
+            >
+              <MoreHorizontal className="size-4" aria-hidden />
+            </M.Trigger>
+            <M.Portal>
+              <M.Content
+                align="end"
+                sideOffset={6}
+                className="z-50 w-44 rounded-xl border border-line bg-surface p-1.5 shadow-panel motion-safe:animate-[pop_120ms_ease-out]"
+              >
+                <M.Item
+                  onSelect={() => setDeleting(true)}
+                  className="flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm text-danger outline-none select-none data-[highlighted]:bg-tile-hover"
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                  Delete project
+                </M.Item>
+              </M.Content>
+            </M.Portal>
+          </M.Root>
+          <DeleteProjectDialog
+            project={deleting ? { projectId: project.projectId, name: project.name } : null}
+            onOpenChange={setDeleting}
+          />
+        </>
+      )}
     </li>
   );
 }

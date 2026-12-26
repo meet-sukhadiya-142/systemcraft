@@ -29,7 +29,7 @@ import { bindingUtilisation } from '../canvas/derive';
 import { checkEdge } from '../model/catalog';
 import { deleteSelection, duplicateSelection } from '../model/commands';
 import { useCatalogIndex } from '../model/context';
-import { familyIcon } from '../model/meta';
+import { familyChipStyle, familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
 import { useView } from '../model/view';
 import { OriginChip } from '../workload/OriginChip';
@@ -224,7 +224,10 @@ function NodeInspector({ node }: { node: NodeSpec }) {
   return (
     <>
       <div className="flex items-start gap-3 border-b border-line px-4 py-4">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-tile text-accent">
+        <div
+          style={familyChipStyle(variant?.family ?? node.type)}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
+        >
           <Icon className="h-4.5 w-4.5" />
         </div>
         <div className="min-w-0 flex-1">

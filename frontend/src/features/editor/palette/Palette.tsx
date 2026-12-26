@@ -4,7 +4,7 @@ import { Kbd, Tooltip, cn } from '@/shared/ui';
 import { VARIANT_MIME } from '../canvas/Canvas';
 import { type CatalogVariant, priceHint } from '../model/catalog';
 import { useCatalogIndex } from '../model/context';
-import { familyIcon } from '../model/meta';
+import { familyChipStyle, familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
 import { usePlaceVariant } from './usePlaceVariant';
 
@@ -160,7 +160,10 @@ function PaletteItem({
         )}
         aria-label={`${variant.label}${disabled ? `, unavailable: ${variant.unselectableReason ?? 'not yet modelled'}` : `, ${price ?? ''}. Add to canvas`}`}
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-tile text-accent group-hover:border-line-strong">
+        <span
+          style={familyChipStyle(familyId)}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
+        >
           <Icon className="h-3.5 w-3.5" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">

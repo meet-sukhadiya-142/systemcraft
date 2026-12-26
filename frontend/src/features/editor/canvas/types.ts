@@ -23,6 +23,8 @@ export interface ServiceNodeData extends Record<string, unknown> {
   /** Highlighted from the latency panel (focus mode). */
   onPath: boolean;
   dimmed: boolean;
+  /** The component an assumption under the pointer is about. */
+  spotlit: boolean;
   breaks: boolean;
   /** On the engine's critical-path or miss-path witness (RES-FR-11). */
   critical: boolean;
@@ -44,6 +46,7 @@ export interface FlowEdgeData extends Record<string, unknown> {
   label: { short: string; full: string } | null;
   onPath: boolean;
   dimmed: boolean;
+  spotlit: boolean;
   critical: boolean;
   miss: boolean;
   stale: boolean;

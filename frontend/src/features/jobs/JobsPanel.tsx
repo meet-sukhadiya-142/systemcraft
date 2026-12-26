@@ -135,6 +135,16 @@ function PanelBody({ projectId, versionId, readOnly }: Required<JobsButtonProps>
   );
 }
 
+/** The budget and the runs / replays views, for a host panel that supplies its own frame. */
+export function AiRunsView({ projectId, versionId = null, readOnly = false }: JobsButtonProps) {
+  return (
+    <>
+      <BudgetIndicator className="border-b border-line px-5 py-3" />
+      <PanelBody projectId={projectId} versionId={versionId} readOnly={readOnly} />
+    </>
+  );
+}
+
 /** The header button and its non-modal "AI runs" side sheet. */
 export function JobsButton({ projectId, versionId = null, readOnly = false }: JobsButtonProps) {
   const [open, setOpen] = useState(false);

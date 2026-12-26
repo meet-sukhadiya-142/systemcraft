@@ -1,4 +1,10 @@
-import { AI_EFFORTS, type Meta, metaSchema } from '@systemcraft/domain';
+import {
+  AI_EFFORTS,
+  aiCheckSchema,
+  type AiCheck,
+  type Meta,
+  metaSchema,
+} from '@systemcraft/domain';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { judgeAccessOpen, signupGate } from '#modules/index.js';
 import type { ModuleContext } from './context.js';
@@ -35,5 +41,12 @@ export const metaRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
         },
       };
     },
+  );
+
+  // A signed-in user may test the AI connection: it lists models (free), shows no endpoint or key.
+  app.post(
+    '/api/ai/check',
+    { schema: { response: { 200: aiCheckSchema } } },
+    async (): Promise<AiCheck> => ai.check(),
   );
 };
