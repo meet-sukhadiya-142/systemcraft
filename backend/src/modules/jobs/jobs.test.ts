@@ -124,8 +124,23 @@ const searching: Pipeline = async function* (job) {
   };
 };
 
-/** Keeps yielding progress until cancelled (or 10 s pass). */
+const GIVES_UP = 'What happens when I stop you?';
+
+/**
+ * Keeps yielding progress until cancelled (or 10 s pass). Asked `GIVES_UP`, it waits as in a model call, and reports a
+ * deadline once it is stopped.
+ */
 const slow: Pipeline = async function* (job) {
+  if (job.input.kind === 'advise' && job.input.question === GIVES_UP) {
+    yield { type: 'progress', data: { done: 1, total: null, unit: 'ticks' } };
+    for (let i = 0; i < 100 && !job.signal.aborted; i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    return {
+      status: 'failed',
+      result: null,
+      error: { code: 'E_DEADLINE', message: 'The answer ran out of time.' },
+    };
+  }
   for (let i = 0; i < 100 && !job.signal.aborted; i++) {
     yield { type: 'progress', data: { done: i, total: null, unit: 'ticks' } };
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -163,6 +178,8 @@ describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () =
         timings: {
           // Alternatives have a 10 s attempt deadline: the wrap-up signal fires after about 1 s.
           deadlineMarginSec: 9,
+          // A job in a model call notices a cancel when it renews its lease.
+          leaseRenewSec: 1,
           dispatchIntervalMs: 100,
           sweepIntervalMs: 60_000,
           heartbeatMs: 300,
@@ -462,12 +479,15 @@ describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () =
     expect(Date.now() - started).toBeLessThan(9000);
   });
 
-  it('JOB-FR-08 · cancel: running → 202 then done cancelled; terminal → 409', async () => {
+  it.each([
+    ['between two steps', 'advise-cancel-1', 'How does it scale?'],
+    ['during a model call that then gives up', 'advise-cancel-2', GIVES_UP],
+  ])('JOB-FR-08 · cancel %s: 202 then done cancelled; terminal → 409', async (_, key, question) => {
     const response = await submit({
       kind: 'advise',
       projectId,
-      idempotencyKey: 'advise-cancel-1',
-      input: { kind: 'advise', question: 'How does it scale?' },
+      idempotencyKey: key,
+      input: { kind: 'advise', question },
     });
     const jobId = createJobResponseSchema.parse(response.json()).jobId;
     for (let i = 0; i < 100; i++) {
@@ -479,7 +499,7 @@ describe.skipIf(!testDatabaseUrl())('jobs, events and tracing (module 08)', () =
     expect(cancel.statusCode).toBe(202);
     expect(cancel.json()).toEqual({ status: 'running', cancelRequested: true });
     const job = await settle(jobId);
-    expect(job.status).toBe('cancelled');
+    expect(job).toMatchObject({ status: 'cancelled', error: null });
     const done = frames((await sse(jobId)).body).filter((f) => f.type === 'done');
     expect(done).toEqual([expect.objectContaining({ data: { status: 'cancelled' } })]);
     expect((await call('POST', `/api/jobs/${jobId}/cancel`)).statusCode).toBe(409);
