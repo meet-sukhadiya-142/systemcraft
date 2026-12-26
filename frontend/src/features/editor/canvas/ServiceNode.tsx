@@ -217,6 +217,14 @@ export const ServiceNode = memo(function ServiceNode({
       </div>
 
       <div className="flex min-h-5 items-center gap-1 px-3 pt-1 pb-2.5 whitespace-nowrap">
+        {data.scaling && (
+          <span
+            className="rounded-md border border-line bg-tile px-1 text-center font-mono text-[10px] text-text tabular-nums"
+            title="Copies, scaled with traffic"
+          >
+            ×{data.scaling.min}–{data.scaling.max}
+          </span>
+        )}
         {data.replicas && readOnly && (
           <span
             className="min-w-6 rounded-md border border-line bg-tile px-1 text-center font-mono text-[10px] text-text tabular-nums"

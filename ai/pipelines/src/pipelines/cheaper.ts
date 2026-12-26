@@ -107,16 +107,26 @@ export function lost(before: Checked, after: Checked): string | null {
   for (const [name, load] of workOf(before))
     if ((work.get(name) ?? -1) < load * KEPT_LOAD) return `less work reaches ${name}`;
 
+  // By how much each target is missed; an unstable latency has no figure and counts as endless.
   const failed = ({ run }: Checked) =>
-    new Set(
+    new Map(
       run.result.verdict.checks.flatMap((c) =>
         c.check !== 'budget' && c.status !== 'PASS'
-          ? [`${c.check}:${'regime' in c ? c.regime : ''}`]
+          ? [
+              [
+                `${c.check}:${'regime' in c ? c.regime : ''}`,
+                'actual' in c && typeof c.actual === 'number' ? c.actual : Infinity,
+              ] as const,
+            ]
           : [],
       ),
     );
   const misses = failed(before);
-  if ([...failed(after)].some((check) => !misses.has(check))) return 'a target is newly missed';
+  for (const [check, actual] of failed(after)) {
+    const was = misses.get(check);
+    if (was === undefined) return 'a target is newly missed';
+    if (actual > was) return 'a target is missed by more';
+  }
   return after.serious > before.serious ? 'a serious weakness is new' : null;
 }
 
@@ -183,10 +193,11 @@ export async function cheaperDesign<C extends Checked>(
   if (answer?.status !== 'ok') return null;
   const mapped = mapProposal(answer.value, { ...inputs, capabilities, catalog, retrieved });
   if (mapped.status !== 'ok') return null;
-  const { doc, inputOrigins } = withTrafficShares(mapped, {
-    domain: requirement.domain,
-    capabilities,
-  });
+  const { doc, inputOrigins } = withTrafficShares(
+    mapped,
+    { domain: requirement.domain, capabilities },
+    mapped.uses,
+  );
   if ((await deps.engine.validate(doc)).some((i) => i.severity === 'error')) return null;
   const checked = await assess(doc);
   if (!checked || lost(first, checked) !== null || !saves(first, checked, MIN_SAVING)) return null;
@@ -240,7 +251,9 @@ export async function savedDesign<C extends Checked>(
     let kept: { checked: C; change: string } | null = null;
     for (const { change, doc: next } of best) {
       const checked = await assess(next);
-      if (checked && lost(first, checked) === null && saves(current, checked, MIN_STEP)) {
+      // What an earlier step repaired must stay repaired, so a step is held against both designs.
+      const keeps = (than: C) => checked !== null && lost(than, checked) === null;
+      if (checked && keeps(first) && keeps(current) && saves(current, checked, MIN_STEP)) {
         kept = { checked, change };
         break;
       }

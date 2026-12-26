@@ -16,6 +16,7 @@ import {
   type AssistantPort,
   rememberSearch,
   requestSearch,
+  takeSearch,
   useAssistant,
 } from './store';
 
@@ -76,11 +77,8 @@ export function OptimisePanel({
   // "Fix", "Find the lowest cost" on a draft, "Continue search" and a new try all come in here, once each.
   const sendRef = useRef(send);
   sendRef.current = send;
-  const taken = useRef<ArchitectInput | null>(null);
   useEffect(() => {
-    if (!request || taken.current === request) return;
-    taken.current = request;
-    void sendRef.current(request);
+    if (request && takeSearch(request)) void sendRef.current(request);
   }, [request]);
 
   // The proposal is stored before the job ends, and the record is what Apply reads.

@@ -4,6 +4,7 @@ import {
   type G0Report,
   type GroundingContext,
   type InputOrigins,
+  isOutside,
   type Issue,
   type JobContext,
   type JobOutcome,
@@ -16,12 +17,20 @@ import {
   type RequirementSpec,
   requirementSpecSchema,
   type RunRef,
+  type SizingResult,
   movedOrigins,
   toPointer,
   type ValidResult,
 } from '@systemcraft/domain';
 import { deriveTraits, knowledgeSubset, proposedPolicy } from '@systemcraft/knowledge';
-import { allowList, checklist, coverage, crossCheckExtraction } from '@systemcraft/quality';
+import {
+  allowList,
+  checklist,
+  coverage,
+  crossCheckExtraction,
+  missingCompanies,
+  namedCompanies,
+} from '@systemcraft/quality';
 import { bindFacts } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
 import { EXPLANATION_UNAVAILABLE, renderVerdict, withDecision } from '../claims/decision.js';
@@ -40,7 +49,7 @@ import { cheaperDesign, savedDesign, tooDear, worthARound } from './cheaper.js';
 import { askGrounded } from './grounded.js';
 import { failed, gate, unavailable } from './outcomes.js';
 import { ask, RepairBudget } from './repair.js';
-import { draftTopology, type TopologyInputs } from './topology.js';
+import { draftTopology, type Judged, type TopologyInputs } from './topology.js';
 import { beforeWrapUp } from './wrap-up.js';
 
 // AIA-07 (module 11 §2.9, A§10.5 stages A–K): one requirement becomes one checked proposal, or one question. The model
@@ -70,6 +79,44 @@ function costNote(before: ValidResult, after: ValidResult | null, changes: strin
     ? '. Cheaper variants were tried, and none kept everything this one provides.'
     : `. It was made cheaper with every must-have still covered: ${usd(after)} a month instead of ${usd(before)}${changes.length > 0 ? ` (${changes.join('; ')})` : ''}.`;
 }
+
+/** How many overloaded components are named; the checks list the rest. */
+const MAX_NAMED = 3;
+/** The components that stay overloaded at every size the sizer may choose, and by how much. */
+export function unfitNote(
+  doc: Pick<ArchitectureDoc, 'nodes'>,
+  limiting: SizingResult['limiting'] = [],
+): string {
+  const worst = new Map<string, { actual: number; target: number; peak: boolean }>();
+  for (const { check, actual, target, regime, limiting: at } of limiting) {
+    if (check !== 'throughput' || at === undefined || typeof actual !== 'number') continue;
+    const known = worst.get(at.nodeId);
+    if (!known || actual > known.actual)
+      worst.set(at.nodeId, { actual, target, peak: regime === 'peak' });
+  }
+  const percent = (ratio: number) => `${Math.round(ratio * 100).toLocaleString('en-US')}%`;
+  const named = [...worst]
+    .sort(([a, x], [b, y]) => y.actual - x.actual || (a < b ? -1 : 1))
+    .slice(0, MAX_NAMED);
+  const [first] = named;
+  if (!first) return '';
+  const parts = named.map(([id, { actual, peak }]) => {
+    const name = doc.nodes.find((n) => n.id === id)?.label ?? id;
+    return `${name} (${percent(actual)} of its capacity${peak ? ' at the peak' : ''})`;
+  });
+  return ` No available size is enough for ${parts.join(', ')}; the limit is ${percent(first[1].target)}. The closest size is used, so the design itself has to change.`;
+}
+
+type Short = ReturnType<typeof missingCompanies>[number];
+const quoted = (words: readonly string[]): string => words.map((w) => `“${w}”`).join(' and ');
+/** Said on the draft itself: every company that is not drawn is a call nobody pays for in the figures. */
+const shortNote = (short: readonly Short[]): string =>
+  short
+    .map(
+      ({ words, drawn }) =>
+        ` The requirement says ${quoted(words)}, but the design has ${drawn}, so its load and cost are too low.`,
+    )
+    .join('');
 
 /** One draft raises at most one clarification, so its ID is the job's own: a retry raises the same one. */
 const clarificationIdOf = (jobId: string): string => jobId.replace(/^job_/, 'clr_');
@@ -111,6 +158,8 @@ function sizedOrigins(
     for (const [key, value] of Object.entries(node.config)) {
       if (old?.config[key] !== value) out[toPointer(['nodes', index, 'config', key])] = 'draft';
     }
+    if (node.policies?.autoscaling && !old?.policies?.autoscaling)
+      out[toPointer(['nodes', index, 'policies', 'autoscaling'])] = 'assumed';
   });
   return out;
 }
@@ -210,9 +259,15 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
     const assess = (graph: ArchitectureDoc): Promise<Assessment> => {
       const known = assessed.get(graph);
       if (known) return known;
-      const fresh = assessment(graph, deps, spec, policy, subset);
+      const fresh = assessment(graph, deps, requirement, spec, policy, subset);
       assessed.set(graph, fresh);
       return fresh;
+    };
+
+    // The summary has no quantities, so without the user's words the model cannot know how many companies to draw.
+    const wanted = {
+      ...spec,
+      unmapped: [...spec.unmapped, ...namedCompanies(requirement).flatMap((c) => c.words)],
     };
 
     // E, F · A valid graph from the model, or a labelled template.
@@ -222,13 +277,15 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       deps,
       prompts,
       budget,
-      spec,
+      wanted,
       policy,
       retrieved,
       inputs,
       async (doc) => {
         const found = await assess(doc);
-        return found.ok ? found.shortfalls : [];
+        return found.ok
+          ? { gaps: found.shortfalls, ...found.beyond }
+          : { gaps: [], overloaded: [], overload: 0 };
       },
       (requiredInputs) => {
         report = reconcile(requiredInputs);
@@ -261,7 +318,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
     const again = graph.status === 'drafted' && supplied !== null && worthARound(first, job);
     if (again) yield { type: 'stage', data: { ...CHEAPER, index: 4, total: STAGES.length } };
     const cheaper = again
-      ? await cheaperDesign(first, job, deps, prompts, spec, policy, retrieved, supplied, (doc) =>
+      ? await cheaperDesign(first, job, deps, prompts, wanted, policy, retrieved, supplied, (doc) =>
           assess(doc).then((a) => (a.ok ? a : null)),
         )
       : null;
@@ -294,7 +351,11 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
         draftSummary(doc, graph.status === 'template' ? graph : undefined) +
         (again || dear
           ? costNote(first.run.result, checked === first ? null : run.result, saved?.changes ?? [])
-          : ''),
+          : (checked.unfit || checked.note) && graph.status !== 'template'
+            ? '.'
+            : '') +
+        checked.unfit +
+        checked.note,
       checks,
       checkRunId: run.runId,
       policy,
@@ -333,10 +394,53 @@ type Assessment =
       idle: IdleProvider[];
       /** Must-haves the graph does not provide, for a repair. */
       shortfalls: Issue[];
+      /** Components so overloaded that another structure is worth asking for. */
+      beyond: Pick<Judged, 'overloaded' | 'overload'>;
+      /** What stays overloaded at every size, in words; empty when the sizes are enough. */
+      unfit: string;
+      /** Which companies the requirement names are not drawn, in words; empty when all are. */
+      note: string;
       /** Best-practice findings of the highest severity. */
       serious: number;
       results: { gate: 'G3' | 'G4' | 'G5'; status: 'pass' | 'warn'; details: Detail[] }[];
     };
+
+/**
+ * From here on an overload is a matter of structure. Below it, a slower peak, a cheaper gateway or a user's own figure
+ * may settle it, and another call for a design would mostly be wasted.
+ */
+const SERIOUS_LOAD = 1.5;
+
+/** Components that a sized design still overloads badly. The model is told where and what feeds them, never by how much. */
+function beyondSizes(
+  doc: ArchitectureDoc,
+  result: ValidResult,
+): Pick<Judged, 'overloaded' | 'overload'> {
+  const load = new Map<string, number>();
+  for (const { nodes } of Object.values(result.regimes))
+    for (const [id, { rho }] of Object.entries(nodes))
+      if (typeof rho === 'number') load.set(id, Math.max(load.get(id) ?? 0, rho));
+  const beyond = doc.nodes.filter((n) => (load.get(n.id) ?? 0) >= SERIOUS_LOAD);
+  return {
+    overload: Math.max(0, ...beyond.map((n) => load.get(n.id) ?? 0)),
+    overloaded: beyond.map((n): Issue => {
+      const callers = [
+        ...new Set(doc.edges.filter((e) => e.target === n.id).map((e) => e.source)),
+      ].join(', ');
+      return {
+        code: 'overload',
+        severity: 'error',
+        ruleId: 'G3',
+        message: `${n.id} is overloaded at every size`,
+        field: '/edges',
+        nodeId: n.id,
+        hint: isOutside(n)
+          ? `More work than this provider accepts reaches it, from ${callers}. Let a queue level the work, and give a connection that takes only some of it its \`traffic\`. Never drop work that must reach it`
+          : `No size of it is enough for the work from ${callers}. Check that the same work does not arrive twice and that each connection has the right \`traffic\`; else use a variant without this limit, or share the work out`,
+      };
+    }),
+  };
+}
 
 /** Rules about sizes and time windows: drawing the system differently is not what fixes them. */
 const NOT_STRUCTURAL = new Set(['TR-10']);
@@ -345,6 +449,8 @@ const NOT_STRUCTURAL = new Set(['TR-10']);
 async function assessment(
   graph: ArchitectureDoc,
   deps: PipelineDeps,
+  /** The user's own words, for what the extraction does not count. */
+  requirement: string,
   spec: RequirementSpec,
   policy: PolicyContext,
   subset: ReturnType<typeof knowledgeSubset>,
@@ -386,10 +492,12 @@ async function assessment(
   }));
   const covered = coverage(spec, doc, run.result, subset, policy, bundles);
   const missing = covered.capabilities.filter((c) => c.status === 'gap');
+  const short = missingCompanies(requirement, doc);
   const violated = (covered.rules ?? []).filter((r) => r.status === 'violated');
   const gaps = [
     ...missing.map((c): Detail => ({ code: c.id, message: c.reason ?? 'Not covered' })),
     ...violated.map((r): Detail => ({ code: r.ruleId, message: r.reason ?? 'Violated' })),
+    ...short.map((s): Detail => ({ code: 'missing_company', message: shortNote([s]).trim() })),
   ];
   const found = checklist(doc, run.result, policy, subset, bundles);
   const findings = found.map((f): Detail => ({
@@ -419,6 +527,13 @@ async function assessment(
           subset.rules.find((rule) => rule.ruleId === r.ruleId)?.then ?? r.ruleId,
         ),
       ),
+    ...short.map((s) =>
+      shortfall(
+        'missing_company',
+        `The requirement says ${quoted(s.words)}, and the design draws fewer`,
+        `a component of its own for each of these companies, all called by the same service in the same way. Keep the rest of the design`,
+      ),
+    ),
     ...idle.map((i) =>
       shortfall(
         'low_traffic',
@@ -433,7 +548,10 @@ async function assessment(
     { gate: 'G5' as const, details: findings },
   ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
   const serious = found.filter((f) => f.severity === 'error').length;
-  return { ok: true, doc, run, covered, idle, shortfalls, serious, results };
+  const unfit = unfitNote(doc, sizing.limiting);
+  const note = shortNote(short);
+  const beyond = beyondSizes(doc, run.result);
+  return { ok: true, doc, run, covered, idle, shortfalls, beyond, unfit, note, serious, results };
 }
 
 function* asking(report: G0Report): Generator<PipelineEvent, void, void> {

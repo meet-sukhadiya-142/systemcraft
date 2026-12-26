@@ -90,6 +90,17 @@ export const factIdsSchema = z.tuple([id], id);
 
 // ── topology (design profile) ──────────────────────────────────────────────────────────────────
 
+/**
+ * What a connection is for, when it is not the way all the work goes: a record of each request or an outside service
+ * that each request asks, only some of the changes, or only work that failed. Never a figure: code turns it into a share (AIA-10).
+ */
+export const trafficUseSchema = z.enum(['every_request', 'some', 'on_failure']);
+export type TrafficUse = z.infer<typeof trafficUseSchema>;
+
+/** What a worker puts in object storage: small records collected into files, or items that are files themselves. */
+export const storedAsSchema = z.enum(['many_per_file', 'one_per_file']);
+export type StoredAs = z.infer<typeof storedAsSchema>;
+
 export const topologyProposalSchema = z
   .strictObject({
     nodes: z
@@ -120,6 +131,8 @@ export const topologyProposalSchema = z
           batchUnit: z.enum(['record', 'file']).optional(),
           classMap: classMapPresetSchema.optional(),
           patternId: id.optional(),
+          traffic: trafficUseSchema.optional(),
+          stores: storedAsSchema.optional(),
         }),
       )
       .max(80),

@@ -32,6 +32,7 @@ const EDGE_FIELDS = [
   'callsPerRequest',
   'batchUnit',
   'payloadKB',
+  'itemsPerFile',
   'hopLatencyMs',
   'retry',
   'routing',

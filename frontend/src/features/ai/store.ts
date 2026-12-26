@@ -167,6 +167,33 @@ function storedSearch(projectId: string): string | null {
   }
 }
 
+// Jobs that start by themselves are paid for, so each is claimed before it is sent. An effect can run twice with the
+// same props (React's StrictMode, or a panel closed and opened again); only the store knows what was already taken.
+
+/** The text "Describe it" left to be sent, once; null when there is none or it has been taken. */
+export function takeAutoSend(): string | null {
+  const { draft, setDraft } = useAssistant.getState();
+  if (!draft.autoSend) return null;
+  setDraft({ autoSend: false });
+  return draft.text;
+}
+
+/** Whether the Architect should start on the draft that has just finished, answered with yes once. */
+export function takeThenOptimise(): boolean {
+  const { draft, setDraft } = useAssistant.getState();
+  if (!draft.thenOptimise) return false;
+  setDraft({ thenOptimise: false });
+  return true;
+}
+
+const takenSearches = new WeakSet<ArchitectInput>();
+/** Whether this request still has to be sent, answered with yes once. */
+export function takeSearch(request: ArchitectInput): boolean {
+  if (takenSearches.has(request)) return false;
+  takenSearches.add(request);
+  return true;
+}
+
 /** Asks for an Architect job from anywhere: the Optimise tab opens and sends it. */
 export const requestSearch = (request: ArchitectInput) =>
   useAssistant.setState({ open: true, tab: 'optimise', optimise: { jobId: null, request } });

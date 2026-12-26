@@ -189,6 +189,9 @@
               "file"
             ]
           },
+          "itemsPerFile": {
+            "type": "number"
+          },
           "classMap": {
             "type": "object",
             "propertyNames": {
@@ -638,6 +641,7 @@
                     "maxLatencyMs",
                     "readShare",
                     "payloadKB",
+                    "callPayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
@@ -1067,6 +1071,7 @@
                     "maxLatencyMs",
                     "readShare",
                     "payloadKB",
+                    "callPayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
@@ -2078,6 +2083,21 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 64
+                },
+                "traffic": {
+                  "type": "string",
+                  "enum": [
+                    "every_request",
+                    "some",
+                    "on_failure"
+                  ]
+                },
+                "stores": {
+                  "type": "string",
+                  "enum": [
+                    "many_per_file",
+                    "one_per_file"
+                  ]
                 }
               },
               "required": [
@@ -20162,6 +20182,9 @@
               "file"
             ]
           },
+          "itemsPerFile": {
+            "type": "number"
+          },
           "classMap": {
             "type": "object",
             "propertyNames": {
@@ -20611,6 +20634,7 @@
                     "maxLatencyMs",
                     "readShare",
                     "payloadKB",
+                    "callPayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
@@ -21040,6 +21064,7 @@
                     "maxLatencyMs",
                     "readShare",
                     "payloadKB",
+                    "callPayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
@@ -22051,6 +22076,21 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 64
+                },
+                "traffic": {
+                  "type": "string",
+                  "enum": [
+                    "every_request",
+                    "some",
+                    "on_failure"
+                  ]
+                },
+                "stores": {
+                  "type": "string",
+                  "enum": [
+                    "many_per_file",
+                    "one_per_file"
+                  ]
                 }
               },
               "required": [

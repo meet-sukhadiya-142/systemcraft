@@ -6,7 +6,13 @@ import { Button, Dialog, Skeleton } from '@/shared/ui';
 import { useReport } from './api';
 import { useAssistant } from './store';
 import { Rendered } from './Rendered';
-import { closeReport, type ReportTarget, useReportTarget } from './reportStore';
+import {
+  closeReport,
+  newestReport,
+  rememberReport,
+  type ReportTarget,
+  useReportTarget,
+} from './reportStore';
 import { ReportView } from './ReportView';
 
 export interface ReportDialogProps {
@@ -63,6 +69,8 @@ function Written({
   const effort = asked.current.effort;
   const [jobId, setJobId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Made once for this attempt, not in the effect: an effect that runs twice must find the same paid job.
+  const [nonce] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let left = false;
     const ask = (idempotencyKey: string) =>
@@ -73,11 +81,15 @@ function Written({
         input: { kind: 'report', scenarioSetId, effort },
       });
     const base = `report:${scenarioSetId}:${effort}`;
-    ask(attempt === 1 ? base : `${base}:${crypto.randomUUID()}`)
+    const askNew = () => {
+      const key = `${base}:${nonce}`;
+      rememberReport(base, key);
+      return ask(key);
+    };
+    (attempt === 1 ? ask(newestReport(base)) : askNew())
       .catch((error: unknown) => {
         // The requirement changed since the first report, so this one is a new report.
-        if (isApiError(error) && error.code === 'E_IDEMPOTENCY_CONFLICT')
-          return ask(`${base}:${crypto.randomUUID()}`);
+        if (isApiError(error) && error.code === 'E_IDEMPOTENCY_CONFLICT') return askNew();
         throw error;
       })
       .then(
@@ -89,7 +101,7 @@ function Written({
     return () => {
       left = true;
     };
-  }, [mutateAsync, projectId, scenarioSetId, attempt, effort]);
+  }, [mutateAsync, projectId, scenarioSetId, attempt, effort, nonce]);
 
   const handle = useJobState(jobId);
   const { state } = handle;

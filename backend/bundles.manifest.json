@@ -1,15 +1,15 @@
 {
-  "engine": "0.6.0",
-  "catalog": "cat-2026-12-24",
+  "engine": "0.10.0",
+  "catalog": "cat-2026-12-26",
   "pricingSnapshot": "org-chart-2026-12-18",
   "assumptions": "asm-2026-12-24",
   "knowledge": "kn-2026-12-24",
-  "prompts": "pr-7406e4b89025",
+  "prompts": "pr-5ba29b861b26",
   "digests": {
     "assumptions": "7130696f7d7ca8c9939ff986907710e4ee23f39c1894600bae79df565f9ec8df",
-    "catalog": "acd8bb6a80a130c17d0f0c288362db37fa4fbdd2a398332dc10b529849d79203",
+    "catalog": "74669ce7381209859cc9cca5774a14e9791aa33b15d62e4aa72cbe619766beef",
     "knowledge": "9f998435c904d887271e717604d67911f9b3b56e36fa8c40d9c0437825c86284",
     "pricingSnapshot": "895351a69333027f38b571ed6d82e24b75b5713dc14a6c0080b42514ff8c1cb3",
-    "prompts": "7406e4b89025962d522d3edb3b0befe784019da09c0660f17d47d00a29b9073b"
+    "prompts": "5ba29b861b26180154fc92317c495ccc2d25651fb27f013c0a307d2a726a2512"
   }
 }

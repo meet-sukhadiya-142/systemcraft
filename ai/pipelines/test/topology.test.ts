@@ -198,6 +198,75 @@ describe('AIA-03 proposal mapping', () => {
     );
   });
 
+  it('records a worker collects are assumed 100 to a file, and only where that can be', () => {
+    /** The booking design, with a log of its requests kept in object storage. */
+    const itemsPerFile = (stores: 'many_per_file' | 'one_per_file' | undefined, fed = true) => {
+      const result = mapped('i1', (p) => {
+        const like = p.nodes.find((n) => n.id === 'app')!;
+        const node = (id: string, type: string, variant: string) =>
+          p.nodes.push({ ...like, id, type, variant, label: id, qualitative: {} });
+        node('logq', 'queue', 'queue.sqs');
+        node('writer', 'worker', 'worker.fargate');
+        node('files', 'objectStorage', 'objectStorage.s3');
+        const edge = (source: string, target: string, mode: 'sync' | 'async', more = {}) =>
+          p.edges.push({ source, target, mode, carries: 'writes', purpose: 'Log', ...more });
+        const kept = stores === undefined ? {} : { stores };
+        if (fed) edge('app', 'logq', 'async');
+        if (fed) edge('logq', 'writer', 'async');
+        else edge('app', 'writer', 'async');
+        edge('writer', 'files', 'sync', kept);
+      });
+      if (result.status !== 'ok') throw new Error(JSON.stringify(result));
+      const at = result.doc.edges.findIndex((e) => e.target === 'files');
+      return [result.doc.edges[at]?.itemsPerFile, result.inputOrigins[`/edges/${at}/itemsPerFile`]];
+    };
+    expect(itemsPerFile('many_per_file')).toEqual([100, 'assumed']);
+    // Photos and documents are files of their own, and in doubt everything is: that costs more.
+    expect(itemsPerFile('one_per_file')).toEqual([undefined, undefined]);
+    expect(itemsPerFile(undefined)).toEqual([undefined, undefined]);
+    expect(itemsPerFile('many_per_file', false)).toEqual([undefined, undefined]);
+  });
+
+  it('a cache the caller fills itself is only read when the writes go somewhere else too', () => {
+    const carriesOf = (change: (p: TopologyProposal) => void) => {
+      const result = mapped('i1', change);
+      if (result.status !== 'ok') throw new Error(JSON.stringify(result));
+      return result.doc.edges.find((e) => e.target === 'cache')?.carries;
+    };
+    const toCache = (p: TopologyProposal) => p.edges.find((e) => e.target === 'cache')!;
+    expect(carriesOf((p) => void (toCache(p).carries = 'both'))).toBe('reads');
+    // The writes would be lost, so this stays an error for the model to repair.
+    expect(
+      carriesOf((p) => {
+        toCache(p).carries = 'both';
+        p.edges = p.edges.filter((e) => !(e.source === 'app' && e.target === 'db'));
+      }),
+    ).toBe('both');
+    // A write-through cache forwards them.
+    expect(
+      carriesOf((p) => {
+        toCache(p).carries = 'both';
+        p.nodes.find((n) => n.id === 'cache')!.qualitative = { writePolicy: 'write-through' };
+      }),
+    ).toBe('both');
+  });
+
+  it('AIA-10 · a size the requirement gives calls to outside services goes on those calls only', () => {
+    const sized = (subject?: string) => {
+      const result = mapped('b4', undefined, [...GIVEN.b4, given('callPayloadKB', 40, subject)]);
+      if (result.status !== 'ok') throw new Error(JSON.stringify(result));
+      const { doc, inputOrigins } = result;
+      return doc.edges.flatMap((e, i) =>
+        e.payloadKB === undefined
+          ? []
+          : [[e.target, e.payloadKB, inputOrigins[`/edges/${i}/payloadKB`]]],
+      );
+    };
+    expect(sized('integration.third_party')).toEqual([['hotel', 40, 'user']]);
+    expect(new Set(sized().map(([target]) => target))).toEqual(new Set(['pay', 'hotel']));
+    expect(docOf('b4').doc.edges.some((e) => e.payloadKB !== undefined)).toBe(false);
+  });
+
   it('D-47 · what the palette has no part for is drawn with one it has, and says what it stands for', () => {
     const { doc } = docOf('b4');
     const drawn = (id: string) => {

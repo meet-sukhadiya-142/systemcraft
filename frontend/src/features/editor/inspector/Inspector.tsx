@@ -8,6 +8,7 @@ import {
   type ValidResult,
   codePointLength,
   sanitiseLabel,
+  toPointer,
 } from '@systemcraft/domain';
 import {
   ArrowLeftRight,
@@ -31,6 +32,8 @@ import { useCatalogIndex } from '../model/context';
 import { familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
 import { useView } from '../model/view';
+import { OriginChip } from '../workload/OriginChip';
+import { Autoscaling } from './Autoscaling';
 import { ConfigForm } from './ConfigForm';
 import { Field, NumberInput, Segmented, Toggle } from './fields';
 import { ShareFields, TrafficShares } from './TrafficShares';
@@ -390,6 +393,7 @@ function NodeInspector({ node }: { node: NodeSpec }) {
             </Field>
           )}
           <ConfigForm node={node} variant={variant} />
+          <Autoscaling node={node} variant={variant} />
           <StandsForField node={node} />
         </div>
       </Section>
@@ -453,7 +457,18 @@ function NodeInspector({ node }: { node: NodeSpec }) {
 function EdgeInspector({ edge }: { edge: EdgeSpec }) {
   const index = useCatalogIndex();
   const doc = useEditor((s) => s.doc);
-  const { updateEdge } = useEditor.getState();
+  const { updateEdge, setDocField } = useEditor.getState();
+  const pointerTo = (field: string) =>
+    toPointer(['edges', doc.edges.findIndex((e) => e.id === edge.id), field]);
+  /** Sets a value a draft may have assumed or read from the text: from here on it is the user's. */
+  const setOwn = (field: 'payloadKB' | 'itemsPerFile', value: number | undefined) =>
+    setDocField(
+      (d) => {
+        const own = d.edges.find((e) => e.id === edge.id);
+        if (own) own[field] = value;
+      },
+      { [pointerTo(field)]: 'user' },
+    );
   const result = usePreview((s) => s.result);
   const regime = useView((s) => s.regime);
   const source = doc.nodes.find((n) => n.id === edge.source);
@@ -568,6 +583,34 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               onCommit={(v) => updateEdge(edge.id, (x) => void (x.callsPerRequest = v))}
             />
           </Field>
+          <Field
+            label="Data per call"
+            hint="What each call sends. Leave it empty to use the workload's payload size."
+          >
+            <NumberInput
+              label="Data per call"
+              value={edge.payloadKB}
+              placeholder={String(doc.workload.payloadKB)}
+              unit="KB"
+              rules={{ min: 0.01 }}
+              onCommit={(v) => setOwn('payloadKB', v)}
+            />
+          </Field>
+          {target?.type === 'objectStorage' && edge.carries !== 'reads' && (
+            <Field
+              label="Items per file"
+              hint="Storage charges for each file. Use 1 when every item is a file, such as a photo; more when small records, such as log lines, are collected into one."
+              aside={<OriginChip pointer={pointerTo('itemsPerFile')} />}
+            >
+              <NumberInput
+                label="Items per file"
+                value={edge.itemsPerFile}
+                placeholder="1"
+                rules={{ min: 1 }}
+                onCommit={(v) => setOwn('itemsPerFile', v)}
+              />
+            </Field>
+          )}
           <Field
             label="Network hop"
             hint="Extra latency on this hop, on top of each component's own."

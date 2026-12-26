@@ -96,6 +96,7 @@ describe('G0 quantity parser (AIA-01)', () => {
     ['80/20 read/write', '80/20', 0.8, 'ratio', ['readShare']],
     ['a 75% cache hit rate', '75%', 0.75, 'ratio', ['cacheHitRatio']],
     ['2 KB payloads', '2 KB', 2, 'KB', ['payloadKB']],
+    ['each bid sent to a partner is 10 KB', '10 KB', 10, 'KB', ['payloadKB', 'callPayloadKB']],
     ['512 bytes each', '512 bytes', 0.5, 'KB', ['payloadKB']],
     ['1,000 records per file', '1,000 records per file', 1000, 'records', ['recordsPerFile']],
     ['the provider is limited to 20 RPS', '20 RPS', 20, 'rps', ['rateLimitRps']],
@@ -224,6 +225,32 @@ describe('G0 reconciliation (AIA-01)', () => {
     });
   });
 
+  describe('a size of its own for calls to an outside service', () => {
+    const text =
+      'Risk score site, 1,500 RPS, 2 KB payload, $2,500 a month. Each check sent to the bureau is 40 KB.';
+    const size = { payloadKB: 2, callPayloadKB: 40 };
+
+    it.each([
+      ['the model left it out', []],
+      ['the model took it for the payload', [{ name: 'payloadKB', inputId: 'in-4' }]],
+      ['the model saw it', [{ name: 'callPayloadKB', inputId: 'in-4' }]],
+    ] as const)('is no conflict with the payload when %s', (_, stated) => {
+      const report = check(text, 'generic', [...stated]);
+      expect(kinds(report)).toEqual([]);
+      expect(values(report)).toMatchObject(size);
+    });
+
+    it('is asked about when it is the only size and nobody said what it is', () => {
+      const report = check(text.replace(' 2 KB payload,', ''), 'generic');
+      expect(kinds(report)).toEqual([['unbound_quantity', 'payloadKB']]);
+    });
+
+    it('two sizes of the payload itself are still a conflict', () => {
+      const report = check('1,500 RPS, $2,500 a month, 2 KB payload, 5 KB payload', 'generic');
+      expect(kinds(report)).toEqual([['conflict', 'payloadKB']]);
+    });
+  });
+
   it('AIA-FR-02 a P99 target is asked about and never defaulted over', () => {
     const text = '2,000 RPS for $3,000/month, p99 under 300 ms';
     const report = check(text);
@@ -314,6 +341,25 @@ describe('G0 reconciliation (AIA-01)', () => {
 
     const clash = check('2,000 RPS normally, 5× peaks, peaks at 20,000 RPS, $3,000/month');
     expect(kinds(clash)).toEqual([['conflict', 'peakMultiplier']]);
+  });
+
+  it.each(['flash_sale', 'marketplace', 'data_pipeline', 'saas', 'generic'] as const)(
+    'D-14 a %s whose text names no peak gets none, and is not asked for one',
+    (domain) => {
+      const report = check('1,500 RPS, $3,000/month', domain);
+      expect(values(report)).toEqual({ rps: 1500, budgetUsd: 3000 });
+      expect(report.assumed.filter((a) => a.pointer.startsWith('/workload/peak'))).toEqual([]);
+      expect(report.status).toBe('pass');
+    },
+  );
+
+  it('D-14 what a named peak leaves out is still assumed', () => {
+    const report = check('1,500 RPS, 4× peaks, $3,000/month', 'marketplace');
+    expect(values(report).peakMultiplier).toBe(4);
+    expect(report.assumed.filter((a) => a.pointer.startsWith('/workload/peak'))).toEqual([
+      { pointer: '/workload/peak/durationSec', value: 7200, origin: 'profile_default' },
+      { pointer: '/workload/peak/perMonth', value: 8, origin: 'profile_default' },
+    ]);
   });
 
   it('an unusable value is asked about instead of reaching the engine', () => {

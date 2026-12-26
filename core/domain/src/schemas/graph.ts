@@ -89,6 +89,8 @@ export const edgeSpecSchema = z
     share: z.strictObject({ read: finite.optional(), write: finite.optional() }).optional(),
     callsPerRequest: finite.optional(),
     batchUnit: z.enum(['record', 'file']).optional(),
+    /** Into object storage: how many items the caller collects into one file; 1 when each is a file of its own. */
+    itemsPerFile: finite.optional(),
     classMap: z.partialRecord(classes, z.partialRecord(classes, finite)).optional(),
     retry: z.strictObject({ maxRetries: finite, failureRate: finite }).optional(),
     hopLatencyMs: finite.optional(),

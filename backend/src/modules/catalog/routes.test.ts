@@ -94,9 +94,9 @@ withDb('registries and reference', () => {
   it('serves capacity and latency at the catalog version', async () => {
     const capacity = (await get('/api/catalog/capacity')).json();
     const latency = (await get('/api/catalog/latency')).json();
-    expect(capacity.version).toBe('cat-2026-12-24');
+    expect(capacity.version).toBe('cat-2026-12-26');
     expect(capacity.entries.length).toBeGreaterThan(10);
-    expect(latency.version).toBe('cat-2026-12-24');
+    expect(latency.version).toBe('cat-2026-12-26');
     expect(latency.entries.length).toBeGreaterThan(10);
   });
 

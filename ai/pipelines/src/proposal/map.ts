@@ -17,9 +17,11 @@ import {
   sanitiseLabel,
   toPointer,
   type TopologyProposal,
+  type TrafficUse,
   type VariantDef,
   type Workload,
 } from '@systemcraft/domain';
+import { ITEMS_PER_FILE } from '@systemcraft/knowledge';
 import { type Fragment, fragmentOf, matchEdge, matchNode } from './match.js';
 import {
   limitSettings,
@@ -50,7 +52,13 @@ export interface MapContext {
 }
 
 export type MapResult =
-  | { status: 'ok'; doc: ArchitectureDoc; inputOrigins: InputOrigins }
+  | {
+      status: 'ok';
+      doc: ArchitectureDoc;
+      inputOrigins: InputOrigins;
+      /** What the model says a connection is for, by the connection's ID. */
+      uses: Record<string, TrafficUse>;
+    }
   /** Typed inputs nobody gave. G0 asks for them (`G0Context.requiredInputs`); they are never repaired or guessed. */
   | { status: 'missing_inputs'; requiredInputs: RequiredInput[] }
   /** G1 errors, for a repair. */
@@ -129,6 +137,16 @@ export const limitOf = (
           r.name === 'rateLimitRps' && r.subject === subjectOf(paletteIdOf(node), capabilities),
       )
     : undefined;
+
+/** What each call to a system outside ours sends, when the requirement says so. */
+const callSizeOf = (
+  variantId: string,
+  { capabilities, resolved }: Pick<MapContext, 'capabilities' | 'resolved'>,
+) => {
+  const sizes = resolved.filter((r) => r.name === 'callPayloadKB');
+  const subject = subjectOf(variantId, capabilities);
+  return sizes.find((r) => r.subject === subject) ?? sizes.find((r) => r.subject === undefined);
+};
 
 /** A slug no other node has. Runs of `_` go, because `a__b` is how an edge ID is written. */
 function slugFor(raw: string, taken: ReadonlySet<string>): string {
@@ -295,7 +313,10 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
 
   // 2 · Edges: IDs, batch units and class maps, and the numbers of the pattern each one names.
   const edges: EdgeSpec[] = [];
+  const uses: Record<string, TrafficUse> = {};
   const edgeIds = new Set<string>();
+  /** Connections the model says collect small records into files. */
+  const collected = new Set<string>();
   proposal.edges.forEach((raw, index) => {
     const at = (...rest: (string | number)[]) => ['edges', index, ...rest];
     const name = `${raw.source}->${raw.target}`;
@@ -374,8 +395,46 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
       classMap = 'rw_to_w';
     }
     if (classMap !== undefined) edge.classMap = CLASS_MAPS[classMap];
+    const size = isOutside(target.node) ? callSizeOf(target.variant.id, ctx) : undefined;
+    if (size) {
+      edge.payloadKB = size.value;
+      inputOrigins[pointer('payloadKB')] = size.origin;
+    }
     if (batchUnit === 'file') need({ name: 'recordsPerFile' });
+    if (raw.traffic !== undefined) uses[id] = raw.traffic;
+    if (raw.stores === 'many_per_file') collected.add(id);
     edges.push(edge);
+  });
+
+  // A cache that callers fill themselves is only read: its writes go to what keeps the data (A§8.3). Drawing them as
+  // going to the cache too is a slip that says nothing new, and refusing it would cost the whole graph.
+  const cachesAside = new Set(
+    mapped
+      .filter(
+        ({ node, variant }) =>
+          variant.archetype === 'cache.distributed' &&
+          (node.config['writePolicy'] ?? 'invalidate') === 'invalidate',
+      )
+      .map(({ node }) => node.id),
+  );
+  for (const edge of edges) {
+    const writesElsewhere = edges.some(
+      (e) => e.source === edge.source && !cachesAside.has(e.target) && e.carries !== 'reads',
+    );
+    if (cachesAside.has(edge.target) && edge.carries === 'both' && writesElsewhere)
+      edge.carries = 'reads';
+  }
+
+  // Only what takes its work from a queue or stream can collect it into files. In doubt each item is a file of its own,
+  // which costs more.
+  const roleOf = new Map(mapped.map(({ node, variant }) => [node.id, variant.role]));
+  const typeOf = new Map(mapped.map(({ node }) => [node.id, node.type]));
+  edges.forEach((edge, index) => {
+    const fed = edges.some((e) => e.target === edge.source && roleOf.get(e.source) === 'buffer');
+    if (!collected.has(edge.id) || !fed || edge.carries === 'reads') return;
+    if (typeOf.get(edge.target) !== 'objectStorage') return;
+    edge.itemsPerFile = ITEMS_PER_FILE;
+    inputOrigins[toPointer(['edges', index, 'itemsPerFile'])] = 'assumed';
   });
 
   // 3 · Policies and provider limits, now that every component's part in its patterns is known.
@@ -442,7 +501,7 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     layout: {},
   });
   if (parsed.success) {
-    return { status: 'ok', doc: withScheduleShares(parsed.data), inputOrigins };
+    return { status: 'ok', doc: withScheduleShares(parsed.data), inputOrigins, uses };
   }
   for (const issue of parsed.error.issues) bad([...issue.path].map(String), issue.message);
   return { status: 'invalid', issues };

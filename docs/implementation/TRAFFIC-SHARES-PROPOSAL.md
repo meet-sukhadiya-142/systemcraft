@@ -1,6 +1,6 @@
 # Traffic shares for AI drafts (proposal)
 
-> **Status: rows 1 to 4 and 9 are used in AI drafts as assumed values ([AIA-10](./modules/11-ai-draft-and-advisor.md#aia-10)); the team's review is still open.** Written by an AI assistant on 2026-12-25. Every value is an estimate that users see and can change. The values are in `core/knowledge/src/traffic-shares.ts`. Rows 6, 8 and 10 are not used, and row 5 (sign-in) no longer is: D-47 removed the sign-in component. **Flash-sale orders use 100%, the rule of reference design B.3, not the 40% below.**
+> **Status: rows 1 to 4 and 6 to 10 are used in AI drafts as assumed values ([AIA-10](./modules/11-ai-draft-and-advisor.md#aia-10)); the team's review is still open.** Written by an AI assistant on 2026-12-25. Every value is an estimate that users see and can change. The values are in `core/knowledge/src/traffic-shares.ts`. **Row 8 is used at 1%, not the 0.1% below.** Rows 6 and 10 are used where the model says that only some of the changes, or only failed work, go that way; such a path that is in no row gets 5%. Row 5 (sign-in) is no longer used: D-47 removed the sign-in component. **Flash-sale orders use 100%, the rule of reference design B.3, not the 40% below.**
 
 A traffic share says how much of a service's traffic takes a side path. A share of 5% of writes means that 5 of every 100 writes go that way. Without one, the engine sends every matching request down every connection, so a draft can price an approval workflow for every write.
 
@@ -70,7 +70,8 @@ Calculated with engine 0.4.0, before change feeds were counted (0.5.0 adds about
 
 1. **Is every write in a flash sale an order?** Reference design B.3 says so, and it costs $180,379 a month, mostly for email. With row 1, a flash-sale draft would no longer match it. Choose one rule for both.
 2. **The sign-in card already sets 1%** (`token-based-sign-in`), but no rule points to it, so drafts are unlikely to receive it. Should row 5 replace its value?
-3. **Settled:** users see these values, marked "Assumed", and can change them.
+3. **Subscription changes: 1% or 0.1%?** Drafts use 1%, a guess that covers plan, seat and card changes and costs more; 0.1% covers upgrades only.
+4. **Settled:** users see these values, marked "Assumed", and can change them.
 
 ## After approval
 
@@ -115,3 +116,14 @@ For B, with `V` requests a month, busy rate `B` lasting `T` seconds a month and 
 - Never lower the everyday figure silently. If the user does not say, keep today's reading, which costs more, and label it as assumed.
 - One busy pattern cannot describe both daily busy hours and a monthly sale.
 - A share is the same in every period. A flash sale's order share is also applied to ordinary days, so it stays overstated even with a lower everyday figure.
+
+## Defaults for outside companies (2026-12-26)
+
+These apply when the model gives a connection no name, and await the same review:
+
+| Connection | Assumed share | Why |
+|---|---|---|
+| Reads a service waits for from an outside API | 100% of its reads | In doubt the draft costs more, never less. A site that calls it only sometimes needs a lower share |
+| The same, when the model says only some requests need it | 5% of its reads | The cautious estimate already used for other side paths |
+| Payments to several payment providers of one service | Equal parts | A customer pays once. A provider that is only a backup would get fewer |
+| The size of a record of a request (usage, access log) | 1 KB, never more than the request | Who called what and when. Our estimate, no published figure |

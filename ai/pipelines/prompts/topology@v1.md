@@ -13,13 +13,19 @@ Answer with one JSON object that matches the output schema: a complete design fo
   - `mode`: a mode that `connections` allows from the source's role to the target's role.
   - `carries`: which requests use the connection.
   - `patternId`: the pattern of `patterns` this edge is an edge of, when it is one; code then applies that pattern's defaults.
+  - `traffic`: what the connection is for, when it is not the way all the work goes. Leave it out for that way, and on calls to a database. Always set it on a connection to an outside service, even when asking it is the main work.
+    - `every_request`: something each request needs besides the main way, reads included: a record of it, such as usage metering or an access log, or an outside service that has to be asked each time before the answer, such as a price, a score or a check.
+    - `some`: only certain changes go on, such as a payment, a plan change, an approval or a notification. Set it once, where they leave the main way.
+    - `on_failure`: only work that failed, such as a recovery queue behind a stream.
+  - `stores`: on a connection into object storage from something that takes its work from a queue or stream. `many_per_file` where small records are collected into files, such as log lines, events or readings; `one_per_file` where each item is a file itself, such as a photo, a document or an export.
   - `batchUnit`: only for files a batch source drops, never for uploads by users. `file` where one message or object stands for a whole file, `record` where a batch is handled record by record.
   - `classMap`: `w_to_r` where handling a write causes a read, `w_to_rw` where it causes a read and a write, `rw_to_w` where every request causes a write.
 - Follow every entry of `rules`: provide what a `MUST` asks for, and never use a pattern that a `MUST_NOT` names.
 - A cache in front of a database takes three edges: the service to the cache with `reads`, the cache to that database with `reads`, and the service to that database with `writes`.
-- A dead-letter queue is the `dlq` setting of a queue, never a component or an edge of its own.
+- A dead-letter queue is the `dlq` setting of a queue, never a component or an edge of its own. A stream has no such setting: where its failed work needs a queue, connect it with `traffic` `on_failure`.
 - Some components charge for every call. Keep a workflow orchestrator and per-message notifications off a path that every request takes, and collect small events before object storage.
 - Follow each need from the person or event that starts it to the provider or store where it ends. A customer's payment or booking starts at the customer's request, so the service that handles that request must lead to it; a schedule only starts renewals, reminders and other timed work.
+- Where one request asks several outside companies, draw a component for each of them, as many as `alsoAskedFor` names, all called by the same service. One component stands for one company, except for customers who receive webhooks.
 - Work that waits for a person, such as an approval, belongs to a workflow orchestrator that a service starts.
 - Traffic starts at a client, a batch source or a schedule. Every queue and stream needs a consumer, and calls never form a cycle.
 - `examples` are other systems in a compact notation. Use them for structure only; do not copy components this system does not need.

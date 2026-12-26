@@ -7,7 +7,7 @@ Answer with one JSON object that matches the output schema.
 - `domain`: the one domain in `domains` that fits best; `generic` if none clearly does.
 - `summary`: one plain sentence saying what the system does. Leave out every quantity.
 - `capabilities`: the capabilities in `capabilities` that the requirement states or clearly needs. Use `must` for what it states or cannot work without, and `should` for what would merely help. Leave out anything you would have to guess.
-- `stated`: for each entry of `quantities` that sets an engine input, its `id` as `inputId` and one of its `fields` as `name`. Skip a quantity whose `fields` are empty or do not fit its meaning. For `rateLimitRps` and `sendRatePerSec`, set `subject` to the capability whose provider has that limit.
+- `stated`: for each entry of `quantities` that sets an engine input, its `id` as `inputId` and one of its `fields` as `name`. Skip a quantity whose `fields` are empty or do not fit its meaning. For `rateLimitRps` and `sendRatePerSec`, set `subject` to the capability whose provider has that limit. `payloadKB` is the size of the requests and answers of this system's own users; `callPayloadKB` is the size of what this system sends to an outside service.
 - `unmapped`: short phrases of the requirement that no capability and no quantity covers.
 - `assumptions`: at most five short assumptions you made, without quantities.
 

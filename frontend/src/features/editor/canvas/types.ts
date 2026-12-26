@@ -8,6 +8,8 @@ export interface ServiceNodeData extends Record<string, unknown> {
   variantLabel: string;
   tierLabel: string | null;
   replicas: { value: number; min: number; max: number } | null;
+  /** The range of an autoscaled pool, which has no fixed count. */
+  scaling: { min: number; max: number } | null;
   health: Health | null;
   ring: Ring;
   /** "80% cpu · Warning" (RES-02), or null before the first result. */

@@ -8,6 +8,7 @@ import {
   standInOf,
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
+import { functionDurationMs } from '@systemcraft/knowledge';
 import { omit, replaceNode } from './moves/edit.js';
 import { applyMove } from './moves/apply-move.js';
 import { legalMoves } from './space/declare.js';
@@ -87,6 +88,71 @@ function toRelational(doc: ArchitectureDoc, node: NodeSpec, bundles: Bundles): S
   return { change: `${node.label} on PostgreSQL`, doc: replaceNode(doc, next) };
 }
 
+/**
+ * A function as a service on instances. Functions bill every request, so for work that comes all day long servers cost
+ * less; the sizer picks how many, and the price decides. Only the user-facing kind: a worker's function handles batches.
+ */
+function toServers(
+  doc: ArchitectureDoc,
+  node: NodeSpec,
+  policy: PolicyContext,
+  bundles: Bundles,
+): Saving | null {
+  const target = bundles.catalog.variants.find((v) => v.id === 'compute.fargate');
+  if (node.variant !== 'serverless.lambda' || standInOf(node) || !target?.defaultTier) return null;
+  if (policy.locks.some((l) => l.nodeId === node.id)) return null;
+  const kept = Object.fromEntries(
+    ['arch', 'isolation'].flatMap((k) => (k in node.config ? [[k, node.config[k]]] : [])),
+  );
+  // What the function waits for beyond the default work of a request, it still waits for on a server.
+  const duration = Number(node.config['durationMs'] ?? 0);
+  const waits = Math.max(0, duration - functionDurationMs(target.defaults));
+  const next: NodeSpec = {
+    ...omit(node, 'tier'),
+    type: target.family,
+    variant: target.id,
+    tier: target.defaultTier,
+    config: { ...target.defaults, ...kept, ...(waits > 0 ? { ioOverheadMs: waits } : {}) },
+  };
+  return { change: `${node.label} on servers instead of functions`, doc: replaceNode(doc, next) };
+}
+
+/** The design without a part that only speeds requests up. Whether it is needed after all is for the checks to say. */
+function leftOut(doc: ArchitectureDoc, node: NodeSpec, policy: PolicyContext): Saving | null {
+  if (policy.locks.some((l) => l.nodeId === node.id)) return null;
+  const next = applyMove(doc, { moveId: 'remove_optional', targetIds: [node.id], params: {} });
+  return isMoveError(next) ? null : { change: `${node.label} left out`, doc: next };
+}
+
+/** One zone may fail, so a pool never scales below two copies. */
+const MIN_COPIES = 2;
+/** When the assumptions bundle names no target (A§8.13 `autoscaling.target`). */
+const TARGET = 0.6;
+
+/**
+ * Copies that run only while the traffic needs them. The engine bills each peak 15 more minutes for starting and
+ * stopping them (A§8.13). Without a peak every copy is needed all month, so there is nothing to save.
+ */
+function autoscaled(doc: ArchitectureDoc, policy: PolicyContext, bundles: Bundles): Saving[] {
+  if (doc.workload.peak === undefined) return [];
+  const assumed = bundles.assumptions.entries.find((e) => e.key === 'autoscaling.target')?.value;
+  const target = typeof assumed === 'number' ? assumed : TARGET;
+  return doc.nodes.flatMap((node): Saving[] => {
+    const variant = bundles.catalog.variants.find((v) => v.id === node.variant);
+    const max = node.config['replicas'] ?? variant?.defaults['replicas'];
+    const isPool =
+      (node.type === 'compute' || node.type === 'worker') &&
+      variant?.archetype === 'pool.instances';
+    if (!isPool || standInOf(node) || node.policies?.autoscaling) return [];
+    if (typeof max !== 'number' || max <= MIN_COPIES) return [];
+    if (policy.locks.some((l) => l.nodeId === node.id && l.what === 'count')) return [];
+    const policies = { ...node.policies, autoscaling: { min: MIN_COPIES, max, target } };
+    return [
+      { change: `${node.label} with autoscaling`, doc: replaceNode(doc, { ...node, policies }) },
+    ];
+  });
+}
+
 /** Every such change to this design, each on its own and not sized again yet. */
 export function savings(doc: ArchitectureDoc, policy: PolicyContext, bundles: Bundles): Saving[] {
   const moved = legalMoves({ doc }, [], bundles, policy)
@@ -98,7 +164,9 @@ export function savings(doc: ArchitectureDoc, policy: PolicyContext, bundles: Bu
   const relational = doc.nodes
     .filter((n) => !standInOf(n))
     .flatMap((n) => toRelational(doc, n, bundles) ?? []);
-  return [...moved, ...relational];
+  const servers = doc.nodes.flatMap((n) => toServers(doc, n, policy, bundles) ?? []);
+  const without = doc.nodes.flatMap((n) => leftOut(doc, n, policy) ?? []);
+  return [...moved, ...relational, ...servers, ...without, ...autoscaled(doc, policy, bundles)];
 }
 
 /** What a design costs a month, or null when it is not valid or a part has no price. */

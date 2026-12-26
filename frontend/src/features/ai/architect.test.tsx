@@ -10,7 +10,7 @@ import queuedJson from '@systemcraft/domain/fixtures/api/job.queued.json' with {
 import metaJson from '@systemcraft/domain/fixtures/api/meta.preview.json' with { type: 'json' };
 import { evaluate } from '@systemcraft/engine';
 import { patchedDoc } from '@systemcraft/scenarios';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useInspector } from '@/features/results';
@@ -179,6 +179,7 @@ beforeEach(() => {
   useInspector.getState().close();
 });
 afterEach(() => {
+  configure({ reactStrictMode: false });
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -201,6 +202,22 @@ describe('AID-FR-18 starting the Architect', () => {
       effort: 'medium',
       space: { locks: ['variant', 'tier', 'count'].map((what) => ({ nodeId: 'db', what })) },
     });
+  });
+
+  it('a search is sent once, also when the Assistant is closed and opened while it is sent', async () => {
+    const api = serve({ current: architectJob() });
+    useAssistant.setState({
+      optimise: {
+        jobId: null,
+        request: { kind: 'architect', mode: 'improve', basis: { versionId: HEAD } },
+      },
+    });
+    configure({ reactStrictMode: true });
+    panel().unmount();
+    panel();
+    await waitFor(() => expect(useAssistant.getState().optimise.jobId).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.calls('POST', '/api/jobs')).toHaveLength(1);
   });
 
   it('starts from numbers alone, and only from usable ones', async () => {

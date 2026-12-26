@@ -2,6 +2,12 @@
 // Module 11 owns G0 (requirement quantities), G6 and G7 (grounding); G8 (trade-off coverage) is module 13's (A§4.4).
 
 export { coverage } from './g4/coverage.js';
+export {
+  type CompanyKind,
+  missingCompanies,
+  type NamedCompanies,
+  namedCompanies,
+} from './g0/companies.js';
 export { parseQuantities, PEAK_RPS, type Quantity } from './g0/parse.js';
 export { checkAnswers, crossCheckExtraction, type G0Context, G0_FIELDS } from './g0/reconcile.js';
 export { checklist, compareFindings, severityOf } from './g5/evaluate.js';

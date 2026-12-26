@@ -90,6 +90,13 @@ describe('AIA-05 checked proposal', () => {
   });
 
   it('a template says that it is one', () => {
+    const steady = seed('b4');
+    delete steady.workload.peak;
+    expect(draftSummary(steady)).toMatch(
+      /^Drafted from the requirement for steady traffic \(it names no busy period\): \d+ components/,
+    );
+    steady.workload.peak = { multiplier: 3, durationSec: 7200, perMonth: 8 };
+    expect(draftSummary(steady)).not.toContain('steady');
     expect(draftSummary(seed('b4'), { referenceId: 'B4', title: 'Booking marketplace' })).toMatch(
       /^Reference template B4, Booking marketplace: 22 components/,
     );

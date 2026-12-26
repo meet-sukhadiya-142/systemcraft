@@ -11,7 +11,7 @@ import queuedJson from '@systemcraft/domain/fixtures/api/job.queued.json' with {
 import surgeJson from '@systemcraft/domain/fixtures/api/scenario-set.surge-3x.json' with { type: 'json' };
 import { evaluate } from '@systemcraft/engine';
 import { patchedDoc } from '@systemcraft/scenarios';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useInspector } from '@/features/results';
@@ -27,7 +27,7 @@ import {
 import { bundles } from '@/workers/testing';
 import { ReportDialog } from './ReportDialog';
 import { useAssistant } from './store';
-import { closeReport, openReport, openStoredReport } from './reportStore';
+import { closeReport, openReport, openStoredReport, useReportTarget } from './reportStore';
 import { reportText } from './reportText';
 
 // AID-04 · the report view over the committed I1 surge set, with its runs computed by the real engine.
@@ -82,7 +82,7 @@ const report = (over: Partial<DecisionReportDetail> = {}): DecisionReportDetail 
     risks: [said('Keep the service stateless.', 'compute-stateless-design')],
     missingDimensions: [{ optionId: 'C', dimension: 'costStep' }],
     status: 'complete',
-    versions: { engine: '0.6.0' },
+    versions: { engine: '0.10.0' },
     ...over,
   });
 
@@ -140,6 +140,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   closeReport();
+  useReportTarget.setState({ newest: {} });
   vi.unstubAllGlobals();
 });
 
@@ -277,6 +278,52 @@ describe('AID-04 decision report', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The AI budget is used up.');
     expect(posts).toBe(2);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  describe('one report is paid for once', () => {
+    const keysOf = (api: ReturnType<typeof show>) =>
+      api
+        .calls('POST', '/api/jobs')
+        .map((r) => (r.body as { idempotencyKey: string }).idempotencyKey);
+    beforeEach(() => {
+      configure({ reactStrictMode: true });
+      useAssistant.setState({ effort: 'medium' });
+    });
+    afterEach(() => configure({ reactStrictMode: false }));
+    /** The first key belongs to a report on the earlier requirement. */
+    const conflict = (r: FakeRequest) =>
+      r.method === 'POST' &&
+      (r.body as { idempotencyKey: string }).idempotencyKey === `report:${set.scenarioSetId}:medium`
+        ? problem(409, 'E_IDEMPOTENCY_CONFLICT', 'Used')
+        : undefined;
+
+    it('"Try again" uses one key, also when React runs its effects twice', async () => {
+      openReport(set);
+      const api = show(
+        report({ status: 'degraded', prosCons: [], risks: [] }),
+        finished({ status: 'degraded' }),
+      );
+      await region('Decision');
+      const before = keysOf(api).length;
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(keysOf(api).length).toBeGreaterThan(before));
+      await region('Decision');
+      expect(new Set(keysOf(api).slice(before)).size).toBe(1);
+    });
+
+    it('after a changed requirement, opening it again finds the new report', async () => {
+      openReport(set);
+      const api = show(report(), finished(), conflict);
+      await region('Decision');
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+      const before = keysOf(api).length;
+      act(() => openReport(set));
+      await waitFor(() => expect(keysOf(api).length).toBeGreaterThan(before));
+      await region('Decision');
+      await new Promise((r) => setTimeout(r, 20));
+      const paid = keysOf(api).filter((key) => key !== `report:${set.scenarioSetId}:medium`);
+      expect(new Set(paid).size).toBe(1);
+    });
   });
 
   it('says when the design has changed since the comparison', async () => {

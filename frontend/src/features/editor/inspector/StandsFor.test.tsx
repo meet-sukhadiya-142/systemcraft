@@ -11,7 +11,8 @@ import { CatalogContext } from '../model/context';
 import { useEditor } from '../model/store';
 import { Inspector } from './Inspector';
 
-// D-47 · "Stands for" says what a component represents. It never changes load, cost or a hash.
+// D-47 · "Stands for" says what a component represents. It never changes load. A system someone else runs costs nothing
+// itself, and the data sent to it is billed (A§8.9).
 
 const sample = b4 as unknown as ArchitectureDoc;
 const catalog = indexCatalog({
@@ -40,15 +41,21 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe('D-47 stands for', () => {
-  it('is set on the component, and the engine gives the same result', async () => {
+  it('is set on the component: the load stays, and an outside system is no longer ours to pay', async () => {
     show('api');
     const field = screen.getByRole('combobox', { name: 'Stands for' });
     expect(field).toHaveTextContent('Itself');
     await userEvent.click(field);
     await userEvent.click(await screen.findByRole('option', { name: 'Payment provider' }));
     expect(nodeOf('api').standsFor).toBe('payment');
-    const hash = (doc: ArchitectureDoc) => valid(evaluate({ doc }, bundles)).resultHash;
-    expect(hash(useEditor.getState().doc)).toBe(hash(sample));
+    const before = valid(evaluate({ doc: sample }, bundles));
+    const after = valid(evaluate({ doc: useEditor.getState().doc }, bundles));
+    expect(after.regimes).toEqual(before.regimes);
+    const own = ({ cost }: typeof after) =>
+      cost.status === 'AVAILABLE' ? cost.lines.filter((l) => /^compute\./.test(l.item)) : [];
+    expect(own(before).some((l) => l.nodeId === 'api')).toBe(true);
+    expect(own(after).some((l) => l.nodeId === 'api')).toBe(false);
+    expect(after.inputHash).not.toBe(before.inputHash);
   });
 
   it('a provider cannot be scaled or swapped, and most components have no such setting', () => {

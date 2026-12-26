@@ -9,7 +9,17 @@ export type ReportTarget =
   /** A report an answer already wrote. */
   | { kind: 'stored'; reportId: string };
 
-export const useReportTarget = create<{ target: ReportTarget | null }>(() => ({ target: null }));
+export const useReportTarget = create<{
+  target: ReportTarget | null;
+  /** The job key of a comparison's newest report in this tab, when it is not the first one. */
+  newest: Readonly<Record<string, string>>;
+}>(() => ({ target: null, newest: {} }));
+
+/** The key that finds a comparison's newest report again instead of paying for another one. */
+export const newestReport = (first: string): string =>
+  useReportTarget.getState().newest[first] ?? first;
+export const rememberReport = (first: string, key: string) =>
+  useReportTarget.setState((s) => ({ newest: { ...s.newest, [first]: key } }));
 
 export const openReport = ({ projectId, scenarioSetId }: ScenarioSet) =>
   useReportTarget.setState({

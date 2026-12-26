@@ -3,7 +3,8 @@ import type { NodeSpec, StandsFor } from './schemas/graph.js';
 
 // D-47 left the palette with AWS components only, so what is outside the system, or was a component of its own, is
 // drawn with one of them: a payment provider is an ECS (Fargate) adapter. `standsFor` says so on the node, because a
-// label is never evidence. The engine ignores it: load, cost and hashes are those of the real component.
+// label is never evidence. For the engine it is the real component, with one exception: a system someone else runs costs
+// nothing itself, and the data sent to it is billed (A§8.9).
 
 export interface StandIn {
   /** The component that is drawn. */

@@ -73,6 +73,7 @@ type EdgeSpec = {
   weight?: number; share?: { read?: number; write?: number };
   callsPerRequest?: number;
   batchUnit?: 'record' | 'file';
+  itemsPerFile?: number;                    // into object storage, 1 when absent (errata 2026-12-26)
   classMap?: Partial<Record<'read' | 'write', Partial<Record<'read' | 'write', number>>>>;
   retry?: { maxRetries: number; failureRate: number };
   hopLatencyMs?: number; payloadKB?: number;
@@ -144,7 +145,7 @@ type ArchitectureExport = {
 | `workload.peak` | multiplier ≥ 1, duration ≥ 0, perMonth integer ≥ 0, total peak time ≤ month | `E_WORKLOAD_RANGE` |
 | `workload.batch` | records integer ≥ 0, windowSec > 0, runsPerMonth integer ≥ 0, recordsPerFile integer ≥ 1 when a `batchUnit=file` edge exists | `E_WORKLOAD_RANGE` |
 | `constraints` | budget ≥ 0, maxLatencyMs ≥ 0 | `E_WORKLOAD_RANGE` |
-| `edges[].weight/share/failureRate` | weight ≥ 0; share and failureRate in [0, 1]; maxRetries integer 0–10; callsPerRequest > 0, ≤ 100 | `E_ROUTING`, `E_CONFIG_RANGE` |
+| `edges[].weight/share/failureRate` | weight ≥ 0; share and failureRate in [0, 1]; maxRetries integer 0–10; callsPerRequest > 0, ≤ 100; itemsPerFile ≥ 1 | `E_ROUTING`, `E_CONFIG_RANGE` |
 | `settings` | provider `aws`, region `us-east-1`, snapshot ID present in the image | `E_BUNDLE_MISSING` |
 
 Schema-level violations (wrong types, unknown keys) make a document **malformed**: rejected with 422 and never stored. Graph-level violations (V1–V11, A§8.3) make it **invalid but storable**: saved with issues and no run (§5.5).
@@ -761,6 +762,7 @@ type RequirementSpec = { domain: DomainId; summary: string;
   capabilities: { id: CapabilityId; level: 'must' | 'should' }[];
   stated: { name: 'rps' | 'peakMultiplier' | 'peakDurationSec' | 'peaksPerMonth' | 'budgetUsd'
                  | 'maxLatencyMs' | 'readShare' | 'payloadKB' | 'cacheHitRatio'
+                 | 'callPayloadKB'                        // size of each call to an outside service (errata 2026-12-26)
                  | 'recordsPerFile' | 'rateLimitRps' | 'sendRatePerSec';   // pattern inputs (PatternInput, §3.6)
             inputId: string;                              // G0 resolves the typed source span
             subject?: CapabilityId }[];                   // required for per-sink inputs: whose provider limit it is
@@ -797,13 +799,17 @@ type ClarificationAnswers = { clarificationId: string; sourceJobId: string; text
 // [A§11.1, errata 2026-12-18] edges can now express B.5's file units and class mappings without numbers; shares,
 // retries and provider limits come from the cited pattern's defaults and typed user inputs, never from the model.
 type ClassMapPreset = 'w_to_r' | 'w_to_rw' | 'rw_to_w';       // B.5 'w→r', 'w→rw'; B.6 'r→w,w→w'
+// [errata 2026-12-26] what a connection is for when it does not take everything its caller handles; code turns it into a
+// share (AIA-10) and ignores it where it could hide load. Never a figure.
+type TrafficUse = 'every_request' | 'some' | 'on_failure';
 type TopologyProposal = {
   nodes: { id: string; type: ComponentTypeId; variant: VariantId; label: string;
            qualitative?: Record<string, string | boolean>;   // enums only: writePolicy, consistency, deployment…
            rationale: { text: string; patternIds: string[]; factIds: FactIds } }[];
   edges: { source: string; target: string; mode: 'sync' | 'async';
            carries: 'auto' | 'reads' | 'writes' | 'both'; purpose: string;
-           batchUnit?: 'record' | 'file'; classMap?: ClassMapPreset; patternId?: string }[];
+           batchUnit?: 'record' | 'file'; classMap?: ClassMapPreset; patternId?: string; traffic?: TrafficUse;
+           stores?: 'many_per_file' | 'one_per_file' }[];
 };
 
 type FactIds = [string, ...string[]];

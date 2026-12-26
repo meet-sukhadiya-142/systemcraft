@@ -17,6 +17,9 @@ const END = String.raw`(?!\w)`;
 
 const PEAK = /\b(?:peak|spik|surg|burst|sale|rush|black friday)/i;
 const PROVIDER = /\b(?:provider|third.party|partner|vendor|external)/i;
+/** Words for data that goes to somebody: its size may be that of a call to an outside service. */
+const SENT =
+  /\b(?:sends?|sent|sending|posts?|posted|pushe[sd]|forward(?:s|ed)?|passe[sd]|deliver(?:s|ed)?)\b.*\bto\b/i;
 const LIMIT = /\b(?:limit(?:s|ed)?|quota|at most|no more than|allows?|accepts?|caps?|capped)\b/i;
 
 const SCALE: Readonly<Record<string, number>> = {
@@ -220,7 +223,9 @@ const RULES: readonly Rule[] = [
           clause,
         )
           ? []
-          : ['payloadKB'],
+          : SENT.test(clause) || PROVIDER.test(clause)
+            ? ['payloadKB', 'callPayloadKB']
+            : ['payloadKB'],
       };
     },
   },

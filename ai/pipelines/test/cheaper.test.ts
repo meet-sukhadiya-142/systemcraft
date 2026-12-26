@@ -111,7 +111,8 @@ describe('AIA-11 the second look at a draft over its budget', () => {
     const [kept] = proposals;
     expect(kept!.proposedVersionDoc).toEqual((await original).proposedVersionDoc);
     expect(kept!.inputOrigins).toEqual((await original).inputOrigins);
-    expect(kept!.diffSummary).toContain('none kept everything this one provides');
+    // Code's own changes are the same with and without the model's answer.
+    expect(kept!.diffSummary).toBe((await original).diffSummary);
   });
 
   it('a repeated or barely cheaper design changes nothing', async () => {
@@ -233,10 +234,91 @@ describe('AIA-11 what code changes by itself', () => {
     expect(peak(3, 900)).not.toContain(booked);
   });
 
+  it('scales with the traffic when there is a peak, and never below two copies', () => {
+    const app = (doc: ArchitectureDoc) => doc.nodes.find((n) => n.id === 'app')!;
+    const found = (change: (doc: ArchitectureDoc) => void = () => undefined) => {
+      const doc = seed('i1');
+      doc.workload.peak = { multiplier: 10, durationSec: 3600, perMonth: 4 };
+      app(doc).config['replicas'] = 13;
+      change(doc);
+      return savings(doc, noPolicy, bundles).filter((s) => s.change.includes('autoscaling'));
+    };
+    const [only, ...others] = found();
+    expect(others).toEqual([]);
+    expect(only!.change).toBe(`${app(seed('i1')).label} with autoscaling`);
+    const auto = { min: 2, max: 13, target: 0.6 };
+    expect(app(only!.doc).policies?.autoscaling).toEqual(auto);
+    // Without a peak every copy is needed all month. With two copies nothing is left to switch off.
+    expect(found((d) => void delete d.workload.peak)).toEqual([]);
+    expect(found((d) => void (app(d).config['replicas'] = 2))).toEqual([]);
+    // It already scales, or it stands for a provider whose size is not ours.
+    expect(found((d) => void (app(d).policies = { autoscaling: auto }))).toEqual([]);
+    expect(found((d) => void (app(d).standsFor = 'payment'))).toEqual([]);
+  });
+
+  it('a peak over the budget is met by scaling, with every target still kept', () => {
+    // The live exam-results draft of 2026-12-25: 13 copies all month for four hours of peak.
+    const doc = seed('i1');
+    doc.workload = {
+      rps: 300,
+      readShare: 0.95,
+      payloadKB: 8,
+      peak: { multiplier: 10, durationSec: 3600, perMonth: 4 },
+    };
+    doc.nodes.find((n) => n.id === 'app')!.config['replicas'] = 13;
+    const scaled = savings(doc, noPolicy, bundles).find((s) => s.change.includes('autoscaling'))!;
+    expect(costOf(scaled.doc)).toBeLessThan(costOf(doc) * 0.9);
+    const result = evaluate({ doc: scaled.doc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    expect(result.regimes.peak!.nodes['app']!.rho).toBeLessThanOrEqual(0.95);
+  });
+
+  it('a step never breaks again what an earlier one repaired', async () => {
+    // Without its gateway the flash sale carries the peak; without its CDN too, the load balancer would not.
+    const [p] = (await drafted('flash-sale')).proposals;
+    expect(p!.diffSummary).toContain('replaced by a load balancer');
+    expect(p!.diffSummary).not.toContain('CDN left out');
+    expect(p!.diffSummary).not.toContain('No available size');
+    const result = evaluate({ doc: p!.proposedVersionDoc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    expect(result.verdict.checks.filter((c) => c.status !== 'PASS').map((c) => c.check)).toEqual([
+      'budget',
+    ]);
+  });
+
+  it('a cache or a CDN may be left out, a firewall or DNS never', () => {
+    const cache = seed('i1').nodes.find((n) => n.id === 'cache')!.label;
+    expect(offers(seed('i1'))).toContain(`${cache} left out`);
+    for (const id of ['b3', 'b4', 'b6'] as const) {
+      const guards = seed(id).nodes.filter((n) => /^(waf|dns)\./.test(n.variant));
+      for (const guard of guards) expect(offers(seed(id))).not.toContain(`${guard.label} left out`);
+    }
+  });
+
   it('what changes for callers or for the data model is left to a person', () => {
     const all = offers(seed('i1')).join('; ');
     expect(all).toContain('replaced by a load balancer');
     expect(all).not.toMatch(/queue|DynamoDB|nosql/i);
+  });
+
+  it('a function that answers requests all day is offered on servers, when that costs less', async () => {
+    const doc = seed('i1');
+    const app = doc.nodes.findIndex((n) => n.id === 'app');
+    delete doc.nodes[app]!.tier;
+    Object.assign(doc.nodes[app]!, {
+      type: 'serverless',
+      variant: 'serverless.lambda',
+      config: { memoryMB: 512, durationMs: 128 },
+    });
+    const saving = savings(doc, noPolicy, bundles).find((s) => s.change.includes('on servers'))!;
+    const moved = saving.doc.nodes[app]!;
+    expect(moved).toMatchObject({ type: 'compute', variant: 'compute.fargate' });
+    // The 100 ms it waits for, beyond the work of a request, it still waits for.
+    expect(moved.config['ioOverheadMs']).toBe(100);
+    expect(saving.doc.edges).toEqual(doc.edges);
+    // What stands for a workflow, or handles batches behind a queue, stays a function.
+    doc.nodes[app]!.standsFor = 'workflow';
+    expect(offers(doc).some((c) => c.includes('on servers'))).toBe(false);
   });
 
   it('a provider outside the system is never changed', () => {

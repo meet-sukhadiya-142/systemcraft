@@ -60,12 +60,13 @@ describe('AIA-10 traffic assumptions', () => {
     expect(rev).toBe(1);
     expect(payments.getByText('Your value')).toBeInTheDocument();
     expect(load()).toBeCloseTo(before.load * 5);
-    // The provider is not billed by AWS; the workflow is, by the step.
-    expect(cost()).toBe(before.cost);
+    // The provider's own bill is not ours, but five times the calls send five times the data. A workflow bills by the step.
+    const paid = cost();
+    expect(paid).toBeGreaterThan(before.cost);
     const saga = screen.getByRole('textbox', { name: nameOf('saga') });
     await userEvent.clear(saga);
     await userEvent.type(saga, '1{Enter}');
-    expect(cost()).toBeLessThan(before.cost);
+    expect(cost()).toBeLessThan(paid);
   });
 
   it('a value outside 0 to 100 is refused and changes nothing', async () => {

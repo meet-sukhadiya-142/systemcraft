@@ -69,6 +69,16 @@ export const clippedTopology = z.preprocess((answer) => {
   return clip(answer, { label: LABEL_MAX, purpose: 200, text: 600 });
 }, topologyProposalSchema);
 
+/** What the checks say about one valid answer. */
+export interface Judged {
+  /** Must-haves it does not provide. */
+  gaps: Issue[];
+  /** Components far beyond what any size of them carries, and by how much the worst one is. */
+  overloaded: Issue[];
+  overload: number;
+}
+const FINE: Judged = { gaps: [], overloaded: [], overload: 0 };
+
 export type TopologyInputs = Omit<MapContext, 'catalog' | 'retrieved' | 'capabilities'>;
 
 export async function draftTopology(
@@ -80,8 +90,7 @@ export async function draftTopology(
   policy: Pick<PolicyContext, 'capabilities' | 'traits'>,
   retrieved: KnowledgeContext,
   inputs: TopologyInputs,
-  /** The must-haves a valid graph does not provide. */
-  shortfallsOf: (doc: ArchitectureDoc) => Promise<Issue[]> = () => Promise.resolve([]),
+  judge: (doc: ArchitectureDoc) => Promise<Judged> = () => Promise.resolve(FINE),
   /** Reads the requirement again for inputs the graph turned out to need; null when the user must be asked. */
   resupply: (required: RequiredInput[]) => TopologyInputs | null = () => null,
 ): Promise<TopologyOutcome> {
@@ -105,9 +114,13 @@ export async function draftTopology(
   const validate = (doc: ArchitectureDoc) => deps.engine.validate(doc);
   /** Code sets the traffic of the side paths, whatever the answer says, before anything is sized or checked. */
   const system = { domain: requirement.domain, capabilities: ctx.capabilities };
-  /** The valid answer with the fewest shortfalls so far: a repair can only improve on it. */
-  const best: { graph: Graph; origin: LlmOrigin; codes: string }[] = [];
-  let fewest = Number.POSITIVE_INFINITY;
+  /** The best valid answer so far, first: a repair can only improve on it. A must-have outweighs any overload. */
+  const best: { graph: Graph; origin: LlmOrigin; judged: Judged }[] = [];
+  const isBetter = (now: Judged, than: Judged) =>
+    now.gaps.length < than.gaps.length ||
+    (now.gaps.length === than.gaps.length && now.overload < than.overload);
+  /** What was already sent back, so the same problems are not paid for again. */
+  const sent = new Set<string>();
   let asked = Date.now();
   let lastOrigin: LlmOrigin = 'live';
   const llm: LlmPort = {
@@ -132,25 +145,26 @@ export async function draftTopology(
       const mapped = await supplied((c) => mapProposal(proposal, c));
       if (mapped.status === 'invalid') return { ok: false, issues: mapped.issues };
       if (mapped.status === 'ok') {
-        const result = withTrafficShares(mapped, system);
+        const result = withTrafficShares(mapped, system, mapped.uses);
         const errors = (await validate(result.doc)).filter((i) => i.severity === 'error');
         if (errors.length > 0) return { ok: false, issues: errors };
-        const shortfalls = await shortfallsOf(result.doc);
-        if (shortfalls.length === 0) return { ok: true, value: result };
-        const codes = shortfalls.map((i) => i.code).join();
-        const repeated = best.some((b) => b.codes === codes);
-        if (shortfalls.length < fewest) {
-          fewest = shortfalls.length;
+        const judged = await judge(result.doc);
+        const issues = [...judged.gaps, ...judged.overloaded];
+        if (issues.length === 0) return { ok: true, value: result };
+        // Whichever component it is, an overload that comes back is the same problem.
+        const codes = [...new Set(issues.map((i) => i.code))].sort().join();
+        const repeated = sent.has(codes);
+        sent.add(codes);
+        if (!best[0] || isBetter(judged, best[0].judged))
           best.unshift({
             graph: { doc: result.doc, inputOrigins: result.inputOrigins },
             origin: lastOrigin,
-            codes,
+            judged,
           });
-        }
         // The same gaps again would be paid for a third time; and a repair must not cost the design it improves.
-        if (!repeated && timeForAnother()) return { ok: false, issues: shortfalls };
+        if (!repeated && timeForAnother()) return { ok: false, issues };
         const [kept] = best;
-        return { ok: true, value: kept ? { status: 'ok', ...kept.graph } : result };
+        return { ok: true, value: kept ? { status: 'ok', ...kept.graph, uses: {} } : result };
       }
       return { ok: true, value: mapped };
     },

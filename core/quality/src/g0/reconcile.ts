@@ -95,6 +95,12 @@ export const G0_FIELDS: Readonly<Record<Input, Field>> = {
     max: 10_240,
     pointer: '/workload/payloadKB',
   },
+  callPayloadKB: {
+    label: 'size of each call to an outside service',
+    unit: 'KB',
+    min: 0.01,
+    max: 10_240,
+  },
   cacheHitRatio: { label: 'cache hit ratio', unit: 'ratio', min: 0, max: 1 },
   recordsPerFile: {
     label: 'number of records per file',
@@ -239,6 +245,15 @@ export function crossCheckExtraction(
     if (!known.some((c) => c.name === name)) {
       claims.set(span, [...known, { name, ...(subject === undefined ? {} : { subject }) }]);
     }
+  }
+  // Two sizes, one of them of something that is sent to somebody: they do not compete for the workload's payload.
+  const plainSizes = spans.filter((s) => s.candidateFields.join() === 'payloadKB');
+  for (const span of spans) {
+    const [claim, ...others] = claims.get(span) ?? [];
+    if (!span.candidateFields.includes('callPayloadKB') || others.length > 0) continue;
+    if (claim?.name === 'callPayloadKB' || plainSizes.every((s) => s.value === span.value))
+      continue;
+    claims.set(span, [{ name: 'callPayloadKB' }]);
   }
   const bound: { span: ParsedSpan; name: Input; subject?: string }[] = [];
   const bind = (span: ParsedSpan, name: Input, by: 'code' | 'model', subject?: string) => {
@@ -436,8 +451,8 @@ export function crossCheckExtraction(
         }
       : {}),
   };
-  const hasPeak =
-    usualPeak !== undefined || PEAK_INPUTS.some((name) => valueOf(name) || open.has(name));
+  // D-14: a design has a peak only when the text names one. The profile then fills in what the text leaves out.
+  const hasPeak = PEAK_INPUTS.some((name) => valueOf(name) || open.has(name));
   const core: Input[] = [
     'rps',
     ...(hasPeak ? PEAK_INPUTS : []),

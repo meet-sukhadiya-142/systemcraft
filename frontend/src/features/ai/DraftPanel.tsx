@@ -17,6 +17,8 @@ import {
   openAssistant,
   rememberDraft,
   requestSearch,
+  takeAutoSend,
+  takeThenOptimise,
   useAssistant,
 } from './store';
 
@@ -75,9 +77,9 @@ export function DraftPanel({
   sendRef.current = send;
   useEffect(() => {
     if (!draft.autoSend) return;
-    setDraft({ autoSend: false });
-    void sendRef.current(draft.text, null);
-  }, [draft.autoSend, draft.text, setDraft]);
+    const text = takeAutoSend();
+    if (text !== null) void sendRef.current(text, null);
+  }, [draft.autoSend]);
 
   // The proposal is stored before its explanation, so it is fetched as soon as the stream names it.
   const proposalRef = state?.proposalRef ?? null;
@@ -92,10 +94,9 @@ export function DraftPanel({
   const ready = state?.done && record?.proposal?.state === 'checked' ? record.proposal : null;
   const next = draft.thenOptimise && ready ? ready.proposalId : null;
   useEffect(() => {
-    if (!next) return;
-    setDraft({ thenOptimise: false });
+    if (!next || !takeThenOptimise()) return;
     requestSearch({ kind: 'architect', mode: 'from_proposal', proposalId: next });
-  }, [next, setDraft]);
+  }, [next]);
 
   const result = state?.done ? state.result : null;
   const clarification = result?.type === 'clarification' ? result.clarification : undefined;

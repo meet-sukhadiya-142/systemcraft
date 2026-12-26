@@ -129,13 +129,17 @@ export function deriveCanvas(
       tierLabel: spec.tier ?? null,
       replicas:
         // A provider's capacity is its own limit, so there is no count of ours to change.
-        replicasProp && typeof config.replicas === 'number' && !isOutside(spec)
+        replicasProp &&
+        typeof config.replicas === 'number' &&
+        !isOutside(spec) &&
+        !spec.policies?.autoscaling
           ? {
               value: config.replicas,
               min: replicasProp.minimum ?? 1,
               max: replicasProp.maximum ?? 1000,
             }
           : null,
+      scaling: spec.policies?.autoscaling ?? null,
       health: m?.health ?? null,
       ring: ringOf(m),
       healthText: m ? healthText(m) : null,

@@ -32,6 +32,8 @@ export const STATED_INPUTS = [
   'maxLatencyMs',
   'readShare',
   'payloadKB',
+  /** What each call to an outside service sends, when the requirement gives it a size of its own. */
+  'callPayloadKB',
   'cacheHitRatio',
   'recordsPerFile',
   'rateLimitRps',

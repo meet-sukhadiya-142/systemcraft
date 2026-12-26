@@ -153,6 +153,28 @@ describe('edge cases', () => {
 });
 
 describe('relational readers (A§5.15, A§8.7)', () => {
+  it('a read replica pays for its own copy of the storage, except on Aurora, which shares one', () => {
+    const lines = (variant: string, readReplicas: number, tier?: string) => {
+      const doc = i1();
+      const db = node(doc, 'db');
+      db.variant = variant;
+      if (tier) db.tier = tier;
+      db.config = { ...db.config, storageGB: 100, readReplicas };
+      const result = run(doc);
+      if (result.cost.status !== 'AVAILABLE') throw new Error('not priced');
+      return result.cost.lines.filter((l) => l.nodeId === 'db');
+    };
+    for (const variant of ['rdbms.postgres', 'rdbms.mysql']) {
+      const two = lines(variant, 2).find((l) => l.item === 'Read replica storage');
+      // Two replicas × 100 GB at the chart's $0.12 a GB.
+      expect(two).toMatchObject({ quantity: 200, microUsd: 24_000_000 });
+      expect(lines(variant, 0).some((l) => l.item === 'Read replica storage')).toBe(false);
+    }
+    expect(
+      lines('rdbms.aurora', 2, 'aurora.r6g.large').some((l) => l.item === 'Read replica storage'),
+    ).toBe(false);
+  });
+
   it('a read replica is an sql.replica (2 vCPU, 5 ms) whatever the primary tier', () => {
     const doc = i1();
     const db = node(doc, 'db');

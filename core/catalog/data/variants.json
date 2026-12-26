@@ -1837,6 +1837,11 @@
         "quantityFormulaId": "cost.replicas"
       },
       {
+        "meterId": "replicaStorage",
+        "priceIds": ["chart.sql.storage"],
+        "quantityFormulaId": "cost.replicaStorage"
+      },
+      {
         "meterId": "backupStorageGB",
         "priceIds": ["aws.rds.postgres.backup"],
         "quantityFormulaId": "cost.configGBMonth"
@@ -1979,6 +1984,11 @@
         "meterId": "replicas",
         "priceIds": ["chart.sql.replica"],
         "quantityFormulaId": "cost.replicas"
+      },
+      {
+        "meterId": "replicaStorage",
+        "priceIds": ["chart.sql.storage"],
+        "quantityFormulaId": "cost.replicaStorage"
       },
       {
         "meterId": "backupStorageGB",

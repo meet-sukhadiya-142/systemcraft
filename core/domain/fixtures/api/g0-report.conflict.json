@@ -39,21 +39,6 @@
   ],
   "assumed": [
     {
-      "pointer": "/workload/peak/multiplier",
-      "value": 10,
-      "origin": "profile_default"
-    },
-    {
-      "pointer": "/workload/peak/durationSec",
-      "value": 900,
-      "origin": "profile_default"
-    },
-    {
-      "pointer": "/workload/peak/perMonth",
-      "value": 8,
-      "origin": "profile_default"
-    },
-    {
       "pointer": "/constraints/maxLatencyMs",
       "value": 300,
       "origin": "profile_default"

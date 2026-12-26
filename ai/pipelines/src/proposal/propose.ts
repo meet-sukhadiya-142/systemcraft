@@ -29,13 +29,15 @@ export interface CheckedDesign {
 
 /** Names what a draft is, in code's words: a template always says so. */
 export function draftSummary(
-  doc: Pick<ArchitectureDoc, 'nodes' | 'edges'>,
+  doc: Pick<ArchitectureDoc, 'nodes' | 'edges' | 'workload'>,
   template?: { referenceId: string; title: string },
 ): string {
   const size = `${doc.nodes.length} components and ${doc.edges.length} connections`;
+  // D-14: no peak is assumed, so a design for steady traffic says that it is one.
+  const steady = doc.workload.peak ? '' : ' for steady traffic (it names no busy period)';
   return template === undefined
-    ? `Drafted from the requirement: ${size}`
-    : `Reference template ${template.referenceId}, ${template.title}: ${size}. The AI draft did not pass its checks.`;
+    ? `Drafted from the requirement${steady}: ${size}`
+    : `Reference template ${template.referenceId}, ${template.title}${steady}: ${size}. The AI draft did not pass its checks.`;
 }
 
 /** Lays the design out, stores it once and returns the event that announces it. */

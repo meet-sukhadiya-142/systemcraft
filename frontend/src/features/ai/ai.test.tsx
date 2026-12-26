@@ -8,7 +8,7 @@ import {
 } from '@systemcraft/domain';
 import queuedJson from '@systemcraft/domain/fixtures/api/job.queued.json' with { type: 'json' };
 import requirementJson from '@systemcraft/domain/fixtures/api/requirement.json' with { type: 'json' };
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -133,6 +133,7 @@ beforeEach(() => {
   useInspector.getState().close();
 });
 afterEach(() => {
+  configure({ reactStrictMode: false });
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -386,6 +387,17 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
     renderWithClient(<DraftPanel port={portOf()} doc={i1()} requirementRev={null} />);
     await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
     expect(useAssistant.getState().draft.autoSend).toBe(false);
+  });
+
+  it('"Describe it" pays for one draft, also when React runs its effects twice', async () => {
+    const api = serve({ current: draftJob({ status: 'running' }) });
+    describeProject(PROJECT, 'A small shop for $900 a month');
+    enterProject(PROJECT);
+    configure({ reactStrictMode: true });
+    renderWithClient(<DraftPanel port={portOf()} doc={i1()} requirementRev={null} />);
+    await waitFor(() => expect(useAssistant.getState().draft.jobId).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.calls('POST', '/api/jobs')).toHaveLength(1);
   });
 
   it('a draft that fails says so, and that nothing changed', async () => {

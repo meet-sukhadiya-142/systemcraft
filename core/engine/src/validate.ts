@@ -60,6 +60,7 @@ export const ENGINE_METER_FORMULAS = new Set([
   'cost.ipv4Hours',
   'cost.storage',
   'cost.replicas',
+  'cost.replicaStorage',
   'cost.cacheNodes',
   'cost.egress',
   'cost.requests',
@@ -607,6 +608,8 @@ export function validateAndResolve(
       range('/hopLatencyMs', 'Hop latency must be ≥ 0 ms');
     if (edge.payloadKB !== undefined && !(edge.payloadKB > 0))
       range('/payloadKB', 'Payload must be greater than 0 KB');
+    if (edge.itemsPerFile !== undefined && !(edge.itemsPerFile >= 1))
+      range('/itemsPerFile', 'Items per file must be 1 or more');
     for (const [from, to] of Object.entries(edge.classMap ?? {})) {
       for (const [cls, factor] of Object.entries(to ?? {})) {
         if (!(isFiniteNumber(factor) && factor >= 0))
@@ -722,6 +725,7 @@ export function validateAndResolve(
       classMap: classMapOf(spec),
       hopMs,
       payloadKB: spec.payloadKB ?? doc.workload.payloadKB,
+      itemsPerFile: target.archetype === 'store.requestQuota' ? (spec.itemsPerFile ?? 1) : 1,
       implied: false,
     });
   }
@@ -743,6 +747,7 @@ export function validateAndResolve(
       classMap: classMapOf(undefined),
       hopMs: assumption('edge.hopLatencyMs', 0),
       payloadKB: doc.workload.payloadKB,
+      itemsPerFile: 1,
       implied: true,
     });
   }
