@@ -88,6 +88,7 @@ export function deriveCanvas(
   preview: CanvasPreview,
   regime: Regime,
   highlightedPath: string | null,
+  spotlight: { nodeIds: string[]; edgeIds: string[] } | null = null,
 ) {
   const { shown, previous, stale } = preview;
   const metrics = shown ? regimeOf(shown, regime) : null;
@@ -101,6 +102,9 @@ export function deriveCanvas(
     highlightedPath && metrics
       ? metrics.latency.paths.find((p) => p.pathId === highlightedPath)
       : undefined;
+  const spotNodes = new Set(spotlight?.nodeIds ?? []);
+  const spotEdges = new Set(spotlight?.edgeIds ?? []);
+  // A spotlight that finds nothing changes nothing; components dim the other components and the connections.
   const pathNodes = new Set(path?.nodeIds ?? []);
   const pathEdges = new Set(path?.edgeIds ?? []);
   const overlays = pathOverlays(shown, regime);
@@ -148,7 +152,10 @@ export function deriveCanvas(
         first: (errors[0] ?? warnings[0])?.message ?? null,
       },
       onPath: pathNodes.has(spec.id),
-      dimmed: Boolean(path) && !pathNodes.has(spec.id),
+      dimmed:
+        (Boolean(path) && !pathNodes.has(spec.id)) ||
+        (spotNodes.size > 0 && !spotNodes.has(spec.id)),
+      spotlit: spotNodes.has(spec.id),
       breaks: breaksAt === spec.id,
       critical: overlays.critical?.nodeIds.has(spec.id) ?? false,
       miss: overlays.miss?.nodeIds.has(spec.id) ?? false,
@@ -169,7 +176,11 @@ export function deriveCanvas(
       writeRps: rates ? rates.writeRps : null,
       label: rates ? edgeLabel(rates.readRps, rates.writeRps, hopOf(spec, defaultHop)) : null,
       onPath: pathEdges.has(spec.id),
-      dimmed: Boolean(path) && !pathEdges.has(spec.id),
+      dimmed:
+        (Boolean(path) && !pathEdges.has(spec.id)) ||
+        (spotEdges.size > 0 && !spotEdges.has(spec.id)) ||
+        spotNodes.size > 0,
+      spotlit: spotEdges.has(spec.id),
       critical: overlays.critical?.edgeIds.has(spec.id) ?? false,
       miss: overlays.miss?.edgeIds.has(spec.id) ?? false,
       stale: Boolean(rates) && stale,

@@ -1,11 +1,12 @@
 import type { TourId } from '@systemcraft/domain';
-import { Compass, LogOut, Moon, Sparkles, Sun } from 'lucide-react';
+import { Compass, LogOut, Moon, PlugZap, Settings, Sparkles, Sun } from 'lucide-react';
 import { DropdownMenu as M } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
 import { useTheme } from '@/shared/theme';
+import { AiConnectionDialog } from './AiConnection';
 import { Button } from './button';
 import { cn } from './cn';
 import { Badge, Spinner } from './misc';
@@ -130,6 +131,7 @@ export function UserMenu({
   const updateTour = useUpdateTour();
   const navigate = useNavigate();
   const { theme, toggle } = useTheme();
+  const [aiOpen, setAiOpen] = useState(false);
   if (!me) return null;
   const { user } = me;
   const name = `${user.firstName} ${user.lastName}`;
@@ -190,6 +192,12 @@ export function UserMenu({
               Take the tour
             </MenuItem>
           )}
+          <MenuItem icon={<Settings />} onSelect={() => void navigate('/settings/account')}>
+            Account settings
+          </MenuItem>
+          <MenuItem icon={<PlugZap />} onSelect={() => setAiOpen(true)}>
+            AI connection
+          </MenuItem>
           <MenuItem icon={theme === 'dark' ? <Sun /> : <Moon />} onSelect={toggle}>
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}
           </MenuItem>
@@ -199,6 +207,7 @@ export function UserMenu({
           </MenuItem>
         </M.Content>
       </M.Portal>
+      <AiConnectionDialog open={aiOpen} onOpenChange={setAiOpen} />
     </M.Root>
   );
 }

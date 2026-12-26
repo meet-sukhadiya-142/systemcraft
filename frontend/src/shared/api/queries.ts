@@ -18,7 +18,9 @@ import type {
   ListWorkspaceMembersResponse,
   LoginRequest,
   Me,
+  AiCheck,
   Meta,
+  Readyz,
   PreviewBundle,
   ProjectDetail,
   Role,
@@ -124,6 +126,27 @@ export const useMeta = () =>
     queryKey: keys.meta,
     queryFn: () => api<Meta>('GET', '/api/meta'),
     staleTime: Infinity,
+  });
+
+/** A free test of the AI connection (the provider's model list). It refreshes `meta`, which shows the result. */
+export function useAiCheck() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<AiCheck>('POST', '/api/ai/check'),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.meta }),
+  });
+}
+
+/** `/readyz`: each readiness check by name. It answers 503 with the same body while not ready, so it is read raw. */
+export const useReadyz = () =>
+  useQuery({
+    queryKey: ['readyz'] as const,
+    queryFn: async (): Promise<Readyz> => {
+      const response = await fetch('/readyz', { credentials: 'same-origin' });
+      return (await response.json()) as Readyz;
+    },
+    refetchInterval: 30_000,
+    staleTime: 15_000,
   });
 
 export const useCatalog = (enabled = true) =>
@@ -232,6 +255,30 @@ export function useRenameProject() {
       void client.invalidateQueries({ queryKey: keys.projects });
       void client.invalidateQueries({ queryKey: keys.project(id) });
     },
+  });
+}
+
+/** Soft delete (D-49): the project leaves every list; `useRestoreProject` is its Undo. */
+export function useDeleteProject() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<{ projectId: string; deletedAt: string }>('DELETE', `/api/projects/${id}`),
+    onSuccess: (_data, id) => {
+      void client.invalidateQueries({ queryKey: keys.projectList });
+      // An open editor still observes the project until it navigates away; clearing the cache sooner would
+      // make it refetch a project that no longer answers.
+      setTimeout(() => client.removeQueries({ queryKey: keys.project(id) }), 1000);
+    },
+  });
+}
+
+export function useRestoreProject() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<{ project: ProjectDetail['project'] }>('POST', `/api/projects/${id}/restore`),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.projects }),
   });
 }
 

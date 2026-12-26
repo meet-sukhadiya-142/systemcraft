@@ -60,14 +60,14 @@ afterEach(() => {
 });
 
 describe('the AI effort selector', () => {
-  it('defaults to Medium, marked recommended, and shows what it is for', async () => {
+  it('defaults to Medium, marked recommended, with no supporting text under the selector', async () => {
     serve(settingsJson);
     renderWithClient(<Panel />);
     const select = await screen.findByRole('combobox', { name: 'AI effort' });
     expect(select).toHaveTextContent('Medium');
     expect(
-      screen.getByText('Balanced quality and cost; the default for every job.'),
-    ).toBeInTheDocument();
+      screen.queryByText('Balanced quality and cost; the default for every job.'),
+    ).not.toBeInTheDocument();
     await userEvent.click(select);
     expect(screen.getByRole('option', { name: /Medium · Recommended/ })).toBeInTheDocument();
   });

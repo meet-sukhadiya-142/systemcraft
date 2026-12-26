@@ -152,6 +152,7 @@ export function VerdictBar({
   onFocusNode,
   onShowIssues,
   extra,
+  empty = false,
 }: {
   result: EngineResult | null;
   status: PreviewStatus;
@@ -161,6 +162,8 @@ export function VerdictBar({
   onFocusNode: (nodeId: string) => void;
   onShowIssues: () => void;
   extra?: ReactNode;
+  /** The design has no components yet: shown as an empty state, not as errors to fix. */
+  empty?: boolean;
 }) {
   const waiting = !result && status !== 'loading' && status !== 'running';
   const regimes = result?.valid ? (Object.keys(result.regimes) as Regime[]) : [];
@@ -190,6 +193,13 @@ export function VerdictBar({
       <div aria-live="polite" className="flex min-w-0 items-center gap-2">
         {waiting ? (
           <Badge tone="neutral">Waiting</Badge>
+        ) : empty ? (
+          <span className="flex min-w-0 items-center gap-2">
+            <Badge tone="neutral">Empty design</Badge>
+            <span className="truncate text-xs text-muted">
+              Add a component, or draft one with AI, to see health, latency and cost.
+            </span>
+          </span>
         ) : (
           <VerdictLine result={result} onShowIssues={onShowIssues} />
         )}

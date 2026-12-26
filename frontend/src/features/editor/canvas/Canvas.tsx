@@ -12,10 +12,19 @@ import {
   ReactFlow,
   useReactFlow,
 } from '@xyflow/react';
-import { LayoutGrid, Maximize, MousePointerClick, Route, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  LayoutGrid,
+  Maximize,
+  MousePointerClick,
+  Route,
+  Sparkles,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CanvasLegend, HEALTH, markPreviewPaint, usePreview } from '@/features/results';
+import { openAssistant } from '@/features/ai';
 import { Button, Kbd, Tooltip, cn } from '@/shared/ui';
 import { addVariant } from '../model/actions';
 import { checkEdge } from '../model/catalog';
@@ -53,6 +62,7 @@ export function Canvas() {
   const seq = usePreview((s) => s.seq);
   const regime = useView((s) => s.regime);
   const highlightedPath = useView((s) => s.highlightedPath);
+  const spotlight = useView((s) => s.spotlight);
   const setView = useView((s) => s.set);
   const flow = useReactFlow();
   const [overlay, setOverlay] = useState<Record<string, { x: number; y: number }>>({});
@@ -83,8 +93,16 @@ export function Canvas() {
   }, [flow]);
 
   const derived = useMemo(
-    () => deriveCanvas(doc, index, { result, shown, previous, stale }, regime, highlightedPath),
-    [doc, index, result, shown, previous, stale, regime, highlightedPath],
+    () =>
+      deriveCanvas(
+        doc,
+        index,
+        { result, shown, previous, stale },
+        regime,
+        highlightedPath,
+        spotlight,
+      ),
+    [doc, index, result, shown, previous, stale, regime, highlightedPath, spotlight],
   );
 
   // RES-NFR-01: the React commit that drew this reply, measured from its submit mark.
@@ -236,6 +254,7 @@ export function Canvas() {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        proOptions={{ hideAttribution: true }}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
@@ -388,16 +407,42 @@ function ToolButton({
 
 function EmptyCanvas() {
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-      <div className="flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface/80 px-8 py-7 text-center backdrop-blur motion-safe:animate-[fade-up_200ms_ease-out]">
-        <div className="rounded-xl border border-line bg-tile p-2.5 text-accent">
-          <MousePointerClick className="h-5 w-5" />
-        </div>
-        <div className="text-[15px] font-semibold text-text">Start your architecture</div>
-        <p className="text-sm text-muted">
-          Drag a component from the palette, or press <Kbd>/</Kbd> to search and <Kbd>Enter</Kbd> to
-          place it. Connect components by dragging from one handle to another.
-        </p>
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-y-auto p-6">
+      <div className="flex w-full max-w-2xl flex-col gap-3 motion-safe:animate-[fade-up_200ms_ease-out] sm:flex-row">
+        <section
+          aria-label="Draw it yourself"
+          className="flex flex-1 flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface/80 px-6 py-7 text-center backdrop-blur"
+        >
+          <div className="rounded-xl border border-line bg-tile p-2.5 text-accent">
+            <MousePointerClick className="h-5 w-5" />
+          </div>
+          <div className="text-[15px] font-semibold text-text">Start your architecture</div>
+          <p className="text-sm text-muted">
+            Drag a component from the palette, or press <Kbd>/</Kbd> to search and <Kbd>Enter</Kbd>{' '}
+            to place it. Connect components by dragging from one handle to another.
+          </p>
+        </section>
+        <section
+          aria-label="Draft it with AI"
+          className="flex flex-1 flex-col items-center gap-3 rounded-2xl border border-line-strong bg-surface/90 px-6 py-7 text-center shadow-panel backdrop-blur"
+        >
+          <div className="rounded-xl border border-line bg-tile p-2.5 text-accent">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div className="text-[15px] font-semibold text-text">Draft it with AI</div>
+          <p className="text-sm text-muted">
+            Describe what you need in plain words. AI proposes a design, and the engine sizes and
+            checks it before anything reaches your canvas.
+          </p>
+          <Button
+            variant="primary"
+            className="pointer-events-auto mt-auto"
+            onClick={() => openAssistant('draft')}
+          >
+            <Sparkles className="size-4" aria-hidden />
+            Draft a design
+          </Button>
+        </section>
       </div>
     </div>
   );

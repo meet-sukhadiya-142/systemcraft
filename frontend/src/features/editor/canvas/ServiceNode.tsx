@@ -3,7 +3,7 @@ import { Flame, Minus, OctagonAlert, Plus, TriangleAlert } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import { HEALTH, type Ring, explainPreviewNumber } from '@/features/results';
 import { MoneyLink, cn, formatMoney } from '@/shared/ui';
-import { familyIcon } from '../model/meta';
+import { familyChipStyle, familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
 import { NODE_WIDTH, type ServiceNodeType } from './types';
 
@@ -69,6 +69,9 @@ export const ServiceNode = memo(function ServiceNode({
   const readOnly = useEditor((s) => s.readOnly);
   const card = useRef<HTMLDivElement>(null);
   const worseTo = data.worsened?.to ?? null;
+  // Warning and Critical also tint the card, so a problem shows up before the pill is read.
+  const tinted =
+    !selected && !data.stale && (data.health === 'warning' || data.health === 'critical');
 
   // RES-FR-09: one pulse per run in which the health got worse; never with reduced motion.
   useEffect(() => {
@@ -116,10 +119,21 @@ export const ServiceNode = memo(function ServiceNode({
     <div
       ref={card}
       aria-label={label}
-      style={{ width: NODE_WIDTH, ['--node-accent' as string]: accent }}
+      style={{
+        width: NODE_WIDTH,
+        ['--node-accent' as string]: accent,
+        ...(tinted
+          ? {
+              background: `color-mix(in srgb, ${accent} ${data.health === 'critical' ? 9 : 5}%, var(--surface))`,
+              borderColor: `color-mix(in srgb, ${accent} ${data.health === 'critical' ? 60 : 40}%, var(--line))`,
+            }
+          : null),
+      }}
       className={cn(
-        'group relative rounded-xl border bg-surface text-left shadow-panel transition-[opacity,box-shadow,border-color] duration-150',
+        'group relative rounded-xl border bg-surface text-left shadow-panel transition-[opacity,box-shadow,border-color,background-color] duration-150 hover:shadow-lg',
         selected ? 'border-accent ring-2 ring-accent/40' : 'border-line hover:border-line-strong',
+        // An assumption under the pointer is about this component.
+        data.spotlit && 'border-accent ring-4 ring-accent/50',
         !selected && data.onPath && 'border-warning/70 ring-2 ring-warning/30',
         !selected && !data.onPath && data.critical && 'border-warning/50',
         !selected && !data.onPath && !data.critical && data.miss && 'border-info/50',
@@ -138,7 +152,10 @@ export const ServiceNode = memo(function ServiceNode({
       <Handle type="source" position={Position.Right} className="!size-2.5" />
 
       <div className="flex items-start gap-2.5 px-3 pt-2.5">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-tile text-accent">
+        <div
+          style={familyChipStyle(data.family)}
+          className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border"
+        >
           <Icon className="size-4" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">

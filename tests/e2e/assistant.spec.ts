@@ -134,9 +134,7 @@ test('AIA-09: picking High effort sends it on the job and shows it in the runs',
   const assistant = page.getByRole('dialog', { name: 'Assistant' });
   await assistant.getByRole('combobox', { name: 'AI effort' }).click();
   await page.getByRole('option', { name: 'High' }).click();
-  await expect(assistant).toContainText(
-    'A stronger model drafts and optimises the design. Slower, and several times the cost of Medium.',
-  );
+  await expect(assistant.getByRole('combobox', { name: 'AI effort' })).toContainText('High');
 
   const posted = page.waitForRequest(
     (request) => request.url().includes('/api/jobs') && request.method() === 'POST',
@@ -146,8 +144,8 @@ test('AIA-09: picking High effort sends it on the job and shows it in the runs',
   expect((request.postDataJSON() as { input: { effort?: string } }).input.effort).toBe('high');
   await page.screenshot({ path: 'evidence/e2e/ai-effort-high.png' });
 
-  await assistant.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'AI runs' }).click();
+  // "AI runs" is the second view of the same docked panel.
+  await assistant.getByRole('button', { name: 'AI runs' }).click();
   const runs = page.getByRole('dialog', { name: 'AI runs' });
   await expect(runs.getByText('AI effort')).toBeVisible();
   await expect(runs.getByText('High', { exact: true })).toBeVisible();

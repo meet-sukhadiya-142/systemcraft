@@ -97,17 +97,21 @@ describe('RES-04 run inspector ("Explain this number")', () => {
       .getAllByRole('row')
       .map((row) => row.textContent);
     expect(inputs).toEqual(['writeRps200', 'primaryReadRps200', 'muWrite500', 'muRead500']);
-    expect(within(sheet).getByText('Live preview · this edit')).toBeInTheDocument();
-    expect(within(sheet).getByText(result.resultHash)).toBeInTheDocument();
+    // Hashes, versions and the raw path are internal detail: the dialog no longer shows them.
+    expect(within(sheet).queryByText(result.resultHash)).not.toBeInTheDocument();
+    expect(within(sheet).queryByText('Live preview · this edit')).not.toBeInTheDocument();
     // The capacity entry behind μ, with its source type and official source.
     expect(within(sheet).getByText(/Chart tier sql\.small: 500 operations\/s/)).toBeInTheDocument();
     expect(within(sheet).getAllByText('Organiser assumption').length).toBeGreaterThan(0);
     // The price behind the instance line.
     expect(within(sheet).getByText('Organiser chart · sql.small')).toBeInTheDocument();
+    // The source is a short link; the official page is its target.
+    const sources = within(sheet).getAllByRole('link', { name: /source/i });
     expect(
-      within(sheet).getAllByRole('link', { name: /aws\.amazon\.com\/rds\/postgresql\/pricing/ })
-        .length,
-    ).toBeGreaterThan(0);
+      sources.some((link) =>
+        /aws\.amazon\.com\/rds\/postgresql\/pricing/.test(link.getAttribute('href') ?? ''),
+      ),
+    ).toBe(true);
     expect(within(sheet).getByText('edge.hopLatencyMs')).toBeInTheDocument();
   });
 
@@ -122,8 +126,8 @@ describe('RES-04 run inspector ("Explain this number")', () => {
     );
     expect(await within(sheet).findByText('route.split')).toBeInTheDocument();
     expect(
-      within(sheet).getByText('/regimes/baseline/nodes/db/offered/writeRps'),
-    ).toBeInTheDocument();
+      within(sheet).queryByText('/regimes/baseline/nodes/db/offered/writeRps'),
+    ).not.toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
     expect(await within(sheet).findByText('util.primaryReplica')).toBeInTheDocument();
   });
@@ -136,7 +140,7 @@ describe('RES-04 run inspector ("Explain this number")', () => {
     wrap(<RunInspector projectId={PROJECT} />);
     useInspector.getState().open({ source: 'run', runId: RUN, pointer: RHO });
     const sheet = await screen.findByRole('dialog', { name: 'Explain this number' });
-    expect(await within(sheet).findByText(`Run ${RUN}`)).toBeInTheDocument();
+    expect(within(sheet).queryByText(`Run ${RUN}`)).not.toBeInTheDocument();
     expect(
       await within(sheet).findByText('λw ÷ μw + λr,primary ÷ μr = 200 ÷ 500 + 200 ÷ 500 = 0.8'),
     ).toBeInTheDocument();
@@ -163,7 +167,7 @@ describe('RES-04 run inspector ("Explain this number")', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Explain this number' });
     expect(await within(sheet).findByText('This run')).toBeInTheDocument();
     expect(within(sheet).getByText('Compared with')).toBeInTheDocument();
-    expect(await within(sheet).findByText(`Run ${OTHER}`)).toBeInTheDocument();
+    expect(within(sheet).queryByText(`Run ${OTHER}`)).not.toBeInTheDocument();
     expect(await within(sheet).findByText(/= 240 ÷ 500 \+ 240 ÷ 500 = 0\.96$/)).toBeInTheDocument();
   });
 
