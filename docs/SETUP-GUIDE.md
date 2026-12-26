@@ -306,7 +306,7 @@ bash ~/systemcraft-setup/scripts/setup-installation.sh       # deploys the newes
 2. **Installs PostgreSQL 16** from `apt.postgresql.org`, after checking the signing key's fingerprint, and keeps it on `127.0.0.1`.
 3. **Creates the service user** `systemcraft` (no login, no home).
 4. **Creates the folders** in `/srv/systemcraft/native/`.
-5. **Generates `/etc/systemcraft/app.env`** and the least-privilege database role and UTF-8 database `systemcraft`. It never overwrites an existing `app.env`.
+5. **Generates `/etc/systemcraft/app.env`** including `PROVIDER_KEYS_KEK`, which encrypts the AI keys workspaces save, and the least-privilege database role and UTF-8 database `systemcraft`. It never overwrites an existing `app.env`.
 6. **Opens 8080/tcp in `ufw`** if the firewall is active.
 7. **Installs the `systemcraft` command** in `/usr/local/bin`.
 8. **Installs the nightly backup timer.**
@@ -371,7 +371,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 1. **Tests the zip** (a damaged copy is refused) and unpacks it into `releases/<commit>`.
 2. **Installs Node and pnpm** if `.nvmrc` or `packageManager` changed. Node comes from nodejs.org and is SHA-256 checked.
 3. **Builds:** `pnpm install --frozen-lockfile` and `pnpm build`. A commit that is already built is reused.
-4. **Checks the configuration** with `--check-config`.
+4. **Completes the AI settings, then checks the configuration** with `--check-config`. A missing `PROVIDER_KEYS_KEK` is generated (keys saved before it existed stay readable). If the Crest gateway is not set, the deploy asks once for its origin from the invitation (`https://host`, no path); Enter skips it and it is not asked again. Over `ssh` without `-t`, or from a script, nothing is asked.
 5. **Backs up** with `pg_dump`, then reads the file back.
 6. **Migrates.** If a migration fails, the running release is untouched.
 7. **Switches `current`** and restarts `systemcraft-app`, then waits for `/readyz`. If the new release is not ready within 60 seconds, it switches back to the previous one and says so.
@@ -388,6 +388,8 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 | Go back to the previous release | `systemcraft rollback` (migrations are not undone; see [6.6](#66-backups-and-restore)) |
 | Releases on disk | `systemcraft releases` |
 | Restart, stop or start the app | `systemcraft restart`, `systemcraft stop` (PostgreSQL and data kept), `systemcraft start` |
+| Offer (or stop offering) the Crest LLM gateway to workspaces | `systemcraft crest https://<origin>` or `systemcraft crest off` (restarts the app) |
+| Can this VM reach OpenAI and the Crest gateway? Free, no key sent | `systemcraft ai-check` (names the fix: VPN, `/etc/hosts` mapping, firewall or proxy CA) |
 | Change the setup (for example after a `setup-installation.sh` change) | `bash /srv/systemcraft/native/bin/setup-installation.sh` |
 
 ### 6.6 Backups and restore

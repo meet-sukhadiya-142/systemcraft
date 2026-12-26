@@ -692,3 +692,67 @@ describe.skipIf(!testDatabaseUrl())('D-50 the committed Crest gateway CA', () =>
     }
   });
 });
+
+describe.skipIf(!testDatabaseUrl())(
+  'D-50 adding PROVIDER_KEYS_KEK later keeps saved keys readable',
+  () => {
+    it('a key sealed before PROVIDER_KEYS_KEK existed still opens after it is added; new keys use the new KEK', async () => {
+      const t = await dbTestApp();
+      try {
+        const signed = await signUp(t.app);
+        const ws = signed.me.activeWorkspace.workspaceId;
+        const userId = signed.me.user.userId;
+        const seenKeys: string[] = [];
+        const ok = async (config: { apiKey: string }) => {
+          seenKeys.push(config.apiKey);
+          return {
+            ok: true as const,
+            latencyMs: 1,
+            models: OPENAI_MODELS,
+            verified: true,
+            missing: [],
+            routes: PRESETS.openai.efforts,
+            available: [...AI_EFFORTS],
+          };
+        };
+        const ctxWith = (overrides: NodeJS.ProcessEnv) =>
+          ({
+            env: testEnv(overrides),
+            db: t.db,
+            ai: simulatedAiStatus,
+          }) as unknown as ModuleContext;
+
+        // Before: no PROVIDER_KEYS_KEK, so the key is sealed under the SESSION_SECRET-derived KEK.
+        const before = createProviderKeys(ctxWith({}), { check: ok });
+        const saved = await before.save({
+          workspaceId: ws,
+          userId,
+          provider: 'openai',
+          apiKey: SENTINEL,
+        });
+        expect(saved.row.kekId).toBe('session-v1');
+
+        // After the deploy adds PROVIDER_KEYS_KEK: the old row still opens (the check receives the key)...
+        const kek = Buffer.alloc(32, 9).toString('base64');
+        const after = createProviderKeys(ctxWith({ PROVIDER_KEYS_KEK: kek }), { check: ok });
+        const rechecked = await after.recheck({ workspaceId: ws, userId, provider: 'openai' });
+        expect(rechecked.check).toMatchObject({ ok: true });
+        expect(seenKeys.at(-1)).toBe(SENTINEL);
+        expect((await after.transportFor({ workspaceId: ws, credentialId: saved.row.id })).ok).toBe(
+          true,
+        );
+
+        // ...and a key saved now is sealed under the new KEK.
+        const resaved = await after.save({
+          workspaceId: ws,
+          userId,
+          provider: 'openai',
+          apiKey: OTHER_KEY,
+        });
+        expect(resaved.row.kekId).toBe('env-1');
+      } finally {
+        await t.close();
+      }
+    });
+  },
+);

@@ -172,13 +172,15 @@ export function createProviderKeys(ctx: ModuleContext, options: ProviderKeysOpti
     endpoint: row.endpoint,
   });
 
-  const open = (row: CredentialRow) =>
-    row.kekId === env.providerKeys.kekId
-      ? openKey(env.providerKeys.kek, binding(row), {
-          ciphertext: row.ciphertext,
-          nonce: row.nonce,
-        })
+  /** Opens a row under the KEK it was sealed with (the active one, or the SESSION_SECRET-derived one). */
+  const open = (row: CredentialRow) => {
+    const kek = Object.hasOwn(env.providerKeys.keks, row.kekId)
+      ? env.providerKeys.keks[row.kekId]
+      : undefined;
+    return kek
+      ? openKey(kek, binding(row), { ciphertext: row.ciphertext, nonce: row.nonce })
       : null;
+  };
 
   function rateLimit(workspaceId: string) {
     const retry = limiter.retryAfter(workspaceId);

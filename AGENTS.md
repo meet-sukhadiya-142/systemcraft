@@ -120,7 +120,7 @@ Setup ([SETUP-GUIDE §2](docs/SETUP-GUIDE.md#2-quick-start)). Node is pinned to 
 ./scripts/make-zip.sh [ref]                # laptop: zip of committed files for the VM (default HEAD)
 ```
 
-The company VM runs the preview natively, without Docker (D-45, [SETUP-GUIDE §6](docs/SETUP-GUIDE.md#6-run-on-the-crest-vm)): `scripts/setup-installation.sh` once on the VM, then `systemcraft deploy [zip]` for every update (also `status`, `logs`, `code`, `backup`, `restore`, `rollback`). T1 still uses `scripts/vm.sh` (Docker Compose).
+The company VM runs the preview natively, without Docker (D-45, [SETUP-GUIDE §6](docs/SETUP-GUIDE.md#6-run-on-the-crest-vm)): `scripts/setup-installation.sh` once on the VM, then `systemcraft deploy [zip]` for every update (also `status`, `logs`, `code`, `backup`, `restore`, `rollback`, `crest <origin|off>` and `ai-check`; deploy generates `PROVIDER_KEYS_KEK` and asks once for the Crest gateway origin). T1 still uses `scripts/vm.sh` (Docker Compose).
 
 - **Run pnpm through the toolchain:** `./scripts/dev.sh --run pnpm …` or `source .toolchain/env.sh` first. A global `pnpm` or nvm Node may be a different version.
 

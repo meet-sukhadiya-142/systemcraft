@@ -187,6 +187,11 @@ export interface ProviderKeysEnv {
   kek: Buffer;
   /** Recorded on every sealed row, so a key sealed under another KEK is recognised, never misread. */
   kekId: string;
+  /**
+   * Every KEK that may open a stored row, by ID: the active one, and always the one derived from
+   * SESSION_SECRET (`session-v1`), so adding PROVIDER_KEYS_KEK later never makes saved keys unreadable.
+   */
+  keks: Readonly<Record<string, Buffer>>;
   /** The Crest gateway's origin; undefined where this deployment does not offer Crest. */
   crestBaseUrl: string | undefined;
   /** Extra CA certificates for workspace provider connections (the gateway's CA, a TLS-inspecting proxy). */
@@ -236,6 +241,9 @@ function startupRules(source: NodeJS.ProcessEnv, raw: Raw): ConfigProblem[] {
   llmRules(source, raw, refuse);
   if (raw.PROVIDER_KEYS_KEK_ID && !raw.PROVIDER_KEYS_KEK) {
     refuse('kek-id-needs-kek', 'PROVIDER_KEYS_KEK_ID', 'is set without PROVIDER_KEYS_KEK');
+  }
+  if (raw.PROVIDER_KEYS_KEK_ID === 'session-v1') {
+    refuse('kek-id-reserved', 'PROVIDER_KEYS_KEK_ID', 'session-v1 is reserved for the derived key');
   }
   try {
     readCaBundle(caFiles(raw.PROVIDER_CA_BUNDLE));
@@ -439,25 +447,30 @@ export function readEnv(input: NodeJS.ProcessEnv = process.env): Env {
   };
 }
 
-/** D-50: without PROVIDER_KEYS_KEK the KEK is derived from SESSION_SECRET (HKDF-SHA256), so a new installation
- * needs no extra secret; rotating SESSION_SECRET then makes stored keys unreadable, and owners enter them again. */
+/**
+ * D-50: new keys are sealed under PROVIDER_KEYS_KEK, or without it under a KEK derived from SESSION_SECRET
+ * (HKDF-SHA256), so an installation needs no extra secret. Rows sealed under the derived KEK keep opening after
+ * PROVIDER_KEYS_KEK is added (the VM's deploy adds one); rotating SESSION_SECRET makes those rows unreadable.
+ */
 function providerKeysEnv(raw: Raw): ProviderKeysEnv {
-  const kek = raw.PROVIDER_KEYS_KEK
-    ? Buffer.from(raw.PROVIDER_KEYS_KEK, 'base64')
-    : Buffer.from(
-        hkdfSync(
-          'sha256',
-          Buffer.from(raw.SESSION_SECRET, 'base64'),
-          'systemcraft',
-          'provider-keys/v1',
-          32,
-        ),
-      );
+  const derived = Buffer.from(
+    hkdfSync(
+      'sha256',
+      Buffer.from(raw.SESSION_SECRET, 'base64'),
+      'systemcraft',
+      'provider-keys/v1',
+      32,
+    ),
+  );
+  const configured = raw.PROVIDER_KEYS_KEK ? Buffer.from(raw.PROVIDER_KEYS_KEK, 'base64') : null;
+  const kek = configured ?? derived;
+  const kekId = configured ? (raw.PROVIDER_KEYS_KEK_ID ?? 'env-1') : 'session-v1';
   const crestFromPlatform =
     raw.LLM_PRESET === 'crest' && raw.LLM_BASE_URL ? raw.LLM_BASE_URL : undefined;
   return {
     kek,
-    kekId: raw.PROVIDER_KEYS_KEK ? (raw.PROVIDER_KEYS_KEK_ID ?? 'env-1') : 'session-v1',
+    kekId,
+    keks: { 'session-v1': derived, [kekId]: kek },
     crestBaseUrl: raw.CREST_GATEWAY_URL ?? crestFromPlatform,
     caFiles: caFiles(raw.PROVIDER_CA_BUNDLE ?? raw.LLM_CA_BUNDLE),
   };
