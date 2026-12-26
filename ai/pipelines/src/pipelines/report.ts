@@ -22,6 +22,7 @@ import {
 import { bindFacts } from '../claims/bindings.js';
 import { EXPLANATION_UNAVAILABLE, renderDecision, withDecision } from '../claims/decision.js';
 import { issueClaims } from '../claims/issue.js';
+import { layOut, sections } from '../claims/layout.js';
 import { renderAnswer, renderCited, type RenderInput, unstated } from '../claims/render.js';
 import { reportData } from '../context/report.js';
 import type { PromptLibrary } from '../prompts.js';
@@ -199,7 +200,21 @@ export async function explainSet(
     status: complete ? 'complete' : 'degraded',
     versions: { ...set.basis.versions, knowledge: retrieved.manifest.knowledgeDigest },
   };
-  return { report, narrative: withDecision(decision, explain(notes)), complete, event };
+  // The Advisor shows text only, so its answer is laid out as one; the report's view has sections of its own.
+  const figures = explain([]);
+  const laidOut = layOut({
+    decided: decision,
+    context: [],
+    figures: grounded ? figures.segments : [],
+    notes,
+    facts,
+  });
+  const narrative: RenderedAnswer = {
+    ...figures,
+    segments: sections([laidOut.segments, grounded ? [] : figures.segments]),
+    withheldClaims: figures.withheldClaims + laidOut.dropped,
+  };
+  return { report, narrative, complete, event };
 }
 
 export const createReportPipeline = (prompts: PromptLibrary): Pipeline =>

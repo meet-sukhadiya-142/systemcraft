@@ -238,6 +238,8 @@ export interface PipelineStore {
   /** Review jobs only: the adapter attaches the reviewed subject as the target. */
   saveFindings(findings: ComputedFinding[]): Promise<Finding[]>;
   saveProposal(record: ProposalRecord): Promise<string>;
+  /** The open findings of the latest finished AI review of a saved version; null when it was never reviewed. */
+  reviewOf(versionId: string): Promise<ComputedFinding[] | null>;
 }
 
 export interface PipelineDeps {

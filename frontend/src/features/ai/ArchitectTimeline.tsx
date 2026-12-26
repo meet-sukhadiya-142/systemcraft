@@ -13,18 +13,20 @@ import {
   applyArchitect,
   candidateText,
   diffOf,
+  leftOut,
   reasonText,
+  searchedText,
+  siteName,
   type Stale,
-  switchText,
 } from './architect';
 import { DesignSketch } from './DesignSketch';
-import { Outdated, useOutdated } from './Outdated';
+import { designChanged, Outdated, useOutdated } from './Outdated';
 import { Rendered } from './Rendered';
 import { ReviewerFindings } from './ReviewerFindings';
 import { type AssistantPort, requestSearch } from './store';
 
 // AID-FR-17 to 19: the search as it runs, what it proved, and Apply. Only a certificate gives a result its label, and
-// only a proven improvement can be applied.
+// only a proven improvement can be applied. The best design of an unfinished search can become the user's own edit.
 
 const LIST = 40;
 
@@ -43,12 +45,12 @@ export function ArchitectTimeline({
   requirementRev: number | null;
 }) {
   const names = [...doc.nodes, ...(job?.proposal?.readyToApply.proposedVersionDoc.nodes ?? [])];
-  const labelOf = (id: string) => names.find((n) => n.id === id)?.label ?? id;
+  const labelOf = siteName({ nodes: names, edges: doc.edges });
   return (
     <div className="space-y-4">
       <Progress state={state} labelOf={labelOf} />
       {state.done && job && (
-        <Outcome state={state} job={job} port={port} requirementRev={requirementRev} />
+        <Outcome state={state} job={job} port={port} doc={doc} requirementRev={requirementRev} />
       )}
     </div>
   );
@@ -170,11 +172,13 @@ function Outcome({
   state,
   job,
   port,
+  doc,
   requirementRev,
 }: {
   state: JobState;
   job: Job;
   port: AssistantPort;
+  doc: ArchitectureDoc;
   requirementRev: number | null;
 }) {
   const { search } = state;
@@ -193,6 +197,17 @@ function Outcome({
       enabled: id !== null,
     })),
   });
+  const proposed = proposal?.readyToApply.proposedVersionDoc ?? after?.data?.input.doc;
+  const applied = proposal?.state === 'applied';
+  const newer = useOutdated(
+    port.projectId,
+    applied ? proposal.appliedVersionId : job.destinationHeadVersionId,
+  );
+  // By content: Undo and an edit make new versions, but the design on screen can be the one this result is about.
+  const shown = proposed !== undefined && newer && !designChanged(proposed, doc);
+  const undone =
+    applied && newer && before?.data !== undefined && !designChanged(before.data.input.doc, doc);
+  const outdated = newer && !shown && !undone;
   if (!search)
     return state.status === 'cancelled' ? null : (
       <p role="alert" className="text-sm text-critical">
@@ -223,8 +238,14 @@ function Outcome({
   const changed = before?.data && after?.data && after.data.runId !== before.data.runId;
   return (
     <section aria-label="Search result" className="space-y-3 rounded-xl border border-line p-3">
+      {outdated && (
+        <Outdated action={port.canEdit && <SearchAgain port={port} />}>
+          This result is about an earlier version of the design. Its figures and its proof do not
+          cover your latest changes.
+        </Outdated>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={tone}>
+        <Badge tone={outdated ? 'neutral' : tone}>
           <Icon className="size-3" aria-hidden /> {label}
         </Badge>
         {!improved && changed && (
@@ -239,24 +260,45 @@ function Outcome({
         search.status === 'INCOMPLETE' && <p className="text-[13px] text-muted">{search.reason}</p>
       )}
       {changed && <BeforeAfter before={before.data} after={after.data} open={improved} />}
+      {before?.data && after?.data && changed && (
+        <Headroom before={before.data} after={after.data} />
+      )}
+      {search.status === 'INCOMPLETE' &&
+        !uncertified &&
+        port.canEdit &&
+        job.basis &&
+        before?.data &&
+        after?.data &&
+        changed &&
+        !outdated && <UseFound port={port} before={before.data} after={after.data} used={shown} />}
       {search.status === 'INCOMPLETE' && !uncertified && port.canEdit && (
         <div className="space-y-1">
           <Button
             size="sm"
-            variant="primary"
+            variant="secondary"
             onClick={() =>
               requestSearch({ kind: 'architect', mode: 'continue', resumeOf: job.jobId })
             }
           >
             Continue search
           </Button>
-          <p className="text-xs text-muted">Goes on where it stopped. It makes no AI call.</p>
+          <p className="text-xs text-muted">
+            Goes on where it stopped, without an AI call. A finished result then gets its usual AI
+            review.
+          </p>
         </div>
       )}
       {improved && proposal && (
-        <Apply job={job} port={port} requirementRev={requirementRev} before={before?.data} />
+        <Apply
+          job={job}
+          port={port}
+          requirementRev={requirementRev}
+          before={before?.data}
+          undone={undone}
+          outdated={outdated}
+        />
       )}
-      <Searched job={job} search={search} />
+      <Searched job={job} search={search} doc={before?.data?.input.doc ?? doc} />
       {improved && proposal && (
         <ReviewerFindings
           port={port}
@@ -266,6 +308,112 @@ function Outcome({
         />
       )}
     </section>
+  );
+}
+
+function SearchAgain({ port }: { port: AssistantPort }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const start = async () => {
+    setWorking(true);
+    const versionId = await port.save().catch(() => null);
+    setWorking(false);
+    if (!versionId) setProblem('Your latest edits could not be saved yet. Try again.');
+    else requestSearch({ kind: 'architect', mode: 'improve', basis: port.basis(versionId) });
+  };
+  return (
+    <>
+      <Button size="sm" disabled={working} onClick={() => void start()}>
+        Search again
+      </Button>
+      {problem && (
+        <p role="alert" className="text-critical">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The fullest part in any period, from the stored checks. */
+const fullest = ({ result }: StoredRun): number | null => {
+  const seen = result.verdict.checks.flatMap((c) =>
+    c.check === 'throughput' && typeof c.actual === 'number' ? [c.actual] : [],
+  );
+  return seen.length > 0 ? Math.max(...seen) : null;
+};
+
+/** A cheaper design often runs closer to its limit, which is worth knowing before it is used. */
+function Headroom({ before, after }: { before: StoredRun; after: StoredRun }) {
+  const [was, is] = [fullest(before), fullest(after)];
+  if (was === null || is === null || is < 0.7 || is <= was) return null;
+  return (
+    <p className="flex gap-1.5 text-xs text-text">
+      <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+      <span>
+        Less room to spare: at its busiest, the most loaded part is {checkValue(is, 'ratio')} full,
+        up from {checkValue(was, 'ratio')}.
+      </span>
+    </p>
+  );
+}
+
+/** The best design of an unfinished search, as the user's own edit: never as a proven result (AID-FR-19). */
+function UseFound({
+  port,
+  before,
+  after,
+  used,
+}: {
+  port: AssistantPort;
+  before: StoredRun;
+  after: StoredRun;
+  used: boolean;
+}) {
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const cost = ({ result }: StoredRun) =>
+    result.cost.status === 'AVAILABLE' ? result.cost.totalMicroUsd : null;
+  const [was, is] = [cost(before), cost(after)];
+  const better =
+    is !== null && (before.result.verdict.overall !== 'FEASIBLE' || (was !== null && is < was));
+  if (used)
+    return (
+      <p role="status" className="flex items-center gap-2 text-xs text-text">
+        <CircleCheck className="size-3.5 text-healthy" aria-hidden /> This design is on your canvas.
+        Undo in the toolbar takes it back.
+      </p>
+    );
+  if (!better) return null;
+  const use = async () => {
+    setWorking(true);
+    setProblem(null);
+    try {
+      await port.edit(after.input.doc);
+      toast.success('The best design so far is on your canvas', {
+        description: 'Saved as your edit. Undo takes it back.',
+      });
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'That did not work. Try again.');
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <Button size="sm" variant="primary" disabled={working} onClick={() => void use()}>
+        {working && <Spinner className="size-3" />} Use this design
+      </Button>
+      <p className="text-xs text-muted">
+        It meets every target, but a cheaper one may exist. It becomes your own edit, and you can
+        undo it.
+      </p>
+      {problem && (
+        <p role="alert" className="text-xs text-critical">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -375,11 +523,16 @@ function Apply({
   port,
   requirementRev,
   before,
+  undone,
+  outdated,
 }: {
   job: Job;
   port: AssistantPort;
   requirementRev: number | null;
   before: StoredRun | undefined;
+  /** It was applied, and the design is what it was before that. */
+  undone: boolean;
+  outdated: boolean;
 }) {
   const proposal = job.proposal!;
   const doc = proposal.readyToApply.proposedVersionDoc;
@@ -389,10 +542,6 @@ function Apply({
   const [problem, setProblem] = useState<string | null>(null);
   const [previous, setPrevious] = useState<string | null>(null);
   const applied = proposal.state === 'applied';
-  const outdated = useOutdated(
-    port.projectId,
-    applied ? proposal.appliedVersionId : job.destinationHeadVersionId,
-  );
 
   const attempt = async (work: () => Promise<void>) => {
     setWorking(true);
@@ -427,6 +576,13 @@ function Apply({
       setStale(null);
       requestSearch({ kind: 'architect', mode: 'improve', basis: port.basis(versionId) });
     });
+  const applyAgain = () =>
+    attempt(async () => {
+      await port.edit(doc);
+      toast.success('The proposed design is on the canvas again', {
+        description: 'Saved as your edit. Undo takes it back.',
+      });
+    });
   const keepAsEdit = () =>
     attempt(async () => {
       await port.edit(doc);
@@ -443,20 +599,20 @@ function Apply({
           {problem}
         </p>
       )}
-      {outdated && (
-        <Outdated
-          action={
-            port.canEdit && (
-              <Button size="sm" disabled={working} onClick={() => void rerun()}>
-                Search again
-              </Button>
-            )
-          }
-        >
-          This result is about an earlier version of the design.
-        </Outdated>
-      )}
-      {applied ? (
+      {undone ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          You undid this change.
+          {port.canEdit && (
+            <Button size="sm" disabled={working} onClick={() => void applyAgain()}>
+              {working && <Spinner className="size-3" />} Apply it again
+            </Button>
+          )}
+        </div>
+      ) : applied && outdated ? (
+        <p role="status" className="text-xs text-muted">
+          This was applied, and the design has changed since.
+        </p>
+      ) : applied ? (
         <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-text">
           <CircleCheck className="size-3.5 text-healthy" aria-hidden /> Applied to your design
           {previous && (
@@ -514,14 +670,25 @@ function Apply({
 }
 
 /** What the proof is about: the changes searched, what was left out, and how each design was settled. */
-function Searched({ job, search }: { job: Job; search: NonNullable<JobState['search']> }) {
+function Searched({
+  job,
+  search,
+  doc,
+}: {
+  job: Job;
+  search: NonNullable<JobState['search']>;
+  /** The design the search started from, for names. */
+  doc: ArchitectureDoc;
+}) {
   const scope = useSearchScope(search.scopeId).data;
   const coverage = useCoverage(search.coverageId).data;
   const certificate = useCertificate(
     search.status === 'INCOMPLETE' ? null : search.certificateId,
   ).data;
-  const nodes = job.proposal?.readyToApply.proposedVersionDoc.nodes ?? [];
-  const labelOf = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
+  const labelOf = siteName({
+    nodes: [...doc.nodes, ...(job.proposal?.readyToApply.proposedVersionDoc.nodes ?? [])],
+    edges: doc.edges,
+  });
   if (!scope || !coverage) return null;
   const { counts } = coverage;
   return (
@@ -533,7 +700,7 @@ function Searched({ job, search }: { job: Job; search: NonNullable<JobState['sea
           <dd>
             {scope.space.switches.length === 0
               ? 'None: only sizes were searched.'
-              : scope.space.switches.map((s) => switchText(s.switchId, labelOf)).join('; ')}
+              : scope.space.switches.map((s) => searchedText(s, labelOf)).join('; ')}
           </dd>
         </div>
         <div>
@@ -557,10 +724,8 @@ function Searched({ job, search }: { job: Job; search: NonNullable<JobState['sea
             <dt className="font-medium">Not searched</dt>
             <dd>
               <ul className="list-inside list-disc">
-                {scope.space.omitted.map((o) => (
-                  <li key={`${o.site} ${o.reason}`}>
-                    {labelOf(o.site)}: {o.reason}
-                  </li>
+                {leftOut(scope.space.omitted, labelOf).map((line) => (
+                  <li key={line}>{line}</li>
                 ))}
               </ul>
             </dd>

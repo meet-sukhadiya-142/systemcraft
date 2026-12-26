@@ -411,5 +411,7 @@ export const findingsQuerySchema = z.strictObject({
   projectId: idSchema('prj'),
   versionId: idSchema('ver').optional(),
   proposalId: idSchema('prp').optional(),
+  /** With a version: when it has no finished review, the findings of the latest reviewed version before it. */
+  earlier: z.enum(['true', 'false']).optional(),
 });
 export type FindingsQuery = z.infer<typeof findingsQuerySchema>;

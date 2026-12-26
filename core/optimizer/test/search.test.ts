@@ -10,9 +10,13 @@ import {
   type SearchSummary,
   type SpaceRequest,
 } from '@systemcraft/domain';
+import b3Json from '@systemcraft/domain/fixtures/api/architecture-doc.b3.json' with { type: 'json' };
+import b4Json from '@systemcraft/domain/fixtures/api/architecture-doc.b4.json' with { type: 'json' };
+import b6Json from '@systemcraft/domain/fixtures/api/architecture-doc.b6.json' with { type: 'json' };
 import { evaluate } from '@systemcraft/engine';
 import { describe, expect, it } from 'vitest';
 import {
+  certify,
   cheaperDesign,
   declareSpace,
   enumerate,
@@ -22,7 +26,7 @@ import {
   startRecord,
   totalPositions,
 } from '../src/index.js';
-import { b1001, bundles, i1, noPolicy, run } from './helpers.js';
+import { b1001, bundles, copy, i1, noPolicy, run } from './helpers.js';
 
 const scope = (declared: DeclaredSpace, maxEvaluations = 100_000): SearchSpace => ({
   scopeId: 'scp_aaaaaaaaaaaaaaaa',
@@ -329,6 +333,85 @@ describe('SCN-07 the default space', () => {
         if (result.cost.status !== 'AVAILABLE') throw new Error('unpriced');
         expect(claimed).toBeLessThanOrEqual(result.cost.totalMicroUsd);
       }
+    },
+    60_000,
+  );
+});
+
+/** The cheapest feasible design by the engine alone, at every position. */
+function everyDesign(doc: ArchitectureDoc, space: SearchSpace): { best: number; feasible: number } {
+  let best = Infinity;
+  let feasible = 0;
+  for (let n = 0; n < 2 ** space.switches.length; n += 1) {
+    const branchId = `b${n.toString(2).padStart(space.switches.length, '0')}`;
+    for (let index = 0; index < positionsPerBranch(space); index += 1) {
+      const input = inputAt({ doc }, space, { branchId, index }, noPolicy, bundles);
+      const result = input && evaluate(input, bundles);
+      if (!result?.valid || result.verdict.overall !== 'FEASIBLE') continue;
+      if (result.cost.status !== 'AVAILABLE') throw new Error('unpriced');
+      feasible += 1;
+      best = Math.min(best, result.cost.totalMicroUsd);
+    }
+  }
+  return { best, feasible };
+}
+
+describe('SCN-07 sizes that change the traffic or the load of another node', () => {
+  const rich = (json: unknown): ArchitectureDoc => {
+    const doc = copy<ArchitectureDoc>(json);
+    doc.constraints.monthlyBudgetUsd = 90_000;
+    return doc;
+  };
+  const connections = (): ArchitectureDoc => {
+    const doc = i1();
+    doc.nodes.find((n) => n.id === 'db')!.config['poolSizePerClient'] = 100;
+    return doc;
+  };
+  const workingSet = (): ArchitectureDoc => {
+    const doc = i1();
+    doc.nodes.find((n) => n.id === 'cache')!.config['workingSetGB'] = 8;
+    return doc;
+  };
+
+  it.each([
+    ['database connections that follow the callers', connections(), ['gw', 'app', 'db']],
+    ['a cache whose hit ratio follows its size', workingSet(), ['gw', 'app', 'cache', 'db']],
+    ['a worker behind a queue', rich(b6Json), ['app', 'tenantdb', 'hookw']],
+    ['an autoscaled service', rich(b3Json), ['checkout', 'orderw', 'pcache']],
+  ] as const)(
+    'finds what trying every design finds with %s',
+    (_, doc, sites) => {
+      const space = declare(doc, { sites: [...sites] });
+      const { rows, summary } = play(doc, space);
+      const { best, feasible } = everyDesign(doc, space);
+      expect(summary.status).toBe(feasible > 0 ? 'OPTIMAL' : 'INFEASIBLE');
+      expect(summary.winner?.costMicroUsd ?? Infinity).toBe(best);
+      expect(summary.counts.boundPruned).toBeGreaterThan(0);
+      expect(
+        certify({ doc }, space, bundles, noPolicy, {
+          status: feasible > 0 ? 'OPTIMAL' : 'INFEASIBLE',
+          covered: summary.certificate!.covered,
+          rows,
+          ...(summary.winner ? { winnerInputHash: summary.winner.inputHash } : {}),
+        }),
+      ).toMatchObject({ certified: true });
+    },
+    60_000,
+  );
+
+  it.each([
+    ['B.3', copy<ArchitectureDoc>(b3Json)],
+    ['B.4', copy<ArchitectureDoc>(b4Json)],
+    ['B.6', copy<ArchitectureDoc>(b6Json)],
+    ['B.6 with room in its budget', rich(b6Json)],
+  ] as const)(
+    'finishes %s, which has workers and queues, within one allowance',
+    (_, doc) => {
+      const space = declare(doc, {}, noPolicy, 256);
+      expect(play(doc, space).summary).toMatchObject({
+        status: expect.stringMatching(/^(OPTIMAL|INFEASIBLE)$/),
+        counts: { unexplored: 0 },
+      });
     },
     60_000,
   );

@@ -66,7 +66,7 @@ function lookOf(state: JobState): Look {
       };
     case 'degraded':
       return {
-        label: 'Degraded',
+        label: state.search?.status === 'INCOMPLETE' ? 'Not finished' : 'Degraded',
         tone: 'warning',
         icon: <TriangleAlert className={ICON} aria-hidden />,
         detail: state.error?.message,

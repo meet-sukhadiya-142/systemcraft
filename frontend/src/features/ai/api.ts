@@ -60,8 +60,13 @@ export const useFindings = (projectId: string, target: ReviewTarget | null) => {
   return useQuery({
     queryKey: keys.findings(projectId, id),
     queryFn: () =>
-      api<FindingsResponse>('GET', `/api/findings?projectId=${enc(projectId)}&${name}=${enc(id)}`),
+      api<FindingsResponse>(
+        'GET',
+        `/api/findings?projectId=${enc(projectId)}&${name}=${enc(id)}${name === 'versionId' ? '&earlier=true' : ''}`,
+      ),
     enabled: target !== null,
+    // A review may have been run in another window since this was last read.
+    refetchOnMount: 'always',
   });
 };
 

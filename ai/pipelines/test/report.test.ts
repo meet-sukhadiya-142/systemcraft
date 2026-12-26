@@ -17,10 +17,11 @@ import {
 import { loadDefaultKnowledge, retrieve } from '@systemcraft/knowledge';
 import { createBasis, surge } from '@systemcraft/scenarios';
 import { describe, expect, it } from 'vitest';
+import { REASONS } from '../src/claims/reasons.js';
 import { renderDecision } from '../src/claims/decision.js';
 import { createReportPipeline } from '../src/pipelines/report.js';
 import { loadPrompts } from '../src/prompts.js';
-import { apiFixture, bundles, fixtureLlm, seed } from './helpers.js';
+import { apiFixture, bundles, fixtureLlm, seed, knowledge } from './helpers.js';
 
 const loaded = loadDefaultKnowledge();
 if (!loaded.ok) throw new Error('knowledge failed to load');
@@ -114,6 +115,7 @@ async function report(
       },
       saveCandidate: unused,
       saveAdvisorMessage: unused,
+      reviewOf: unused,
       saveFindings: unused,
       saveProposal: unused,
     },
@@ -304,6 +306,67 @@ describe('AID-01 decision report', () => {
     const { requests, detail } = await report('surge-3x', { stored: blocked });
     expect(requests).toHaveLength(0);
     expect(plain(detail())).toMatch(/^Every option is blocked\..*usage plans/);
+  });
+
+  describe('AIA-12 · every option ruled out by a requirement', () => {
+    const figures = { totalMicroUsd: 200, systemMaxRps: 50, e2eMs: 10 };
+    const decide = (change: (s: ScenarioSet) => void) => {
+      const policySet = scenarioSetSchema.parse(apiFixture('scenario-set.compare-policy.json'));
+      const [a, b] = policySet.options;
+      Object.assign(a!, { ...figures, kind: 'baseline', verdict: 'FEASIBLE', totalMicroUsd: 100 });
+      Object.assign(b!, { ...figures, kind: 'swapped', verdict: 'INFEASIBLE' });
+      policySet.comparison = {
+        ...policySet.comparison,
+        outcome: 'all_blocked',
+        ranking: null,
+        recommendation: null,
+        deltas: [],
+        eligibility: [
+          { optionId: 'A', eligible: false, failedPredicates: ['flash_sale_edge'] },
+          {
+            optionId: 'B',
+            eligible: false,
+            failedPredicates: ['flash_sale_edge', 'payment_checkout', 'payment_integrity'],
+          },
+        ],
+      };
+      change(policySet);
+      return renderDecision(policySet, {
+        issued: [],
+        runs: [],
+        facts: [],
+        names: { A: 'As built', B: 'DynamoDB' },
+      })
+        .map((x) => (x.kind === 'text' ? x.text : ''))
+        .join('');
+    };
+
+    it('says to keep the design when nothing does better, and names each reason once', () => {
+      const text = decide(() => {});
+      expect(text).toMatch(/^Keep the current design: DynamoDB would not make it faster/);
+      expect(text).toContain('a flash sale needs a rate limit or waiting room at the entry');
+      expect(text.match(/taking payments needs/g)).toHaveLength(1);
+      expect(text).toContain('remove it in the Requirements tab');
+      expect(text).not.toMatch(/_|Every option is blocked/);
+    });
+
+    it.each<[string, (s: ScenarioSet) => void]>([
+      ['is cheaper', (s) => void (s.options[1]!.totalMicroUsd = 50)],
+      ['carries more', (s) => void (s.options[1]!.systemMaxRps = 99)],
+      ['is faster', (s) => void (s.options[1]!.e2eMs = 5)],
+      ['has no known cost', (s) => void (s.options[1]!.totalMicroUsd = null)],
+      ['breaks fewer rules', (s) => void (s.comparison.eligibility[1]!.failedPredicates = [])],
+    ])('does not say to keep it when the other one %s', (_name, change) => {
+      expect(decide(change)).toMatch(/^None of these can be recommended yet/);
+    });
+
+    it('has words for every rule that can rule a design out', () => {
+      const ids = [
+        ...knowledge.capabilities.map((c) => c.predicateId),
+        ...knowledge.rules.filter((r) => r.level !== 'SHOULD').map((r) => r.predicateId),
+      ];
+      expect(ids.filter((id) => !(id in REASONS))).toEqual([]);
+    });
   });
 
   it('a recommendation is the stored one', () => {

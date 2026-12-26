@@ -13,12 +13,17 @@ import { sizesAt, type Space } from '../space/positions.js';
 // Sound bounds for one branch (A§10.8). A node's utilisation, latency and charge depend on the traffic and on its own
 // size only, so a few probes read them for every choice at once and every combination follows by adding. That fails
 // where a size changes the traffic of another node: a buffer passes on what its consumers can take, and a hit ratio
-// can follow the shard count. Such branches, and autoscaled or free-tier ones, are enumerated instead.
+// can follow the cache's size. Each size of such a node gets its own model, in which the traffic is fixed again.
+// Free-tier designs, batch windows and branches with too many of those sizes are enumerated instead.
 
 const SEPARABLE = new Set([
   'source',
   'router.quota',
   'router.elastic',
+  'router.connections',
+  'router.dns',
+  'router.fanout',
+  'filter',
   'cache.edge',
   'cache.distributed',
   'pool.instances',
@@ -27,28 +32,34 @@ const SEPARABLE = new Set([
   'buffer.stream',
   'store.primaryReplica',
   'store.requestUnits',
+  'store.requestQuota',
 ]);
 
-function separable(doc: ArchitectureDoc, sized: ReadonlySet<string>, bundles: Bundles): boolean {
-  const buffers = new Set(
-    doc.nodes
-      .filter((n) => variantOf(n, bundles)?.archetype.startsWith('buffer.'))
+const separable = (doc: ArchitectureDoc, bundles: Bundles): boolean =>
+  !doc.settings.freeTier &&
+  doc.nodes.every((node) => SEPARABLE.has(variantOf(node, bundles)?.archetype ?? ''));
+
+/** The nodes whose own size changes the traffic of others: buffers, what reads from them, and caches with a working set. */
+function steering(doc: ArchitectureDoc, bundles: Bundles): Set<string> {
+  const archetype = new Map(doc.nodes.map((n) => [n.id, variantOf(n, bundles)?.archetype ?? '']));
+  const isBuffer = (id: string): boolean => archetype.get(id)?.startsWith('buffer.') ?? false;
+  return new Set([
+    ...doc.nodes
+      .filter(
+        (n) =>
+          isBuffer(n.id) ||
+          (archetype.get(n.id) === 'cache.distributed' && n.config['workingSetGB'] !== undefined),
+      )
       .map((n) => n.id),
-  );
-  return (
-    !doc.settings.freeTier &&
-    ![...buffers].some((id) => sized.has(id)) &&
-    !doc.edges.some((e) => buffers.has(e.source) && sized.has(e.target)) &&
-    doc.nodes.every((node) => {
-      const archetype = variantOf(node, bundles)?.archetype ?? '';
-      return (
-        SEPARABLE.has(archetype) &&
-        node.policies?.autoscaling === undefined &&
-        !(archetype === 'cache.distributed' && node.config['workingSetGB'] !== undefined)
-      );
-    })
-  );
+    ...doc.edges.filter((e) => isBuffer(e.source)).map((e) => e.target),
+  ]);
 }
+
+/** A store's open connections follow its callers' counts (A§8.7), so they count only where no caller is sized. */
+const CALLER_DIMENSION = 'connections';
+
+/** Engine runs that the bounds of one branch may take. */
+const MAX_PROBES = 256;
 
 /** What a combination of sizes reaches at best. Infinity stands for unstable or unbounded. */
 export interface Estimate {
@@ -82,11 +93,75 @@ interface PathModel {
   sized: number[][];
 }
 
-export class BranchModel {
+/** What the search needs from a branch: a floor for its cost, and a bound and an estimate per combination. */
+export interface BranchBounds {
+  /** Engine runs it took to build. */
+  readonly probes: number;
   /** Sum of every node's cheapest charge; null when a price is missing. */
+  readonly floorMicroUsd: number | null;
+  estimate(digits: readonly number[]): Estimate;
+  /** Why this combination cannot win, or null. A tie with the budget or the best design found is never pruned. */
+  bound(digits: readonly number[], limits: Limits, bestMicroUsd: number | null): Bound | null;
+}
+
+/**
+ * The bounds of a branch, or null when it has none that are safe, or when trying every size is no more work than the
+ * probes. One model is built for each combination of the sizes that steer traffic.
+ */
+export function boundsOf(
+  input: EngineInput,
+  space: Space,
+  doc: ArchitectureDoc,
+  applies: readonly boolean[],
+  bundles: Bundles,
+): BranchBounds | null {
+  if (!separable(doc, bundles)) return null;
+  const steers = steering(doc, bundles);
+  const fixed = space.sizing.map((s, i) => applies[i] === true && steers.has(s.nodeId));
+  const free = applies.map((on, i) => on && !fixed[i]);
+  const radix = space.sizing.map((s, i) => (applies[i] ? s.choices.length : 1));
+  const product = (of: readonly boolean[]): number =>
+    radix.reduce((n, r, i) => n * (of[i] ? r : 1), 1);
+  const parts = product(fixed);
+  const probes = parts * Math.max(1, ...radix.filter((_, i) => free[i]));
+  if (product(applies) <= probes || probes > MAX_PROBES) return null;
+
+  const partOf = (digits: readonly number[]): number =>
+    digits.reduce((n, digit, i) => (fixed[i] ? n * (radix[i] ?? 1) + digit : n), 0);
+  const models: BranchModel[] = [];
+  for (let part = 0; part < parts; part += 1) {
+    const digits = radix.map(() => 0);
+    let rest = part;
+    for (let i = radix.length - 1; i >= 0; i -= 1)
+      if (fixed[i]) {
+        digits[i] = rest % (radix[i] ?? 1);
+        rest = Math.floor(rest / (radix[i] ?? 1));
+      }
+    const sized = applySizing(doc, sizesAt(space, fixed, digits), bundles);
+    const model = BranchModel.of(input, space, sized, free, bundles);
+    if (!model) return null;
+    models.push(model);
+  }
+  const [first] = models;
+  if (!first) return null;
+  if (models.length === 1) return first;
+  const floors = models.map((m) => m.floorMicroUsd);
+  const at = (digits: readonly number[]): BranchModel => models[partOf(digits)] ?? first;
+  return {
+    probes,
+    floorMicroUsd: floors.some((f) => f === null)
+      ? null
+      : Math.min(...floors.map((f) => f ?? Infinity)),
+    estimate: (digits) => at(digits).estimate(digits),
+    bound: (digits, limits, best) => at(digits).bound(digits, limits, best),
+  };
+}
+
+class BranchModel implements BranchBounds {
   readonly floorMicroUsd: number | null;
 
   private constructor(
+    readonly probes: number,
     private readonly nodeIds: readonly string[],
     private readonly fixedRho: { regime: Regime; nodeId: string | null; value: number }[],
     private readonly sizedRho: { regime: Regime; rho: number[][] }[],
@@ -101,7 +176,7 @@ export class BranchModel {
       : null;
   }
 
-  /** Null when the branch has no safe bound, or when trying every size is no more work than the probes. */
+  /** Null when a probe is not a valid design. */
   static of(
     input: EngineInput,
     space: Space,
@@ -113,9 +188,6 @@ export class BranchModel {
     const probes = Math.max(1, ...radix);
     const nodeIds = space.sizing.map((s) => s.nodeId);
     const isSized = new Set(nodeIds.filter((_, i) => applies[i]));
-    if (radix.reduce((a, b) => a * b, 1) <= probes || !separable(doc, isSized, bundles))
-      return null;
-
     const results: ValidResult[] = [];
     for (let i = 0; i < probes; i += 1) {
       const digits = radix.map((r) => Math.min(i, r - 1));
@@ -133,9 +205,18 @@ export class BranchModel {
       nodeIds.map((id, i) =>
         applies[i] ? Array.from({ length: radix[i] ?? 1 }, (_, c) => read(at(c), id)) : [0],
       );
+    const followsCallers = new Set(
+      doc.edges.filter((e) => isSized.has(e.source)).map((e) => e.target),
+    );
     const rhoOf = (r: ValidResult, regime: Regime, id: string): number => {
-      const value = r.regimes[regime]?.nodes[id]?.rho;
-      return value === undefined || value === 'not_applicable' ? 0 : numeric(value);
+      const node = r.regimes[regime]?.nodes[id];
+      return Object.entries(node?.utilisation ?? {}).reduce(
+        (most, [dimension, value]) =>
+          dimension === CALLER_DIMENSION && followsCallers.has(id)
+            ? most
+            : Math.max(most, numeric(value)),
+        0,
+      );
     };
 
     const fixedRho = regimes.flatMap((regime) =>
@@ -200,7 +281,7 @@ export class BranchModel {
           nodes: doc.nodes.length,
         }
       : null;
-    return new BranchModel(nodeIds, fixedRho, sizedRho, paths, cost);
+    return new BranchModel(probes, nodeIds, fixedRho, sizedRho, paths, cost);
   }
 
   estimate(digits: readonly number[]): Estimate {
@@ -235,7 +316,6 @@ export class BranchModel {
     };
   }
 
-  /** Why this combination cannot win, or null. A tie with the budget or the best design found is never pruned. */
   bound(digits: readonly number[], limits: Limits, bestMicroUsd: number | null): Bound | null {
     const { rho, latency, costMicroUsd } = this.estimate(digits);
     const full = rho.find((r) => overloadedAt(r.value, limits.strict));

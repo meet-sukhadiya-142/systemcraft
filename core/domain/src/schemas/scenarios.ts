@@ -617,6 +617,10 @@ export const searchSummarySchema = z
       .strictObject({ inputHash: hash, costMicroUsd: microUsd, position: searchPositionSchema })
       .optional(),
     limiting: z.array(failedCheckSchema).optional(),
+    /** With INFEASIBLE: the cheapest design that meets every target but the budget, when that is settled. */
+    withoutBudget: z
+      .strictObject({ costMicroUsd: microUsd, position: searchPositionSchema })
+      .optional(),
     stopReason: z.enum(['deadline', 'work_cap', 'cancelled', 'unpriced']).optional(),
     certificate: z
       .strictObject({

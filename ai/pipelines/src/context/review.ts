@@ -36,17 +36,21 @@ const MAX_FACTS = 160;
  * The facts a review may cite. A design of twenty components has over three hundred, under half of them about judgement.
  * Past the limit each card gives one in turn: cut by ID, only the first few components would be reviewed.
  */
-export function reviewFacts(facts: readonly Fact[]): Fact[] {
+export function reviewFacts(
+  facts: readonly Fact[],
+  about: ReadonlySet<string> = JUDGED,
+  most = MAX_FACTS,
+): Fact[] {
   const cards = new Map<string, Fact[]>();
   for (const fact of facts) {
-    if (!JUDGED.has(fact.dimension)) continue;
+    if (!about.has(fact.dimension)) continue;
     cards.set(fact.cardId, [...(cards.get(fact.cardId) ?? []), fact]);
   }
   const lists = [...cards.values()];
   const longest = Math.max(0, ...lists.map((l) => l.length));
   return Array.from({ length: longest }, (_, turn) => lists.flatMap((l) => l.slice(turn, turn + 1)))
     .flat()
-    .slice(0, MAX_FACTS);
+    .slice(0, most);
 }
 
 /** The components a change is about: its node, or both ends of its connection with the caller first. */

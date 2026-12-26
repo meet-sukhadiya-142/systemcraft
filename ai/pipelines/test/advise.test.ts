@@ -2,6 +2,7 @@ import {
   type AdvisorMessage,
   advisorMessageSchema,
   type AdvisorPlan,
+  type AdvisorStep,
   type ArchitectureDoc,
   type ClaimSet,
   hashCanonical,
@@ -10,10 +11,12 @@ import {
   type LlmPort,
   type PipelineDeps,
   type RenderedAnswer,
+  type RenderedSegment,
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
 import { conceptCatalog } from '@systemcraft/knowledge';
 import { describe, expect, it } from 'vitest';
+import { sentencesOf } from '../src/claims/layout.js';
 import { historyData } from '../src/context/history.js';
 import { createAdvisorPipeline } from '../src/index.js';
 import { checkPlan, planInputs } from '../src/pipelines/plan.js';
@@ -137,6 +140,11 @@ const plain = (answer: RenderedAnswer | undefined) =>
   (answer?.segments ?? [])
     .map((s) => (s.kind === 'text' ? s.text : s.kind === 'metric' ? s.display : ''))
     .join('');
+/** The answer as running text, for what it says rather than how it is laid out. */
+const flowing = (answer: RenderedAnswer | undefined) =>
+  plain(answer)
+    .replace(/\n+[A-Z][\w ]+:(?=\n)/g, '')
+    .replace(/\n+(?:• )?/g, ' ');
 const tasks = (requests: LlmCallRequest<unknown>[]) => requests.map((r) => r.task);
 
 const known = (question = 'What if traffic grows 3×?', doc: ArchitectureDoc | null = i1) =>
@@ -330,7 +338,7 @@ describe('AIA-08 answers', () => {
     expect(outcome.status).toBe('succeeded');
     expect(scenarios.requests).toHaveLength(1);
     const answer = reply!.answer!;
-    expect(plain(answer)).toMatch(
+    expect(flowing(answer)).toMatch(
       /^As traffic grows, PostgreSQL is the first part to reach its limit\. No option meets every target\. The closest is 3× resized\./,
     );
     for (const s of answer.segments)
@@ -407,7 +415,7 @@ describe('AIA-08 answers', () => {
       plan: () => ({ intent: 'explain_metric', steps: [{ tool: 'getArchitecture' }] }),
       answer: (data) => ({ notes: [note(data)] }),
     });
-    const text = plain(reply?.answer);
+    const text = flowing(reply?.answer);
     expect(text).toContain('As traffic grows, PostgreSQL is the first part to reach its limit.');
     expect(text).toContain(
       'The largest cost is API Gateway. API Gateway: monthly cost is $2,395.20.',
@@ -427,7 +435,7 @@ describe('AIA-08 answers', () => {
         notes: [note(data)],
       }),
     });
-    const text = plain(reply?.answer);
+    const text = flowing(reply?.answer);
     // The reference value: I1 behind an ALB only.
     expect(text).toMatch(/^Recommended: .*\$946\.14/);
     expect(text.split('$946.14')).toHaveLength(2);
@@ -483,7 +491,7 @@ describe('AIA-08 answers', () => {
     expect(outcome.status).toBe('succeeded');
     expect(tasks(requests)).toEqual(['advisor_plan']);
     expect(scenarios.requests).toEqual([]);
-    expect(plain(reply?.answer)).toMatch(/^I can only answer questions about this design/);
+    expect(plain(reply?.answer)).toMatch(/^I have no checked information that answers this/);
   });
 
   it('a design question without a valid design says so instead of guessing', async () => {
@@ -505,7 +513,7 @@ describe('AIA-08 answers', () => {
     expect(reply).toMatchObject({
       suggestedScenarios: [{ kind: 'surge', multiplier: 3 }, { kind: 'scaling' }, { kind: 'swap' }],
     });
-    expect(plain(reply?.answer)).toMatch(/^This design does not meet every target\./);
+    expect(plain(reply?.answer)).toContain('• This design does not meet every target.');
   });
 
   it('an explanation that fails leaves the calculated results', async () => {
@@ -516,10 +524,10 @@ describe('AIA-08 answers', () => {
       }),
     });
     expect(outcome.status).toBe('degraded');
-    expect(plain(reply?.answer)).toMatch(
+    expect(flowing(reply?.answer)).toMatch(
       /No option meets every target.*AI explanation unavailable/,
     );
-    expect(plain(reply?.answer)).not.toContain('5 dollars');
+    expect(flowing(reply?.answer)).not.toContain('5 dollars');
   });
 
   it('a retry after a crash returns the saved answer and asks nothing', async () => {
@@ -533,6 +541,406 @@ describe('AIA-08 answers', () => {
     );
     expect(again.outcome).toEqual(first.outcome);
     expect([again.messages, again.requests]).toEqual([[], []]);
+  });
+});
+
+describe('AIA-12 describing the design', () => {
+  const describeIt = (nodeIds: string[], question = 'what db is used in this?') =>
+    advise(question, {
+      plan: () => ({
+        intent: 'describe_design',
+        steps: [{ tool: 'describeComponents', nodeIds }],
+      }),
+    });
+
+  it('"what db is used in this?" is answered from the design, with one call', async () => {
+    const { outcome, reply, requests, scenarios } = await describeIt(['db']);
+    expect(outcome.status).toBe('succeeded');
+    expect(tasks(requests)).toEqual(['advisor_plan']);
+    expect(scenarios.requests).toEqual([]);
+    expect(plain(reply?.answer)).toBe(
+      'PostgreSQL: RDS (PostgreSQL), size sql.small, in one availability zone, 100 GB of storage. It receives reads from Redis cache and writes from App service.',
+    );
+  });
+
+  it('several components get a line each; an unknown one is sent back with the real IDs', async () => {
+    expect(plain((await describeIt(['app', 'cache'])).reply?.answer).split('\n')).toEqual([
+      expect.stringMatching(/^• App service: ECS \(Fargate\), size compute\.medium, 4 instances\./),
+      expect.stringMatching(/^• Redis cache: ElastiCache \(Redis\).*75% of reads served from it/),
+    ]);
+    const plan: AdvisorPlan = {
+      intent: 'describe_design',
+      steps: [{ tool: 'describeComponents', nodeIds: ['postgres'] }],
+    };
+    expect(codes(plan)).toEqual(['unknown_entity']);
+  });
+
+  it('the whole design lists every component with its technology, stand-ins by what they stand for', async () => {
+    for (const id of ['i1', 'b3', 'b4', 'b5', 'b6'] as const) {
+      const doc = seed(id);
+      const { reply } = await advise(
+        'What components does this design use?',
+        { plan: () => ({ intent: 'describe_design', steps: [{ tool: 'getArchitecture' }] }) },
+        { doc },
+      );
+      const text = plain(reply?.answer);
+      expect(text).toContain(`This design has ${doc.nodes.length} components`);
+      for (const n of doc.nodes) expect(text, `${id} ${n.label}`).toContain(n.label);
+      expect(text).not.toMatch(/undefined|NaN|\[object/);
+    }
+  });
+
+  it('a figure asked for beside it is linked to its run', async () => {
+    const { reply } = await advise('Which database is it and how busy is it?', {
+      plan: (data) => ({
+        intent: 'describe_design',
+        steps: [
+          { tool: 'describeComponents', nodeIds: ['db'] },
+          {
+            tool: 'explainMetric',
+            claimId: data['claims'].find(
+              (c: Data) => c['subject'] === 'db' && c['metric'] === 'utilisation',
+            ).claimId,
+          },
+        ],
+      }),
+    });
+    expect(plain(reply?.answer)).toContain('PostgreSQL: utilisation is 80%');
+    expect(reply?.answer?.segments.some((s) => s.kind === 'metric' && s.links.length > 0)).toBe(
+      true,
+    );
+  });
+
+  it.each<[AdvisorPlan, string]>([
+    [
+      { intent: 'describe_design', steps: [{ tool: 'explainMetric', claimId: 'c1' }] },
+      'nothing_to_describe',
+    ],
+    [
+      { intent: 'review_design', steps: [{ tool: 'describeComponents', nodeIds: ['db'] }] },
+      'nothing_to_review',
+    ],
+    [{ intent: 'review_design', steps: [surge] }, 'tool_not_allowed'],
+  ])('an incomplete plan is refused: %j', (plan, code) => {
+    expect(codes(plan)).toEqual([code]);
+  });
+});
+
+describe('AIA-12 reviewing the design', () => {
+  type Topic = 'security' | 'reliability' | 'data_safety' | 'tenant_isolation' | 'operations';
+  const reviewIt = (topics: Topic[], options: Parameters<typeof advise>[2] = {}) =>
+    advise(
+      'Is this architecture secure?',
+      {
+        plan: () => ({ intent: 'review_design', steps: [{ tool: 'reviewDesign', topics }] }),
+        answer: (data) => ({ notes: [note(data)] }),
+      },
+      options,
+    );
+  const extras = (reply: unknown) =>
+    reply as { suggestedActions?: string[]; suggestedQuestions?: string[] } | undefined;
+
+  it('says what is in place, what to check and what no diagram shows, and never "secure"', async () => {
+    const { outcome, reply, requests } = await reviewIt(['security']);
+    expect(outcome.status).toBe('succeeded');
+    expect(tasks(requests)).toEqual(['advisor_plan', 'advisor_answer']);
+    const text = plain(reply?.answer);
+    expect(text).toMatch(/^Not confirmed: there are \d points to check about security\./);
+    expect(text).toContain('Public traffic passes API Gateway before it reaches a service.');
+    expect(text).toContain('No client connects to a database directly.');
+    expect(text).toContain('There is no web application firewall (WAF)');
+    expect(text).toContain('does not record how callers sign in');
+    expect(text).toContain('Not shown in the design: encryption in transit and at rest');
+    expect(text).not.toMatch(/\bis secure\b/);
+    expect(extras(reply)?.suggestedActions).toEqual(['run_review']);
+    // Only facts about the topic can be cited, and the model knows each part's technology.
+    const data = dataOf(requests[1]!);
+    const cited = new Map(knowledge.cards.flatMap((c) => c.facts.map((f) => [f.factId, f])));
+    for (const f of data['facts'])
+      expect(['security', 'wafAuth', 'authThrottling']).toContain(cited.get(f.id)?.dimension);
+    expect(data['components']).toContainEqual({
+      id: 'db',
+      label: 'PostgreSQL',
+      technology: 'RDS (PostgreSQL)',
+    });
+  });
+
+  it('an entry without any guard is reported once, as the broken rule', async () => {
+    const doc = seed('i1');
+    doc.nodes = doc.nodes.filter((n) => n.id !== 'gw');
+    doc.edges = doc.edges.filter((e) => e.source !== 'gw' && e.target !== 'gw');
+    doc.edges.push({
+      id: 'client__lb',
+      source: 'client',
+      target: 'lb',
+      mode: 'sync',
+      carries: 'both',
+    });
+    const text = plain((await reviewIt(['security'], { doc })).reply?.answer);
+    expect(text).toContain('Public entry without WAF or rate limiting: ');
+    expect(text).not.toContain('There is no web application firewall');
+    expect(text).not.toContain('Public traffic passes');
+  });
+
+  it('a single-zone database is a reliability point, and the failure tests are offered', async () => {
+    const { reply } = await reviewIt(['reliability']);
+    expect(plain(reply?.answer)).toMatch(/single availability zone: PostgreSQL/);
+    expect(extras(reply)?.suggestedActions).toContain('failure_tests');
+  });
+
+  it('a topic the design says nothing about is not called free of problems', async () => {
+    const text = plain((await reviewIt(['operations'])).reply?.answer);
+    expect(text).toMatch(/^The design does not show enough to judge operations\./);
+    expect(text).toContain('Not shown in the design: metrics, logs, traces');
+  });
+
+  it('a database in one zone is a data point too, and says who waits for it', async () => {
+    const text = plain((await reviewIt(['data_safety'])).reply?.answer);
+    expect(text).toMatch(/^Not confirmed: there is one point to check about data safety\./);
+    expect(text).toContain(
+      'While PostgreSQL is down, calls to it from Redis cache and App service fail.',
+    );
+    // Under two topics it is still one point.
+    const both = plain((await reviewIt(['reliability', 'data_safety'])).reply?.answer);
+    expect(both).toMatch(/^Not confirmed: there is one point to check/);
+  });
+
+  it('tenant isolation is not a point to check when nothing says that customers share it', async () => {
+    const text = plain((await reviewIt(['tenant_isolation'])).reply?.answer);
+    expect(text).toMatch(/^This design does not say that several customers share it/);
+    expect(text).not.toMatch(/Not confirmed|To check/);
+  });
+
+  it.each(['monthlyCost', 'budget'])(
+    'a question about the %s names the largest cost, with facts about it to cite',
+    async (metric) => {
+      const { reply, requests } = await advise('Why is it over budget?', {
+        plan: (data) => ({
+          intent: 'explain_metric',
+          steps: [
+            {
+              tool: 'explainMetric',
+              claimId: data['claims'].find(
+                (c: Data) => c['subject'] === 'design' && c['metric'] === metric,
+              ).claimId,
+            },
+          ],
+        }),
+        answer: (data) => ({ notes: [note(data)] }),
+      });
+      expect(flowing(reply?.answer)).toMatch(
+        /^Monthly cost is \$3,341\.34(, which violates the target of \$1,500\.00)?\. The largest cost is API Gateway\. API Gateway: monthly cost is \$2,395\.20\./,
+      );
+      expect(dataOf(requests[1]!)['facts'].map((f: Data) => f['id'])).toContain(
+        'apigw-request-pricing',
+      );
+    },
+  );
+
+  it('open findings of the last AI review are shown under their topic', async () => {
+    const { reply } = await reviewIt(['security'], {
+      deps: (deps) =>
+        void (deps.store.reviewOf = async () => [
+          {
+            source: 'reviewer',
+            item: 'J6',
+            severity: 'warn',
+            nodeIds: ['gw'],
+            message: 'Nothing checks who is calling.',
+          },
+          {
+            source: 'reviewer',
+            item: 'J8',
+            severity: 'info',
+            nodeIds: ['app'],
+            message: 'No traces.',
+          },
+        ]),
+    });
+    const text = plain(reply?.answer);
+    expect(text).toContain('Found by the AI review:\n• Nothing checks who is calling.');
+    expect(text).not.toContain('No traces.');
+    expect(extras(reply)?.suggestedActions).toEqual([]);
+  });
+
+  it('the checks still answer when the explanation fails', async () => {
+    const { outcome, reply } = await advise('Is this secure?', {
+      plan: () => ({
+        intent: 'review_design',
+        steps: [{ tool: 'reviewDesign', topics: ['security'] }],
+      }),
+      answer: () => ({ notes: [{ kind: 'explain', text: 'It costs 5.', factIds: ['made-up'] }] }),
+    });
+    expect(outcome.status).toBe('degraded');
+    expect(plain(reply?.answer)).toContain('To check:');
+  });
+
+  it('"what is wrong with this design?" also reports the targets, for every sample', async () => {
+    const all: Topic[] = [
+      'security',
+      'reliability',
+      'data_safety',
+      'tenant_isolation',
+      'operations',
+    ];
+    for (const id of ['i1', 'b3', 'b4', 'b5', 'b6'] as const) {
+      const { reply } = await reviewIt(all, { doc: seed(id) });
+      const text = plain(reply?.answer);
+      // The direct answer first, then the targets.
+      expect(text, id).toMatch(
+        /^The database keeps the order data\.\n\nThis design does not meet every target\./,
+      );
+      expect(text, id).not.toMatch(/undefined|NaN|\[object/);
+      expect(text.includes('Tenant isolation'), id).toBe(id === 'b6');
+    }
+  });
+});
+
+describe('AIA-12 a named replacement', () => {
+  const question = 'Should we move the database to NoSQL?';
+  const advice: AdvisorPlan = { intent: 'recommend_fix', steps: [{ tool: 'getArchitecture' }] };
+  const swap = { tool: 'swapComponent', nodeId: 'db', target: 'nosql.dynamodb' } as const;
+
+  it('is always tried, whatever the plan says', () => {
+    expect(codes(advice, known(question))).toEqual(['replacement_not_compared']);
+    expect(codes({ intent: 'compare_options', steps: [swap] }, known(question))).toEqual([]);
+    expect(codes({ intent: 'recommend_fix', steps: [swap] }, known(question))).toEqual([]);
+    // Nothing is named, the design cannot make the change, or the question is about the word.
+    expect(codes(advice, known('Should we add a cache?'))).toEqual([]);
+    expect(codes(advice, { ...known(question), named: [] })).toEqual([]);
+    const cards = { tool: 'getCards', cardIds: [concepts[0]!.cardId] } satisfies AdvisorStep;
+    expect(codes({ intent: 'concept', steps: [cards] }, known('What is NoSQL?'))).toEqual([]);
+  });
+
+  it('a plan without it is repaired, and the answer has the difference', async () => {
+    const { scenarios, requests } = await advise(question, {
+      plan: (_data, round) => (round === 1 ? advice : { intent: 'recommend_fix', steps: [swap] }),
+      answer: (data) => ({ notes: [note(data)] }),
+    });
+    expect(tasks(requests).slice(0, 2)).toEqual(['advisor_plan', 'advisor_plan']);
+    expect(dataOf(requests[1]!)['repair'][0].allowed).toContain('db to nosql.dynamodb');
+    expect(scenarios.requests).toMatchObject([
+      { kind: 'swap', target: { nodeId: 'db', target: 'nosql.dynamodb' } },
+    ]);
+  });
+});
+
+describe('AIA-12 layout', () => {
+  it('a general question starts with the answer, then the engine’s points, then advice', async () => {
+    const { reply } = await advise('Do you think we should add any more cache?', {
+      plan: () => ({ intent: 'recommend_fix', steps: [{ tool: 'getArchitecture' }] }),
+      answer: (data) => {
+        const cite = [data['facts'][0].id] as [string];
+        return {
+          notes: [
+            { kind: 'explain', text: 'Check first which reads repeat.', factIds: cite },
+            { kind: 'explain', text: 'A cache helps when they do.', factIds: cite },
+            { kind: 'consider', text: 'Cached data can be stale.', factIds: cite },
+          ],
+        };
+      },
+    });
+    expect(plain(reply?.answer).split('\n')).toEqual([
+      'Check first which reads repeat.',
+      '',
+      'What the numbers show:',
+      '• This design does not meet every target.',
+      '• Monthly cost is $3,341.34, which violates the target of $1,500.00.',
+      '• The largest cost is API Gateway. API Gateway: monthly cost is $2,395.20.',
+      '• As traffic grows, PostgreSQL is the first part to reach its limit.',
+      '',
+      'More detail:',
+      '• A cache helps when they do.',
+      '',
+      'Worth considering:',
+      '• Cached data can be stale.',
+    ]);
+  });
+
+  it('what the engine decided comes before anything the model wrote', async () => {
+    const { reply } = await advise('What if traffic grows 3×?', {
+      plan: () => ({ intent: 'what_if', steps: [surge] }),
+      answer: (data) => ({ notes: [note(data)] }),
+    });
+    const [lead, , heading] = plain(reply?.answer).split('\n');
+    expect(lead).toBe(
+      'As traffic grows, PostgreSQL is the first part to reach its limit. No option meets every target.',
+    );
+    expect(heading).toBe('What the numbers show:');
+    // The option's label, not the ID of its change.
+    expect(plain(reply?.answer)).not.toMatch(/apigw_to_alb/);
+  });
+
+  it('sentences keep their figures, and names with dots are not split', () => {
+    const metric = {
+      kind: 'metric',
+      claimId: 'c1',
+      display: '3.5%',
+      links: [],
+    } satisfies RenderedSegment;
+    const text = (value: string) => ({ kind: 'text', text: value }) satisfies RenderedSegment;
+    expect(
+      sentencesOf([
+        text('PostgreSQL on sql.small is at '),
+        metric,
+        text('. It copes.'),
+        text(' Next.'),
+      ]).map((s) => s.map((x) => (x.kind === 'text' ? x.text : metric.display)).join('')),
+    ).toEqual(['PostgreSQL on sql.small is at 3.5%.', 'It copes.', 'Next.']);
+  });
+});
+
+describe('AIA-12 refusals', () => {
+  const refuse = { intent: 'out_of_scope', steps: [] };
+
+  it('a question about the design is looked at twice, and the second plan runs', async () => {
+    const { reply, requests } = await advise('what db is used in this?', {
+      plan: (_data, round) =>
+        round === 1
+          ? refuse
+          : {
+              intent: 'describe_design',
+              steps: [{ tool: 'describeComponents', nodeIds: ['db'] }],
+            },
+    });
+    expect(tasks(requests)).toEqual(['advisor_plan', 'advisor_plan']);
+    expect(dataOf(requests[1]!)['repair'][0].code).toBe('maybe_in_scope');
+    expect(plain(reply?.answer)).toMatch(/^PostgreSQL: RDS/);
+  });
+
+  it('a second refusal stands, and offers questions this design can answer', async () => {
+    const { outcome, reply, requests } = await advise('Is this system legal in France?', {
+      plan: () => refuse,
+    });
+    expect(outcome.status).toBe('succeeded');
+    expect(tasks(requests)).toEqual(['advisor_plan', 'advisor_plan']);
+    expect(plain(reply?.answer)).toMatch(/^I have no checked information/);
+    expect((reply as unknown as { suggestedQuestions: string[] }).suggestedQuestions).toContain(
+      'Is this design secure?',
+    );
+  });
+
+  it('a second look that fails keeps the first answer instead of failing the question', async () => {
+    const { outcome, reply } = await advise('Is this system legal?', {
+      plan: (_data, round) => (round === 1 ? refuse : { intent: 'nonsense' }),
+    });
+    expect(outcome.status).toBe('succeeded');
+    expect(plain(reply?.answer)).toMatch(/^I have no checked information/);
+  });
+
+  it('a refusal is not shown to the planner of the next question', () => {
+    const at = { threadId: THREAD, versionId: VERSION, createdAt: '2026-12-26T00:00:00.000Z' };
+    const history = historyData([
+      { ...at, messageId: 'msg_aaaaaaaaaaaaaaaa', role: 'user', question: 'Is it secure?' },
+      {
+        ...at,
+        messageId: 'msg_bbbbbbbbbbbbbbbb',
+        role: 'assistant',
+        plan: refuse,
+        answer: { segments: [{ kind: 'text', text: 'No.' }], withheldClaims: 0, origin: 'live' },
+      },
+    ]);
+    expect(history).toEqual([{ role: 'user', text: 'Is it secure?' }]);
   });
 });
 

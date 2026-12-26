@@ -26,12 +26,21 @@ const keyOf = (text: string) =>
 
 describe('AIA-FR-17 example texts', () => {
   it('are all found', () => {
-    expect([drafts.length, questions.length]).toEqual([4, 4]);
+    expect([drafts.length, questions.length]).toEqual([4, 6]);
   });
 
   it.each([
     ...drafts.map((text) => [text, ['extract', 'topology', 'draft_explain']] as const),
-    ...questions.map((text) => [text, ['advisor_plan', 'advisor_answer']] as const),
+    // Code describes a design by itself: only the plan is a model's.
+    ...questions.map(
+      (text) =>
+        [
+          text,
+          text === 'What components does this design use?'
+            ? ['advisor_plan']
+            : ['advisor_plan', 'advisor_answer'],
+        ] as const,
+    ),
   ])('simulated AI answers "%s"', (text, tasks) => {
     expect(codePointLength(text)).toBeLessThanOrEqual(REQUIREMENT_MAX);
     const scenario = index[keyOf(text)];

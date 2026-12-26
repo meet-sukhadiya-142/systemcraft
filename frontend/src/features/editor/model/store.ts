@@ -46,6 +46,8 @@ export interface SyncState {
   serverState: ServerState | null;
   /** The canonical run's hashes for a verified head; "Verified" needs the preview to match them. */
   serverHashes: { inputHash: string; resultHash: string } | null;
+  /** A version whose stored run was out of date and has been run again; it is asked for once. */
+  recheckedVersionId: string | null;
   savedAt: string | null;
 }
 
@@ -127,6 +129,7 @@ const SYNC_RESET: SyncState = {
   verifying: false,
   serverState: null,
   serverHashes: null,
+  recheckedVersionId: null,
   savedAt: null,
 };
 

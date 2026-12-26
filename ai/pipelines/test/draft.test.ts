@@ -68,6 +68,31 @@ describe('AIA-07 draft pipeline', () => {
     expect(text.flatMap((s) => (s.kind === 'text' ? [s.text] : [])).join('')).not.toMatch(/\d/);
   });
 
+  it('AIA-12 · the explanation answers first, then lists the figures, each of them once', async () => {
+    const { reports } = await drafted('b4-booking', (port) => ({
+      call: async (request) => {
+        const answer = await port.call(request);
+        if (request.task !== 'draft_explain' || answer.status !== 'ok') return answer;
+        // A model that picks every figure it is offered, the same latency under two names among them.
+        const data = request.messages[1]!.content;
+        const claimIds = [...new Set(data.match(/"c\d+"/g) ?? [])].map((id) => id.slice(1, -1));
+        return { ...answer, value: { ...(answer.value as object), claimIds } as never };
+      },
+    }));
+    const { segments } = reports[0]!.narrative;
+    const text = segments
+      .map((s) => (s.kind === 'text' ? s.text : s.kind === 'metric' ? s.display : ''))
+      .join('');
+    const [lead, figures] = text.split('\n\n');
+    expect(lead).toMatch(/^This draft /);
+    expect(lead).not.toContain('•');
+    expect(figures).toMatch(/^What the numbers show:\n• /);
+    expect(text).toMatch(/\n\n(Why|Worth considering):\n• /);
+    const items = figures!.split('\n• ').slice(1);
+    expect(items.length).toBeGreaterThan(2);
+    expect(new Set(items).size).toBe(items.length);
+  }, 60_000);
+
   it.each(Object.keys(TEXT) as Scenario[])(
     'T-10 · %s ends as one valid, repeatable proposal with its origins and policy',
     async (scenario) => {

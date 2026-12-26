@@ -1,0 +1,22 @@
+{
+  "description": "A security question: the plan picks the topic, and code reports what the checks found.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "review-security",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "review_design",
+    "steps": [
+      {
+        "tool": "reviewDesign",
+        "topics": ["security"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

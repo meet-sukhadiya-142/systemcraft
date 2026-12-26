@@ -161,7 +161,26 @@ const swapStep = z.union([
     target: z.literal('queueWorker'),
   }),
 ]);
+/** What a design review question can be about; code decides what the design shows of each (module 11, AIA-12). */
+export const REVIEW_TOPICS = [
+  'security',
+  'reliability',
+  'data_safety',
+  'tenant_isolation',
+  'operations',
+] as const;
+export const reviewTopicSchema = z.enum(REVIEW_TOPICS);
+export type ReviewTopic = z.infer<typeof reviewTopicSchema>;
+
 export const advisorStepSchema = z.union([
+  z.strictObject({
+    tool: z.literal('describeComponents'),
+    nodeIds: z.array(id).min(1).max(12),
+  }),
+  z.strictObject({
+    tool: z.literal('reviewDesign'),
+    topics: z.array(reviewTopicSchema).min(1).max(REVIEW_TOPICS.length),
+  }),
   z.strictObject({ tool: z.enum(['getArchitecture', 'findCheaper', 'suggestScenarios']) }),
   z.strictObject({
     tool: z.literal('runSurge'),
@@ -181,7 +200,14 @@ export const advisorPlanSchema = z
     z.strictObject({ intent: z.literal('out_of_scope'), steps: z.tuple([]) }),
     z.strictObject({ intent: z.literal('concept'), steps: z.array(getCardsStep).min(1).max(4) }),
     z.strictObject({
-      intent: z.enum(['explain_metric', 'what_if', 'compare_options', 'recommend_fix']),
+      intent: z.enum([
+        'describe_design',
+        'review_design',
+        'explain_metric',
+        'what_if',
+        'compare_options',
+        'recommend_fix',
+      ]),
       steps: z.array(advisorStepSchema).min(1).max(4),
     }),
   ])

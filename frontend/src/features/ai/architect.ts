@@ -4,6 +4,7 @@ import {
   hashCanonical,
   type Job,
   type NodeSpec,
+  type SearchSpace,
 } from '@systemcraft/domain';
 import type { JobCandidate } from '@/features/jobs';
 import { moveText } from '@/features/scenarios';
@@ -40,9 +41,62 @@ const VARIANT: Readonly<Record<string, string>> = {
 /** A switch of the search (`move:component[:to]`) in words. */
 export function switchText(switchId: string, labelOf: (id: string) => string): string {
   const [moveId = '', target = '', to] = switchId.split(':');
-  return moveId === 'swap' && to
-    ? `replace ${labelOf(target)} with ${VARIANT[to] ?? to}`
-    : moveText(moveId as Parameters<typeof moveText>[0], labelOf(target));
+  if (moveId === 'swap')
+    return to
+      ? `replace ${labelOf(target)} with ${VARIANT[to] ?? to}`
+      : `use another service for ${labelOf(target)}`;
+  return moveText(moveId as Parameters<typeof moveText>[0], labelOf(target));
+}
+
+/** A component's name, or for a connection the name of the component it leads to. */
+export const siteName =
+  (doc: Pick<ArchitectureDoc, 'nodes' | 'edges'>) =>
+  (id: string): string => {
+    const label = (nodeId: string | undefined) => doc.nodes.find((n) => n.id === nodeId)?.label;
+    return label(id) ?? label(doc.edges.find((e) => e.id === id)?.target) ?? id;
+  };
+
+/** A searched change with what it changes to, which the switch's own ID leaves out. */
+export function searchedText(
+  { switchId, move }: SearchSpace['switches'][number],
+  labelOf: (id: string) => string,
+): string {
+  const to = move.params['target'];
+  return switchText(
+    move.moveId === 'swap' && typeof to === 'string' ? `swap:${move.targetIds[0]}:${to}` : switchId,
+    labelOf,
+  );
+}
+
+const LEFT_OUT: Readonly<Record<string, string>> = {
+  add_cdn: 'adding a CDN',
+  add_cache: 'adding a cache',
+  apigw_to_alb: 'replacing it with an Application Load Balancer',
+  apigw_rest_to_http: 'changing it to an HTTP API',
+  dynamo_capacity_mode: 'provisioned capacity',
+  enable_multi_az: 'running it in several zones',
+  make_async_via_queue: 'a queue in front of its writes',
+  swap: 'using another service',
+  Sizes: 'sizes',
+};
+
+/** What a search left out, in words, with the components that share a reason on one line. */
+export function leftOut(
+  omitted: SearchSpace['omitted'],
+  labelOf: (id: string) => string,
+): string[] {
+  const lines = new Map<string, string[]>();
+  for (const { site, reason } of omitted) {
+    const [, code = '', rest = reason] = /^(\w+): (.*)$/s.exec(reason) ?? [];
+    const what = LEFT_OUT[code];
+    // A reason that starts with the component's ID is about the component named before it.
+    const why = rest.startsWith(`${site} `) ? `it ${rest.slice(site.length + 1)}` : rest;
+    const line = what ? `${what} (${why})` : reason;
+    const names = lines.get(line) ?? [];
+    if (!names.includes(labelOf(site))) names.push(labelOf(site));
+    lines.set(line, names);
+  }
+  return [...lines].map(([line, names]) => `${names.join(', ')}: ${line}`);
 }
 
 export function candidateText(candidate: JobCandidate, labelOf: (id: string) => string): string {

@@ -27,6 +27,8 @@ export interface AssistantPort {
   /** Moves the head back to an earlier version. */
   restore: (versionId: string) => Promise<void>;
   runScenario: (spec: ScenarioSpec) => void;
+  /** Opens the failure tests, which only the user runs. */
+  openFailures: () => void;
   /** Puts a design on the canvas as the user's own edit, one undo step, and saves it. */
   edit: (doc: ArchitectureDoc) => Promise<void>;
   /** Selects a component and brings it into view. */
@@ -59,6 +61,8 @@ interface AssistantState {
   view: 'assistant' | 'runs';
   draft: Draft;
   threadId: string | null;
+  /** A question put into the Ask box from elsewhere; the person reads it and sends it. */
+  suggestedQuestion: string | null;
   /** The question being answered. */
   asked: { jobId: string; question: string } | null;
   /** The Architect job on screen, and one that still has to be sent. */
@@ -88,6 +92,7 @@ export const useAssistant = create<AssistantState>((set) => ({
   view: 'assistant',
   draft: NO_DRAFT,
   threadId: null,
+  suggestedQuestion: null,
   asked: null,
   optimise: NO_SEARCH,
   effort: 'medium',
@@ -210,6 +215,7 @@ export function enterProject(projectId: string) {
     tab: 'ask',
     draft: storedDraft(projectId),
     threadId: storedThread(projectId),
+    suggestedQuestion: null,
     asked: null,
     optimise: { jobId: storedSearch(projectId), request: null },
   });
@@ -227,6 +233,15 @@ export function describeProject(projectId: string, text: string) {
     optimise: NO_SEARCH,
   });
 }
+
+/** Opens Ask with a question filled in. Nothing is sent, so nothing is spent by a click elsewhere. */
+export const suggestQuestion = (question: string) =>
+  useAssistant.setState({
+    open: true,
+    tab: 'ask',
+    view: 'assistant',
+    suggestedQuestion: question,
+  });
 
 export const openAssistant = (tab: AssistantTab) =>
   useAssistant.setState({ open: true, tab, view: 'assistant' });

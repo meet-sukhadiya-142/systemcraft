@@ -413,7 +413,8 @@ export async function runAttempt(
       const event = step.value;
       await own((owned) => owned.append(event.type, event.data));
     }
-    if (!outcome) {
+    // A pipeline stopped in the middle of a call reports that it ran out of time, but the user cancelled it.
+    if (!outcome || (outcome.status === 'failed' && reason === 'cancelled')) {
       await run.return({ status: 'failed', result: null }).catch(() => undefined);
       await stageSpan.end('ok');
       await finalise({ status: 'cancelled', result: null, error: null });

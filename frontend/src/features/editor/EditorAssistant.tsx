@@ -6,6 +6,7 @@ import {
   basisAt,
   chooseLoad,
   type EditorPort,
+  openFailures,
   openScaling,
   openSwap,
   useScenarios,
@@ -65,6 +66,7 @@ export function EditorAssistant({
         await refresh();
       },
       runScenario: (spec) => runScenario(spec, editor),
+      openFailures: () => openFailures(),
       async edit(next) {
         useEditor.getState().applyDoc(next);
         await flush();

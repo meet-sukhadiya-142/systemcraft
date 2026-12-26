@@ -38,9 +38,10 @@ import {
 } from '@systemcraft/quality';
 import { bindFacts } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
-import { EXPLANATION_UNAVAILABLE, renderVerdict, withDecision } from '../claims/decision.js';
+import { EXPLANATION_UNAVAILABLE, renderVerdict } from '../claims/decision.js';
 import { issueClaims } from '../claims/issue.js';
-import { renderAnswer, type RenderInput } from '../claims/render.js';
+import { layOut, sections } from '../claims/layout.js';
+import { renderAnswer, type RenderInput, unstated } from '../claims/render.js';
 import { draftExplainData } from '../context/explain.js';
 import { extractData } from '../context/extract.js';
 import { withComponentFacts } from '../context/topology.js';
@@ -772,21 +773,43 @@ async function explain(
   );
   const grounded = answer?.grounded ?? null;
   const origin = answer?.origin ?? draft.origin;
-  const explanation: RenderedAnswer = grounded
-    ? renderAnswer(grounded, { ...input, issued: open }, origin)
-    : { segments: [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }], withheldClaims: 0, origin };
+  const verdict = renderVerdict(
+    run.result,
+    input,
+    'draft',
+    idle.map((i) => i.nodeId),
+  );
+  // A check and a measurement can be the same figure, and the verdict may state it already: each is shown once.
+  const figures = renderAnswer(
+    {
+      accepted: {
+        claimIds: grounded ? unstated(grounded.accepted.claimIds, input, verdict) : [],
+        prosCons: [],
+        notes: [],
+      },
+      withheld: grounded?.withheld ?? [],
+    },
+    { ...input, issued: open },
+    origin,
+  );
+  const laidOut = layOut({
+    decided: verdict,
+    context: [],
+    figures: figures.segments,
+    notes: grounded?.accepted.notes ?? [],
+    facts,
+  });
   const reportId = await deps.store.saveReport({
     scenarioSetId: 'none',
     question: spec.summary,
-    narrative: withDecision(
-      renderVerdict(
-        run.result,
-        input,
-        'draft',
-        idle.map((i) => i.nodeId),
-      ),
-      explanation,
-    ),
+    narrative: {
+      ...figures,
+      withheldClaims: figures.withheldClaims + laidOut.dropped,
+      segments: sections([
+        laidOut.segments,
+        grounded ? [] : [{ kind: 'text', text: EXPLANATION_UNAVAILABLE }],
+      ]),
+    },
     status: grounded ? 'complete' : 'degraded',
     versions: { ...run.result.versions, knowledge: retrieved.manifest.knowledgeDigest },
   });
