@@ -1,5 +1,11 @@
 import type { z } from 'zod';
-import { errorEnvelopeSchema, healthzSchema, metaSchema, readyzSchema } from './platform.js';
+import {
+  aiCheckSchema,
+  errorEnvelopeSchema,
+  healthzSchema,
+  metaSchema,
+  readyzSchema,
+} from './platform.js';
 import {
   acceptInvitationResponseSchema,
   createInvitationRequestSchema,
@@ -87,6 +93,7 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   healthz: healthzSchema,
   readyz: readyzSchema,
   meta: metaSchema,
+  'ai-check': aiCheckSchema,
   'signup-request': signupRequestSchema,
   'login-request': loginRequestSchema,
   'judge-session-request': judgeSessionRequestSchema,

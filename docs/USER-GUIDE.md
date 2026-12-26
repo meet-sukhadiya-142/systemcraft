@@ -303,7 +303,7 @@ What to know:
 - **States.** The status bar shows Invalid (with the issues), Unverified (one automatic retry, then a Verify button) or Verified.
 - **Restore.** Choose an older version in the History drawer and restore it. It becomes a new version in the live document for everyone; history is never rewritten. Viewers cannot restore (`E_FORBIDDEN_ROLE`).
 - **Move.** Moving a project to another workspace means copying it: export and import, or a community post.
-- **Delete.** You cannot delete a single project in the hackathon plan or in M1. A project is removed only with its workspace ([4.6](#46-delete-a-workspace)). Deleting one project is Later (M2+) ([PLATFORM §20.1](./PLATFORM-ARCHITECTURE.md#201-assumptions)).
+- **Delete.** Open the project menu in the editor, or the ⋯ menu on a project card, and choose **Delete project**. Type the project's name to confirm. The person who created a project, and every owner and admin of the workspace, can delete it; other editors and viewers cannot. A deleted project disappears from every list and link, and **Undo** in the confirmation message brings it back for an hour. Versions, runs and AI history are kept, not erased; only deleting the whole workspace ([4.6](#46-delete-a-workspace)) removes data for good (D-49).
 
 ## 6. Requirements
 
@@ -664,5 +664,5 @@ Codes are from [CONTRACTS §4](./implementation/CONTRACTS.md#4-error-model), [§
 - **Why can a viewer not answer a clarifying question?** Answers change the requirements, so M1 allows editors only; this is open decision OD-4.
 - **Are community posts public on the web?** No. Only signed-in users can see them; public links are open decision OD-1.
 - **Will I get email notifications?** No. Notifications are in-app lists only; email notifications and @mentions are Later (M2+).
-- **Can I delete a project?** Not in the hackathon plan or in M1; a project is removed only with its workspace. Deleting a single project is Later (M2+) ([5](#5-projects-and-versions)).
+- **Can I delete a project?** Yes, if you created it or you are a workspace owner or admin: **Delete project** in the project menu. You can undo for an hour ([5](#5-projects-and-versions)).
 - **How do I report a problem?** In M1, error messages show a trace ID; include it in your report.

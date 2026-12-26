@@ -1181,9 +1181,9 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | # | Method and path | Service (module) | Query key (web) |
 |---|---|---|---|
 | 5.1 | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `GET /api/me`, `PATCH /api/me/onboarding`, `PUT /api/me/active-workspace`, `GET /api/me/sessions`, `DELETE /api/me/sessions/:sessionId`; `GET`/`POST /api/workspaces`, `PATCH /api/workspaces/:id`, members, invitations and audit under `/api/workspaces/:id`; `GET /api/invitations/:token`, `POST /api/invitations/:token/accept`; `GET`/`PATCH /api/workspaces/:id/settings` | server identity (06), settings (07) | `['me']`, `['me', 'sessions']`, `['workspaces', id, 'members' \| 'invitations' \| 'audit' \| 'settings']`, `['invitation', token]` |
-| 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta` | server (01) | `['meta']` |
+| 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta`, `POST /api/ai/check` | server (01, 09) | `['meta']`, `['readyz']` |
 | 5.3 | `GET /api/catalog`, `/api/catalog/capacity`, `/api/catalog/latency`, `/api/pricing/:snapshotId`, `/api/reference`, `/api/knowledge/cards/:id`, `/api/preview-bundle` | catalog, knowledge (02, 10) | `['catalog']`, `['reference']`, `['card', id]`, `['previewBundle']` |
-| 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
+| 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `DELETE /api/projects/:id` (soft delete: the creator, or a workspace owner or admin; `200 { projectId, deletedAt }`), `POST /api/projects/:id/restore` (undo within one hour; `200 { project }`; `404` otherwise), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
 | 5.5 | `POST /api/projects/:id/versions`, `GET /api/projects/:id/versions`, `GET /api/versions/:vid`, `GET /api/versions/:a/diff/:b`, `PUT /api/projects/:id/head` | server + engine (04, 03) | `['versions', projectId]`, `['version', vid]` |
 | 5.6 | `POST /api/engine/runs`, `GET /api/engine/runs/:runId`, `GET /api/engine/runs/:runId/derivations` | engine (03) via server (01) | `['run', runId]`, `['derivation', runId, pointer]` |
 | 5.7 | `POST /api/scenarios/surge`, `/scaling`, `/swap`, `/compare`, `GET /api/scenarios/:id` | scenarios (12) via server (01) | `['scenario', id]` |
@@ -1262,6 +1262,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 | `GET /healthz` | `200 {"status":"ok"}` while the process is alive |
 | `GET /readyz` | `200 {"status":"ready","checks":{"db":"ok","migrations":"ok","bundles":"ok","jobRunner":"ok","ledgerOpening":"ok"}}`; `503` with the failing check named (bundle digest mismatch, migrations pending, pg-boss not started when `ROLE` includes worker, and on `crest` the T1 opening balance not yet recorded — paid calls stay disabled until it is, §5.10) |
 | `GET /api/meta` | See below. Never returns gateway URLs, keys, CA paths or model routes (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `LLM_CA_BUNDLE`, `LLM_MODEL_ROUTES`) |
+| `POST /api/ai/check` | Session required. A free connection test of the AI provider: it lists the provider's models (`GET /v1/models`), makes no model call and costs nothing. Returns `AiCheck` (`mode`, `ok`, `latencyMs`, `modelsListed`, `routesVerified`, `efforts`, `missingModels`, a fixed `reason` such as `tls` or `auth`, and one `message`); never the endpoint, key, CA path or a raw error. Simulated mode answers `ok` with no network call. Repeated presses within 3 s share one answer. |
 
 ```json
 { "appEnv": "preview", "role": "all", "aiMode": "simulated", "reviewAutoRun": true, "routesVerified": null,
@@ -1877,6 +1878,7 @@ CREATE TABLE projects (
   name text NOT NULL, head_version_id text, requirement_rev integer,
   requirement_rev_seq integer NOT NULL DEFAULT 0,   -- last allocated revision: monotonic, independent of the pointer (§5.4)
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,                    -- soft delete (D-49): hidden from every list and lookup; history is kept
   CONSTRAINT projects_owner CHECK (is_template OR workspace_id IS NOT NULL));
 CREATE INDEX projects_workspace_updated ON projects (workspace_id, updated_at DESC);
 CREATE TABLE users (                        -- module 06 core subset (§5.1): email stored trimmed and lower-cased

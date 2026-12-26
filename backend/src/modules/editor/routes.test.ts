@@ -20,6 +20,8 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ComputePool } from '#core/compute/pool.js';
 import { dbTestApp, signUp, testApp } from '#core/testing.js';
+import { canDeleteProject } from '#modules/identity/index.js';
+import { sql } from 'drizzle-orm';
 
 // Modules 03–04 API (CONTRACTS §5.4–5.6) against a real PostgreSQL.
 
@@ -40,7 +42,7 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
   afterAll(async () => t?.close());
 
   const call = (
-    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     url: string,
     payload?: unknown,
     target = app,
@@ -195,6 +197,66 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
 
     it('needs a session', async () => {
       expect((await app.inject({ method: 'GET', url: '/api/projects' })).statusCode).toBe(401);
+    });
+
+    it('B-DEL-01: deleting hides a project everywhere, and restoring brings it back unchanged', async () => {
+      const { project } = await create('Delete me');
+      const id = project.projectId;
+      const deleted = await call('DELETE', `/api/projects/${id}`);
+      expect(deleted.statusCode).toBe(200);
+      expect(deleted.json()).toMatchObject({ projectId: id });
+
+      const listed = listProjectsResponseSchema.parse((await call('GET', '/api/projects')).json());
+      expect(listed.projects.map((p) => p.projectId)).not.toContain(id);
+      for (const [method, url] of [
+        ['GET', `/api/projects/${id}`],
+        ['GET', `/api/projects/${id}/versions`],
+        ['PATCH', `/api/projects/${id}`],
+      ] as const) {
+        const response = await call(method, url, method === 'PATCH' ? { name: 'x' } : undefined);
+        expect([url, response.statusCode, code(response)]).toEqual([url, 404, 'E_NOT_FOUND']);
+      }
+
+      const restored = await call('POST', `/api/projects/${id}/restore`);
+      expect(restored.statusCode).toBe(200);
+      expect(restored.json().project).toMatchObject({ projectId: id, name: 'Delete me' });
+      expect((await call('GET', `/api/projects/${id}`)).statusCode).toBe(200);
+      const again = listProjectsResponseSchema.parse((await call('GET', '/api/projects')).json());
+      expect(again.projects.map((p) => p.projectId)).toContain(id);
+    });
+
+    it('B-DEL-02: another workspace cannot delete or restore a project (404), and it stays', async () => {
+      const { project } = await create('Not yours');
+      const other = await signUp(app);
+      for (const [method, url] of [
+        ['DELETE', `/api/projects/${project.projectId}`],
+        ['POST', `/api/projects/${project.projectId}/restore`],
+      ] as const) {
+        const response = await app.inject({ method, url, headers: { cookie: other.cookie } });
+        expect([url, response.statusCode]).toEqual([url, 404]);
+      }
+      expect((await call('GET', `/api/projects/${project.projectId}`)).statusCode).toBe(200);
+    });
+
+    it('B-DEL-03: a project that is not deleted cannot be "restored", and an old delete cannot be undone', async () => {
+      const { project } = await create('Window');
+      const id = project.projectId;
+      expect((await call('POST', `/api/projects/${id}/restore`)).statusCode).toBe(404);
+      expect((await call('DELETE', `/api/projects/${id}`)).statusCode).toBe(200);
+      await t.asSystem((tx) =>
+        tx.execute(
+          sql`UPDATE projects SET deleted_at = now() - interval '2 hours' WHERE id = ${id}`,
+        ),
+      );
+      expect((await call('POST', `/api/projects/${id}/restore`)).statusCode).toBe(404);
+    });
+
+    it('B-DEL-04: who may delete: owners and admins always, an editor only their own project, never a viewer', () => {
+      expect(canDeleteProject('owner', 'usr_a', 'usr_b')).toBe(true);
+      expect(canDeleteProject('admin', 'usr_a', 'usr_b')).toBe(true);
+      expect(canDeleteProject('editor', 'usr_a', 'usr_a')).toBe(true);
+      expect(canDeleteProject('editor', 'usr_a', 'usr_b')).toBe(false);
+      expect(canDeleteProject('viewer', 'usr_a', 'usr_a')).toBe(false);
     });
   });
 
