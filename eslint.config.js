@@ -73,6 +73,27 @@ export default defineConfig([
     rules: { 'no-console': 'off' },
   },
   {
+    // The VM serves the app over plain HTTP (D-45): APIs limited to secure contexts are missing there, so the
+    // web app reaches them only through the fallbacks in frontend/src/shared/browser.ts.
+    files: ['frontend/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'crypto',
+          property: 'randomUUID',
+          message: 'Missing on plain HTTP (the VM): use randomUuid() from @/shared/browser.',
+        },
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message: 'Missing on plain HTTP (the VM): use copyText() from @/shared/browser.',
+        },
+      ],
+    },
+  },
+  {
     files: ['backend/**/*.ts', 'database/**/*.ts', 'tools/**/*.ts'],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

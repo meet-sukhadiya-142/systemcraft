@@ -148,6 +148,7 @@ The app talks to **any OpenAI-compatible endpoint** through the `openai` SDK ([`
 | `LLM_CA_BUNDLE` | Comma-separated PEM files, **added** to the normal trusted roots: the Crest `CDSYS-CA-bundle.crt`, or your company root behind Zscaler. Never set `NODE_TLS_REJECT_UNAUTHORIZED=0` (refused) |
 | `LLM_BUDGET_USD` | Hard spending cap, exactly `10`. Required on `crest`; the `llm:try` command defaults to 10 |
 | `LLM_MODEL_ROUTES` | Optional JSON override per task profile **and effort**, merged over the preset. Flat profile keys (`fast`, `design`, `explain`, `critic`) override the **medium** effort, for example `{"fast":{"primary":"gpt-4.1-mini","fallback":null}}`; effort keys (`low`, `medium`, `high`, `advanced`) hold a partial profile map for that effort, for example `{"high":{"critic":{"primary":"gpt-6.3-astra","reasoningEffort":"high"}}}`. A route may also set `"output"` (`json_object` default, `json_schema` strict, `text`) and `"outputCapFactor"` (1–2, longer answers) |
+| `CREST_GATEWAY_URL`, `PROVIDER_CA_BUNDLE`, `PROVIDER_KEYS_KEK` | Optional, for **workspace AI keys** (D-50; owners add them in Workspace settings → AI provider, never in `.env`). `CREST_GATEWAY_URL`: the gateway origin, which offers Crest to workspaces (defaults to `LLM_BASE_URL` when `LLM_PRESET=crest`). `PROVIDER_CA_BUNDLE`: extra PEM files for those connections (defaults to `LLM_CA_BUNDLE`; add your Zscaler root here). The Crest gateway's own CA is committed as `infra/certs/crest-gateway-ca.pem` and trusted for Crest automatically, so the VM needs no copy. `PROVIDER_KEYS_KEK`: 32 bytes, base64, that encrypt the stored keys (`PROVIDER_KEYS_KEK_ID` labels it); without it a key derived from `SESSION_SECRET` is used, so changing `SESSION_SECRET` means owners enter their keys again |
 | `LLM_TOKEN_PARAM` | Optional override of the preset's `max_tokens` / `max_completion_tokens` |
 | `LLM_CHECK_TIMEOUT_SEC`, `LLM_DISCOVERY_RETRY_SEC` | Connection-check timeout (default 10) and model-discovery retry period (default 60) |
 
@@ -305,7 +306,7 @@ bash ~/systemcraft-setup/scripts/setup-installation.sh       # deploys the newes
 2. **Installs PostgreSQL 16** from `apt.postgresql.org`, after checking the signing key's fingerprint, and keeps it on `127.0.0.1`.
 3. **Creates the service user** `systemcraft` (no login, no home).
 4. **Creates the folders** in `/srv/systemcraft/native/`.
-5. **Generates `/etc/systemcraft/app.env`** and the least-privilege database role and UTF-8 database `systemcraft`. It never overwrites an existing `app.env`.
+5. **Generates `/etc/systemcraft/app.env`** including `PROVIDER_KEYS_KEK`, which encrypts the AI keys workspaces save, and the least-privilege database role and UTF-8 database `systemcraft`. It never overwrites an existing `app.env`.
 6. **Opens 8080/tcp in `ufw`** if the firewall is active.
 7. **Installs the `systemcraft` command** in `/usr/local/bin`.
 8. **Installs the nightly backup timer.**
@@ -370,7 +371,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 1. **Tests the zip** (a damaged copy is refused) and unpacks it into `releases/<commit>`.
 2. **Installs Node and pnpm** if `.nvmrc` or `packageManager` changed. Node comes from nodejs.org and is SHA-256 checked.
 3. **Builds:** `pnpm install --frozen-lockfile` and `pnpm build`. A commit that is already built is reused.
-4. **Checks the configuration** with `--check-config`.
+4. **Completes the AI settings, then checks the configuration** with `--check-config`. A missing `PROVIDER_KEYS_KEK` is generated (keys saved before it existed stay readable). If the Crest gateway is not set, the deploy asks once for its origin from the invitation (`https://host`, no path); Enter skips it and it is not asked again. Over `ssh` without `-t`, or from a script, nothing is asked.
 5. **Backs up** with `pg_dump`, then reads the file back.
 6. **Migrates.** If a migration fails, the running release is untouched.
 7. **Switches `current`** and restarts `systemcraft-app`, then waits for `/readyz`. If the new release is not ready within 60 seconds, it switches back to the previous one and says so.
@@ -387,6 +388,8 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 | Go back to the previous release | `systemcraft rollback` (migrations are not undone; see [6.6](#66-backups-and-restore)) |
 | Releases on disk | `systemcraft releases` |
 | Restart, stop or start the app | `systemcraft restart`, `systemcraft stop` (PostgreSQL and data kept), `systemcraft start` |
+| Offer (or stop offering) the Crest LLM gateway to workspaces | `systemcraft crest https://<origin>` or `systemcraft crest off` (restarts the app) |
+| Can this VM reach OpenAI and the Crest gateway? Free, no key sent | `systemcraft ai-check` (names the fix: VPN, `/etc/hosts` mapping, firewall or proxy CA) |
 | Change the setup (for example after a `setup-installation.sh` change) | `bash /srv/systemcraft/native/bin/setup-installation.sh` |
 
 ### 6.6 Backups and restore
@@ -413,7 +416,7 @@ To undo a deploy whose migration changed the schema, run `systemcraft rollback`,
 | `pnpm build`, `typecheck`, `lint`, `lint:layers`, `format`, `test`, `contracts`, `ci:checks`, `ci:generated`, `ci:audit` | [PLT-03](./implementation/modules/01-platform-and-operations.md#plt-03) |
 | `scripts/health-check.sh` / `.ps1` | [PLT-14](./implementation/modules/01-platform-and-operations.md#plt-14) |
 | The catalog and pricing data, `pnpm pricing:build` / `pricing:verify`, `pnpm bundles:manifest`, `pnpm data:check` and the catalog routes | [02 Catalog](./implementation/modules/02-component-catalog-and-pricing.md#build-status) |
-| The calculation engine 0.10.0 (health, latency, cost, ceilings, verdict, queues and streams, batch, functions, stores and the five failure tests) for all 35 delivered components, in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
+| The calculation engine 0.12.0 (health, latency, cost, ceilings, verdict, queues and streams, batch, functions, stores and the five failure tests) for all 35 delivered components, in the browser preview and `POST /api/engine/runs` | [03 Engine](./implementation/modules/03-calculation-engine.md#build-status) |
 | The native VM preview: `scripts/setup-installation.sh` and `systemcraft deploy` (build, superuser backup, migrations, release switch with automatic rollback, health check), on the company VM | [6](#6-run-on-the-crest-vm), D-45 |
 | The editor: projects, the canvas, palette and ⌘K command palette, inspector, workload bar, autosave with verification, history and restore, the samples (I1 and B.3–B.6), resizable panels, PNG, SVG, PDF and JSON export, import with a preview of the file (`POST /api/import`) and Duplicate project | [04 Editor](./implementation/modules/04-canvas-editor-and-projects.md#build-status) |
 | Accounts and workspaces: sign-up, sign-in and sign-out; your own workspace, creating and switching workspaces; members with roles (owner, admin, editor, viewer); invitation links; the activity list and your sessions on **Workspace settings**; row-level security with the T-25 isolation suite; the welcome tours | [06 Accounts](./implementation/modules/06-accounts-workspaces-and-access.md#build-status), [15 Onboarding](./implementation/modules/15-onboarding-and-templates.md#build-status) |

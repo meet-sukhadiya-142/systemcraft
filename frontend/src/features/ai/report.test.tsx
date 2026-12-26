@@ -82,7 +82,7 @@ const report = (over: Partial<DecisionReportDetail> = {}): DecisionReportDetail 
     risks: [said('Keep the service stateless.', 'compute-stateless-design')],
     missingDimensions: [{ optionId: 'C', dimension: 'costStep' }],
     status: 'complete',
-    versions: { engine: '0.10.0' },
+    versions: { engine: '0.12.0' },
     ...over,
   });
 

@@ -19,6 +19,7 @@ import {
   takeSearch,
   useAssistant,
 } from './store';
+import { randomUuid } from '@/shared/browser';
 
 // AID-FR-18 (A§10.8.1): choose what to search from and what must stay, start the Architect, and follow it.
 
@@ -62,7 +63,7 @@ export function OptimisePanel({
       const { jobId: created } = await submit.mutateAsync({
         kind: 'architect',
         projectId: port.projectId,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: randomUuid(),
         // 'continue' and 'alternatives' keep the search's admitted effort; every new search sends one.
         input: input.mode === 'continue' ? input : { ...input, effort },
       });

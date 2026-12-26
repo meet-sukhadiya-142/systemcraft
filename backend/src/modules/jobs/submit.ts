@@ -390,6 +390,11 @@ export async function submitJob(
           }
         : body.input;
     const pins = await resolvePins(core, tx, project, body);
+    // KEY-03: an AI job pins the workspace's active choice now; it never switches keys later.
+    const keyPin =
+      !replay && KINDS[input.kind].usesLlm
+        ? await core.keys.pin(tx, c.workspace.id)
+        : { keySource: 'platform' as const, credentialId: null };
     const inputHash = hashCanonical({
       input,
       baseDocHash: pins.baseDocHash,
@@ -399,7 +404,8 @@ export async function submitJob(
     });
     const tags = [
       ...(demo ? ['demo'] : []),
-      ...(core.ctx.env.llm.transport === 'fixture' && !replay
+      // A job on a workspace key calls that provider; only platform jobs replay the fixtures.
+      ...(core.ctx.env.llm.transport === 'fixture' && !replay && keyPin.keySource === 'platform'
         ? [
             (await tagOf(tx, pins.proposalJobId)) ??
               (await fixtureTag(
@@ -453,6 +459,8 @@ export async function submitJob(
         proposalId: pins.proposalId,
         remaining: allowanceOf(input),
         config,
+        keySource: keyPin.keySource,
+        credentialId: keyPin.credentialId,
         priority: priorityOf(tags),
         tags,
       })

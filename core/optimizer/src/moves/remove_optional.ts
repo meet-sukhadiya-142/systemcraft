@@ -68,8 +68,20 @@ export const removeOptional: Rewrite = (doc, move) => {
               reads(from.carries) && reads(to.carries),
               writes(from.carries) && writes(to.carries),
             );
-      if (carries !== null)
-        edges = join(edges, { ...to, source: from.source, target: to.target, carries });
+      if (carries === null) continue;
+      // The files that left by the CDN leave by the next connection now, as large as they were.
+      const payloadKB = node.type === 'cdn' ? (from.payloadKB ?? to.payloadKB) : to.payloadKB;
+      const known = edges.find((e) => e.source === from.source && e.target === to.target);
+      if (known && known.payloadKB !== payloadKB)
+        return refuse(move, 'Files and pages of different sizes would share one connection');
+      const size = payloadKB === undefined ? {} : { payloadKB };
+      edges = join(edges, {
+        ...to,
+        ...size,
+        source: from.source,
+        target: to.target,
+        carries,
+      });
     }
   const next: ArchitectureDoc = { ...without(doc, node.id), edges };
   if (node.type === 'cache') return next;

@@ -25,6 +25,7 @@ import { explainPreview, usePreview } from '../preview';
 import { SOURCE_TYPE, sourceLabel, sourceUrls } from '../sources';
 import { catalogEntries, costLinesFor, linkedInputs, pointerContext, valueAt } from './explain';
 import { runLink, useInspector } from './store';
+import { copyText } from '@/shared/browser';
 
 // The run inspector ("Explain this number", RES-04): the formula, inputs and sources behind one number.
 // Preview numbers come from the worker's explain(); stored runs from the server, always the pinned run.
@@ -492,8 +493,7 @@ export function RunInspector({ projectId, onSelectNode }: RunInspectorProps) {
     if (target?.source !== 'run' || !projectId) return;
     const url = `${window.location.origin}${runLink(projectId, target.runId, target.pointer, target.vsRunId)}`;
     const manual = () => toast.message('Copy this link', { description: url });
-    if (!navigator.clipboard) return manual();
-    void navigator.clipboard.writeText(url).then(() => toast.success('Link copied'), manual);
+    void copyText(url).then((copied) => (copied ? toast.success('Link copied') : manual()));
   };
 
   return (

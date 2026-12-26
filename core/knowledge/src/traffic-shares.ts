@@ -82,6 +82,24 @@ const NEEDS: Readonly<Partial<Record<SidePathKind, CapabilityId>>> = {
   upload: 'media.storage',
 };
 
+/** What the requirement itself says about side paths, and what each connection is for in the model's words. */
+export interface SaidShares {
+  shares: readonly { value: number; of: 'requests' | 'writes'; words: string }[];
+  purposes: Readonly<Record<string, string>>;
+}
+const COMMON = new Set(
+  'about that this than then them they from with their every each request requests transaction transactions traffic user users visitor visitors visit visits customer customers percent service services queue queues worker workers database store system event events data send sends sent need needs goes gets into'.split(
+    ' ',
+  ),
+);
+/** The telling words of a phrase, cut so that `flagged` and `flags` are the same. */
+const stems = (text: string): Set<string> =>
+  new Set(
+    (text.toLowerCase().match(/[a-z]{4,}/g) ?? [])
+      .filter((w) => !COMMON.has(w))
+      .map((w) => w.slice(0, 5).replace(/(?:s|e|i)$/, '')),
+  );
+
 export interface SystemKind {
   domain: DomainId;
   capabilities: readonly CapabilityId[];
@@ -265,6 +283,7 @@ export function withTrafficShares<T extends { doc: ArchitectureDoc; inputOrigins
   draft: T,
   system: SystemKind,
   uses: TrafficUses = {},
+  said: SaidShares = { shares: [], purposes: {} },
 ): T {
   const { doc } = draft;
   const shares = sharesFor(system);
@@ -283,8 +302,42 @@ export function withTrafficShares<T extends { doc: ArchitectureDoc; inputOrigins
   const isEvent = ({ mode, target }: EdgeSpec): boolean =>
     mode === 'async' && (BUFFER.has(family(target)) || FAN_OUT.has(family(target)));
 
+  /**
+   * A percentage of the requirement goes to the connection whose words are about the same thing: what it is for, what it
+   * reaches, and what follows. One that fits none stays unused, and the draft says so.
+   */
+  const stated = new Map<string, number>();
+  const { readShare } = doc.workload;
+  for (const { value, of, words } of said.shares) {
+    const about = stems(words);
+    const scored = doc.edges.flatMap((edge) => {
+      const search = found.get(edge.id) === 'search';
+      const side =
+        (found.has(edge.id) && found.get(edge.id) !== 'usage') || uses[edge.id] === 'some';
+      const event = isEvent(edge) && uses[edge.id] === undefined && hasMainWay(edge);
+      if (!(side || event) || !(search ? carriesReads(edge) : carriesWrites(edge))) return [];
+      const text = [
+        said.purposes[edge.id] ?? '',
+        ...[...behind(doc, edge, route)].map((id) => nodes.get(id)?.label ?? ''),
+      ].join(' ');
+      const score = [...stems(text)].filter((w) => about.has(w)).length;
+      const base = of === 'writes' ? 1 : search ? readShare : 1 - readShare;
+      return score > 0 && base > 0 ? [{ edge, score, share: Math.min(1, value / base) }] : [];
+    });
+    const best = Math.max(0, ...scored.map((s) => s.score));
+    const chosen = scored.filter((s) => s.score === best);
+    for (const { edge, share } of chosen)
+      if (!chosen.some((o) => o.edge !== edge && behind(doc, o.edge, route).has(edge.source)))
+        stated.set(edge.id, share);
+  }
+  const behindStated = (edge: EdgeSpec): boolean =>
+    doc.edges.some((e) => stated.has(e.id) && behind(doc, e, route).has(edge.source));
+
   /** The table's share, for a path the requirement asks for or the model names. */
   const known = (edge: EdgeSpec): number | undefined => {
+    const own = stated.get(edge.id);
+    if (own !== undefined) return own;
+    if (behindStated(edge)) return undefined;
     const kind = found.get(edge.id);
     if (kind === undefined || kind === 'usage') return undefined;
     const named = uses[edge.id] === 'some';
@@ -413,7 +466,9 @@ export function withTrafficShares<T extends { doc: ArchitectureDoc; inputOrigins
     const share = records || asked ? { read: 1, write: 1 } : withDefaults(edge, shareOf(edge));
     if (share === undefined || Object.keys(share).length === 0) return edge;
     for (const cls of Object.keys(share))
-      inputOrigins[toPointer(['edges', index, 'share', cls])] = 'assumed';
+      inputOrigins[toPointer(['edges', index, 'share', cls])] = stated.has(edge.id)
+        ? 'draft'
+        : 'assumed';
     return {
       ...edge,
       ...(records || asked ? { carries: 'both' as const } : {}),

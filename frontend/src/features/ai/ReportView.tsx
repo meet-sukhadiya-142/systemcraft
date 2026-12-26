@@ -18,6 +18,7 @@ import {
   reportText,
   sidesOf,
 } from './reportText';
+import { copyText } from '@/shared/browser';
 
 // AID-FR-04 to 07 (A§10.7): the stored comparison as a document. The decision, verdicts and figures are the
 // comparison's own and every one opens its run; the model's part is the cited text between them.
@@ -325,11 +326,10 @@ function CopyReport({ text }: { text: () => string }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const copy = async () => {
     const value = text();
-    try {
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       setManual(null);
       toast.success('Report copied');
-    } catch {
+    } else {
       setManual(value);
       requestAnimationFrame(() => area.current?.select());
     }

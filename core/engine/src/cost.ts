@@ -225,6 +225,13 @@ const kbOf = (p: Propagation, id: string, fallback: number): number => {
   return n > 0 && f && f.bytes > 0 ? f.bytes / n / 1024 : fallback;
 };
 
+/** KB a second that a node sends back to its callers: each connection's reads at its own size (A§8.9). */
+const servedKB = (model: Model, p: Propagation, id: string): number =>
+  (model.in.get(id) ?? []).reduce(
+    (sum, e) => sum + (p.edges.get(e.id)?.read ?? 0) * e.payloadKB,
+    0,
+  );
+
 /** Inbound requests weighted by ⌈edge payload ÷ chunk⌉ (API Gateway 512 KB, SNS 64 KB, WebSocket 32 KB). */
 const chunkedInbound = (model: Model, p: Propagation, id: string, chunkKB: number): number =>
   (model.in.get(id) ?? []).reduce((sum, e) => {
@@ -335,7 +342,7 @@ function meterUsage(
     case 'cost.cdnEgress':
       return {
         item: 'Data transfer out',
-        quantity: (integrate((p) => p.nodeIn.get(id)?.read ?? 0) * payloadKB) / GIB_KB,
+        quantity: integrate((p) => servedKB(model, p, id)) / GIB_KB,
       };
     case 'cost.lambdaRequests': {
       const f = functionShape(model, node);
@@ -516,22 +523,16 @@ function meterUsage(
     }
     case 'cost.egress': {
       const share = model.assumption('egress.share', 1);
-      const outs = model.out.get(id) ?? [];
-      const viaCdn = outs.some((e) => model.nodes.get(e.target)?.archetype === 'cache.edge');
-      // Reads answered through a CDN are billed as CDN data transfer, not as origin egress.
-      const reads = (p: Propagation) =>
-        viaCdn
-          ? outs.reduce(
-              (sum, e) =>
-                model.nodes.get(e.target)?.archetype === 'cache.edge'
-                  ? sum
-                  : sum + (p.edges.get(e.id)?.source.read ?? 0),
-              0,
-            )
-          : (p.seeds.get(id)?.read ?? 0);
+      // Reads answered through a CDN are billed as CDN data transfer, not as origin egress. Every other answer has the
+      // size of its connection, and the client pays for it once, however often it had to be asked for.
+      const outs = (model.out.get(id) ?? []).filter(
+        (e) => model.nodes.get(e.target)?.archetype !== 'cache.edge',
+      );
+      const answersKB = (p: Propagation) =>
+        outs.reduce((sum, e) => sum + (p.edges.get(e.id)?.source.read ?? 0) * e.payloadKB, 0);
       return {
         item: 'Internet egress',
-        quantity: (integrate(reads) * payloadKB * share) / GIB_KB,
+        quantity: (integrate(answersKB) * share) / GIB_KB,
       };
     }
     case 'cost.countMonth':
@@ -556,7 +557,7 @@ function meterUsage(
         item: 'Shield Advanced data transfer out',
         quantity:
           node.config['shieldAdvanced'] === true
-            ? (integrate((p) => p.nodeIn.get(id)?.read ?? 0) * payloadKB) / GIB_KB
+            ? integrate((p) => servedKB(model, p, id)) / GIB_KB
             : 0,
       };
     case 'cost.kpuHours':

@@ -8,8 +8,16 @@ export {
   type NamedCompanies,
   namedCompanies,
 } from './g0/companies.js';
+export { decidesPayments } from './g0/payments.js';
+export { type StatedShare, statedShares } from './g0/shares.js';
 export { parseQuantities, PEAK_RPS, type Quantity } from './g0/parse.js';
-export { checkAnswers, crossCheckExtraction, type G0Context, G0_FIELDS } from './g0/reconcile.js';
+export {
+  checkAnswers,
+  crossCheckExtraction,
+  type G0Context,
+  G0_FIELDS,
+  NO_INPUT,
+} from './g0/reconcile.js';
 export { checklist, compareFindings, severityOf } from './g5/evaluate.js';
 export { RULE_IDS, RULES, type Hit, type RuleCheck, type RuleContext } from './g5/rules.js';
 export { allowList, proseProblem, type ProseCode } from './g6/prose.js';

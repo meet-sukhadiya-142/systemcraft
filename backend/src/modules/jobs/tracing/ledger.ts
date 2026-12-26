@@ -41,9 +41,12 @@ export interface Reservation {
   microUsd: number;
   /** `demo` for demo-tagged jobs: they may use the reserve above 85 % of L. */
   tag: string | null;
-  keyClass: 'main' | 'demo';
+  /** `workspace`: a workspace's own key (D-44/D-50), recorded but outside the team budget and its caps. */
+  keyClass: 'main' | 'demo' | 'workspace';
   workspaceId: string | null;
   spanId?: string | null;
+  /** The workspace credential of a `workspace` reservation. */
+  credentialId?: string | null;
 }
 
 export type ReserveOutcome =
@@ -57,6 +60,9 @@ export interface Settlement {
   costSource: 'proxy' | 'usage_rates' | null;
   spanId?: string | null;
 }
+
+/** Rows that count against the team budget: everything except spend on a workspace's own key (D-50). */
+const teamRows = sql`${budgetLedger.keyClass} <> 'workspace'`;
 
 /** Σ of what counts against L: settled costs, exceeded rows at the larger amount, open reservations. */
 const committedSql = sql<string>`COALESCE(SUM(CASE
@@ -108,17 +114,42 @@ export function createLedger(options: { requireOpening: boolean }): Ledger {
         throw new RangeError('A reservation is a non-negative integer of micro-USD.');
       }
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${LEDGER_LOCK})`);
+      // A workspace's own key is paid by that workspace: no team cap, opening or quota applies, and the
+      // reservation still bounds every attempt (PLATFORM §13.5 "Spend").
+      if (r.keyClass === 'workspace') {
+        const id = newId('led');
+        await tx.insert(budgetLedger).values({
+          id,
+          jobId: r.jobId,
+          attempt: r.attempt,
+          task: r.task,
+          spanId: r.spanId ?? null,
+          model: r.model,
+          reservedMicroUsd: BigInt(r.microUsd),
+          keyClass: 'workspace',
+          credentialId: r.credentialId ?? null,
+          workspaceId: r.workspaceId,
+          status: 'reserved',
+          tag: r.tag,
+        });
+        return { ok: true, reservationId: id };
+      }
       if (options.requireOpening && !(await hasOpening(tx))) {
         return { ok: false, code: 'E_LEDGER_UNRECONCILED' };
       }
       const [exceeded] = await tx
         .select({ id: budgetLedger.id })
         .from(budgetLedger)
-        .where(and(eq(budgetLedger.status, 'exceeded'), isNull(budgetLedger.clearedReason)))
+        .where(
+          and(eq(budgetLedger.status, 'exceeded'), isNull(budgetLedger.clearedReason), teamRows),
+        )
         .limit(1);
       if (exceeded) return { ok: false, code: 'E_BOUND_EXCEEDED' };
 
-      const [totals] = await tx.select({ committed: committedSql }).from(budgetLedger);
+      const [totals] = await tx
+        .select({ committed: committedSql })
+        .from(budgetLedger)
+        .where(teamRows);
       const after = BigInt(totals?.committed ?? '0') + BigInt(r.microUsd);
       if (after > L || (r.tag !== 'demo' && after > NON_DEMO_CAP)) {
         return { ok: false, code: 'E_BUDGET_BLOCKED' };
@@ -129,7 +160,7 @@ export function createLedger(options: { requireOpening: boolean }): Ledger {
         const [mine] = await tx
           .select({ committed: committedSql })
           .from(budgetLedger)
-          .where(eq(budgetLedger.workspaceId, r.workspaceId));
+          .where(and(eq(budgetLedger.workspaceId, r.workspaceId), teamRows));
         if (BigInt(mine?.committed ?? '0') + BigInt(r.microUsd) > quota) {
           return { ok: false, code: 'E_WORKSPACE_QUOTA' };
         }
@@ -198,7 +229,8 @@ export function createLedger(options: { requireOpening: boolean }): Ledger {
               AND ${budgetLedger.status} IN ('reserved', 'unknown')
               THEN ${budgetLedger.reservedMicroUsd} ELSE 0 END), 0)`,
         })
-        .from(budgetLedger);
+        .from(budgetLedger)
+        .where(teamRows);
       const [opening] = await db
         .select({
           cost: budgetLedger.costMicroUsd,
@@ -221,7 +253,7 @@ export function createLedger(options: { requireOpening: boolean }): Ledger {
               THEN ${budgetLedger.costMicroUsd} ELSE 0 END), 0)`,
         })
         .from(budgetLedger)
-        .where(sql`${budgetLedger.status} <> 'released'`)
+        .where(and(sql`${budgetLedger.status} <> 'released'`, teamRows))
         .groupBy(budgetLedger.model, budgetLedger.task);
 
       const spent = BigInt(totals?.spent ?? '0');

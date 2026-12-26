@@ -10,6 +10,8 @@ import {
   acceptInvitationResponseSchema,
   createInvitationRequestSchema,
   createInvitationResponseSchema,
+  deleteWorkspaceRequestSchema,
+  deleteWorkspaceResponseSchema,
   invitationPreviewSchema,
   judgeSessionRequestSchema,
   listAuditResponseSchema,
@@ -57,6 +59,11 @@ import { knowledgeCardSchema, policyContextSchema, retrievalManifestSchema } fro
 import { llmFixtureSchema, ratesCardSchema } from './llm.js';
 import { decisionReportDetailSchema } from './reports.js';
 import {
+  aiProviderStateSchema,
+  providerKeyResultSchema,
+  saveProviderKeyRequestSchema,
+} from './providers.js';
+import {
   candidateEventSchema,
   certificateSchema,
   compareScenarioRequestSchema,
@@ -82,6 +89,7 @@ export * from './knowledge.js';
 export * from './llm.js';
 export * from './scenarios.js';
 export * from './reports.js';
+export * from './providers.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -112,6 +120,8 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'preview-bundle': previewBundleSchema,
   // 06 Accounts (IAM-01)
   workspaces: listWorkspacesResponseSchema,
+  'workspace-delete-request': deleteWorkspaceRequestSchema,
+  'workspace-delete-response': deleteWorkspaceResponseSchema,
   'workspace-members': listWorkspaceMembersResponseSchema,
   'invitation-create-request': createInvitationRequestSchema,
   'invitation-create-response': createInvitationResponseSchema,
@@ -160,4 +170,8 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   certificate: certificateSchema,
   // 13 AI decisions (AID-01)
   'decision-report': decisionReportDetailSchema,
+  // 09 AI gateway: workspace provider keys (KEY-01, D-50)
+  'ai-provider-state': aiProviderStateSchema,
+  'provider-key-save-request': saveProviderKeyRequestSchema,
+  'provider-key-result': providerKeyResultSchema,
 };

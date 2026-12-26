@@ -13,6 +13,7 @@ import { providerConfig } from '#core/config/env.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { VersionService } from '#modules/editor/index.js';
 import type { Checks } from '#modules/knowledge/index.js';
+import type { ProviderKeys } from '#modules/providers/index.js';
 import {
   type ScenarioService,
   searchPipelines,
@@ -52,6 +53,8 @@ export interface JobsCore {
   scenarios: ScenarioService;
   /** Module 12's search: the optimiser port, its stored records and what may be continued. */
   search: SearchService;
+  /** Module 09 KEY-03: pins each job to its workspace's key and opens that key for the job's calls. */
+  keys: ProviderKeys;
   pipelines: JobsOptions['pipelines'];
   timings: JobTimings;
   /** `hostId:bootId`, the lease owner of this process (boot reclaim reads the host part). */
@@ -71,6 +74,7 @@ export function createJobsCore(
     checks: Checks;
     scenarios: ScenarioService;
     search: SearchService;
+    keys: ProviderKeys;
     log: () => FastifyBaseLogger;
   },
 ): JobsCore {
@@ -131,6 +135,7 @@ export function createJobsCore(
     checks: services.checks,
     scenarios: services.scenarios,
     search: services.search,
+    keys: services.keys,
     pipelines: { ...searchPipelines, ...ctx.jobs.pipelines },
     timings,
     hostId: env.hostId,

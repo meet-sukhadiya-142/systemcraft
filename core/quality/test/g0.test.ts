@@ -97,6 +97,35 @@ describe('G0 quantity parser (AIA-01)', () => {
     ['a 75% cache hit rate', '75%', 0.75, 'ratio', ['cacheHitRatio']],
     ['2 KB payloads', '2 KB', 2, 'KB', ['payloadKB']],
     ['each bid sent to a partner is 10 KB', '10 KB', 10, 'KB', ['payloadKB', 'callPayloadKB']],
+    // Everyday wording (the review of 2026-12-26).
+    ['every page must respond within 150 ms', '150 ms', 150, 'ms', ['maxLatencyMs']],
+    ['poll it every 150 ms', '150 ms', 150, 'ms', []],
+    [
+      '2,000 requests reach us every second',
+      '2,000 requests reach us every second',
+      2000,
+      'rps',
+      ['rps'],
+    ],
+    ['500 page views a second', '500 page views a second', 500, 'rps', ['rps']],
+    ['traffic triples at night', 'triples', 3, 'x', ['peakMultiplier']],
+    ['storage doubles each year', 'doubles', 2, 'x', []],
+    ['peaks last half an hour', 'half an hour', 1800, 's', ['peakDurationSec']],
+    ['graded within 5 minutes', '5 minutes', 300, 's', ['asyncTargetSec']],
+    ['checked for faults within 1 minute', '1 minute', 60, 's', ['asyncTargetSec']],
+    ['faults are detected within 2 minutes', '2 minutes', 120, 's', ['asyncTargetSec']],
+    [
+      'every question is answered within half an hour',
+      'half an hour',
+      1800,
+      's',
+      ['asyncTargetSec'],
+    ],
+    ['payments are verified in under 10 minutes', '10 minutes', 600, 's', ['asyncTargetSec']],
+    ['our support team answers within an hour', 'an hour', 3600, 's', []],
+    ['a checkout within 5 minutes', '5 minutes', 300, 's', []],
+    ['guests check out within 2 hours', '2 hours', 7200, 's', []],
+    ['delivered to the door within 30 minutes', '30 minutes', 1800, 's', []],
     ['512 bytes each', '512 bytes', 0.5, 'KB', ['payloadKB']],
     ['1,000 records per file', '1,000 records per file', 1000, 'records', ['recordsPerFile']],
     ['the provider is limited to 20 RPS', '20 RPS', 20, 'rps', ['rateLimitRps']],
@@ -105,7 +134,9 @@ describe('G0 quantity parser (AIA-01)', () => {
     ['tickets cost $20 per order', '$20 per order', 20, 'usd', []],
     ['hold each seat for 10 minutes', '10 minutes', 600, 's', []],
     ['99.9% availability', '99.9%', 0.999, 'ratio', []],
-    ['5 MB images', '5 MB', 5120, 'KB', []],
+    ['5 MB images', '5 MB', 5120, 'KB', ['filePayloadKB']],
+    ['photos of 80 KB each', '80 KB', 80, 'KB', ['filePayloadKB']],
+    ['512 MB memory', '512 MB', 524288, 'KB', []],
     ['the payment provider answers in 800 ms', '800 ms', 800, 'ms', []],
     ['10x more reads than writes', '10x', 10, 'x', []],
   ];
@@ -321,11 +352,44 @@ describe('G0 reconciliation (AIA-01)', () => {
       answers: answer(text, { 'unbound_quantity:in-1': [1] }),
     });
     expect(values(answered)).toEqual({ budgetUsd: 3000, rateLimitRps: 100 });
-    expect(answered.assumed).toContainEqual({
-      pointer: '/workload/rps',
-      value: 1500,
-      origin: 'profile_default',
+    // The one number was the provider's limit, so the traffic itself is asked for, with the usual value to choose.
+    expect(kinds(answered)).toEqual([['missing_required', 'rps']]);
+    expect(answered.clarification?.items[0]?.options).toMatchObject([
+      { kind: 'use_value', value: 1500 },
+      { kind: 'typed' },
+    ]);
+  });
+
+  it.each(['marketplace', 'data_pipeline', 'saas', 'generic', 'flash_sale'] as const)(
+    'traffic a %s text does not give is asked for, never assumed',
+    (domain) => {
+      const report = check('It has to cost less than $3,000/month', domain);
+      expect(kinds(report)).toEqual([['missing_required', 'rps']]);
+      expect(report.assumed.map((a) => a.pointer)).not.toContain('/workload/rps');
+    },
+  );
+
+  it('a peak in everyday words is a whole peak, and the strictest of two deadlines counts', () => {
+    const report = check(
+      'Card checks at 400 RPS for $5,000 a month. Every page must respond within 150 ms. Traffic triples for 30 minutes, 10 times a month. Alerts are sent within 5 minutes and reports are generated within 2 hours.',
+      'generic',
+    );
+    expect(values(report)).toEqual({
+      rps: 400,
+      peakMultiplier: 3,
+      peakDurationSec: 1800,
+      peaksPerMonth: 10,
+      budgetUsd: 5000,
+      maxLatencyMs: 150,
+      asyncTargetSec: 300,
     });
+    expect(report.status).toBe('pass');
+  });
+
+  it('orders a second are the traffic only when nothing else is', () => {
+    expect(values(check('40 orders a second, $3,000/month', 'generic')).rps).toBe(40);
+    const both = check('2,000 RPS with 40 orders a second, $3,000/month', 'generic');
+    expect([values(both).rps, both.status]).toEqual([2000, 'pass']);
   });
 
   it('traffic given for the peak becomes a multiplier', () => {

@@ -10,9 +10,10 @@ import {
   type PipelineDeps,
   type PolicyContext,
   type RequirementSpec,
+  type TopologyProposal,
   topologyProposalSchema,
 } from '@systemcraft/domain';
-import { withTrafficShares } from '@systemcraft/knowledge';
+import { type SaidShares, withTrafficShares } from '@systemcraft/knowledge';
 import { z } from 'zod';
 import { topologyData } from '../context/topology.js';
 import type { PromptLibrary } from '../prompts.js';
@@ -93,6 +94,10 @@ export async function draftTopology(
   judge: (doc: ArchitectureDoc) => Promise<Judged> = () => Promise.resolve(FINE),
   /** Reads the requirement again for inputs the graph turned out to need; null when the user must be asked. */
   resupply: (required: RequiredInput[]) => TopologyInputs | null = () => null,
+  /** Percentages of the requirement that say how much takes a side path. */
+  shares: SaidShares['shares'] = [],
+  /** What an answer must not draw, checked before anything is asked for it. Sent back once, like the other problems. */
+  unwanted: (proposal: TopologyProposal) => Issue[] = () => [],
 ): Promise<TopologyOutcome> {
   const { catalog } = deps.bundles;
   const supply = (values: TopologyInputs) => ({
@@ -121,6 +126,8 @@ export async function draftTopology(
     (now.gaps.length === than.gaps.length && now.overload < than.overload);
   /** What was already sent back, so the same problems are not paid for again. */
   const sent = new Set<string>();
+  /** What an answer with something unwanted still needs, for when no better answer comes. */
+  let asIs: Extract<MapResult, { status: 'missing_inputs' }> | undefined;
   let asked = Date.now();
   let lastOrigin: LlmOrigin = 'live';
   const llm: LlmPort = {
@@ -145,7 +152,10 @@ export async function draftTopology(
       const mapped = await supplied((c) => mapProposal(proposal, c));
       if (mapped.status === 'invalid') return { ok: false, issues: mapped.issues };
       if (mapped.status === 'ok') {
-        const result = withTrafficShares(mapped, system, mapped.uses);
+        const result = withTrafficShares(mapped, system, mapped.uses, {
+          shares,
+          purposes: mapped.purposes,
+        });
         const errors = (await validate(result.doc)).filter((i) => i.severity === 'error');
         if (errors.length > 0) return { ok: false, issues: errors };
         const judged = await judge(result.doc);
@@ -164,7 +174,17 @@ export async function draftTopology(
         // The same gaps again would be paid for a third time; and a repair must not cost the design it improves.
         if (!repeated && timeForAnother()) return { ok: false, issues };
         const [kept] = best;
-        return { ok: true, value: kept ? { status: 'ok', ...kept.graph, uses: {} } : result };
+        return {
+          ok: true,
+          value: kept ? { status: 'ok', ...kept.graph, uses: {}, purposes: {} } : result,
+        };
+      }
+      // Before the user is asked for the limits of something the text does not have.
+      const refused = unwanted(proposal);
+      if (refused.length > 0 && !asIs && timeForAnother()) {
+        asIs = mapped;
+        for (const { code } of refused) sent.add(code);
+        return { ok: false, issues: refused };
       }
       return { ok: true, value: mapped };
     },
@@ -176,6 +196,7 @@ export async function draftTopology(
     const repairs = answer?.repairs ?? 1;
     return { status: 'drafted', versionOrigin: 'ai_draft', ...graph, origin, repairs };
   }
+  if (asIs && answer?.status !== 'ok') return asIs;
   if (!answer) {
     return {
       status: 'stopped',

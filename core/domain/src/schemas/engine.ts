@@ -64,6 +64,19 @@ export const queueMetricsSchema = z.strictObject({
   maxAgeSec: unbounded,
   ageUtilisation: unbounded,
   retentionOk: z.boolean(),
+  /** A stream with several readers: each at its own pace, by the component that reads. The rest is the last of them. */
+  readers: z
+    .record(
+      z.string(),
+      z.strictObject({
+        drainRateMps: z.number(),
+        steadyUtilisation: unbounded,
+        peakBacklog: z.number(),
+        maxAgeSec: unbounded,
+        ageUtilisation: unbounded,
+      }),
+    )
+    .optional(),
 });
 export type QueueMetrics = z.infer<typeof queueMetricsSchema>;
 

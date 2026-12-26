@@ -113,7 +113,7 @@ export function ClarificationForm({
           {clarification.items.length === 1 ? 'One question first' : 'A few questions first'}
         </h3>
         <p className="mt-0.5 text-xs text-muted">
-          Nothing is guessed: the draft starts once these are answered.
+          The draft starts once these are answered. It lists anything else your text leaves out.
         </p>
       </div>
       {clarification.items.map((item, index) => {

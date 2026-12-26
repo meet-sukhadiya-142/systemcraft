@@ -1,3 +1,4 @@
+import { hkdfSync } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { availableParallelism, hostname } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -96,6 +97,23 @@ const schema = z.object({
   TRACE_FLUSH_MS: int(100, 5000).default(1000),
   TRACE_FLUSH_MAX_SPANS: int(10, 1000).default(100),
   PROMPT_RETENTION_DAYS: int(1, 30).default(7),
+  // D-50 (module 09 KEY-02): workspace AI provider keys. All optional: the key-encryption key defaults to one
+  // derived from SESSION_SECRET; the Crest gateway is offered only where its origin is configured.
+  PROVIDER_KEYS_KEK: z
+    .string()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, 'must be 32 bytes, base64')
+    .optional(),
+  PROVIDER_KEYS_KEK_ID: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9_-]{0,31}$/, 'must be a short slug')
+    .optional(),
+  CREST_GATEWAY_URL: z
+    .url({ protocol: /^https$/ })
+    .refine((value) => new URL(value).pathname === '/' && !value.endsWith('/'), {
+      message: 'must be an HTTPS origin with no path, trailing slash or /v1',
+    })
+    .optional(),
+  PROVIDER_CA_BUNDLE: z.string().min(1).optional(),
   BUILD_SHA: z.string().default('dev'),
   BUILD_TIME: z.iso.datetime().optional(),
   TRUST_PROXY: z.enum(['true', 'false']).optional(),
@@ -160,6 +178,24 @@ export interface Env {
    * proxy in front (the native VM, D-45) sets TRUST_PROXY=false so the header cannot be spoofed.
    */
   trustProxy: boolean;
+  /** D-50: workspace AI provider keys (module 09 KEY-02/KEY-03). */
+  providerKeys: ProviderKeysEnv;
+}
+
+export interface ProviderKeysEnv {
+  /** The 32-byte key-encryption key that seals every workspace key (AES-256-GCM). */
+  kek: Buffer;
+  /** Recorded on every sealed row, so a key sealed under another KEK is recognised, never misread. */
+  kekId: string;
+  /**
+   * Every KEK that may open a stored row, by ID: the active one, and always the one derived from
+   * SESSION_SECRET (`session-v1`), so adding PROVIDER_KEYS_KEK later never makes saved keys unreadable.
+   */
+  keks: Readonly<Record<string, Buffer>>;
+  /** The Crest gateway's origin; undefined where this deployment does not offer Crest. */
+  crestBaseUrl: string | undefined;
+  /** Extra CA certificates for workspace provider connections (the gateway's CA, a TLS-inspecting proxy). */
+  caFiles: string[];
 }
 
 export interface ConfigProblem {
@@ -203,6 +239,22 @@ function startupRules(source: NodeJS.ProcessEnv, raw: Raw): ConfigProblem[] {
   }
 
   llmRules(source, raw, refuse);
+  if (raw.PROVIDER_KEYS_KEK_ID && !raw.PROVIDER_KEYS_KEK) {
+    refuse('kek-id-needs-kek', 'PROVIDER_KEYS_KEK_ID', 'is set without PROVIDER_KEYS_KEK');
+  }
+  if (raw.PROVIDER_KEYS_KEK_ID === 'session-v1') {
+    refuse('kek-id-reserved', 'PROVIDER_KEYS_KEK_ID', 'session-v1 is reserved for the derived key');
+  }
+  try {
+    readCaBundle(caFiles(raw.PROVIDER_CA_BUNDLE));
+  } catch (error) {
+    if (!(error instanceof CaBundleError)) throw error;
+    refuse(
+      'ca-bundle-readable',
+      'PROVIDER_CA_BUNDLE',
+      error.message.replace(/^LLM_CA_BUNDLE /, ''),
+    );
+  }
   return problems;
 }
 
@@ -391,5 +443,35 @@ export function readEnv(input: NodeJS.ProcessEnv = process.env): Env {
     },
     build: { sha: raw.BUILD_SHA, builtAt: raw.BUILD_TIME ?? new Date().toISOString() },
     trustProxy: raw.TRUST_PROXY ? raw.TRUST_PROXY === 'true' : raw.APP_ENV !== 'local',
+    providerKeys: providerKeysEnv(raw),
+  };
+}
+
+/**
+ * D-50: new keys are sealed under PROVIDER_KEYS_KEK, or without it under a KEK derived from SESSION_SECRET
+ * (HKDF-SHA256), so an installation needs no extra secret. Rows sealed under the derived KEK keep opening after
+ * PROVIDER_KEYS_KEK is added (the VM's deploy adds one); rotating SESSION_SECRET makes those rows unreadable.
+ */
+function providerKeysEnv(raw: Raw): ProviderKeysEnv {
+  const derived = Buffer.from(
+    hkdfSync(
+      'sha256',
+      Buffer.from(raw.SESSION_SECRET, 'base64'),
+      'systemcraft',
+      'provider-keys/v1',
+      32,
+    ),
+  );
+  const configured = raw.PROVIDER_KEYS_KEK ? Buffer.from(raw.PROVIDER_KEYS_KEK, 'base64') : null;
+  const kek = configured ?? derived;
+  const kekId = configured ? (raw.PROVIDER_KEYS_KEK_ID ?? 'env-1') : 'session-v1';
+  const crestFromPlatform =
+    raw.LLM_PRESET === 'crest' && raw.LLM_BASE_URL ? raw.LLM_BASE_URL : undefined;
+  return {
+    kek,
+    kekId,
+    keks: { 'session-v1': derived, [kekId]: kek },
+    crestBaseUrl: raw.CREST_GATEWAY_URL ?? crestFromPlatform,
+    caFiles: caFiles(raw.PROVIDER_CA_BUNDLE ?? raw.LLM_CA_BUNDLE),
   };
 }

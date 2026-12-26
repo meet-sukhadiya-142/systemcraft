@@ -55,7 +55,10 @@ test('AIA-10: a booking draft shows its traffic assumptions, and changing one up
 
   const assistant = page.getByRole('dialog', { name: 'Assistant' });
   const questions = assistant.getByRole('form', { name: 'Questions about the requirement' });
-  await expect(questions).toBeVisible();
+  // The text gives no traffic, so it is asked for first.
+  await questions.getByRole('radio', { name: /typical for this kind of system/ }).check();
+  await questions.getByRole('button', { name: 'Continue the draft' }).click();
+  await expect(questions).toContainText('provider rate limit');
   for (const box of await questions.getByRole('textbox').all()) await box.fill('6000');
   await questions.getByRole('button', { name: 'Continue the draft' }).click();
 

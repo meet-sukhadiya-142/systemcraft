@@ -1,4 +1,4 @@
-import type { ArchitectureDoc, CapabilityId, EdgeSpec } from '@systemcraft/domain';
+import type { ArchitectureDoc, CapabilityId, EdgeSpec, InputOrigins } from '@systemcraft/domain';
 import { describe, expect, it } from 'vitest';
 import { sidePaths, type SystemKind, type TrafficUses, withTrafficShares } from '../src/index.js';
 import { drawn } from './helpers.js';
@@ -277,6 +277,63 @@ describe('AIA-10 the assumed shares', () => {
       [`/edges/${at}/share/read`]: 'assumed',
       [`/edges/${at}/share/write`]: 'assumed',
       ...Object.fromEntries(sizes.map((i) => [`/edges/${i}/payloadKB`, 'assumed'])),
+    });
+  });
+
+  describe('that the requirement gives', () => {
+    const ANY: SystemKind = { domain: 'generic', capabilities: ['payments.checkout'] };
+    /** The card payment system of the review: 2% of payments go to a fraud review, not the shop's 15%. */
+    const cards = design(
+      ...FRONT,
+      'app>orderq:~w',
+      'orderq>checkout:~w',
+      'checkout>db2:w',
+      'app>bus:~w',
+      'bus>jobs:~w',
+    );
+    cards.workload.readShare = 0.6;
+    cards.nodes.find((n) => n.id === 'checkout')!.label = 'Fraud review worker';
+    const said = (value: number, of: 'requests' | 'writes', words: string, purposes = {}) => ({
+      shares: [{ value, of, words }],
+      purposes,
+    });
+    const apply = (s: ReturnType<typeof said>, uses: TrafficUses = {}) => {
+      const { doc, inputOrigins } = withTrafficShares(
+        { doc: cards, inputOrigins: {} as InputOrigins },
+        ANY,
+        uses,
+        s,
+      );
+      const at = doc.edges.findIndex((e) => e.id === 'app-orderq');
+      return [doc.edges[at]?.share, inputOrigins[`/edges/${at}/share/write`]];
+    };
+
+    it('its own figure wins over ours, on the connection it is about, and is marked as from the text', () => {
+      const flagged = '2% of transactions are flagged for review';
+      expect(apply(said(0.02, 'writes', flagged))).toEqual([{ write: 0.02 }, 'draft']);
+      expect(apply(said(0.02, 'writes', flagged), { 'app-orderq': 'some' })[0]).toEqual({
+        write: 0.02,
+      });
+      // What the model says a connection is for counts as well.
+      const purposes = { 'app-bus': 'Flagged cases' };
+      const { doc } = withTrafficShares(
+        { doc: cards, inputOrigins: {} },
+        ANY,
+        {},
+        said(0.02, 'writes', '2% are flagged', purposes),
+      );
+      expect(doc.edges.find((e) => e.id === 'app-bus')?.share).toEqual({ write: 0.02 });
+    });
+
+    it('a part of all requests is a larger part of the changes', () => {
+      expect(apply(said(0.1, 'requests', '10% of visitors need a review'))[0]).toEqual({
+        write: 0.25,
+      });
+    });
+
+    it('a figure about something else is not used anywhere', () => {
+      const [share] = apply(said(0.05, 'writes', '5% of parcels are returned'));
+      expect(share).toBeUndefined();
     });
   });
 

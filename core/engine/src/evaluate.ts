@@ -57,7 +57,7 @@ import { drainRates, type QueueSim, queueMetrics, simulateQueues } from './queue
 import { planRegimes, secondsByRegime } from './regimes.js';
 import { validateAndResolve } from './validate.js';
 
-export const ENGINE_VERSION = '0.10.0';
+export const ENGINE_VERSION = '0.12.0';
 
 /**
  * The canonical engine input (A§8.2): nodes sorted by ID with the resolved tier and defaults merged into
@@ -420,21 +420,27 @@ function run(
   }
   const sims = drains.size ? simulateQueues(model, drains, plan.timeline, simProps) : [];
   const simById = new Map(sims.map((q) => [q.nodeId, q]));
+  /** Every queue, and every reader of a stream: whoever has a backlog of its own. */
+  const drained = sims.flatMap((q) =>
+    q.readers
+      ? q.readers.map(({ edgeId, sim }) => ({ id: edgeId, q: sim }))
+      : [{ id: q.nodeId, q }],
+  );
   const backlogged = new Set(
-    sims
+    drained
       .filter(
-        (q) =>
+        ({ q }) =>
           q.peakBacklog > 0 && Number.isFinite(q.mu) && (q.arrivals.get('baseline') ?? 0) < q.mu,
       )
-      .map((q) => q.nodeId),
+      .map(({ id }) => id),
   );
   const peakPlan = doc.workload.peak;
   const recoveryWindowSec =
     plan.timeline.peakEverySec !== null && peakPlan
       ? plan.timeline.peakEverySec - peakPlan.durationSec
       : undefined;
-  for (const q of sims) {
-    plan.timeline.queues[q.nodeId] = q.segments;
+  for (const q of sims) plan.timeline.queues[q.nodeId] = q.segments;
+  for (const { q } of drained) {
     if (
       q.peakBacklog > 0 &&
       recoveryWindowSec !== undefined &&
@@ -769,6 +775,20 @@ function run(
         peakBacklog: clean(metrics.peakBacklog),
         endBacklog: clean(metrics.endBacklog),
         departures: clean(metrics.departures),
+        ...(metrics.readers === undefined
+          ? {}
+          : {
+              readers: Object.fromEntries(
+                Object.entries(metrics.readers).map(([id, reader]) => [
+                  id,
+                  {
+                    ...reader,
+                    drainRateMps: clean(reader.drainRateMps),
+                    peakBacklog: clean(reader.peakBacklog),
+                  },
+                ]),
+              ),
+            }),
       };
       const stable = sim.endBacklog <= 0 || PEAK_LIKE.has(r);
       asyncCompletionSec[sim.nodeId] = PEAK_LIKE.has(r)

@@ -1,5 +1,5 @@
 import type { QueueMetrics, Regime, Timeline } from '@systemcraft/domain';
-import { drainRate } from './capacity.js';
+import { drainRate, readerRates } from './capacity.js';
 import type { Model, Propagation } from './model.js';
 
 // Queue and stream fluid model (module 03 ENG-08, A§8.6): each processing buffer is a FIFO fluid buffer
@@ -22,6 +22,8 @@ export interface QueueSim {
   drainSec: number | 'unbounded';
   maxAgeSec: number | 'unbounded';
   retentionSec: number | undefined;
+  /** Each reader of a stream, by its connection, at its own pace. The sim itself is then the one furthest behind. */
+  readers?: { edgeId: string; nodeId: string; sim: QueueSim }[];
 }
 
 const arrivalOf = (prop: Propagation | undefined, id: string): number => {
@@ -29,13 +31,15 @@ const arrivalOf = (prop: Propagation | undefined, id: string): number => {
   return (f?.read ?? 0) + (f?.write ?? 0);
 };
 
-/** Drain rates of every processing buffer, in node order. */
+/** Drain rates of every queue, and of every reader of a stream by its connection, in node order. */
 export function drainRates(model: Model): Map<string, number> {
   const rates = new Map<string, number>();
   for (const id of model.nodeIds) {
     const node = model.nodes.get(id);
     if (!node) continue;
-    const mu = drainRate(model, node);
+    const readers = readerRates(model, node);
+    for (const [edgeId, mu] of readers) rates.set(edgeId, mu);
+    const mu = readers.size > 0 ? undefined : drainRate(model, node);
     if (mu !== undefined) rates.set(id, mu);
   }
   return rates;
@@ -141,6 +145,15 @@ export function simulateQueue(
   };
 }
 
+/** Later first: how long the oldest message waits, then how much of the pace the arrivals take. */
+function furthestBehind(a: QueueSim, b: QueueSim): number {
+  const age = ({ maxAgeSec }: QueueSim) =>
+    maxAgeSec === 'unbounded' ? Number.POSITIVE_INFINITY : maxAgeSec;
+  const [x, y] = [age(a), age(b)];
+  if (x !== y) return x > y ? -1 : 1;
+  return a.mu - b.mu || 0;
+}
+
 /** Simulates every processing buffer with the arrivals of each regime's pass. */
 export function simulateQueues(
   model: Model,
@@ -149,21 +162,33 @@ export function simulateQueues(
   props: ReadonlyMap<Regime, Propagation>,
 ): QueueSim[] {
   const sims: QueueSim[] = [];
-  for (const [id, mu] of drains) {
+  for (const id of model.nodeIds) {
     const node = model.nodes.get(id);
     if (!node) continue;
+    const own = drains.get(id);
+    const reading = (model.out.get(id) ?? []).flatMap((e) => {
+      const mu = own === undefined ? drains.get(e.id) : undefined;
+      return mu === undefined ? [] : [{ edgeId: e.id, nodeId: e.target, mu }];
+    });
+    if (own === undefined && reading.length === 0) continue;
     const arrivals = new Map<Regime, number>();
     for (const [regime, prop] of props) arrivals.set(regime, arrivalOf(prop, id));
     const retention = node.config['retentionSec'];
-    sims.push(
+    const at = (mu: number): QueueSim =>
       simulateQueue(
         id,
         mu,
         timeline.entry,
         arrivals,
         typeof retention === 'number' ? retention : undefined,
-      ),
-    );
+      );
+    if (own !== undefined) {
+      sims.push(at(own));
+      continue;
+    }
+    const readers = reading.map(({ edgeId, nodeId, mu }) => ({ edgeId, nodeId, sim: at(mu) }));
+    const [last] = readers.map((r) => r.sim).sort(furthestBehind);
+    if (last) sims.push({ ...last, readers });
   }
   return sims;
 }
@@ -188,5 +213,21 @@ export function queueMetrics(sim: QueueSim, regime: Regime, asyncTargetSec: numb
     retentionOk:
       sim.retentionSec === undefined ||
       (sim.maxAgeSec !== 'unbounded' && sim.maxAgeSec < sim.retentionSec),
+    ...(sim.readers === undefined || sim.readers.length < 2
+      ? {}
+      : {
+          readers: Object.fromEntries(
+            sim.readers.map(({ nodeId, sim: own }) => [
+              nodeId,
+              {
+                drainRateMps: Number.isFinite(own.mu) ? own.mu : m,
+                steadyUtilisation: Number.isFinite(own.mu) ? ratio(m, own.mu) : 0,
+                peakBacklog: own.peakBacklog,
+                maxAgeSec: own.maxAgeSec,
+                ageUtilisation: ratio(own.maxAgeSec, asyncTargetSec),
+              },
+            ]),
+          ),
+        }),
   };
 }

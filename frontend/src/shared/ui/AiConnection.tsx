@@ -1,13 +1,25 @@
-import type { AiCheck } from '@systemcraft/domain';
+import type { AiCheck, AiProviderId } from '@systemcraft/domain';
 import { CircleAlert, CircleCheck, PlugZap } from 'lucide-react';
-import { useAiCheck, useMeta } from '@/shared/api/queries';
+import {
+  useAiCheck,
+  useAiProvider,
+  useCheckProviderKey,
+  useMe,
+  useMeta,
+} from '@/shared/api/queries';
 import { relativeTime } from '@/shared/format';
 import { Button } from './button';
 import { Badge, Spinner } from './misc';
 import { Dialog } from './overlay';
 
 // "Test connection": is the AI on, and does the provider answer? The test lists the provider's models, which
-// is free and makes no model call. It shows counts and a fixed hint, never the endpoint or the key.
+// is free and makes no model call. It shows counts and a fixed hint, never the endpoint or the key. A workspace
+// on its own key (D-50) shows and tests that key, not the platform's AI.
+
+const PROVIDER_LABEL: Record<AiProviderId, string> = {
+  openai: 'OpenAI',
+  crest: 'Crest LLM gateway',
+};
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -26,30 +38,70 @@ export function AiConnectionDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const meta = useMeta().data;
-  const check = useAiCheck();
-  const result: AiCheck | undefined = check.data;
-  const live = meta?.aiMode === 'live';
-  const verified = result ? result.routesVerified : (meta?.routesVerified ?? null);
-  const efforts = result ? result.efforts : (meta?.aiEfforts ?? []);
+  const me = useMe().data;
+  const state = useAiProvider().data;
+  const platformCheck = useAiCheck();
+  const keyCheck = useCheckProviderKey();
+
+  // The workspace's own key, when it is the active choice.
+  const ownProvider = state && state.active !== 'platform' ? state.active : null;
+  const ownKey = ownProvider
+    ? (state?.providers?.find((p) => p.provider === ownProvider)?.key ?? null)
+    : null;
+  const canTest = !ownProvider || Boolean(state?.canManage);
+  const check = ownProvider ? keyCheck : platformCheck;
+  const result: AiCheck | null | undefined = ownProvider
+    ? keyCheck.data?.check
+    : platformCheck.data;
+
+  const live = ownProvider ? true : meta?.aiMode === 'live';
+  const verified = result
+    ? result.routesVerified
+    : ownProvider
+      ? ownKey
+        ? ownKey.status === 'valid'
+        : null
+      : (meta?.routesVerified ?? null);
+  const efforts = result
+    ? result.efforts
+    : ownProvider
+      ? (state?.efforts ?? [])
+      : (meta?.aiEfforts ?? []);
+  const rejected = ownProvider ? state?.aiAvailable === false : false;
+  const untested = ownKey?.status === 'unchecked';
 
   const tone = !meta
     ? 'neutral'
     : !live
       ? 'info'
-      : result && !result.ok
+      : rejected || (result && !result.ok)
         ? 'critical'
         : verified
           ? 'healthy'
-          : 'warning';
+          : untested
+            ? 'info'
+            : 'warning';
   const headline = !meta
     ? 'Checking…'
     : !live
       ? 'Simulated AI'
-      : result && !result.ok
-        ? 'Not reachable'
-        : verified
-          ? 'Connected'
-          : 'Not verified yet';
+      : rejected
+        ? 'Key rejected'
+        : result && !result.ok
+          ? 'Not reachable'
+          : verified
+            ? 'Connected'
+            : untested
+              ? 'Saved, not tested'
+              : 'Not verified yet';
+  const runTest = () => {
+    if (ownProvider) {
+      if (me)
+        keyCheck.mutate({ workspaceId: me.activeWorkspace.workspaceId, provider: ownProvider });
+    } else {
+      platformCheck.mutate();
+    }
+  };
 
   return (
     <Dialog
@@ -63,7 +115,11 @@ export function AiConnectionDialog({
           <Badge tone={tone}>{headline}</Badge>
         </Row>
         <Row label="Mode">
-          {live ? 'Live provider' : 'Simulated: recorded answers, no model is called'}
+          {ownProvider
+            ? `Live: ${PROVIDER_LABEL[ownProvider]} (this workspace’s key${ownKey ? ` ••••${ownKey.last4}` : ''})`
+            : live
+              ? 'Live provider'
+              : 'Simulated: recorded answers, no model is called'}
         </Row>
         {live && (
           <Row label="Models verified">
@@ -118,11 +174,16 @@ export function AiConnectionDialog({
         </p>
       )}
 
+      {!canTest && (
+        <p className="mt-4 text-xs text-muted">
+          Only a workspace owner or admin can test the workspace’s key.
+        </p>
+      )}
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => onOpenChange(false)}>
           Close
         </Button>
-        <Button variant="primary" disabled={check.isPending} onClick={() => check.mutate()}>
+        <Button variant="primary" disabled={check.isPending || !canTest} onClick={runTest}>
           {check.isPending ? <Spinner /> : <PlugZap className="size-4" aria-hidden />}
           {result ? 'Test again' : 'Test connection'}
         </Button>

@@ -20,8 +20,11 @@ const allowedAddresses = new Set(['127.0.0.1', '0.0.0.0']);
 const forbidden: [string, RegExp][] = [
   ['an API key', /\bsk-[A-Za-z0-9_-]{8,}/],
   ['the organiser gateway host', /cdsys/i],
-  ['a certificate or private key', /-----BEGIN [A-Z ]*(CERTIFICATE|PRIVATE KEY)-----/],
+  ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
 ];
+/** D-50: the Crest gateway's public CA certificates are committed in this one file, by team decision. */
+const certificateFiles = new Set(['infra/certs/crest-gateway-ca.pem']);
+const certificate = /-----BEGIN [A-Z ]*CERTIFICATE-----/;
 const secretKey = /(PASSWORD|SECRET|API_KEY|ACCESS_CODE)$/;
 
 describe('no real values in deployment files', () => {
@@ -39,6 +42,7 @@ describe('no real values in deployment files', () => {
     for (const [label, pattern] of forbidden) {
       if (pattern.test(text)) problems.push(label);
     }
+    if (!certificateFiles.has(file) && certificate.test(text)) problems.push('a certificate');
     // Templates: a secret is empty or a <placeholder>.
     if (/(\.env\.example|\.example)$/.test(file)) {
       for (const line of text.split('\n')) {

@@ -32,6 +32,8 @@ export const ID_PREFIXES = {
   prompt: 'prm',
   /** A raised requirement clarification (§3.7). */
   clarification: 'clr',
+  /** A workspace's sealed AI provider key (D-44, D-50). */
+  providerCredential: 'pcr',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

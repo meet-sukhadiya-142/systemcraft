@@ -1,0 +1,11 @@
+{
+  "active": "platform",
+  "aiAvailable": true,
+  "mode": "simulated",
+  "efforts": ["low", "medium", "high", "advanced"],
+  "canManage": true,
+  "providers": [
+    { "provider": "crest", "offered": false, "key": null },
+    { "provider": "openai", "offered": true, "key": null }
+  ]
+}
