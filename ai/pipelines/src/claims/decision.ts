@@ -326,50 +326,96 @@ export function changesText(
 }
 
 export type SearchFinding =
-  | { status: 'improved'; changes: string; saving: string[]; proposed: string[] }
+  | {
+      status: 'improved';
+      changes: string;
+      saving: string[];
+      compared: string[];
+      proposed: string[];
+    }
   | { status: 'unchanged'; met: boolean }
   | { status: 'unpriced' }
-  | { status: 'infeasible'; limiting: readonly FailedCheck[] }
-  | { status: 'incomplete'; reason: string; found: boolean };
+  | {
+      status: 'infeasible';
+      limiting: readonly FailedCheck[];
+      /** The cheapest design that misses only the budget: its cost, and what it changes. */
+      cheapest: { claimIds: string[]; changes: string } | null;
+    }
+  | {
+      status: 'incomplete';
+      reason: string;
+      found: boolean;
+      saving: string[];
+      compared: string[];
+      proposed: string[];
+    };
+
+/** The result in a few sentences, and the figures behind it for a list below them. */
+export interface SearchText {
+  lead: RenderedSegment[];
+  figures: RenderedSegment[];
+}
 
 /** The Architect's result in code's words (A§10.8 step 6): only a finished proof speaks of the lowest cost. */
-export function renderSearch(finding: SearchFinding, input: RenderInput): RenderedSegment[] {
+export function renderSearch(finding: SearchFinding, input: RenderInput): SearchText {
   const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
+  const only = (text: string): SearchText => ({ lead: say(text), figures: [] });
   switch (finding.status) {
     case 'improved':
-      return [
-        ...say(
-          `Proven: the proposed design has the lowest cost of all designs in the searched space. It would ${finding.changes}.`,
-        ),
-        ...figuresOf([...finding.saving, ...finding.proposed], input),
-      ];
+      return {
+        lead: [
+          ...say(
+            `Proven: the proposed design has the lowest cost of all designs in the searched space. It would ${finding.changes}.`,
+          ),
+          ...figuresOf(finding.saving, input),
+        ],
+        figures: figuresOf([...finding.compared, ...finding.proposed], input),
+      };
     case 'unchanged':
-      return say(
+      return only(
         finding.met
           ? 'No change in the searched space gives a cheaper design that meets every target, so the design stays as it is.'
           : 'The search found no design to propose, so the design stays as it is.',
       );
     case 'unpriced':
-      return say(
+      return only(
         'A price of this design is missing, so no saving can be claimed and nothing is proposed.',
       );
     case 'infeasible': {
-      const names = [
-        ...new Set(
-          finding.limiting.flatMap((c) =>
-            c.limiting ? [input.names?.[c.limiting.nodeId] ?? c.limiting.nodeId] : [],
-          ),
-        ),
-      ];
-      const checks = [...new Set(finding.limiting.map((c) => c.check))];
-      return say(
-        `Proven: no design in the searched space meets every target.${checks.length > 0 ? ` What stands in the way: ${checks.join(', ')}${names.length > 0 ? ` (${names.join(', ')})` : ''}.` : ''} Change a target, or allow more changes.`,
+      const proof = 'Proven: no design in the searched space meets every target.';
+      if (finding.cheapest)
+        return {
+          lead: [
+            ...say(`${proof} Only the budget stands in the way.`),
+            ...figuresOf(finding.cheapest.claimIds, input),
+            ...say(' Raise the budget to at least that, or allow more changes.'),
+          ],
+          figures: finding.cheapest.changes
+            ? say(`The cheapest design would ${finding.cheapest.changes}.`)
+            : [],
+        };
+      // Each check of the closest design, with the component behind it.
+      const missed = finding.limiting.map(({ check, limiting }) => {
+        const name = limiting && (input.names?.[limiting.nodeId] ?? limiting.nodeId);
+        if (name === undefined) return check;
+        return check === 'budget' ? `budget (largest cost: ${name})` : `${check} (${name})`;
+      });
+      return only(
+        `${proof}${missed.length > 0 ? ` The closest one still misses: ${[...new Set(missed)].join(', ')}.` : ''} Change a target, or allow more changes.`,
       );
     }
     case 'incomplete':
-      return say(
-        `The search is not finished, so nothing is proven yet. ${finding.reason} ${finding.found ? 'The best design checked so far meets every target, but a cheaper one may exist.' : 'No design that meets every target was found so far.'} Continue the search to finish the proof.`,
-      );
+      return {
+        lead: [
+          ...say(
+            finding.found
+              ? 'The search is not finished, so nothing is proven yet. The best design checked so far meets every target, but a cheaper one may exist.'
+              : `The search is not finished, so nothing is proven yet. ${finding.reason} No design that meets every target was found so far. Continue the search to finish the proof.`,
+          ),
+          ...figuresOf(finding.saving, input),
+        ],
+        figures: figuresOf([...finding.compared, ...finding.proposed], input),
+      };
   }
 }
 

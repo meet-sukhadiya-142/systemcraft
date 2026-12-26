@@ -461,7 +461,8 @@ Every value comes from engine runs and checks on each sized approach, at the sam
 1. Open the Architect from the header, from "Fix…" on a bottleneck, or from "Optimise this design" after an import.
 2. Choose a mode: improve the current design, design from a requirement (an AI draft first) or design from numbers only.
 3. Follow the timeline. Each candidate is kept or rejected with a reason, and a chart shows the best verified cost so far. Each attempt is limited to 60 seconds.
-4. Read the result. OPTIMAL means the lowest cost within the declared search space. INFEASIBLE names the limiting component and figure. INCOMPLETE offers "Continue search" and never Apply.
+4. Read the result. OPTIMAL means the lowest cost within the declared search space. INFEASIBLE names what stands in the way and, when it is only the budget, the lowest budget that works. INCOMPLETE offers "Continue search" and never Apply; "Use this design" puts the best design so far on the canvas as your own edit, without a claim that it is the cheapest.
+   A result about an earlier version of the design says so at its top.
 5. Apply appears only for a certified result that is strictly better and fully priced. After it applies, the toast shows "Applied · Undo · View diff".
 6. If the design changed while the search ran, apply is refused (`E_PROOF_STALE`). Choose "Re-run the Architect on the current design" or "Save the proposed design as my edit", which is labelled "Your edit — not certified, no savings claim".
 

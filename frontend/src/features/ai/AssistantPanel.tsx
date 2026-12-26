@@ -62,7 +62,8 @@ function ViewSwitch({
   );
 }
 
-const body = 'min-h-0 flex-1 overflow-y-auto outline-none data-[state=inactive]:hidden';
+// `relative` keeps hidden labels inside the scrolling part; without it they make the whole page taller.
+const body = 'relative min-h-0 flex-1 overflow-y-auto outline-none data-[state=inactive]:hidden';
 
 /** The non-modal side sheet: the canvas stays usable beside it. */
 export function AssistantPanel({ port, doc }: AssistantPanelProps) {

@@ -14,6 +14,7 @@ import { evaluate } from '@systemcraft/engine';
 import {
   type Certification,
   certify as certifySearch,
+  cheapestWithoutBudget,
   enumerate,
   inputAt,
   type SearchClaim,
@@ -33,6 +34,8 @@ export interface SearchCall {
   space: SearchSpace;
   policy: PolicyContext;
   record: ContinuationRecord;
+  /** Whether a design over budget everywhere is worth a second search, for the least budget that works. */
+  leastBudget: boolean;
   port: MessagePort;
 }
 
@@ -94,8 +97,11 @@ export async function search(call: SearchCall): Promise<SearchSummary> {
     }
     next = run.next(stop ? { stop } : undefined);
   }
-  if (chunk.rows.length > 0) await send();
-  return next.value;
+  if (chunk.rows.length > 0 && (await send())) return next.value;
+  const summary = next.value;
+  if (!call.leastBudget || !summary.limiting?.some((c) => c.check === 'budget')) return summary;
+  const withoutBudget = cheapestWithoutBudget(input, space, bundles, policy);
+  return withoutBudget ? { ...summary, withoutBudget } : summary;
 }
 
 export interface CertifyCall {

@@ -33,6 +33,44 @@ test('AID-05: find the lowest cost, apply it, read the review and undo', async (
   await page.screenshot({ path: 'evidence/e2e/architect-applied.png' });
   await result.getByRole('button', { name: 'Undo' }).click();
   await expect(verdict).toContainText('$3,341/mo');
+  await expect(result).toContainText('You undid this change.');
+  await expect(result).not.toContainText('Applied to your design');
+  // Nothing hidden in the result makes the page taller than the window.
+  const taller = await assistant.evaluate((panel) => {
+    for (let e = panel.parentElement; e; e = e.parentElement)
+      if (e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible')
+        return e.className;
+    return null;
+  });
+  expect(taller).toBeNull();
+  await result.getByRole('button', { name: 'Apply it again' }).click();
+  await expect(verdict).toContainText('$729.40/mo');
+  await expect(result).toContainText('Applied to your design');
+});
+
+test('AID-05: a budget nothing fits is answered with the least that does, and the result turns old with an edit', async ({
+  page,
+}) => {
+  await signUp(page);
+  await openCheckoutSample(page);
+  await expect(page.getByRole('button', { name: /^Save status: Verified/ })).toBeVisible();
+  const budget = page.getByRole('textbox', { name: 'Budget, US dollars per month' });
+  await budget.fill('300');
+  await budget.press('Enter');
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  await assistant.getByRole('tab', { name: 'Optimise' }).click();
+  await assistant.getByRole('button', { name: 'Find the lowest cost' }).click();
+  const result = assistant.getByRole('region', { name: 'Search result' });
+  await expect(result).toContainText('Proven: no design fits', { timeout: 30_000 });
+  await expect(result).toContainText('Only the budget stands in the way.');
+  await expect(result).toContainText('$729.40');
+  await page.screenshot({ path: 'evidence/e2e/architect-no-fit.png' });
+  await budget.fill('800');
+  await budget.press('Enter');
+  await expect(result).toContainText('This result is about an earlier version of the design.');
+  await result.getByRole('button', { name: 'Search again' }).click();
+  await expect(result).toContainText('Proven lowest cost', { timeout: 30_000 });
 });
 
 test('AID-05: a review of the saved design, a fix from it, and an edit that makes the proof stale', async ({

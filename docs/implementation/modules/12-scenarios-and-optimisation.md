@@ -264,6 +264,8 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
   - Capacity ceiling.
   - Latency floor: fastest permitted service times, mandatory hops, zero queueing.
   - Cost floor: only unavoidable lower bounds at marginal rates. Prune strictly above the budget or a verified incumbent, never on a tie. A missing price is an error, never a bound.
+  - Sizes that change the traffic of another node (buffers, what reads from them, caches with a working set) get one model per size (`boundsOf`, 2026-12-26), so designs with queues and workers are pruned too. A store's open connections follow its callers' counts, so they enter a bound only where no caller is sized; before that, a design with about 80 or more connections per client replica could be certified at a cost that was not the lowest.
+  - The least workable budget: after an INFEASIBLE search that misses the budget, `cheapestWithoutBudget` repeats it with the budget lifted. These runs are not charged to the job’s allowance, and only an Architect job makes them, because only its report names the figure.
   - Exhaustion.
 - **Missing-price rule.** A fully specified candidate with a failed operational check is ruled out even if unpriced. A potentially feasible unpriced candidate stays unresolved.
 - **Output.** Yield `{kind: 'candidate'}` for every evaluation, duplicate, invalid move and pruned branch, each with its `SearchPosition` and no `candidateId` (a `ComputedCandidate`; the server assigns the ID when it stores the candidate), and return a `SearchSummary` with counts.

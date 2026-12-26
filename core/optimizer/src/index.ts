@@ -29,4 +29,5 @@ export {
 export { type CheaperDesign, cheaperDesign } from './alternatives/g10.js';
 export { type Certification, certify, type SearchClaim } from './certificate/g9.js';
 export { changesOf, winnerProposal } from './alternatives/proposal.js';
+export { cheapestWithoutBudget } from './alternatives/without-budget.js';
 export { monthlyCost, type Saving, savings } from './savings.js';

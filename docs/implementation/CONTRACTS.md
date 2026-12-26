@@ -629,6 +629,7 @@ type SearchSummary = {
   counts: { evaluated: number; duplicate: number; excluded: number; boundPruned: number; unresolved: number; unexplored: number };
   winner?: { inputHash: string; costMicroUsd: number; position: SearchPosition };
   limiting?: FailedCheck[]; stopReason?: 'deadline' | 'work_cap' | 'cancelled' | 'unpriced';
+  withoutBudget?: { costMicroUsd: number; position: SearchPosition };   // INFEASIBLE: the cheapest design that misses only the budget
   certificate?: { scopeId: string; covered: CoveredRange[];              // evidence for G9; only OPTIMAL and INFEASIBLE
                   branches: { branchId: string; evidence: 'evaluated' | 'bound' | 'excluded' | 'mixed'; ref: string }[] };
   continuation?: ContinuationRecord;                                    // present exactly when status = INCOMPLETE

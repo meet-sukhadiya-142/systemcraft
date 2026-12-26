@@ -493,6 +493,8 @@ export function buildDeps(
     engine,
     optimizer: services.search.port({
       ...job,
+      // Only the Architect's own report names it.
+      leastBudget: job.kind === 'architect' && job.resumeOf === null,
       evaluations: () => own(({ tx }) => searchEvaluationsLeft(tx, job.jobId)),
       signal: signals.soft,
       hardSignal: signals.hard,

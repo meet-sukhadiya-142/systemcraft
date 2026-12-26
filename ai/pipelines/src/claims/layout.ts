@@ -44,13 +44,22 @@ function points(sentences: readonly RenderedSegment[][]): RenderedSegment[][] {
   for (const sentence of sentences) {
     const before = words(out.at(-1));
     const [first] = sentence;
-    const subject = first?.kind === 'text' ? /^(.+?): /.exec(first.text)?.[1] : undefined;
+    // "This design, Redis: monthly cost is …" is about Redis too.
+    const owner = first?.kind === 'text' ? /^(.+?): /.exec(first.text)?.[1] : undefined;
+    const subject = owner?.split(', ').at(-1);
+    const follows = first?.kind === 'text' && /\bthat part\b/i.test(first.text);
     if (before && subject && before.endsWith(` ${subject}.`)) {
       out[out.length - 1] = [text(`${before} `), ...sentence];
+    } else if (follows && out.length > 0) {
+      out[out.length - 1] = [...(out.at(-1) ?? []), text(' '), ...sentence];
     } else out.push(sentence);
   }
   return out;
 }
+
+/** Sentences as one list under a title. */
+export const listOf = (title: string, segments: readonly RenderedSegment[]): RenderedSegment[] =>
+  list(title, points(sentencesOf(segments)));
 
 const list = (title: string, items: readonly RenderedSegment[][]): RenderedSegment[] =>
   items.length === 0

@@ -26,7 +26,7 @@ import {
   testClient,
 } from '@/shared/testing';
 import { bundles, i1, previewBundle } from '@/workers/testing';
-import { diffOf } from './architect';
+import { diffOf, leftOut, searchedText, siteName } from './architect';
 import { OptimisePanel } from './OptimisePanel';
 import { pinnedOf, countsOf, fixQuestion, ReviewerFindings, ReviewPanel } from './ReviewerFindings';
 import { planFix } from './PreviewFix';
@@ -372,6 +372,106 @@ describe('AID-FR-17, 18 the live view and its result', () => {
       mode: 'continue',
       resumeOf: JOB,
     });
+  });
+
+  it('the best design of an unfinished search becomes an edit of your own, never a proven result', async () => {
+    rememberSearch(JOB);
+    const port = portOf();
+    const api = serve(
+      { current: architectJob({ status: 'degraded', search: INCOMPLETE }) },
+      undefined,
+      { complete: false },
+    );
+    panel(port);
+    const shown = await result();
+    const use = await within(shown).findByRole('button', { name: 'Use this design' });
+    expect(shown).toHaveTextContent('It meets every target, but a cheaper one may exist.');
+    expect(screen.getByText('Not finished')).toBeInTheDocument();
+    await userEvent.click(use);
+    expect(port.edit).toHaveBeenCalledWith(cheaper);
+    expect(api.calls('POST', `/api/jobs/${JOB}/apply`)).toHaveLength(0);
+  });
+
+  it('a search from numbers alone never offers to replace the canvas while it is unfinished', async () => {
+    rememberSearch(JOB);
+    serve(
+      { current: architectJob({ status: 'degraded', search: INCOMPLETE, basis: null }) },
+      undefined,
+      { complete: false },
+    );
+    panel();
+    const shown = await result();
+    await within(shown).findByRole('button', { name: 'Continue search' });
+    expect(within(shown).queryByRole('button', { name: 'Use this design' })).toBeNull();
+  });
+
+  it('after Undo it says so and offers the change again; after another edit it is only history', async () => {
+    const at = (doc: ArchitectureDoc, port = portOf()) => {
+      rememberSearch(JOB);
+      serve({ current: proven({ proposal: proposalOf('applied') }) }, (r) =>
+        r.path === `/api/projects/${PROJECT}`
+          ? reply({ project: { headVersionId: 'ver_dddddddddddddddd' } })
+          : undefined,
+      );
+      renderWithClient(<OptimisePanel port={port} doc={doc} requirement={null} />, testClient());
+      return port;
+    };
+    const port = at(i1());
+    const again = await screen.findByRole('button', { name: 'Apply it again' });
+    expect(screen.queryByText(/Applied to your design|about an earlier version/)).toBeNull();
+    await userEvent.click(again);
+    expect(port.edit).toHaveBeenCalledWith(cheaper);
+    cleanup();
+
+    at(cheaper);
+    expect(await screen.findByText(/Applied to your design/)).toBeInTheDocument();
+    expect(screen.queryByText(/about an earlier version/)).toBeNull();
+    cleanup();
+
+    const edited = i1();
+    edited.constraints.monthlyBudgetUsd = 300;
+    at(edited);
+    const shown = await result();
+    expect(await within(shown).findByText(/the design has changed since/)).toBeInTheDocument();
+    // The warning comes before the label it is about.
+    expect(shown.textContent).toMatch(/about an earlier version.*Proven lowest cost/s);
+    expect(screen.queryByText(/Applied to your design/)).toBeNull();
+  });
+
+  it('names what was searched and left out without internal codes', async () => {
+    const doc = i1();
+    const name = siteName(doc);
+    expect(
+      searchedText(
+        {
+          switchId: 'swap:db',
+          move: { moveId: 'swap', targetIds: ['db'], params: { target: 'nosql.dynamodb' } },
+        },
+        name,
+      ),
+    ).toBe('replace PostgreSQL with DynamoDB');
+    expect(
+      searchedText(
+        {
+          switchId: 'make_async_via_queue:app__db',
+          move: { moveId: 'make_async_via_queue', targetIds: ['app__db'], params: {} },
+        },
+        name,
+      ),
+    ).toBe('put a queue in front of the writes to PostgreSQL');
+    expect(
+      leftOut(
+        [
+          { site: 'app', reason: 'Sizes: only sizes near the load are searched' },
+          { site: 'db', reason: 'Sizes: only sizes near the load are searched' },
+          { site: 'app', reason: 'swap: app stands for something else' },
+        ],
+        name,
+      ),
+    ).toEqual([
+      'App service, PostgreSQL: sizes (only sizes near the load are searched)',
+      'App service: using another service (it stands for something else)',
+    ]);
   });
 
   it('covered without a certificate: the verdict is pending, with no label and no Apply', async () => {
