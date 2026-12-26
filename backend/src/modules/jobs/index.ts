@@ -3,8 +3,11 @@ import type { ModuleContext } from '#core/http/context.js';
 import type { VersionService } from '#modules/editor/index.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { Checks } from '#modules/knowledge/index.js';
+import type { ProviderKeys } from '#modules/providers/index.js';
+import { workspaceEvents } from '#modules/identity/index.js';
 import type { ScenarioService, SearchService } from '#modules/scenarios/index.js';
 import { createJobsCore, type JobsCore } from './core.js';
+import { cancelWorkspaceJobs } from './proposals.js';
 import { pgBossQueue } from './queue.js';
 import { createReadModels } from './readmodels.js';
 import { createRecordings } from './recordings.js';
@@ -35,6 +38,7 @@ export async function jobs(
     checks: Checks;
     scenarios: ScenarioService;
     search: SearchService;
+    keys: ProviderKeys;
   },
 ): Promise<{ core: JobsCore; worker: Worker | null }> {
   const core = createJobsCore(ctx, { ...services, log: () => app.log });
@@ -48,6 +52,20 @@ export async function jobs(
   ctx.lifecycle.onShutdown('sse', 'job-streams', () => streams.closeAll());
   app.addHook('onClose', async () => {
     streams.closeAll();
+  });
+
+  // ADM-04 (D-51): a deleted workspace's queued jobs are cancelled and its running ones stop.
+  const onDeleted = ({ workspaceId }: { workspaceId: string }) => {
+    void cancelWorkspaceJobs(core, workspaceId).catch((error: unknown) =>
+      app.log.error(
+        { err: error, workspaceId },
+        'could not cancel the jobs of a deleted workspace',
+      ),
+    );
+  };
+  workspaceEvents.on('deleted', onDeleted);
+  app.addHook('onClose', async () => {
+    workspaceEvents.off('deleted', onDeleted);
   });
 
   let worker: Worker | null = null;

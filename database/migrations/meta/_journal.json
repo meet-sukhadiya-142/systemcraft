@@ -29,6 +29,27 @@
       "when": 1798274436864,
       "tag": "0003_project_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798290972164,
+      "tag": "0004_provider_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798293285944,
+      "tag": "0005_provider_key_unchecked",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798295557383,
+      "tag": "0006_workspace_lifecycle",
+      "breakpoints": true
     }
   ]
 }

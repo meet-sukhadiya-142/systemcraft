@@ -1,0 +1,50 @@
+{
+  "key": {
+    "id": "pcr_openaikey234567a",
+    "provider": "openai",
+    "last4": "0000",
+    "status": "valid",
+    "efforts": ["low", "medium", "high", "advanced"],
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "createdBy": "usr_adalovelace2345a",
+    "updatedAt": "2026-12-26T10:00:00.000Z",
+    "lastUsedAt": null
+  },
+  "check": {
+    "mode": "live",
+    "ok": true,
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "latencyMs": 412,
+    "modelsListed": 87,
+    "routesVerified": true,
+    "efforts": ["low", "medium", "high", "advanced"],
+    "missingModels": 0,
+    "reason": null,
+    "message": "The AI provider accepted the key and every routed model is available."
+  },
+  "state": {
+    "active": "openai",
+    "aiAvailable": true,
+    "mode": "live",
+    "efforts": ["low", "medium", "high", "advanced"],
+    "canManage": true,
+    "providers": [
+      { "provider": "crest", "offered": false, "key": null },
+      {
+        "provider": "openai",
+        "offered": true,
+        "key": {
+          "id": "pcr_openaikey234567a",
+          "provider": "openai",
+          "last4": "0000",
+          "status": "valid",
+          "efforts": ["low", "medium", "high", "advanced"],
+          "checkedAt": "2026-12-26T10:00:00.000Z",
+          "createdBy": "usr_adalovelace2345a",
+          "updatedAt": "2026-12-26T10:00:00.000Z",
+          "lastUsedAt": null
+        }
+      }
+    ]
+  }
+}

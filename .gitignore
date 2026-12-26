@@ -23,6 +23,9 @@ coverage/
 # Credentials, CA bundles and database dumps
 *.pem
 *.crt
+# The one exception: the Crest gateway's public CA certificates (two roots, no key), committed by team decision
+# (D-50) so every VM trusts the gateway without a manual copy. Private keys are never committed.
+!infra/certs/crest-gateway-ca.pem
 *.dump
 tools/pricing-snapshot/cache/
 

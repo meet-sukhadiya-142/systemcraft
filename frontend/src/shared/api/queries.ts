@@ -1,5 +1,10 @@
 import type {
   AcceptInvitationResponse,
+  DeleteWorkspaceResponse,
+  AiProviderChoice,
+  AiProviderId,
+  AiProviderState,
+  ProviderKeyResult,
   ArchitectureExport,
   CatalogResponse,
   CreateInvitationRequest,
@@ -57,6 +62,8 @@ export const keys = {
   invitations: (workspaceId: string) => ['workspaces', workspaceId, 'invitations'] as const,
   audit: (workspaceId: string) => ['workspaces', workspaceId, 'audit'] as const,
   settings: (workspaceId: string) => ['workspaces', workspaceId, 'settings'] as const,
+  /** D-50: the workspace's AI provider (its own Crest or OpenAI key, or the platform's AI). */
+  aiProvider: (workspaceId: string) => ['workspaces', workspaceId, 'ai-provider'] as const,
   invitation: (token: string) => ['invitation', token] as const,
   sessions: ['me', 'sessions'] as const,
 };
@@ -315,6 +322,33 @@ export function useCreateWorkspace() {
   });
 }
 
+/**
+ * ADM-04 (D-51): the owner deletes a workspace by typing its name. The server moves this session to another
+ * workspace, so the cache of the deleted one is dropped and the new active workspace is loaded.
+ */
+export function useDeleteWorkspace() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      workspaceId,
+      confirmName,
+    }: {
+      workspaceId: string;
+      confirmName: string;
+    }) => {
+      await api<DeleteWorkspaceResponse>('DELETE', `/api/workspaces/${workspaceId}`, {
+        confirmName,
+      });
+      return api<Me>('GET', '/api/me');
+    },
+    onSuccess: (me, { workspaceId }) => {
+      client.removeQueries({ queryKey: keys.projects });
+      client.removeQueries({ queryKey: ['workspaces', workspaceId] });
+      client.setQueryData(keys.me, me);
+    },
+  });
+}
+
 export function useRenameWorkspace() {
   const client = useQueryClient();
   return useMutation({
@@ -513,3 +547,106 @@ export const useRunDerivation = (runId: string | null, pointer: string) =>
     enabled: Boolean(runId),
     staleTime: Infinity,
   });
+
+// ── Workspace AI provider keys (module 09 KEY-04, D-50) ──────────────────────────────────────────────
+// Keys are write-only: the key a user types goes to the server once and is never read back, cached or kept
+// in browser storage; responses carry only its last four characters.
+
+/** The active workspace's AI provider state (every member; owners and admins also get the key summaries). */
+export function useAiProvider(workspaceId?: string) {
+  const me = useMe().data;
+  // Signed out (or a partial `me`): no workspace, so no request.
+  const id = workspaceId ?? me?.activeWorkspace?.workspaceId;
+  return useQuery({
+    queryKey: keys.aiProvider(id ?? 'none'),
+    queryFn: () => api<AiProviderState>('GET', `/api/workspaces/${id}/ai-provider`),
+    enabled: Boolean(id),
+  });
+}
+
+const aiProviderBase = (workspaceId: string) => `/api/workspaces/${workspaceId}/ai-provider`;
+
+export function useSaveProviderKey() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      workspaceId,
+      provider,
+      apiKey,
+      test = true,
+    }: {
+      workspaceId: string;
+      provider: AiProviderId;
+      apiKey: string;
+      /** False: "Save" without contacting the provider; true: "Save & test". */
+      test?: boolean;
+    }) =>
+      api<ProviderKeyResult>('PUT', `${aiProviderBase(workspaceId)}/keys/${provider}`, {
+        apiKey,
+        test,
+      }),
+    onSuccess: (result, { workspaceId }) => {
+      client.setQueryData(keys.aiProvider(workspaceId), result.state);
+    },
+  });
+}
+
+export function useCheckProviderKey() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, provider }: { workspaceId: string; provider: AiProviderId }) =>
+      api<ProviderKeyResult>('POST', `${aiProviderBase(workspaceId)}/keys/${provider}/check`),
+    onSuccess: (result, { workspaceId }) => {
+      client.setQueryData(keys.aiProvider(workspaceId), result.state);
+    },
+  });
+}
+
+export function useRemoveProviderKey() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, provider }: { workspaceId: string; provider: AiProviderId }) =>
+      api<null>('DELETE', `${aiProviderBase(workspaceId)}/keys/${provider}`),
+    onSuccess: (_, { workspaceId }) =>
+      client.invalidateQueries({ queryKey: keys.aiProvider(workspaceId) }),
+  });
+}
+
+export function useSetAiProvider() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, active }: { workspaceId: string; active: AiProviderChoice }) =>
+      api<AiProviderState>('PUT', aiProviderBase(workspaceId), { active }),
+    onSuccess: (state, { workspaceId }) => {
+      client.setQueryData(keys.aiProvider(workspaceId), state);
+    },
+  });
+}
+
+/**
+ * What AI the active workspace's new jobs use: its own key when one is active, else the platform's AI
+ * (`/api/meta`). Screens that say "Simulated AI" or list the available AI levels read this.
+ */
+export function useAiStatus(): {
+  mode: 'live' | 'simulated' | null;
+  efforts: AiProviderState['efforts'] | undefined;
+  active: AiProviderChoice;
+  aiAvailable: boolean;
+} {
+  const meta = useMeta().data;
+  const provider = useAiProvider().data;
+  if (provider && provider.active !== 'platform') {
+    return {
+      mode: provider.mode,
+      efforts: provider.efforts,
+      active: provider.active,
+      aiAvailable: provider.aiAvailable,
+    };
+  }
+  return {
+    mode: meta?.aiMode ?? null,
+    efforts: meta?.aiEfforts,
+    active: 'platform',
+    aiAvailable: true,
+  };
+}

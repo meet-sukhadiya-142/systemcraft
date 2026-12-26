@@ -347,11 +347,26 @@ export async function runAttempt(
       });
       return;
     }
+    // KEY-03 `openCredential`: a job pinned to its workspace's key runs only on that key, opened now.
+    let transport = core.transport;
+    if (job.keySource === 'workspace') {
+      const opened = await core.keys.transportFor(job);
+      if (!opened.ok) {
+        await finalise({
+          status: 'failed',
+          result: null,
+          error: { code: opened.code, message: opened.message },
+        });
+        return;
+      }
+      transport = opened.transport;
+    }
     await pinBaseline(core, job, own);
     const context = await contextOf(core, job, soft.signal);
     const deps = buildDeps(
       {
         ...core,
+        transport,
         bundles: core.ctx.bundles.catalog.bundles,
         knowledge: core.ctx.bundles.knowledge.knowledge,
       },
@@ -364,6 +379,8 @@ export async function runAttempt(
         traceId: traceIdOf(job.id),
         tags: job.tags,
         config: z.record(z.string(), z.unknown()).parse(job.config),
+        keySource: job.keySource === 'workspace' ? 'workspace' : 'platform',
+        credentialId: job.credentialId,
         versionId: job.versionId,
         requirementRev: job.requirementRev,
         basisId: job.basisId,

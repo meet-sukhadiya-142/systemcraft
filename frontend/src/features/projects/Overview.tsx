@@ -1,9 +1,19 @@
-import { CircleAlert, Clock, FolderKanban, PlugZap, Sparkles } from 'lucide-react';
+import type { AiProviderState, BudgetSummary } from '@systemcraft/domain';
+import { CircleAlert, Clock, FolderKanban, KeyRound, PlugZap, Sparkles } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
+import { AI_PROVIDER_SETTINGS_PATH, aiProviderLabel } from '@/features/identity';
 import { useBudget } from '@/features/jobs';
-import { useMe, useMeta, useProjects, useReadyz } from '@/shared/api/queries';
+import {
+  useAiProvider,
+  useCheckProviderKey,
+  useMe,
+  useMeta,
+  useProjects,
+  useReadyz,
+} from '@/shared/api/queries';
 import { relativeTime } from '@/shared/format';
+import { toast } from 'sonner';
 import { AiConnectionDialog, Badge, Button, Skeleton, cn, formatMoney } from '@/shared/ui';
 
 // The home page overview: the workspace, the AI state and the recently edited projects. System status and
@@ -50,6 +60,113 @@ const Fact = ({ label, value }: { label: string; value: ReactNode }) => (
   </div>
 );
 
+/**
+ * The AI card (D-50): what the workspace's new AI jobs use, with a direct way for owners and admins to set up
+ * or test the workspace's own Crest or OpenAI key in Workspace settings.
+ */
+function AiCard({
+  state,
+  platformVerified,
+  budget,
+  onTest,
+}: {
+  state: AiProviderState;
+  platformVerified: boolean | null;
+  budget: BudgetSummary | undefined;
+  onTest: () => void;
+}) {
+  const check = useCheckProviderKey();
+  const me = useMe().data;
+  const own = state.active !== 'platform';
+  const key = own ? state.providers?.find((p) => p.provider === state.active)?.key : null;
+  const live = state.mode === 'live';
+
+  const testOwnKey = () => {
+    if (!me || state.active === 'platform') return;
+    check.mutate(
+      { workspaceId: me.activeWorkspace.workspaceId, provider: state.active },
+      {
+        // A re-check always tests the key, so it always carries a check.
+        onSuccess: ({ check: outcome }) =>
+          outcome?.ok
+            ? toast.success('Your AI key is configured and working', {
+                description: 'You are ready to use the AI features.',
+              })
+            : toast.error('The AI key did not work', { description: outcome?.message }),
+        onError: (error) => toast.error('The test could not run', { description: error.message }),
+      },
+    );
+  };
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-base font-semibold">
+          {state.active !== 'platform'
+            ? aiProviderLabel(state.active)
+            : live
+              ? 'Live provider'
+              : 'Simulated'}
+        </span>
+        {own ? (
+          <Badge tone={state.aiAvailable ? 'healthy' : 'critical'}>
+            {state.aiAvailable ? 'Your key' : 'Key rejected'}
+          </Badge>
+        ) : (
+          live && (
+            <Badge tone={platformVerified ? 'healthy' : 'warning'}>
+              {platformVerified ? 'Verified' : 'Not verified'}
+            </Badge>
+          )
+        )}
+      </div>
+      <p className="text-sm text-muted">
+        {own
+          ? state.aiAvailable
+            ? `This workspace's own key${key ? ` (••••${key.last4})` : ''} · ${state.efforts.length} of 4 AI levels available.`
+            : 'AI jobs are refused until an owner or admin fixes the key.'
+          : live
+            ? state.efforts.length > 0
+              ? `${state.efforts.length} of 4 AI levels available.`
+              : 'No AI level is available yet.'
+            : 'Recorded answers; no model is called and nothing is charged.'}
+      </p>
+      {!own && budget && (
+        <dl className="flex flex-col gap-1.5">
+          <Fact
+            label="AI budget used"
+            value={`${formatMoney(budget.spentMicroUsd + budget.reservedMicroUsd, 'short')} of ${formatMoney(budget.limitMicroUsd, 'short')}`}
+          />
+        </dl>
+      )}
+      <div className="mt-auto flex flex-wrap gap-2">
+        {state.canManage && (
+          <Button asChild variant={own ? 'outline' : 'primary'} size="sm">
+            <Link to={AI_PROVIDER_SETTINGS_PATH}>
+              <KeyRound className="size-3.5" aria-hidden />
+              {own ? 'Manage AI key' : 'Set up your AI key'}
+            </Link>
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={check.isPending}
+          onClick={own ? testOwnKey : onTest}
+        >
+          <PlugZap className="size-3.5" aria-hidden />
+          Test connection
+        </Button>
+      </div>
+      {!state.canManage && !own && (
+        <p className="text-xs text-subtle">
+          A workspace owner or admin can connect a Crest or OpenAI key in Workspace settings.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function Overview() {
   const { data: me } = useMe();
   const meta = useMeta().data;
@@ -66,7 +183,7 @@ export function Overview() {
   const failing = checks.filter(([, state]) => state !== 'ok');
   const up = readyz.data ? failing.length === 0 : null;
 
-  const live = meta?.aiMode === 'live';
+  const provider = useAiProvider();
   const verified = meta?.routesVerified ?? null;
 
   return (
@@ -111,43 +228,22 @@ export function Overview() {
         </Card>
 
         <Card icon={<Sparkles />} title="AI">
-          {meta ? (
-            <>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-semibold">
-                  {live ? 'Live provider' : 'Simulated'}
-                </span>
-                {live && (
-                  <Badge tone={verified ? 'healthy' : 'warning'}>
-                    {verified ? 'Verified' : 'Not verified'}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-sm text-muted">
-                {live
-                  ? meta.aiEfforts.length > 0
-                    ? `${meta.aiEfforts.length} of 4 AI levels available.`
-                    : 'No AI level is available yet.'
-                  : 'Recorded answers; no model is called and nothing is charged.'}
-              </p>
-              {budget && (
-                <dl className="flex flex-col gap-1.5">
-                  <Fact
-                    label="AI budget used"
-                    value={`${formatMoney(budget.spentMicroUsd + budget.reservedMicroUsd, 'short')} of ${formatMoney(budget.limitMicroUsd, 'short')}`}
-                  />
-                </dl>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-auto self-start"
-                onClick={() => setAiOpen(true)}
-              >
-                <PlugZap className="size-3.5" aria-hidden />
-                Test connection
-              </Button>
-            </>
+          {meta && (provider.data || provider.isError) ? (
+            <AiCard
+              // If the workspace's AI state cannot be read, the card still shows the platform's AI.
+              state={
+                provider.data ?? {
+                  active: 'platform',
+                  aiAvailable: true,
+                  mode: meta.aiMode,
+                  efforts: meta.aiEfforts,
+                  canManage: false,
+                }
+              }
+              platformVerified={verified}
+              budget={budget}
+              onTest={() => setAiOpen(true)}
+            />
           ) : (
             <Skeleton className="h-16" />
           )}

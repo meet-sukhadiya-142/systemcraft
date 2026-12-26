@@ -37,6 +37,8 @@ export const REDACT_PATHS = [
   '*.LLM_API_KEY_DEMO',
   '*.LLM_BASE_URL',
   '*.SESSION_SECRET',
+  '*.PROVIDER_KEYS_KEK',
+  '*.CREST_GATEWAY_URL',
   '*.DATABASE_URL',
   '*.password',
   '*.token',

@@ -4,7 +4,7 @@ import { DropdownMenu as M } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
+import { useAiStatus, useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
 import { useTheme } from '@/shared/theme';
 import { AiConnectionDialog } from './AiConnection';
 import { Button } from './button';
@@ -68,8 +68,8 @@ export function EnvBadge() {
 
 /** EDT-NFR-08: a slim, persistent notice on every page while AI responses are simulated. */
 export function SimulatedAiBanner() {
-  const { data } = useMeta();
-  if (data?.aiMode !== 'simulated') return null;
+  // A workspace on its own key (D-50) is live even where the platform's AI is simulated.
+  if (useAiStatus().mode !== 'simulated') return null;
   return (
     <div
       role="note"

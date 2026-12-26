@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useMeta, useWorkspaceSettings } from '@/shared/api/queries';
+import { useAiStatus, useWorkspaceSettings } from '@/shared/api/queries';
 import { clampEffort, type AiEffort } from '@systemcraft/domain';
 import { Select, type SelectOption } from '@/shared/ui';
 import { EFFORT_LEVELS, effortBlockedReason, effortOf } from './effort';
@@ -29,10 +29,11 @@ export function useWorkspaceEffort(workspaceId: string | undefined) {
 export function EffortSelect({ workspaceId }: { workspaceId: string }) {
   const { effort, set } = useAssistant();
   const settings = useWorkspaceSettings(workspaceId);
-  const meta = useMeta();
+  // The workspace's own key (D-50) when one is active, else the platform's discovery.
+  const ai = useAiStatus();
   const limits = {
     maxEffort: effortOf(settings.data?.values['ai.maxEffort'], 'advanced'),
-    available: meta.data?.aiEfforts,
+    available: ai.efforts,
   };
   // The platform ceiling clamps the choice itself: a seeded or picked level above it moves down
   // once settings load or the ceiling drops. "Not available" levels stay chosen; the server
@@ -62,10 +63,18 @@ export function EffortSelect({ workspaceId }: { workspaceId: string }) {
         options={options}
         className="w-full"
       />
-      {meta.data?.aiMode === 'live' && meta.data.aiEfforts.length === 0 && (
+      {!ai.aiAvailable ? (
         <p role="status" className="text-xs text-warning">
-          The AI provider is not verified yet, so AI requests may fail until it is.
+          AI is not set up for this workspace: its AI key is missing or was rejected. A workspace
+          owner or admin can fix it in Workspace settings.
         </p>
+      ) : (
+        ai.mode === 'live' &&
+        ai.efforts?.length === 0 && (
+          <p role="status" className="text-xs text-warning">
+            The AI provider is not verified yet, so AI requests may fail until it is.
+          </p>
+        )
       )}
     </div>
   );

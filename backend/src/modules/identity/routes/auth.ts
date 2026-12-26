@@ -124,6 +124,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
               await createWorkspace(tx, {
                 name: personalWorkspaceName(user.firstName),
                 ownerId: user.id,
+                // D-51: the sign-up workspace is the user's default and cannot be deleted.
+                isDefault: true,
               })
             ).id;
         const session = await startSession(tx, ctx, reply, {

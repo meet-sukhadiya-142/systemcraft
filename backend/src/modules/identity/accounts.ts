@@ -132,11 +132,20 @@ export async function ensureLanding(tx: Executor, user: UserRow): Promise<string
   const [own] = await tx
     .select({ id: memberships.workspaceId })
     .from(memberships)
-    .where(and(eq(memberships.userId, user.id)))
+    .innerJoin(
+      workspaces,
+      and(eq(workspaces.id, memberships.workspaceId), eq(workspaces.status, 'active')),
+    )
+    .where(eq(memberships.userId, user.id))
     .limit(1);
   if (own) return own.id;
-  return (await createWorkspace(tx, { name: `${user.firstName}'s workspace`, ownerId: user.id }))
-    .id;
+  return (
+    await createWorkspace(tx, {
+      name: `${user.firstName}'s workspace`,
+      ownerId: user.id,
+      isDefault: true,
+    })
+  ).id;
 }
 
 export async function setTourStatus(

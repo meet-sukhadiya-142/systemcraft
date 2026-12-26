@@ -1,4 +1,4 @@
-import { schema } from '@systemcraft/db';
+import { schema, withTenant } from '@systemcraft/db';
 import {
   AppError,
   type ApplyJobResponse,
@@ -12,7 +12,7 @@ import {
   type SavedVersion,
   traitIdSchema,
 } from '@systemcraft/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
 import { audit, requireProject, tenantDb } from '#modules/identity/index.js';
@@ -228,4 +228,39 @@ export async function cancelJob(
   });
   if (published) core.bus.publish(jobId);
   return outcome;
+}
+
+/**
+ * ADM-04 (D-51): after a workspace is deleted, its queued jobs end `cancelled` and its running ones are asked to
+ * stop at their next step, exactly as the Cancel button does. Runs inside that workspace's tenant context.
+ */
+export async function cancelWorkspaceJobs(core: JobsCore, workspaceId: string): Promise<number> {
+  const db = core.ctx.db?.db;
+  if (!db) return 0;
+  const touched: string[] = [];
+  await withTenant(db, workspaceId, async (tx) => {
+    const open = await tx
+      .select({ id: jobs.id, status: jobs.status, attempt: jobs.attempt })
+      .from(jobs)
+      .innerJoin(projects, eq(projects.id, jobs.projectId))
+      .where(
+        and(eq(projects.workspaceId, workspaceId), inArray(jobs.status, ['queued', 'running'])),
+      )
+      .for('update', { of: jobs });
+    for (const job of open) {
+      if (job.status === 'queued') {
+        const writer = systemAppender(tx, core.events, job.id, job.attempt);
+        await finaliseLocked(tx, writer.append, job.id, {
+          status: 'cancelled',
+          result: null,
+          error: null,
+        });
+      } else {
+        await tx.update(jobs).set({ cancelRequestedAt: new Date() }).where(eq(jobs.id, job.id));
+      }
+      touched.push(job.id);
+    }
+  });
+  for (const id of touched) core.bus.publish(id);
+  return touched.length;
 }

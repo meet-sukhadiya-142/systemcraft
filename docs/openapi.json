@@ -3642,6 +3642,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "isDefault": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3673,6 +3676,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "isDefault": {
+            "type": "boolean"
           },
           "role": {
             "type": "string",
@@ -3852,6 +3858,37 @@
         },
         "required": [
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteWorkspaceRequestInput": {
+        "type": "object",
+        "properties": {
+          "confirmName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "confirmName"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteWorkspaceResponseInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "deleting"
+          },
+          "purgeAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "purgeAfter"
         ],
         "additionalProperties": false
       },
@@ -20105,6 +20142,215 @@
         ],
         "additionalProperties": false
       },
+      "AiProviderIdInput": {
+        "type": "string",
+        "enum": [
+          "crest",
+          "openai"
+        ]
+      },
+      "AiProviderChoiceInput": {
+        "type": "string",
+        "enum": [
+          "platform",
+          "crest",
+          "openai"
+        ]
+      },
+      "ProviderKeySummaryInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/AiProviderIdInput"
+          },
+          "last4": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid",
+              "unchecked"
+            ]
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "advanced"
+              ]
+            }
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "last4",
+          "status",
+          "efforts",
+          "checkedAt",
+          "createdBy",
+          "updatedAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AiProviderStateInput": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/AiProviderChoiceInput"
+          },
+          "aiAvailable": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "simulated"
+            ]
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "advanced"
+              ]
+            }
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "$ref": "#/components/schemas/AiProviderIdInput"
+                },
+                "offered": {
+                  "type": "boolean"
+                },
+                "key": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderKeySummaryInput"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "provider",
+                "offered",
+                "key"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "active",
+          "aiAvailable",
+          "mode",
+          "efforts",
+          "canManage"
+        ],
+        "additionalProperties": false
+      },
+      "SaveProviderKeyRequestInput": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]+$"
+          },
+          "test": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "apiKey"
+        ],
+        "additionalProperties": false
+      },
+      "SetAiProviderRequestInput": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/AiProviderChoiceInput"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "ProviderKeyResultInput": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ProviderKeySummaryInput"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiCheckInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AiProviderStateInput"
+          }
+        },
+        "required": [
+          "key",
+          "check",
+          "state"
+        ],
+        "additionalProperties": false
+      },
       "NodeSpec": {
         "type": "object",
         "properties": {
@@ -23755,6 +24001,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "isDefault": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -23786,6 +24035,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "isDefault": {
+            "type": "boolean"
           },
           "role": {
             "type": "string",
@@ -23967,6 +24219,37 @@
         },
         "required": [
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteWorkspaceRequest": {
+        "type": "object",
+        "properties": {
+          "confirmName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "confirmName"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteWorkspaceResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "deleting"
+          },
+          "purgeAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "purgeAfter"
         ],
         "additionalProperties": false
       },
@@ -40227,6 +40510,215 @@
           "patch"
         ],
         "additionalProperties": false
+      },
+      "AiProviderId": {
+        "type": "string",
+        "enum": [
+          "crest",
+          "openai"
+        ]
+      },
+      "AiProviderChoice": {
+        "type": "string",
+        "enum": [
+          "platform",
+          "crest",
+          "openai"
+        ]
+      },
+      "ProviderKeySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/AiProviderId"
+          },
+          "last4": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 4
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid",
+              "unchecked"
+            ]
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "advanced"
+              ]
+            }
+          },
+          "checkedAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "last4",
+          "status",
+          "efforts",
+          "checkedAt",
+          "createdBy",
+          "updatedAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AiProviderState": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/AiProviderChoice"
+          },
+          "aiAvailable": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "simulated"
+            ]
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "advanced"
+              ]
+            }
+          },
+          "canManage": {
+            "type": "boolean"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "$ref": "#/components/schemas/AiProviderId"
+                },
+                "offered": {
+                  "type": "boolean"
+                },
+                "key": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderKeySummary"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "provider",
+                "offered",
+                "key"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "active",
+          "aiAvailable",
+          "mode",
+          "efforts",
+          "canManage"
+        ],
+        "additionalProperties": false
+      },
+      "SaveProviderKeyRequest": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]+$"
+          },
+          "test": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "apiKey"
+        ],
+        "additionalProperties": false
+      },
+      "SetAiProviderRequest": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/AiProviderChoice"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "ProviderKeyResult": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ProviderKeySummary"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AiProviderState"
+          }
+        },
+        "required": [
+          "key",
+          "check",
+          "state"
+        ],
+        "additionalProperties": false
       }
     }
   },
@@ -40612,6 +41104,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workspaces"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteWorkspaceRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^wsp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteWorkspaceResponse"
                 }
               }
             }
@@ -42088,6 +42618,189 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{id}/ai-provider": {
+      "get": {
+        "tags": [
+          "ai-provider"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^wsp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderState"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ai-provider"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAiProviderRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^wsp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{id}/ai-provider/keys/{provider}": {
+      "put": {
+        "tags": [
+          "ai-provider"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProviderKeyRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^wsp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/AiProviderIdInput"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyResult"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ai-provider"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^wsp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/AiProviderIdInput"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/workspaces/{id}/ai-provider/keys/{provider}/check": {
+      "post": {
+        "tags": [
+          "ai-provider"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^wsp_[a-z2-7]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/AiProviderIdInput"
+            },
+            "in": "path",
+            "name": "provider",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyResult"
                 }
               }
             }

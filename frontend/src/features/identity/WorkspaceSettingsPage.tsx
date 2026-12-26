@@ -45,6 +45,8 @@ import {
   Tooltip,
   UserMenu,
 } from '@/shared/ui';
+import { AiProviderSection } from './AiProviderSection';
+import { DeleteWorkspaceSection } from './DeleteWorkspace';
 import { InviteForm } from './InviteForm';
 import { canManage, ROLE_DESCRIPTION, ROLE_LABEL } from './roles';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
@@ -56,8 +58,9 @@ const roleOption = (role: Role): SelectOption<Role> => ({
 });
 
 /**
- * IAM-07 `/settings/workspace`: the active workspace's name, members with roles, invitation links with
- * Copy and revoke, the default invitation role (module 07), the audit trail and the caller's sessions.
+ * IAM-07 `/settings/workspace`: the active workspace's name, its AI provider key (D-50), members with roles,
+ * invitation links with Copy and revoke, the default invitation role (module 07), the audit trail and the
+ * caller's sessions.
  */
 export function WorkspaceSettingsPage() {
   const { data: me } = useMe();
@@ -88,11 +91,13 @@ export function WorkspaceSettingsPage() {
             {workspace.kind === 'demo' && ' This is the shared Judges workspace.'}
           </p>
         </div>
+        <AiProviderSection workspaceId={workspace.workspaceId} />
         <Members me={me} manager={manager} />
         {manager && <Invitations me={me} />}
         <Settings workspaceId={workspace.workspaceId} manager={manager} />
         {manager && <Activity workspaceId={workspace.workspaceId} />}
         {me.session.kind === 'user' && <Sessions />}
+        <DeleteWorkspaceSection me={me} />
       </main>
     </div>
   );
@@ -534,6 +539,11 @@ const ACTION_LABEL: Record<string, string> = {
   'project.undeleted': 'restored a deleted project',
   'requirement.changed': 'changed a requirement',
   'job.applied': 'applied an AI result',
+  'workspace.deleted': 'deleted the workspace',
+  'ai_provider.key_saved': 'saved an AI provider key',
+  'ai_provider.key_checked': 'tested an AI provider key',
+  'ai_provider.key_removed': 'removed an AI provider key',
+  'ai_provider.activated': 'changed the AI provider',
 };
 
 const describe = (event: AuditEvent) => ACTION_LABEL[event.action] ?? event.action;
