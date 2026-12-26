@@ -21,6 +21,7 @@ import {
   takeThenOptimise,
   useAssistant,
 } from './store';
+import { randomUuid } from '@/shared/browser';
 
 // AIA-FR-17 to 19: describe a system, answer what is missing, then review and apply the checked design.
 
@@ -61,7 +62,7 @@ export function DraftPanel({
         kind: 'draft',
         projectId: port.projectId,
         versionId,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: randomUuid(),
         input: { kind: 'draft', requirement: text, effort, ...(answers ? { answers } : {}) },
       });
       rememberDraft({ jobId, sentText: text, answers });

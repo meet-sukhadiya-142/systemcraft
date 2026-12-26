@@ -4,7 +4,7 @@
 >
 > Area: Platform · Release: Core and extended · [All modules](./README.md) · [Contracts](../CONTRACTS.md)
 >
-> **Status:** the settings registry and resolver (ADM-01, ADM-02) are built; the administration slices (ADM-03 to ADM-08) are not. See [build status](#build-status).
+> **Status:** the settings registry and resolver (ADM-01, ADM-02) are built; the administration slices (ADM-03 to ADM-08) are not, except the owner's delete of [ADM-04](#adm-04), built early under D-51 (status `deleting`, the default workspace protected; no purge job, restore or suspension yet). See [build status](#build-status).
 
 ## 1. Requirements
 

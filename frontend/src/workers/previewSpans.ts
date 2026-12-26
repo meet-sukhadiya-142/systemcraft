@@ -1,4 +1,5 @@
 import type { PreviewSpans } from '@systemcraft/domain';
+import { randomUuid } from '@/shared/browser';
 
 // CONTRACTS §5.5 `previewSpans` (A§12.4): the browser's preview evaluations since the last batch the
 // server acknowledged. One random editor session per page load numbers its evaluations; a save sends
@@ -9,10 +10,8 @@ export const MAX_PREVIEW_SPANS = 200;
 
 type Span = PreviewSpans['spans'][number];
 
-const editorSessionId =
-  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : '00000000-0000-4000-8000-000000000000';
+// A real random ID on every page, also on plain HTTP (the VM), where crypto.randomUUID is missing.
+const editorSessionId = randomUuid();
 
 let nextSeq = 0;
 /** The first sequence number the server has not acknowledged. */

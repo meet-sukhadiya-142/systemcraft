@@ -22,7 +22,8 @@ const PROJECT_ROLES: Record<ProjectAction, readonly Role[]> = {
   manage: ['owner', 'admin'],
 };
 
-export type WorkspaceAction = 'read' | 'manage_members' | 'rename' | 'audit' | 'settings';
+export type WorkspaceAction =
+  'read' | 'manage_members' | 'rename' | 'audit' | 'settings' | 'delete';
 
 /** Renaming is owner and admin (CONTRACTS §11.2, which wins over the guide's owner-only line; P-06-01). */
 const WORKSPACE_ROLES: Record<WorkspaceAction, readonly Role[]> = {
@@ -31,6 +32,8 @@ const WORKSPACE_ROLES: Record<WorkspaceAction, readonly Role[]> = {
   rename: ['owner', 'admin'],
   audit: ['owner', 'admin'],
   settings: ['owner', 'admin'],
+  /** ADM-04 (D-51): only an owner deletes a workspace. */
+  delete: ['owner'],
 };
 
 export const canOnProject = (role: Role, action: ProjectAction) =>
@@ -43,7 +46,12 @@ export const canDeleteProject = (role: Role, createdBy: string | null, userId: s
 const article = (role: Role) => (role === 'owner' || role === 'admin' ? 'an' : 'a');
 
 function roleError(role: Role, allowed: readonly Role[]): AppError {
-  const need = allowed.length === 2 ? 'an owner or admin' : 'an owner, admin or editor';
+  const need =
+    allowed.length === 1
+      ? 'an owner'
+      : allowed.length === 2
+        ? 'an owner or admin'
+        : 'an owner, admin or editor';
   return new AppError(
     'E_FORBIDDEN_ROLE',
     `Only ${need} can do this; you are ${article(role)} ${role}.`,
@@ -122,7 +130,8 @@ export async function requireWorkspace(
       memberships,
       and(eq(memberships.workspaceId, workspaces.id), eq(memberships.userId, ctx.actor.userId)),
     )
-    .where(eq(workspaces.id, workspaceId));
+    // A workspace being deleted (D-51) is gone for everyone at once.
+    .where(and(eq(workspaces.id, workspaceId), eq(workspaces.status, 'active')));
   if (!row) throw new AppError('E_NOT_FOUND', 'No such workspace.');
   const role = roleOf(row.role);
   if (!WORKSPACE_ROLES[action].includes(role)) throw roleError(role, WORKSPACE_ROLES[action]);
@@ -146,7 +155,7 @@ export async function projectElsewhere(
     .select({ id: workspaces.id, name: workspaces.name })
     .from(memberships)
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
-    .where(eq(memberships.userId, ctx.actor.userId));
+    .where(and(eq(memberships.userId, ctx.actor.userId), eq(workspaces.status, 'active')));
   for (const other of others) {
     if (other.id === ctx.workspace.id) continue;
     const found = await withTenant(db, other.id, (tx) =>

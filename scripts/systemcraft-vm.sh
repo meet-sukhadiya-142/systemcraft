@@ -11,6 +11,8 @@
 #   systemcraft rollback           back to the previous release (migrations are not undone)
 #   systemcraft releases           list the releases on disk
 #   systemcraft restart | stop | start
+#   systemcraft crest <origin|off> offer the Crest LLM gateway to workspaces (its origin from the invitation)
+#   systemcraft ai-check           can this VM reach OpenAI and the Crest gateway? (free, no key sent)
 #
 # Downloads only from nodejs.org (Node, SHA-256 checked) and registry.npmjs.org (packages). Releases live
 # in /srv/systemcraft/native; the secrets in /etc/systemcraft/app.env (root, mode 600) are never printed.
@@ -275,6 +277,98 @@ vm_ip() {
   hostname -I 2>/dev/null | awk '{print $1}' || true
 }
 
+# ── AI settings (D-50) ──────────────────────────────────────────────────────────────────────────────
+# Values reach the root-only app.env through stdin, never the command line, and are never printed.
+
+env_has() { sudo grep -q "^$1=" "$ENV_FILE"; }
+
+# env_put NAME: replaces (or adds) NAME with the value read from stdin; NAME alone, no value, removes it.
+env_put() {
+  sudo sh -c 'umask 077 && { grep -v "^$1=" "$2" || true; IFS= read -r v && [ -n "$v" ] && printf "%s=%s\n" "$1" "$v"; true; } >"$2.new" && mv -f "$2.new" "$2"' _ "$1" "$ENV_FILE"
+}
+
+# Someone at the keyboard (a deploy over plain ssh without -t, or from a script, never asks).
+interactive() { [ -t 0 ]; }
+
+valid_origin() { printf '%s' "$1" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; }
+
+CREST_SKIPPED='# CREST_GATEWAY_URL skipped at deploy; add it with: systemcraft crest <origin>'
+
+# Every deploy: a key-encryption key for stored AI keys if there is none (keys sealed before it stay readable),
+# and, once, the Crest gateway's origin when someone is at the keyboard.
+ensure_settings() {
+  if ! env_has PROVIDER_KEYS_KEK; then
+    openssl rand -base64 32 | env_put PROVIDER_KEYS_KEK
+    ui_ok "Generated PROVIDER_KEYS_KEK (encrypts the AI keys workspaces save)"
+  fi
+  if env_has CREST_GATEWAY_URL || sudo grep -qF "$CREST_SKIPPED" "$ENV_FILE"; then return 0; fi
+  if ! interactive; then
+    ui_info "Crest gateway not set; to offer it: systemcraft crest <origin>"
+    return 0
+  fi
+  local origin
+  printf '  Crest gateway origin from the invitation (https://host, no path), or Enter to skip: '
+  IFS= read -r origin || origin=''
+  origin="${origin%/}"
+  if [ -z "$origin" ]; then
+    printf '%s\n' "$CREST_SKIPPED" | sudo sh -c 'cat >>"$1"' _ "$ENV_FILE"
+    ui_info "Skipped; workspaces can use OpenAI keys. Later: systemcraft crest <origin>"
+  elif valid_origin "$origin"; then
+    printf '%s\n' "$origin" | env_put CREST_GATEWAY_URL
+    ui_ok "Crest LLM gateway offered to workspaces"
+  else
+    ui_warn "Not an https origin (https://host, no path); skipped. Later: systemcraft crest <origin>"
+  fi
+}
+
+cmd_crest() {
+  local origin="${1:-}"
+  installed
+  [ -n "$origin" ] || die "Usage: systemcraft crest <https://origin> | off"
+  if [ "$origin" = off ]; then
+    printf '' | env_put CREST_GATEWAY_URL
+    ui_ok "Crest gateway removed; workspaces can still use OpenAI keys"
+  else
+    origin="${origin%/}"
+    valid_origin "$origin" || die "Give the origin only: https://host (no path, no /v1)."
+    printf '%s\n' "$origin" | env_put CREST_GATEWAY_URL
+    sudo sed -i "\|^$CREST_SKIPPED\$|d" "$ENV_FILE"
+    ui_ok "Crest LLM gateway offered to workspaces"
+  fi
+  sudo systemctl restart "$APP_UNIT"
+  wait_ready && ui_ok "Ready on $URL" || die "Not ready after the change." "systemcraft logs app"
+}
+
+# Free reachability checks: GET /v1/models with no key answers 401 when the provider is reachable.
+probe() { # probe <label> <url> [curl args...]
+  local label="$1" url="$2" code rc
+  shift 2
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$@" "$url" 2>/dev/null)" && rc=0 || rc=$?
+  case "$rc:$code" in
+    0:401 | 0:403 | 0:200) ui_ok "$label reachable (HTTP $code without a key, as expected)" ;;
+    6:*) ui_error "$label: name not found (DNS). For Crest, add the gateway's host mapping from the SOP to /etc/hosts" ;;
+    7:*) ui_error "$label: connection refused or blocked. Check the VPN (Crest) or the firewall (OpenAI)" ;;
+    28:*) ui_error "$label: no answer in 10 s. Check the VPN, firewall or proxy" ;;
+    35:* | 51:* | 58:* | 60:*) ui_error "$label: certificate not trusted. If a proxy inspects TLS, set PROVIDER_CA_BUNDLE in $ENV_FILE to its root CA" ;;
+    *) ui_warn "$label: unexpected answer (curl $rc, HTTP $code)" ;;
+  esac
+}
+
+cmd_ai_check() {
+  installed
+  local crest ca
+  ca="$CUR/infra/certs/crest-gateway-ca.pem"
+  probe "OpenAI" "https://api.openai.com/v1/models"
+  crest="$(sudo sed -n 's/^CREST_GATEWAY_URL=//p' "$ENV_FILE" | tail -n 1)"
+  if [ -z "$crest" ]; then
+    ui_info "Crest gateway: not set (systemcraft crest <origin>)"
+  elif [ -f "$ca" ]; then
+    probe "Crest gateway" "$crest/v1/models" --cacert "$ca"
+  else
+    probe "Crest gateway" "$crest/v1/models"
+  fi
+}
+
 cmd_deploy() {
   local zip="${1:-}" prev
   UI_TOTAL=7
@@ -304,6 +398,7 @@ cmd_deploy() {
   toolchain
   ui_step "Installing packages and building (a few minutes the first time)"
   build
+  ensure_settings
   check_config
   ui_step "Backup before migrating"
   db_up
@@ -413,5 +508,7 @@ case "${1:-}" in
     wait_ready && ui_ok "Ready on $URL" || die "Not ready." "systemcraft logs app"
     ;;
   stop) sudo systemctl stop "$APP_UNIT" && ui_ok "Stopped the app (PostgreSQL and data kept)" ;;
-  *) sed -n '2,13p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+  crest) shift && cmd_crest "$@" ;;
+  ai-check) cmd_ai_check ;;
+  *) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//' ;;
 esac

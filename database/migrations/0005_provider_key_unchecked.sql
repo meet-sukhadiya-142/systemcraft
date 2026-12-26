@@ -1,0 +1,2 @@
+ALTER TABLE "provider_credentials" DROP CONSTRAINT "provider_credentials_status";--> statement-breakpoint
+ALTER TABLE "provider_credentials" ADD CONSTRAINT "provider_credentials_status" CHECK ("provider_credentials"."status" IN ('valid','invalid','unchecked'));

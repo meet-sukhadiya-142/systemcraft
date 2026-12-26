@@ -170,7 +170,10 @@ export async function lookupContext(
       role: memberships.role,
     })
     .from(sessions)
-    .innerJoin(workspaces, eq(workspaces.id, sessions.workspaceId))
+    .innerJoin(
+      workspaces,
+      and(eq(workspaces.id, sessions.workspaceId), eq(workspaces.status, 'active')),
+    )
     .innerJoin(
       memberships,
       and(

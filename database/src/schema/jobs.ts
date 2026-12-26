@@ -53,6 +53,10 @@ export const jobs = pgTable(
     remaining: jsonb('remaining').notNull().default({}),
     /** Settings pinned at creation (module 07 ADM-FR-02); a later change never reaches a running job. */
     config: jsonb('config').notNull().default({}),
+    /** D-44/D-50: the key the job was pinned to at admission; never changes, never falls back. */
+    keySource: text('key_source').notNull().default('platform'),
+    /** The workspace credential a `workspace` job pinned; no foreign key, so removing the key stops the job. */
+    credentialId: text('credential_id'),
     lastSeq: integer('last_seq').notNull().default(0),
     cancelRequestedAt: ts('cancel_requested_at'),
     priority: integer('priority').notNull().default(0),
@@ -65,6 +69,7 @@ export const jobs = pgTable(
   },
   (t) => [
     unique('jobs_idempotency').on(t.projectId, t.kind, t.idempotencyKey),
+    check('jobs_key_source', sql`${t.keySource} IN ('platform','workspace')`),
     index('jobs_undispatched')
       .on(t.createdAt)
       .where(sql`${t.dispatchedAt} IS NULL AND ${t.status} = 'queued'`),
@@ -284,6 +289,8 @@ export const budgetLedger = pgTable(
     proxyRetries: integer('proxy_retries'),
     proxyFallbacks: integer('proxy_fallbacks'),
     keyClass: text('key_class').notNull().default('main'),
+    /** D-44/D-50: the workspace credential a `workspace` row was spent on; outside the team budget. */
+    credentialId: text('credential_id'),
     /** IAM-08: the workspace the spend is attributed to; outside row-level security. */
     workspaceId: text('workspace_id').references(() => workspaces.id),
     keySpendBeforeMicroUsd: microUsd('key_spend_before_micro_usd'),
@@ -299,7 +306,8 @@ export const budgetLedger = pgTable(
       .on(t.tag)
       .where(sql`${t.tag} = 'opening'`),
     // 'probe': the T1 opening row (module 08 P-1), spent on the probe's own key.
-    check('budget_ledger_key_class', sql`${t.keyClass} IN ('main','demo','probe')`),
+    // 'workspace': spent on a workspace's own key (D-44/D-50), outside the team budget and its caps.
+    check('budget_ledger_key_class', sql`${t.keyClass} IN ('main','demo','probe','workspace')`),
     index('budget_ledger_job').on(t.jobId),
     check(
       'budget_ledger_status',

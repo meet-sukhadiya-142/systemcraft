@@ -6,6 +6,7 @@ import { WorkspaceSettingsPage } from './WorkspaceSettingsPage';
 // Module 06 (IAM-07) identity screens. The sign-in and sign-up pages stay in features/auth.
 
 export { InviteForm } from './InviteForm';
+export { AI_PROVIDER_SETTINGS_PATH, AiProviderSection, aiProviderLabel } from './AiProviderSection';
 export { canManage, ROLE_DESCRIPTION, ROLE_LABEL } from './roles';
 export { SwitchWorkspaceOffer, workspaceOfMissing } from './SwitchWorkspaceOffer';
 export { CreateWorkspaceDialog, WorkspaceSwitcher } from './WorkspaceSwitcher';

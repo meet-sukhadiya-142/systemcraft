@@ -32,7 +32,7 @@ const workspaceKind = (kind: string): WorkspaceKind => (kind === 'demo' ? 'demo'
 
 export async function createWorkspace(
   tx: Executor,
-  input: { name: string; kind?: WorkspaceKind; ownerId: string | null },
+  input: { name: string; kind?: WorkspaceKind; ownerId: string | null; isDefault?: boolean },
 ): Promise<typeof workspaces.$inferSelect> {
   const [row] = await tx
     .insert(workspaces)
@@ -41,6 +41,7 @@ export async function createWorkspace(
       name: input.name,
       kind: input.kind ?? 'standard',
       createdBy: input.ownerId,
+      isDefault: input.isDefault ?? false,
     })
     .returning();
   if (input.ownerId) {
@@ -60,13 +61,14 @@ export async function listMemberWorkspaces(
     .select({ workspace: workspaces, role: memberships.role })
     .from(memberships)
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
-    .where(eq(memberships.userId, userId))
+    .where(and(eq(memberships.userId, userId), eq(workspaces.status, 'active')))
     .orderBy(asc(memberships.createdAt), asc(workspaces.name), asc(workspaces.id));
   return rows.map(({ workspace, role }) => ({
     workspaceId: workspace.id,
     name: workspace.name,
     kind: workspaceKind(workspace.kind),
     createdAt: workspace.createdAt.toISOString(),
+    isDefault: workspace.isDefault,
     role: roleOf(role),
   }));
 }
@@ -82,6 +84,10 @@ export async function landingWorkspace(tx: Executor, userId: string): Promise<st
     .innerJoin(
       memberships,
       and(eq(memberships.workspaceId, sessions.workspaceId), eq(memberships.userId, userId)),
+    )
+    .innerJoin(
+      workspaces,
+      and(eq(workspaces.id, sessions.workspaceId), eq(workspaces.status, 'active')),
     )
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.createdAt))

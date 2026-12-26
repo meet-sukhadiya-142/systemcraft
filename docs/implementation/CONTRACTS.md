@@ -1875,6 +1875,10 @@ declare const runDraft: Pipeline, runAdvise: Pipeline, runReport: Pipeline, runA
 CREATE TABLE workspaces (                   -- module 06 IAM-02: the tenant
   id text PRIMARY KEY, name text NOT NULL, kind text NOT NULL CHECK (kind IN ('standard','demo')),   -- demo = Judges
   llm_quota_micro_usd bigint,                -- IAM-08 soft quota; null = none (the global cap stays the hard limit)
+  ai_provider text NOT NULL DEFAULT 'platform' CHECK (ai_provider IN ('platform','crest','openai')),   -- D-44/D-50: what new AI jobs use
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','deleting','purged')),   -- ADM-04 (D-51)
+  status_reason text, status_changed_at timestamptz, purge_after timestamptz, purge_started_at timestamptz,
+  is_default boolean NOT NULL DEFAULT false,   -- D-51: the sign-up workspace, which cannot be deleted
   created_by text, created_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX workspaces_one_demo ON workspaces (kind) WHERE kind = 'demo';   -- exactly one Judges workspace
 CREATE TABLE projects (
@@ -1959,6 +1963,8 @@ CREATE TABLE jobs (
   lease_expires_at timestamptz, attempt_deadline timestamptz, job_deadline timestamptz,
   remaining jsonb NOT NULL DEFAULT '{}',   -- work allowance (llmCalls, repairs, searchEvaluations), charged at dispatch
   config jsonb NOT NULL DEFAULT '{}',      -- settings pinned at creation (module 07); never changed for a running job
+  key_source text NOT NULL DEFAULT 'platform' CHECK (key_source IN ('platform','workspace')),   -- D-44/D-50: pinned at admission
+  credential_id text,                      -- the provider_credentials row a 'workspace' job pinned (no FK: a removed key stops the job)
   last_seq integer NOT NULL DEFAULT 0,     -- the single job_events sequence allocator
   cancel_requested_at timestamptz,
   priority integer NOT NULL DEFAULT 0, tags text[] NOT NULL DEFAULT '{}', result_ref jsonb, error jsonb,
@@ -2037,7 +2043,8 @@ CREATE TABLE budget_ledger (                -- the source of truth for spend; jo
   reserved_micro_usd bigint NOT NULL, cost_micro_usd bigint,
   cost_source text, gateway_key_spend_micro_usd bigint,   -- from the proxy's cost headers, for reconciliation
   proxy_call_id text, proxy_retries integer, proxy_fallbacks integer,   -- [GD] x-litellm-call-id and attempted retries / fallbacks
-  key_class text NOT NULL DEFAULT 'main' CHECK (key_class IN ('main','demo','probe')),   -- [GD] LLM_API_KEY, LLM_API_KEY_DEMO; probe = the T1 opening row (08 P-1)
+  key_class text NOT NULL DEFAULT 'main' CHECK (key_class IN ('main','demo','probe','workspace')),   -- [GD] LLM_API_KEY, LLM_API_KEY_DEMO; probe = the T1 opening row (08 P-1); workspace = a workspace's own key (D-50), outside the team budget
+  credential_id text,                        -- D-50: the workspace credential of a 'workspace' row
   workspace_id text REFERENCES workspaces(id),   -- IAM-08 attribution; outside row-level security
   key_spend_before_micro_usd bigint,         -- [GD] the key's spend captured under its lock before sending (serialised mode)
   status text NOT NULL CHECK (status IN ('reserved','settled','released','unknown','exceeded')), tag text,
@@ -2046,6 +2053,19 @@ CREATE TABLE budget_ledger (                -- the source of truth for spend; jo
   created_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX budget_ledger_one_opening ON budget_ledger ((tag)) WHERE tag = 'opening';   -- T1 opening balance, once
 CREATE INDEX budget_ledger_job ON budget_ledger (job_id);
+CREATE TABLE provider_credentials (       -- D-44/D-50 (module 09 KEY-02): a workspace's own AI provider key
+  id text PRIMARY KEY, workspace_id text NOT NULL REFERENCES workspaces(id),
+  provider text NOT NULL CHECK (provider IN ('crest','openai')),
+  endpoint text NOT NULL CHECK (endpoint LIKE 'https://%' AND char_length(endpoint) <= 512),   -- from the provider type or the deployment; confidential
+  ciphertext bytea NOT NULL,                 -- AES-256-GCM sealed key + 16-byte tag; associated data = workspace, credential, provider, endpoint
+  nonce bytea NOT NULL CHECK (octet_length(nonce) = 12), kek_id text NOT NULL,
+  last4 text NOT NULL CHECK (char_length(last4) = 4),
+  status text NOT NULL DEFAULT 'valid' CHECK (status IN ('valid','invalid','unchecked')),   -- unchecked: saved without a test (0005)
+  routes jsonb, efforts text[] NOT NULL DEFAULT '{}',   -- the last check's effective routes and usable AI levels (never returned)
+  checked_at timestamptz NOT NULL,
+  created_by text NOT NULL REFERENCES users(id), updated_by text NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), last_used_at timestamptz,
+  CONSTRAINT provider_credentials_workspace_provider UNIQUE (workspace_id, provider));
 CREATE TABLE gateway_keys (                 -- [GD, errata 2026-12-19] per-key state shared by every process on T1 (modules/09-ai-gateway-and-providers.md, LLM client specification)
   key_class text PRIMARY KEY CHECK (key_class IN ('main','demo')),
   serialised_since timestamptz,              -- set by the first response without x-litellm-call-id; never cleared automatically
@@ -2060,7 +2080,8 @@ CREATE POLICY tenant ON projects
 -- graph_versions, requirement_revisions, engine_runs, scenario_sets, jobs, proposals, search_records, replay_recordings,
 -- advisor_threads, reports, findings, llm_cache, llm_prompts and trace_spans (whose project-less rows only system mode sees);
 -- job_events and candidate_evals check through their job, advisor_messages through its thread; workspace_settings by its
--- own workspace_id. budget_ledger, gateway_keys and the identity tables hold no tenant content and stay outside it.
+-- own workspace_id, and provider_credentials by its own workspace_id (migration 0004). budget_ledger, gateway_keys and the
+-- identity tables hold no tenant content and stay outside it.
 ALTER TABLE graph_versions ENABLE ROW LEVEL SECURITY; ALTER TABLE graph_versions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON graph_versions
   USING (EXISTS (SELECT 1 FROM projects p WHERE p.id = graph_versions.project_id))
@@ -2260,6 +2281,7 @@ type TemplateSummary = { id: 'I1' | 'B3' | 'B4' | 'B5' | 'B6' | 'B10-01'; name: 
 | `E_INVITE_INVALID` | 404 | An unknown, expired, used or revoked invitation |
 | `E_FORBIDDEN_ROLE` | 403 | The caller's role does not allow the action |
 | `E_LAST_OWNER` | 409 | Removing or demoting a workspace's last owner |
+| `E_DEFAULT_WORKSPACE` | 409 | Deleting the default workspace created at sign-up (D-51) |
 | `E_WORKSPACE_QUOTA` | 429 | A reservation would exceed the workspace's LLM quota |
 
 New ID prefixes for GD-11: `usr_` user, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `ses_` session and `aud_` audit event. An invitation token is 32 random bytes in base64url; only its SHA-256 is stored, and it is never an ID.
@@ -2375,6 +2397,9 @@ type CommunityPost = CommunityPostSummary & { snapshot: ArchitectureDoc; snapsho
 type CommunityReport = { id: string; postId: string; reason: 'spam' | 'inappropriate' | 'sensitive' | 'other'; note: string | null;
                          status: 'open' | 'actioned' | 'dismissed' };
 
+// Built under D-50 (2026-12-26) in core/domain/src/schemas/providers.ts, without `endpoint` (the provider type picks it),
+// with `efforts` on ProviderKeySummary and `mode`, `efforts`, `canManage` on AiProviderState; the routes below are built
+// with PUT …/keys/:provider taking `{ apiKey }` only and answering ProviderKeyResult { key, check, state }.
 type AiProviderId = 'crest' | 'openai';
 type AiProviderChoice = 'platform' | AiProviderId;
 type ProviderKeySummary = { id: string; provider: AiProviderId; endpoint: string; last4: string;   // owners and admins only
@@ -2638,7 +2663,7 @@ These are not repeated per row.
 | `GET /api/workspaces/:id/settings` | Effective settings | Member (read) | → `200 EffectiveSettings` | `404 E_NOT_FOUND` for another workspace | Sync |
 | `PATCH /api/workspaces/:id/settings` | Change workspace settings | Owner or admin | `{ patch, reason? }` → `200 EffectiveSettings` | Workspace-tier keys only, within bounds · `403 E_FORBIDDEN_ROLE`, `422 E_SETTING_INVALID` | Sync; cache invalidated |
 | `GET /api/workspaces/:id/usage` | Usage against limits | Member | → `200 { lines: UsageLine[] }` | — | Sync |
-| `DELETE /api/workspaces/:id` | Delete the workspace | Owner | `{ confirmName }` → `202 { status: 'deleting', purgeAfter }` | The name must match · `403`, `422 E_VALIDATION` | Sync; purge job after the grace period |
+| `DELETE /api/workspaces/:id` | Delete the workspace (**built**, D-51) | Owner | `{ confirmName }` → `202 { status: 'deleting', purgeAfter }` | The name must match · `422 E_VALIDATION`; not an owner · `403`; the default (sign-up) workspace · `409 E_DEFAULT_WORKSPACE`; the Judges workspace · `403` | Sync; purge job after the grace period (not built) |
 
 **AI provider keys (22).** Keys are write-only: no response ever contains a key, its ciphertext or any model data. A key is bound to its endpoint, so changing the endpoint needs the key again. `:provider` is the provider type, `crest` or `openai`; a type this deployment does not offer → `404 E_FEATURE_DISABLED`.
 

@@ -7,6 +7,7 @@ import { createVersionService } from './editor/index.js';
 import { createRunService, engine } from './engine/index.js';
 import { identity } from './identity/index.js';
 import { jobs } from './jobs/index.js';
+import { providers } from './providers/index.js';
 import { createChecks, knowledge } from './knowledge/index.js';
 import { createScenarioService, createSearchService, scenarios } from './scenarios/index.js';
 
@@ -37,5 +38,7 @@ export async function registerModules(
   const scenarioService = createScenarioService(ctx, runs, checks);
   const search = createSearchService(ctx, runs);
   await scenarios(app, ctx, { scenarios: scenarioService, search });
-  await jobs(app, ctx, { runs, versions, checks, scenarios: scenarioService, search });
+  // Module 09 KEY-02: workspace AI provider keys; the job runner pins and opens them (KEY-03).
+  const keys = await providers(app, ctx, { crestCa: ctx.jobs.crestCa });
+  await jobs(app, ctx, { runs, versions, checks, scenarios: scenarioService, search, keys });
 }

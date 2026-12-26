@@ -4,7 +4,7 @@ import { DropdownMenu as M } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
+import { useAiStatus, useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
 import { useTheme } from '@/shared/theme';
 import { AiConnectionDialog } from './AiConnection';
 import { Button } from './button';
@@ -22,11 +22,21 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       aria-label="SystemCraft home"
     >
       <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden>
-        <rect width="32" height="32" rx="8" fill="var(--tile)" stroke="var(--line-strong)" />
+        {/* The same mark as frontend/public/favicon.svg and the docs site (there in dark-theme colours). */}
+        <rect
+          x="0.5"
+          y="0.5"
+          width="31"
+          height="31"
+          rx="8"
+          fill="var(--tile)"
+          stroke="var(--line-strong)"
+          strokeWidth="1"
+        />
+        <path d="M10 11 L16 22 L22 11" fill="none" stroke="var(--muted)" strokeWidth="1.6" />
         <circle cx="10" cy="11" r="3.2" fill="var(--accent)" />
         <circle cx="22" cy="11" r="3.2" fill="var(--info)" />
         <circle cx="16" cy="22" r="3.2" fill="var(--accent)" />
-        <path d="M10 11 L16 22 L22 11" fill="none" stroke="var(--muted)" strokeWidth="1.6" />
       </svg>
       {!compact && <span className="text-[15px] font-semibold tracking-tight">SystemCraft</span>}
     </Link>
@@ -68,8 +78,8 @@ export function EnvBadge() {
 
 /** EDT-NFR-08: a slim, persistent notice on every page while AI responses are simulated. */
 export function SimulatedAiBanner() {
-  const { data } = useMeta();
-  if (data?.aiMode !== 'simulated') return null;
+  // A workspace on its own key (D-50) is live even where the platform's AI is simulated.
+  if (useAiStatus().mode !== 'simulated') return null;
   return (
     <div
       role="note"

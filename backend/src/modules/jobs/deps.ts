@@ -62,6 +62,9 @@ export interface JobFacts {
   tags: readonly string[];
   /** The job's settings snapshot (its `ai.effort` picks the routes it may use). */
   config: Readonly<Record<string, unknown>>;
+  /** KEY-03: the key the job was pinned to at admission. */
+  keySource?: 'platform' | 'workspace';
+  credentialId?: string | null;
   versionId: string | null;
   requirementRev: number | null;
   basisId: string | null;

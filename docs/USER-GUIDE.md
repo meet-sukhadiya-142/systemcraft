@@ -246,12 +246,14 @@ Owners and admins change these on the workspace settings page; every member can 
 
 ### 4.6 Delete a workspace
 
-**Availability:** Proposed (M1, ADM-04).
+**Availability:** Supported (D-51), except the automatic purge and restore, which are proposed (M1, ADM-04).
 
-1. As the owner, delete the workspace and type its name to confirm.
-2. The workspace becomes "deleting". Members lose access at once, and its community posts are unpublished.
-3. After the grace period (30 days by default, `retention.deletedWorkspaceDays`), a purge job deletes its data.
-4. To undo, ask a platform administrator to restore it within the grace period. Once the purge has started, it cannot be restored.
+1. As an **owner**, open Workspace settings → **Danger zone** → **Delete workspace**. Admins, editors and viewers do not see it.
+2. Read the warning: **every project in the workspace is removed**, with its versions, results, reports and AI runs; every member loses access at once; its invitation links stop working and its saved AI keys are destroyed.
+3. Type the workspace's exact name and choose **Delete workspace**. You land in another of your workspaces; every other member is moved the same way, and someone with no other workspace gets a new one of their own.
+4. The data is kept for 30 days (`retention.deletedWorkspaceDays`) and then purged. Restoring within that time is a platform administrator's job (proposed).
+
+**Your default workspace cannot be deleted.** The workspace created when you signed up is your default: its Delete button is disabled, and the API refuses it (`E_DEFAULT_WORKSPACE`). The Judges workspace cannot be deleted either.
 
 ### 4.7 Suspension
 
@@ -267,29 +269,27 @@ Only a platform administrator suspends or reactivates a workspace, always with a
 
 ### 4.8 Use your own AI provider key
 
-**Availability:** Proposed (M1, module 09, D-44). Only where the platform offers it (`features.providerKeys`): never on the hackathon preview, and the Crest gateway only on approved Crest hosts.
+**Availability:** Supported (D-50). OpenAI everywhere; the Crest gateway where the server has its address (`CREST_GATEWAY_URL`).
 
-Owners and admins can configure the workspace's own AI provider, so its AI requests run on your provider account. Every member's AI requests in the workspace then use it: drafts, Advisor questions, approach sets, reports and the Architect. Two provider types are offered, **OpenAI** and the **Crest gateway**. You enter only the endpoint and the key: SystemCraft chooses the models internally, and you never enter or see model settings.
+Owners and admins can run the workspace's AI on their own key. Every AI request in the workspace then uses it: drafts, Advisor questions, reports, the reviewer and the Architect. You choose **OpenAI** or the **Crest gateway** and paste the key; SystemCraft picks the address and the models itself.
 
-1. Open Settings → AI provider. It shows the active provider and, for each offered provider type, whether one is saved.
-2. Choose the provider type and enter:
-   - **API endpoint:** the base URL of the provider's API, for example `https://api.openai.com/v1` for OpenAI, or the gateway URL the organisers gave you for Crest;
-   - **API key:** paste it into the key field.
-3. Choose "Check and save". SystemCraft checks the endpoint, then asks it for its model list, which costs nothing, to confirm that the key works and that the endpoint offers what SystemCraft needs. If anything fails, nothing is saved, and the message says why:
-   - the endpoint is not allowed (`E_ENDPOINT_NOT_ALLOWED`): it must be an `https` address on a public host, without a user name, password, query or IP address;
-   - the provider rejected the key, or the endpoint does not offer the models SystemCraft uses (`E_PROVIDER_KEY_INVALID`): use the endpoint for the provider type you chose;
-   - the endpoint did not answer in time (`E_PROVIDER_UNREACHABLE`).
-4. Choose "Use this provider". AI requests started from now on use it; requests already running keep the provider they started with.
-5. To change the key, enter it again and check. To change the endpoint, enter the endpoint **and** the key again: a saved key is only ever sent to the endpoint it was saved with. To stop using it, choose another provider, or "Remove".
+1. On the home page, the **AI** card shows what the workspace uses. Choose **Set up your AI key** (owners and admins), or open Workspace settings → **AI provider**.
+2. Pick **OpenAI** or **Crest LLM gateway** in the **Provider** dropdown (Crest is greyed out where the server has no gateway address), paste the key into **API key**, then choose:
+   - **Save & test**: SystemCraft asks the provider for its model list, which costs nothing. If the key works, it is saved encrypted, becomes the workspace's AI at once, and a green banner says *"Your … API key is configured. You are ready to use the AI features."* If not, nothing is saved and the message says why: the provider rejected the key, the account cannot use the models SystemCraft needs, or the provider did not answer (the Crest gateway answers only on approved machines, such as the Crest VM over the VPN).
+   - **Save**: stores the key without contacting the provider, marked **Not tested**; AI features use it straight away, and its first rejection marks it **Rejected**.
+
+   The field is cleared either way.
+3. **Test connection** (in the form, or on the home page's AI card) checks the saved key. A key the provider now rejects is marked **Rejected** and the banner turns red.
+4. To change the key, paste a new one and check it. **Use the platform's AI instead** switches back without deleting the key; **Use this provider** switches to it again. **Remove key** deletes it.
 
 What to know:
 
-- **Your key is never shown again.** After saving, you see the endpoint and the key's last four characters. The key is stored encrypted on the server, and nobody can read it back: not other members, not platform administrators, not the API.
-- **Members** see which provider type is active and whether AI is available, but cannot see the endpoint or the key, or change them.
-- **Costs** are billed by your provider. SystemCraft shows the estimated spend per AI request and per month, from the provider type's published prices. Your provider's own limits apply, and a busy provider makes requests wait in the queue rather than fail.
-- **No silent switch.** If you remove the provider, requests using it stop at their next step (`E_PROVIDER_KEY_REVOKED`). If the provider rejects the key later, it is marked invalid and you see a banner. SystemCraft never moves your work onto another key without you choosing it.
-- **When AI is not set up**, because the active provider has no valid key or the platform offers no key of its own, AI requests are refused (`E_PROVIDER_KEY_REQUIRED`) and AI buttons say "AI is not set up for this workspace". Everything else keeps working: editing, simulations, scenarios and comparisons.
-- **At most 5 checks** per workspace in 10 minutes (`E_RATE_LIMITED`).
+- **Your key is never shown again**: only its last four characters. Nobody can read it back, not other members and not the API.
+- **Members** see which AI is in use but cannot change it.
+- **Costs** are billed by your provider and do not count against the team's AI budget.
+- **No silent switch.** Requests already running keep the key they started with. If the key is removed or rejected, they stop; SystemCraft never moves your work onto another key.
+- **When the chosen key is missing or rejected**, new AI requests are refused (`E_PROVIDER_KEY_REQUIRED`) until an owner or admin fixes it. Everything else keeps working.
+- **At most 5 key checks** per workspace in 10 minutes.
 
 ## 5. Projects and versions
 
