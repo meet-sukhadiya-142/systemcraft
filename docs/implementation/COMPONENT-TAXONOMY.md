@@ -311,7 +311,7 @@ There is **one resolver**: `resolveEdgeRule()` in `core/catalog` ([CONTRACTS.md]
 | 51 | store → fanout | async | — | S3 event → SNS |
 | 52 | store → compute | async | — | DynamoDB stream → function (CDC) |
 
-**Sinks have no outgoing rules.** A store's outgoing edges are async notifications or CDC only.
+**Sinks have no outgoing rules.** A store's outgoing edges are async notifications or CDC only: each write to the store is one event on every one of them (A§8.4).
 
 **Write-policy consistency (V7, engine).** These are node-configuration rules, so they live in validation, not in the pair table:
 
@@ -376,7 +376,7 @@ A component missing any step is **not selectable** in the palette. `loadBundles`
 <a id="d47-palette"></a>
 ## 6. D-47 palette: field-level reference
 
-Generated from `core/catalog/data` for the 33 components of `systemcraft-components-aws-reference.md` (D-47, 25 December 2026), in palette order and grouped as there (Source, Traffic, Compute, Storage). Each row lists where a reference field lives: **config** = `VariantDef.configSchema` and `defaults`; **limits** = `VariantDef.limits` (V11 and swap guards); **capacity** = `capacity.json` (utilisation dimensions and provider limits, each with its source type); **latency** = `latency.json` or `VariantDef.latency`; **meters** = `VariantDef.meters` → price IDs in the `org-chart-2026-12-18` snapshot. A variant marked *benchmark needed* is in the catalog, priced and modelled, but unselectable until the team records a labelled benchmark for the figure AWS does not publish (`pendingBenchmarks`).
+Generated from `core/catalog/data` for the warehouse and the batch file source (added afterwards, rows 34 and 35) and the 33 components of `systemcraft-components-aws-reference.md` (D-47, 25 December 2026), in palette order and grouped as there (Source, Traffic, Compute, Storage). Each row lists where a reference field lives: **config** = `VariantDef.configSchema` and `defaults`; **limits** = `VariantDef.limits` (V11 and swap guards); **capacity** = `capacity.json` (utilisation dimensions and provider limits, each with its source type); **latency** = `latency.json` or `VariantDef.latency`; **meters** = `VariantDef.meters` → price IDs in the `org-chart-2026-12-18` snapshot. A variant marked *benchmark needed* is in the catalog, priced and modelled, but unselectable until the team records a labelled benchmark for the figure AWS does not publish (`pendingBenchmarks`).
 
 
 ### Source
@@ -431,12 +431,25 @@ Generated from `core/catalog/data` for the 33 components of `systemcraft-compone
 | 31 | Pub/sub | `pubsub.sns` SNS | `router.fanout` · fanout | topicType (standard); emailSubscribers (0) | maxPayloadKB 1,024; maxMessageKB 1,024 | requests 30,000 publishes/s [official quota]; fifoTopic 3,000 messages/s [official quota]; messageKB 256 KB [official quota] | 10 ms delay [benchmark assumption] | publishes → `chart.pubsub`; deliveriesHttp → `aws.sns.delivery.http`; deliveriesFirehose → `aws.sns.delivery.firehose`; deliveriesSqsLambda → `aws.sns.delivery.sqsLambda`; deliveriesEmail → `aws.sns.delivery.email` | selectable · P0-lite CL0 |
 | 32 | Pub/sub | `pubsub.eventbridge` EventBridge | `router.fanout` · fanout | — | maxPayloadKB 1,024; maxMessageKB 1,024 | requests 10,000 events/s [official quota]; invocations 18,750 invocations/s [official quota]; requestBytes 1,048,576 bytes [official quota] | 10 ms delay [benchmark assumption] | events → `aws.eventbridge.customEvents` | selectable · P0-lite CL0 |
 | 33 | Object storage | `objectStorage.s3` S3 | `store.requestQuota` · store | storageGB (100); prefixes (1); isolation; tenantKey | — | writes 3,500 requests/s [official quota]; reads 5,500 requests/s [official quota] | 100 ms delay [official spec] | storage → `chart.objectstore`; puts → `aws.s3.putRequests`; gets → `aws.s3.getRequests` | selectable · P0 CL0 |
+| 34 | Data warehouse | `warehouse.redshiftServerless` Redshift Serverless | `batch.window` · store | rpus (8); hoursPerRun (1) | — | 5,000 records/s per RPU [benchmark assumption] | 0 ms delay [derived formula] | rpuHours → `chart.warehouse` | selectable · P0-lite CL0 (errata 2026-12-25) |
+| 35 | Batch files | `source.batch` File drops (batch) | `source.batch` · entry | — | — | — | 0 ms delay [derived formula] | — | selectable · P0 CL0 (errata 2026-12-25) |
 
 ### Boundaries
 
 Boundaries are graph groups, not components (CONTRACTS §3.1 `GroupSpec.kind`): `region` (with `regionCode`), `az`, `vpc`, `cell` and `subsystem`. An edge between two `az` groups bills `aws.dataTransfer.interAz` ($0.01 per GB out and $0.01 in); an edge from us-east-1 into a `region` group with another `regionCode` bills `aws.dataTransfer.interRegion.use2` ($0.01), `.usw2` or `.euw1` ($0.02). The zone-loss test uses `settings.availabilityZones` as before.
 
 ### Renamed and removed variant IDs
+
+**Stand-ins.** What the palette has no component for is drawn with one it has, and the node's `standsFor` says what it is (`core/domain/src/stand-ins.ts`):
+
+| Stands for | Drawn with | Read by the checks as |
+|---|---|---|
+| `payment` | ECS (Fargate) | A payment provider outside the system |
+| `third_party` | ECS (Fargate) | An outside API |
+| `schedule` | Client | A schedule, not a customer |
+| `workflow` | Lambda | A workflow orchestrator |
+
+Email needs no mark: an SNS topic with an email subscription is one.
 
 Documents saved before D-47 still load where a replacement exists: the engine, the knowledge graph and the editor read each renamed ID as its replacement (`aliases.json`) and the engine reports `I_VARIANT_RENAMED`. Removed components have no replacement and fail validation with `E_UNKNOWN_TYPE`: `source.batch`, `scheduler.eventbridge`, `limiter.rate`, `limiter.waitingRoom`, `workflow.stepFunctions`, `batch.glue`, `delivery.firehose`, `cache.redisServerless`, `warehouse.redshiftServerless`, `external.api`, `external.payment`, `email.ses` and `identity.cognito`.
 

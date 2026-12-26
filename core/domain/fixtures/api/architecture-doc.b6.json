@@ -114,7 +114,8 @@
       "label": "Billing schedule (scheduled trigger)",
       "config": {
         "share": 5.55559e-6
-      }
+      },
+      "standsFor": "schedule"
     },
     {
       "id": "billjob",
@@ -141,7 +142,8 @@
         "cpuMsPerRequest": 20,
         "ioOverheadMs": 300
       },
-      "tier": "compute.small"
+      "tier": "compute.small",
+      "standsFor": "payment"
     },
     {
       "id": "hookq",
@@ -178,7 +180,8 @@
         "cpuMsPerRequest": 4,
         "ioOverheadMs": 150
       },
-      "tier": "compute.small"
+      "tier": "compute.small",
+      "standsFor": "third_party"
     }
   ],
   "edges": [
@@ -286,7 +289,15 @@
       "source": "billcron",
       "target": "billjob",
       "mode": "async",
-      "carries": "both"
+      "carries": "both",
+      "classMap": {
+        "read": {
+          "write": 1
+        },
+        "write": {
+          "write": 1
+        }
+      }
     },
     {
       "id": "billjob__usagedb",

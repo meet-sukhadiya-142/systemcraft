@@ -1,6 +1,14 @@
 import type { Health } from '@systemcraft/domain';
 import { surviving } from './failure.js';
-import { isDeadLetter, isSource, type Model, type Propagation, type RNode } from './model.js';
+import {
+  type Flow,
+  isDeadLetter,
+  isSource,
+  type Model,
+  type Propagation,
+  type RNode,
+  zeroFlow,
+} from './model.js';
 import {
   addFrac,
   classify,
@@ -353,7 +361,6 @@ export function cacheShape(node: RNode): CacheShape {
 }
 
 export interface DynamoUnits {
-  kb: number;
   rruPerRead: number;
   wruPerWrite: number;
   rru: number;
@@ -370,28 +377,28 @@ export interface DynamoUnits {
  * DynamoDB request units (A§8.7): WRU = ⌈KB⌉ × (1 + transactional share) per table write, plus one copy per
  * GSI; RRU = ⌈KB ÷ 4⌉ × (½ eventual, 1 strong) for plain reads and × 2 for transactional reads.
  */
-export function dynamoUnits(
-  node: RNode,
-  inflow: { read: number; write: number; bytes: number },
-  fallbackKB: number,
-): DynamoUnits {
-  const lambda = inflow.read + inflow.write;
+/** Whole billing blocks of an item. A size is a quotient, so 4 KB may come out a hair above 4 and is still one block. */
+const blocksOf = (kb: number, blockKB: number): number => Math.ceil(kb / blockKB - 1e-9);
+
+export function dynamoUnits(node: RNode, inflow: Flow, fallbackKB: number): DynamoUnits {
   const configured = node.config['itemSizeKB'];
-  const kb =
+  // Reads and writes are billed by their own size: small usage records do not shrink a 4 KB read, or grow with it.
+  const sizeKB = (bytes: number, requests: number): number =>
     typeof configured === 'number'
       ? configured
-      : lambda > 0 && inflow.bytes > 0
-        ? inflow.bytes / lambda / 1024
+      : requests > 0 && bytes > 0
+        ? bytes / requests / 1024
         : fallbackKB;
+  const readKB = sizeKB(inflow.bytes - inflow.writeBytes, inflow.read);
+  const writeKB = sizeKB(inflow.writeBytes, inflow.write);
   const ts = num(node, 'transactionalShare', 0);
   const gsi = num(node, 'gsiCount', 0);
   const strong = node.config['readConsistency'] === 'strong';
-  const readBlocks = Math.ceil(kb / 4);
+  const readBlocks = blocksOf(readKB, 4);
   const rruPerRead = readBlocks * (strong ? 1 : 0.5) * (1 - ts) + readBlocks * 2 * ts;
-  const wruBasePerWrite = Math.ceil(kb) * (1 + ts);
+  const wruBasePerWrite = blocksOf(writeKB, 1) * (1 + ts);
   const wruPerWrite = wruBasePerWrite * (1 + gsi);
   return {
-    kb,
     rruPerRead,
     wruPerWrite,
     rru: inflow.read * rruPerRead,
@@ -623,7 +630,7 @@ function extraDims(
         other.config['capacityMode'] !== 'provisioned'
       )
         continue;
-      const d = dynamoUnits(other, prop.nodeIn.get(id) ?? { read: 0, write: 0, bytes: 0 }, 1);
+      const d = dynamoUnits(other, prop.nodeIn.get(id) ?? zeroFlow(), 1);
       rcu += d.rru;
       wcu += d.wru;
     }
@@ -672,7 +679,7 @@ function extraDims(
 
 /** Every capacity dimension of a node at one propagation (A§8.7 table), in a fixed order. */
 export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad {
-  const inflow = prop.nodeIn.get(node.id) ?? { read: 0, write: 0, bytes: 0 };
+  const inflow = prop.nodeIn.get(node.id) ?? zeroFlow();
   const lambda = inflow.read + inflow.write;
   const dims: Dimension[] = [];
   const load: NodeLoad = { read: inflow.read, write: inflow.write, bytes: inflow.bytes, dims };

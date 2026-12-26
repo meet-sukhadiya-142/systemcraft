@@ -76,7 +76,13 @@ export async function createInvitation(
     const [project] = await tx
       .select({ id: projects.id })
       .from(projects)
-      .where(and(eq(projects.id, input.projectId), eq(projects.workspaceId, inviter.workspaceId)));
+      .where(
+        and(
+          eq(projects.id, input.projectId),
+          eq(projects.workspaceId, inviter.workspaceId),
+          isNull(projects.deletedAt),
+        ),
+      );
     if (!project) {
       throw new AppError('E_NOT_FOUND', 'No such project in this workspace.', {
         details: [{ field: '/projectId' }],
@@ -188,7 +194,7 @@ export async function previewInvitation(db: Database, token: string): Promise<In
         const [project] = await tx
           .select({ name: projects.name })
           .from(projects)
-          .where(eq(projects.id, row.projectId!));
+          .where(and(eq(projects.id, row.projectId!), isNull(projects.deletedAt)));
         return project?.name ?? null;
       })
     : null;

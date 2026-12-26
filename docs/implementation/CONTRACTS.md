@@ -12,11 +12,16 @@
 | Breaking changes | Not allowed after the [Stage 4](./ROADMAP.md#stage-4) checkpoint except to fix a P0 defect; then announced to every affected module with a migration note |
 | Verification | CI job `contracts` (module 01 Platform and operations): Zod parses every fixture; API route schemas compile to OpenAPI; SSE event payloads parse; LLM output schemas compile to JSON Schema; `MoveId`/`FixKey` registry check (A§13.1) |
 
+**Contract changes since `contracts-v1`** (each labelled and reviewed as above):
+
+- **2026-12-25 (AI effort levels, additive):** `AiEffort` (`'low' | 'medium' | 'high' | 'advanced'`) is new; `effort?` joins the JobInputs of `draft`, `advise`, `report`, `review` and Architect `improve`, `from_proposal` and `from_numbers` (not `continue` or `alternatives`, which keep the admitted level). `Job.effort` and `ProjectTraceRun.effort` (`AiEffort | null`, null for kinds with no model call) and `Meta.aiEfforts` are new. `LlmRoute` gains `outputCapFactor` (1–2), and `LLM_MODEL_ROUTES`/`ai.routes` take `EffortRoutesOverride` (flat profile keys override `medium` for backward compatibility; effort keys override that effort per profile; `medium` wins a profile named by both). A§11.1 does not change ([D-48](../ARCHITECTURE.md#13-decision-register)).
+
+
 ## 2. Conventions
 
 | Topic | Convention |
 |---|---|
-| IDs [GD-11] | Prefix + 16 lowercase base32 characters: `prj_` project, `ver_` version, `run_` engine run, `scn_` scenario set, `bas_` scenario basis (**the one exception:** content-addressed, so `bas_` + all 52 unpadded base32 characters of a SHA-256, §3.4), `job_` job, `prp_` proposal, `rec_` replay recording, `rpt_` report, `thr_` advisor thread, `msg_` advisor message, `fnd_` finding, `cnd_` candidate, `scp_` search scope, `cov_` coverage, `crt_` certificate, `spn_` span, `trc_` trace, `usr_` user, `ses_` session, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `aud_` audit event, `led_` budget-ledger row, `prm_` prompt record (modules 06 and 08). **Node IDs** inside a document are user-visible slugs `[a-z][a-z0-9_-]{0,39}`. **Edge IDs** use the same slug pattern and are produced only by `edgeId()` (§3.1) in the canvas, the DSL parser and every graph rewrite; `source → target` arrows are display text, never IDs |
+| IDs [GD-11] | Prefix + 16 lowercase base32 characters: `prj_` project, `ver_` version, `run_` engine run, `scn_` scenario set, `bas_` scenario basis (**the one exception:** content-addressed, so `bas_` + all 52 unpadded base32 characters of a SHA-256, §3.4), `job_` job, `prp_` proposal, `rec_` replay recording, `rpt_` report, `thr_` advisor thread, `msg_` advisor message, `fnd_` finding, `cnd_` candidate, `scp_` search scope, `cov_` coverage, `crt_` certificate, `spn_` span, `trc_` trace, `usr_` user, `ses_` session, `wsp_` workspace, `mbr_` membership, `inv_` invitation, `aud_` audit event, `led_` budget-ledger row, `prm_` prompt record (modules 06 and 08), `clr_` requirement clarification (module 11). **Node IDs** inside a document are user-visible slugs `[a-z][a-z0-9_-]{0,39}`. **Edge IDs** use the same slug pattern and are produced only by `edgeId()` (§3.1) in the canvas, the DSL parser and every graph rewrite; `source → target` arrows are display text, never IDs |
 | Hashes | Lowercase hex SHA-256 (`@noble/hashes`). `inputHash`, `resultHash`, `docHash`, bundle digests. Never used as IDs |
 | Time | ISO 8601 UTC strings in APIs (`2026-12-17T10:23:00.000Z`); the engine never reads a clock |
 | Money | Integer micro-USD in results and APIs (`…MicroUsd`); decimal strings for unit prices (`unitPriceUsd: "0.0000010000"`); user budgets are `monthlyBudgetUsd` numbers (inputs, not prices) |
@@ -57,6 +62,7 @@ type NodeSpec = {
   policies?: { syncCalls?: 'parallel' | 'sequential'; timeoutMs?: number;
                retries?: { max: number; backoff: boolean }; circuitBreaker?: boolean;
                idempotent?: boolean; autoscaling?: { min: number; max: number; target: number } };
+  standsFor?: 'payment' | 'third_party' | 'schedule' | 'workflow';   // errata 2026-12-25: what it represents; the engine ignores it
 };
 
 type EdgeSpec = {
@@ -67,6 +73,7 @@ type EdgeSpec = {
   weight?: number; share?: { read?: number; write?: number };
   callsPerRequest?: number;
   batchUnit?: 'record' | 'file';
+  itemsPerFile?: number;                    // into object storage, 1 when absent (errata 2026-12-26)
   classMap?: Partial<Record<'read' | 'write', Partial<Record<'read' | 'write', number>>>>;
   retry?: { maxRetries: number; failureRate: number };
   hopLatencyMs?: number; payloadKB?: number;
@@ -138,7 +145,7 @@ type ArchitectureExport = {
 | `workload.peak` | multiplier ≥ 1, duration ≥ 0, perMonth integer ≥ 0, total peak time ≤ month | `E_WORKLOAD_RANGE` |
 | `workload.batch` | records integer ≥ 0, windowSec > 0, runsPerMonth integer ≥ 0, recordsPerFile integer ≥ 1 when a `batchUnit=file` edge exists | `E_WORKLOAD_RANGE` |
 | `constraints` | budget ≥ 0, maxLatencyMs ≥ 0 | `E_WORKLOAD_RANGE` |
-| `edges[].weight/share/failureRate` | weight ≥ 0; share and failureRate in [0, 1]; maxRetries integer 0–10; callsPerRequest > 0, ≤ 100 | `E_ROUTING`, `E_CONFIG_RANGE` |
+| `edges[].weight/share/failureRate` | weight ≥ 0; share and failureRate in [0, 1]; maxRetries integer 0–10; callsPerRequest > 0, ≤ 100; itemsPerFile ≥ 1 | `E_ROUTING`, `E_CONFIG_RANGE` |
 | `settings` | provider `aws`, region `us-east-1`, snapshot ID present in the image | `E_BUNDLE_MISSING` |
 
 Schema-level violations (wrong types, unknown keys) make a document **malformed**: rejected with 422 and never stored. Graph-level violations (V1–V11, A§8.3) make it **invalid but storable**: saved with issues and no run (§5.5).
@@ -673,7 +680,7 @@ type PatternCard = { cardId: string; kind: 'pattern'; title: string; aliases: st
                      author: string; reviewer: string; version: string; lastChecked: string };
 // [GD] Every number a pattern contributes (finding 18). Keys name the fragment's own roles: edges as '<sourceRole>-><targetRole>'
 // (e.g. 'caller->provider'), sinks by role ('provider'). A proposal edge carrying that patternId is matched to exactly one
-// fragment edge by its node roles; zero or two matches is a G1 error. A constant becomes the doc value with input origin
+// fragment edge by its node roles; with zero or two matches the label is ignored and adds no numbers (errata 2026-12-24). A constant becomes the doc value with input origin
 // 'assumed' (an "Assumed" chip the user can confirm). An { input } value must come from G0 or the user, otherwise the draft
 // returns a `missing_required` clarification. The model never supplies any of these numbers.
 type PatternInput = 'rateLimitRps' | 'sendRatePerSec' | 'recordsPerFile';
@@ -736,10 +743,26 @@ type KnowledgeContext = { facts: Fact[]; patterns: PatternCard[]; rules: TraitRu
 LLM output schemas contain no numeric metric, verdict, ranking or URL fields. IDs are strings restricted to the current call's issued set and validated in code.
 
 ```ts
+// [GD, errata 2026-12-25] Route types (core/domain/src/schemas/llm.ts; D-48). Users choose an effort level, never a
+// model; a preset maps effort × task profile to a route and a missing route steps down, never up.
+type LlmRoute = { primary: string | null; fallback: string | null;       // model names, 1–200 chars or null
+                  reasoningEffort?: 'low' | 'medium' | 'high';           // OpenAI routes only
+                  output?: 'json_schema' | 'json_object' | 'text';
+                  outputCapFactor?: number };                            // 1–2, multiplies the task's output cap
+// LLM_MODEL_ROUTES and the ai.routes setting: flat profile keys override the MEDIUM effort (the pre-effort shape,
+// still accepted); an effort key overrides that effort's routes per profile; medium wins a profile named by both.
+type EffortRoutesOverride = { fast?: LlmRoute; design?: LlmRoute; explain?: LlmRoute; critic?: LlmRoute;
+                              low?:    { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute };
+                              medium?: { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute };
+                              high?:   { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute };
+                              advanced?: { [P in 'fast' | 'design' | 'explain' | 'critic']?: LlmRoute } };
+
+
 type RequirementSpec = { domain: DomainId; summary: string;
   capabilities: { id: CapabilityId; level: 'must' | 'should' }[];
   stated: { name: 'rps' | 'peakMultiplier' | 'peakDurationSec' | 'peaksPerMonth' | 'budgetUsd'
                  | 'maxLatencyMs' | 'readShare' | 'payloadKB' | 'cacheHitRatio'
+                 | 'callPayloadKB'                        // size of each call to an outside service (errata 2026-12-26)
                  | 'recordsPerFile' | 'rateLimitRps' | 'sendRatePerSec';   // pattern inputs (PatternInput, §3.6)
             inputId: string;                              // G0 resolves the typed source span
             subject?: CapabilityId }[];                   // required for per-sink inputs: whose provider limit it is
@@ -755,11 +778,12 @@ type ConfirmedRequirement = { rev: number; spec: RequirementSpec; traits: TraitI
 // and every value keeps its InputOrigin (§3.1).
 type ParsedSpan = { inputId: string; span: [number, number]; value: number; unit: string;
                     candidateFields: string[];                 // fields the surrounding words allow, e.g. ['budgetUsd']
+                    percentile?: number;                       // 'p99 300 ms' → 99; never bound on its own (mean only)
                     binding: { field: string; by: 'code' | 'model' } | { rejected: string } | null };
 // Every offered option is representable by the engine (finding 17). There is no "leave latency unconstrained": the engine
 // needs a numeric maxLatencyMs. A value fixed by an answer gets origin 'user', and a default never overwrites it.
 type ClarificationOption =
-  | { kind: 'use_span'; spanIndex: number; label: string }                  // bind that span's value to the item's field
+  | { kind: 'use_span'; spanIndex: number; field?: string; label: string }  // bind that span's value to `field`, else the item's field
   | { kind: 'use_value'; value: number; unit: string; label: string }       // e.g. "use 300 ms as the mean-latency target"
   | { kind: 'typed'; unit: string; min: number; max: number; label: string } // the user types the value
   | { kind: 'not_a_requirement'; spanIndex: number; label: string };        // reject a span (never offered for a required field)
@@ -775,13 +799,17 @@ type ClarificationAnswers = { clarificationId: string; sourceJobId: string; text
 // [A§11.1, errata 2026-12-18] edges can now express B.5's file units and class mappings without numbers; shares,
 // retries and provider limits come from the cited pattern's defaults and typed user inputs, never from the model.
 type ClassMapPreset = 'w_to_r' | 'w_to_rw' | 'rw_to_w';       // B.5 'w→r', 'w→rw'; B.6 'r→w,w→w'
+// [errata 2026-12-26] what a connection is for when it does not take everything its caller handles; code turns it into a
+// share (AIA-10) and ignores it where it could hide load. Never a figure.
+type TrafficUse = 'every_request' | 'some' | 'on_failure';
 type TopologyProposal = {
   nodes: { id: string; type: ComponentTypeId; variant: VariantId; label: string;
            qualitative?: Record<string, string | boolean>;   // enums only: writePolicy, consistency, deployment…
            rationale: { text: string; patternIds: string[]; factIds: FactIds } }[];
   edges: { source: string; target: string; mode: 'sync' | 'async';
            carries: 'auto' | 'reads' | 'writes' | 'both'; purpose: string;
-           batchUnit?: 'record' | 'file'; classMap?: ClassMapPreset; patternId?: string }[];
+           batchUnit?: 'record' | 'file'; classMap?: ClassMapPreset; patternId?: string; traffic?: TrafficUse;
+           stores?: 'many_per_file' | 'one_per_file' }[];
 };
 
 type FactIds = [string, ...string[]];
@@ -842,10 +870,12 @@ type RenderedSegment = { kind: 'text'; text: string }
                         & ({ origin: 'organiser_chart'; chartId: string } | { origin: 'aws_reference'; sku: string }))
                      | { kind: 'citation'; factId: string; cardId: string; sourceUrl: string };
 type RenderedAnswer = { segments: RenderedSegment[]; withheldClaims: number; origin: LLMResult<unknown>['origin'] };
-type DecisionReport = { reportId: string; scenarioSetId: string; question: string;
+type DecisionReport = { reportId: string; jobId?: string;       // the read route adds the job: its origin and charge (module 13 AID-04)
+                        scenarioSetId: string; question: string;
                         options: ScenarioOption[]; comparison: Comparison;
                         prosCons: { optionId: string; dimension: string; polarity: 'pro' | 'con'; rendered: RenderedAnswer }[];
-                        narrative: RenderedAnswer; missingDimensions: { optionId: string; dimension: string }[];
+                        narrative: RenderedAnswer; risks?: RenderedAnswer[];   // the cited "consider" notes, not repeated in the narrative
+                        missingDimensions: { optionId: string; dimension: string }[];
                         status: 'complete' | 'degraded'; versions: Record<string, string> };
 type AdvisorMessage = { messageId: string; threadId: string; versionId: string; role: 'user' | 'assistant';
                         question?: string; plan?: AdvisorPlan; toolResults?: { tool: string; ref: string }[];
@@ -862,7 +892,10 @@ type Finding = ComputedFinding & { findingId: string; status: 'open' | 'dismisse
 type Counterfactual = { ruleId: 'COST-04' | 'COST-06'; nodeId: string; change: 'swap_to_lambda' | 'dynamo_capacity_mode';
                         currentMicroUsd: number; alternativeMicroUsd: number | null; alternativeRunId: string };
 type G0Report = { spans: ParsedSpan[];                     // every parsed quantity, bound, rejected or queried
-                  resolved: { name: RequirementSpec['stated'][number]['name']; value: number; unit: string; span: [number, number] }[];
+                  resolved: { name: RequirementSpec['stated'][number]['name']; value: number; unit: string;
+                              span: [number, number] | null;      // null: typed as an answer
+                              subject?: CapabilityId; origin: InputOrigin }[];
+                  assumed: { pointer: string; value: number | string | boolean; origin: 'profile_default' }[];   // defaults, applied last
                   missing: string[]; conflicts: { name: string; spans: [number, number][] }[];
                   status: 'pass' | 'needs_confirmation'; clarification: Clarification | null };
 type CoverageReport = { capabilities: { id: CapabilityId; level: 'must' | 'should'; status: 'covered' | 'gap'; evidence: string[];
@@ -893,16 +926,19 @@ type GroundingReport = { accepted: ClaimSet; withheld: { path: string; code: str
 type JobKind = 'draft' | 'advise' | 'report' | 'architect' | 'review' | 'alternatives';
 type JobStatus = 'queued' | 'running' | 'succeeded' | 'degraded' | 'failed' | 'blocked' | 'cancelled';
 type ReplayRef = { recordingId: string };   // replay a recorded, verified live run; never falls back to a live call (§5.13)
+type AiEffort = 'low' | 'medium' | 'high' | 'advanced';   // [GD, errata 2026-12-25] user-chosen level, D-48; never a model
+// effort? [GD, errata 2026-12-25] optional on every LLM-using input below except continue and alternatives (they keep
+// the admitted level): the request is clamped to ai.maxEffort and frozen into jobs.config['ai.effort'] at submission.
 type JobInput =
-  | { kind: 'draft'; requirement: string; answers?: ClarificationAnswers; replay?: ReplayRef }   // ≤ 2,000 code points
-  | { kind: 'advise'; threadId?: string; question: string; basis?: BasisRequest; replay?: ReplayRef }
-  | { kind: 'report'; scenarioSetId: string; question?: string; replay?: ReplayRef }
+  | { kind: 'draft'; requirement: string; answers?: ClarificationAnswers; replay?: ReplayRef; effort?: AiEffort }   // ≤ 2,000 code points
+  | { kind: 'advise'; threadId?: string; question: string; basis?: BasisRequest; replay?: ReplayRef; effort?: AiEffort }
+  | { kind: 'report'; scenarioSetId: string; question?: string; replay?: ReplayRef; effort?: AiEffort }
   | { kind: 'architect'; mode: 'improve'; basis: BasisRequest; space?: SpaceRequest;
-      pinnedMove?: { moveId: MoveId; targetIds: string[] }; replay?: ReplayRef }
+      pinnedMove?: { moveId: MoveId; targetIds: string[] }; replay?: ReplayRef; effort?: AiEffort }
   // A§10.8 "design from a requirement (draft first)" is a normal draft job (its own budget, clarifications and answers),
   // then this job on the draft's checked proposal, which the UI submits automatically. Each job keeps its own A§10.8 limits.
-  | { kind: 'architect'; mode: 'from_proposal'; proposalId: string; space?: SpaceRequest; replay?: ReplayRef }
-  | { kind: 'architect'; mode: 'from_numbers'; workload: Workload; constraints: Constraints; space?: SpaceRequest }   // generic B.1
+  | { kind: 'architect'; mode: 'from_proposal'; proposalId: string; space?: SpaceRequest; replay?: ReplayRef; effort?: AiEffort }
+  | { kind: 'architect'; mode: 'from_numbers'; workload: Workload; constraints: Constraints; space?: SpaceRequest; effort?: AiEffort }   // generic B.1
   | { kind: 'architect'; mode: 'continue'; resumeOf: string }   // jobId of an INCOMPLETE search; same scope, no model calls;
                                                                // inherits that job's pins and its scope's stored policy (§3.5)
   // [GD, errata 2026-12-19] What R1 and G10 bind to. With `proposalId`, the job reviews or searches that stored, checked proposal
@@ -910,7 +946,7 @@ type JobInput =
   // naming a `proposalId` (these two and Architect `from_proposal`) pins that stored policy and its requirement revision, never the
   // project's current requirement. Without it, `versionId` (review) or `basis` (alternatives) names a saved version, with the
   // requirement revision current at submission.
-  | { kind: 'review'; proposalId?: string; replay?: ReplayRef }
+  | { kind: 'review'; proposalId?: string; replay?: ReplayRef; effort?: AiEffort }
   | { kind: 'alternatives'; basis?: BasisRequest; proposalId?: string };   // deterministic; never budget-gated
 type VersionOrigin = 'ai_draft' | 'reference_template' | 'ai_architect' | 'reviewer_fix';
 type ReadyToApply = { proposalId: string; proposedVersionDoc: ArchitectureDoc; diffSummary: string;
@@ -932,6 +968,7 @@ type ProposalRecord = ReadyToApply & { checks: Proposal['checks']; checkRunId: s
 type Job = {
   jobId: string; projectId: string; versionId: string | null; kind: JobKind; status: JobStatus;
   stage: string | null; progress: { done: number; total: number | null } | null;
+  effort: AiEffort | null;                                              // [GD, errata 2026-12-25] the admitted level; null without a model call
   origin: 'none' | 'fixture' | 'live' | 'replay' | 'mixed';      // derived from linked spans
   llmCostMicroUsd: number | null;                                   // sum of this job's ledger rows; null if any is unknown
   proposal: Proposal | null;                                        // drafts and Architect results
@@ -940,6 +977,7 @@ type Job = {
   basisId: string | null; requirementRev: number | null;            // pinned at submission [GD-22]
   basis: BasisRequest | null;   // the wire basis the job was submitted with (input.basis), so a reopened editor can compare it with its view
   baselineRunId: string | null; destinationHeadVersionId: string | null;   // Architect baseline and apply target (JobContext)
+  threadId?: string;            // [GD, errata 2026-12-26] advise only: where the answer is written; submission makes one for a first question
   attempt: number;                                                  // current attempt (part of the ownership check, modules/08-jobs-events-and-tracing.md, job system)
   search?: SearchResult;
   error: { code: string; message: string } | null;
@@ -959,6 +997,7 @@ type JobContext = {
   // Architect only: the canonical starting point, stored as a run before the job starts (finding 15). improve → the basis
   // run; from_proposal → the draft proposal's run; from_numbers → the generic B.1 doc with the given numbers. Never a version.
   baseline: { input: EngineInput; inputHash: string; runId: string; inputOrigins: InputOrigins; source: 'basis' | 'proposal' | 'generic_b1' } | null;
+  history?: AdvisorMessage[];                     // [GD, errata 2026-12-25] advise only: the thread's last six messages, oldest first
   destinationHeadVersionId: string | null;                          // the project head pinned at submission (apply target)
   attempt: number; attemptDeadline: string; jobDeadline: string;   // ISO times; see modules/08-jobs-events-and-tracing.md, job system for the recovery rule
   remaining: { llmCalls: number; repairs: number; searchEvaluations: number };   // charged at dispatch, kept across attempts
@@ -1148,9 +1187,9 @@ type ReplayRecording = { recordingId: string; projectId: string; kind: JobKind; 
 | # | Method and path | Service (module) | Query key (web) |
 |---|---|---|---|
 | 5.1 | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/session`, `POST /api/auth/logout`, `GET /api/me`, `PATCH /api/me/onboarding`, `PUT /api/me/active-workspace`, `GET /api/me/sessions`, `DELETE /api/me/sessions/:sessionId`; `GET`/`POST /api/workspaces`, `PATCH /api/workspaces/:id`, members, invitations and audit under `/api/workspaces/:id`; `GET /api/invitations/:token`, `POST /api/invitations/:token/accept`; `GET`/`PATCH /api/workspaces/:id/settings` | server identity (06), settings (07) | `['me']`, `['me', 'sessions']`, `['workspaces', id, 'members' \| 'invitations' \| 'audit' \| 'settings']`, `['invitation', token]` |
-| 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta` | server (01) | `['meta']` |
+| 5.2 | `GET /healthz`, `GET /readyz`, `GET /api/meta`, `POST /api/ai/check` | server (01, 09) | `['meta']`, `['readyz']` |
 | 5.3 | `GET /api/catalog`, `/api/catalog/capacity`, `/api/catalog/latency`, `/api/pricing/:snapshotId`, `/api/reference`, `/api/knowledge/cards/:id`, `/api/preview-bundle` | catalog, knowledge (02, 10) | `['catalog']`, `['reference']`, `['card', id]`, `['previewBundle']` |
-| 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
+| 5.4 | `POST /api/projects`, `GET /api/projects?cursor&limit`, `GET /api/projects/:id`, `PATCH /api/projects/:id` (rename), `DELETE /api/projects/:id` (soft delete: the creator, or a workspace owner or admin; `200 { projectId, deletedAt }`), `POST /api/projects/:id/restore` (undo within one hour; `200 { project }`; `404` otherwise), `PUT /api/projects/:id/requirement`, `GET /api/projects/:id/requirements/:rev` | server + knowledge predicates / G4 (04, 10) | `['projects', 'list']` (one infinite query, pages by cursor; the header's recent projects are its first 8 rows, never a second cache), `['project', id]`, `['requirement', id, rev]` |
 | 5.5 | `POST /api/projects/:id/versions`, `GET /api/projects/:id/versions`, `GET /api/versions/:vid`, `GET /api/versions/:a/diff/:b`, `PUT /api/projects/:id/head` | server + engine (04, 03) | `['versions', projectId]`, `['version', vid]` |
 | 5.6 | `POST /api/engine/runs`, `GET /api/engine/runs/:runId`, `GET /api/engine/runs/:runId/derivations` | engine (03) via server (01) | `['run', runId]`, `['derivation', runId, pointer]` |
 | 5.7 | `POST /api/scenarios/surge`, `/scaling`, `/swap`, `/compare`, `GET /api/scenarios/:id` | scenarios (12) via server (01) | `['scenario', id]` |
@@ -1229,9 +1268,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 | `GET /healthz` | `200 {"status":"ok"}` while the process is alive |
 | `GET /readyz` | `200 {"status":"ready","checks":{"db":"ok","migrations":"ok","bundles":"ok","jobRunner":"ok","ledgerOpening":"ok"}}`; `503` with the failing check named (bundle digest mismatch, migrations pending, pg-boss not started when `ROLE` includes worker, and on `crest` the T1 opening balance not yet recorded — paid calls stay disabled until it is, §5.10) |
 | `GET /api/meta` | See below. Never returns gateway URLs, keys, CA paths or model routes (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_API_KEY_DEMO`, `LLM_CA_BUNDLE`, `LLM_MODEL_ROUTES`) |
+| `POST /api/ai/check` | Session required. A free connection test of the AI provider: it lists the provider's models (`GET /v1/models`), makes no model call and costs nothing. Returns `AiCheck` (`mode`, `ok`, `latencyMs`, `modelsListed`, `routesVerified`, `efforts`, `missingModels`, a fixed `reason` such as `tls` or `auth`, and one `message`); never the endpoint, key, CA path or a raw error. Simulated mode answers `ok` with no network call. Repeated presses within 3 s share one answer. |
 
 ```json
 { "appEnv": "preview", "role": "all", "aiMode": "simulated", "reviewAutoRun": true, "routesVerified": null,
+  "aiEfforts": ["low", "medium", "high", "advanced"],
   "build": { "sha": "3f1c2ab", "builtAt": "2026-12-20T17:40:00.000Z" },
   "versions": { "engine": "1.0.0", "catalog": "cat-2026-12-18", "pricingSnapshot": "org-chart-2026-12-18",
                 "assumptions": "asm-3", "knowledge": "kb-0.9.0", "prompts": "pr-2026-12-19" },
@@ -1242,7 +1283,7 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 
 - **`editor`** carries the platform's browser settings (module 04 P-6, adopted 2026-12-24): `editor.autosaveIdleMs` (500–10,000), `editor.recentProjects` (3–20) and `preview.typingDebounceMs` (0–250), resolved from the settings registry (module 07) like every other platform value.
 
-`aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19).
+`aiMode` is `simulated` for `LLM_TRANSPORT=fixture` and `live` for `direct`. The web app shows a persistent "Simulated AI" label when it is `simulated`. `routesVerified` is `null` in `simulated` mode; in `live` mode it is `true` only after model discovery succeeded (A§2.2, errata 2026-12-19) — and, since effort levels (errata 2026-12-25), only when every routed model of every effort is listed. `aiEfforts` names the levels available on this deployment: all four in `simulated` mode; in `live` mode the efforts whose four profiles verified without stepping down, and `[]` before discovery succeeds (D-48).
 
 ### 5.3 Catalog, pricing, reference and cards
 
@@ -1582,7 +1623,8 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 |---|---|
 | `GET /api/advisor/threads/:id` | `{ "threadId", "projectId", "messages": AdvisorMessage[] }` (last 50) |
 | `GET /api/reports/:id` | `DecisionReport` (rendered segments with links; `status: "degraded"` when the AI explanation was withheld) |
-| `GET /api/findings?projectId=prj_…&versionId=ver_…` or `…&proposalId=prp_…` (exactly one; errata 2026-12-19; both or neither → `422 E_VALIDATION`, module 10 P-2) | `{ "findings": Finding[] }` (checklist G5 + reviewer R1, severity-sorted, each with its `target`). A `versionId` query also returns the reviewer findings of the proposal that version was applied from; a `proposalId` query returns that proposal's reviewer findings |
+| `GET /api/findings?projectId=prj_…&versionId=ver_…` or `…&proposalId=prp_…` (exactly one; errata 2026-12-19; both or neither → `422 E_VALIDATION`, module 10 P-2) | `{ "findings": Finding[], "review": … }` (checklist G5 + reviewer R1, severity-sorted, each with its `target`). A `versionId` query also returns the reviewer findings of the proposal that version was applied from; a `proposalId` query returns that proposal's reviewer findings. Reviewer findings come from the latest finished review of that design only (module 13 AID-03). `review` is the newest review of the design in any state (`{ jobId, status }`), or `null` when it was never reviewed |
+| `PATCH /api/findings/:id` `{ "status": "open" \| "dismissed" }` | `Finding`: a reviewer finding set aside, or taken back (editor or higher; module 13 AID-05). A checklist finding → `422 E_VALIDATION`; another workspace's → 404. A new review starts with open findings |
 
 ### 5.10 Traces and budget
 
@@ -1590,7 +1632,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 - **`GET /api/traces/:traceId/spans/:spanId/prompt`** (project-restricted, A§12.4) → `{ "promptVersion", "promptHash", "redactedMessages": [ { "role": "system" | "user", "text": "…" } ], "retrievalManifest": RetrievalManifest, "expiresAt": "…" }`.
   - Access codes, keys and other projects' data are never present; the user's own requirement text is shown to members of that project only.
   - Records expire after the evaluation/demo retention window (7 days [GD]), without deleting the evidence behind retained reports.
-- **`GET /api/projects/:id/traces?limit=50`** → `{ "runs": [ { "traceId", "jobId", "kind", "status", "startedAt", "durationMs", "llmCalls", "tokensIn", "tokensOut", "llmCostMicroUsd", "engineRuns", "origin" } ] }`. `llmCostMicroUsd` is summed from the job's **ledger** rows (job and attempt are stored on every reservation), not from spans, so a crash before a span flush cannot hide spend.
+- **`GET /api/projects/:id/traces?limit=50`** → `{ "runs": [ { "traceId", "jobId", "kind", "status", "startedAt", "durationMs", "llmCalls", "tokensIn", "tokensOut", "llmCostMicroUsd", "engineRuns", "origin", "effort" } ] }`. `effort` (`AiEffort | null`) is the level the run's job was admitted with, null for kinds that make no model call (errata 2026-12-25). `llmCostMicroUsd` is summed from the job's **ledger** rows (job and attempt are stored on every reservation), not from spans, so a crash before a span flush cannot hide spend.
 - **`GET /api/budget`** → `BudgetSummary` (§3.8).
   - In preview the totals are zero and `state` is `ok`; simulated calls are listed with `costMicroUsd: 0` and `origin: "fixture"`, never as live spend.
   - On T1, `state` is `unreconciled` until the one opening entry exists; paid calls are refused with `E_LEDGER_UNRECONCILED` until then.
@@ -1716,7 +1758,7 @@ interface PreviewWorkerApi {
 | `canonicalise(input, bundles): { json: string; inputHash: string }` | engine (03) | server (run cache), eval |
 | `explain(result: ValidResult, pointer: string): Derivation` | engine (03) | server derivations route, worker |
 | `validate(doc, bundles): Issue[]` (G1, G2) | engine (03) | server saves, ai (draft repair), import |
-| `crossCheckExtraction(text, spec): G0Report` | quality (11) | ai draft/advisor |
+| `crossCheckExtraction(text, spec, ctx: { answers, profile, requiredInputs, clarificationId? }): G0Report` — G0 is pure: the caller passes the `clr_` ID a raised clarification carries | quality (11) | ai draft/advisor |
 | `evaluatePredicate(predicateId, doc, result, policy, bundles): PredicateOutcome` | knowledge (10; the `apigw_to_alb` predicate by 12) | quality G4, scenarios eligibility, optimizer search, worker |
 | `coverage(spec, doc, result, k: KnowledgeSubset, policy, bundles): CoverageReport` (G4) — a report over `evaluatePredicate` | quality (10) | ai draft, server project view, worker |
 | `checklist(doc, result, policy, k: KnowledgeSubset, bundles, counterfactuals?): ComputedFinding[]` (G5; traits from `policy.traits`; the server adds the target when it stores them) | quality (10; engine-facing rules reviewed by 03) | worker, server saves, ai |
@@ -1842,6 +1884,7 @@ CREATE TABLE projects (
   name text NOT NULL, head_version_id text, requirement_rev integer,
   requirement_rev_seq integer NOT NULL DEFAULT 0,   -- last allocated revision: monotonic, independent of the pointer (§5.4)
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,                    -- soft delete (D-49): hidden from every list and lookup; history is kept
   CONSTRAINT projects_owner CHECK (is_template OR workspace_id IS NOT NULL));
 CREATE INDEX projects_workspace_updated ON projects (workspace_id, updated_at DESC);
 CREATE TABLE users (                        -- module 06 core subset (§5.1): email stored trimmed and lower-cased

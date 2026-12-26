@@ -48,6 +48,34 @@
     "provider": "aws",
     "features": [],
     "limits": {},
+    "meters": [],
+    "costExclusions": [],
+    "cardId": "source",
+    "id": "source.batch",
+    "family": "source",
+    "label": "File drops (batch)",
+    "capabilityLevel": "CL0",
+    "priority": "P0",
+    "archetype": "source.batch",
+    "role": "entry",
+    "elasticity": "per-request",
+    "durability": "ephemeral",
+    "configSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {},
+    "latency": {
+      "lfMs": 0,
+      "model": "delay"
+    }
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {},
     "meters": [
       {
         "meterId": "egress",
@@ -1809,6 +1837,11 @@
         "quantityFormulaId": "cost.replicas"
       },
       {
+        "meterId": "replicaStorage",
+        "priceIds": ["chart.sql.storage"],
+        "quantityFormulaId": "cost.replicaStorage"
+      },
+      {
         "meterId": "backupStorageGB",
         "priceIds": ["aws.rds.postgres.backup"],
         "quantityFormulaId": "cost.configGBMonth"
@@ -1951,6 +1984,11 @@
         "meterId": "replicas",
         "priceIds": ["chart.sql.replica"],
         "quantityFormulaId": "cost.replicas"
+      },
+      {
+        "meterId": "replicaStorage",
+        "priceIds": ["chart.sql.storage"],
+        "quantityFormulaId": "cost.replicaStorage"
       },
       {
         "meterId": "backupStorageGB",
@@ -3123,6 +3161,70 @@
           "instance": 1,
           "storage": 1,
           "rationale": "Regional service; billed per GB-month"
+        }
+      }
+    ]
+  },
+  {
+    "provider": "aws",
+    "features": [],
+    "limits": {},
+    "meters": [
+      {
+        "meterId": "rpuHours",
+        "priceIds": ["chart.warehouse"],
+        "quantityFormulaId": "cost.resourceHours"
+      }
+    ],
+    "costExclusions": [],
+    "cardId": "warehouse",
+    "id": "warehouse.redshiftServerless",
+    "family": "warehouse",
+    "label": "Redshift Serverless",
+    "capabilityLevel": "CL0",
+    "priority": "P0-lite",
+    "archetype": "batch.window",
+    "role": "store",
+    "elasticity": "per-request",
+    "durability": "system_of_record",
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "rpus": {
+          "type": "integer",
+          "title": "RPUs",
+          "minimum": 8,
+          "maximum": 512
+        },
+        "hoursPerRun": {
+          "type": "number",
+          "title": "Hours per run",
+          "minimum": 0,
+          "unit": "h"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "rpus": 8,
+      "hoursPerRun": 1
+    },
+    "latency": {
+      "lfMs": 0,
+      "model": "delay"
+    },
+    "deployments": [
+      {
+        "deployment": "regional",
+        "priceSelector": "regional",
+        "physicalInstancesPerNode": 1,
+        "readableInstancesPerNode": 1,
+        "writeLatencyExtraMs": 0,
+        "billingFactor": {
+          "instance": 1,
+          "storage": 1,
+          "rationale": "Serverless workgroup; billed per RPU-hour and managed storage GB-month"
         }
       }
     ]

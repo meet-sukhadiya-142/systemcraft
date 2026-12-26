@@ -9,7 +9,7 @@ import {
   type PresetName,
   type ProviderConfig,
   readCaBundle,
-  type Routes,
+  type EffortRoutes,
   type TokenParam,
 } from '@systemcraft/llm';
 import { z } from 'zod';
@@ -50,7 +50,7 @@ const llmShape = {
     .string()
     .refine(
       (value) => parseRoutesOverride(value) !== null,
-      'must be a JSON object of profiles (fast, design, explain, critic) → {primary, fallback}',
+      'must be a JSON object of profiles or efforts (low, medium, high, advanced) → profile → route',
     )
     .optional(),
   LLM_CA_BUNDLE: z.string().min(1).optional(),
@@ -111,7 +111,7 @@ export interface LlmEnv {
   baseUrl: string | undefined;
   apiKey: string | undefined;
   apiKeyDemo: string | undefined;
-  routes: Routes;
+  efforts: EffortRoutes;
   caBundle: string[];
   tokenParam: TokenParam;
   budgetUsd: 10 | undefined;
@@ -305,7 +305,7 @@ function llmEnv(raw: LlmRaw): LlmEnv {
     baseUrl: defaults.baseUrl ?? undefined,
     apiKey: raw.LLM_API_KEY,
     apiKeyDemo: raw.LLM_API_KEY_DEMO,
-    routes: defaults.routes,
+    efforts: defaults.efforts,
     caBundle: caFiles(raw.LLM_CA_BUNDLE),
     tokenParam: defaults.tokenParam,
     budgetUsd: raw.LLM_BUDGET_USD ? 10 : undefined,
@@ -322,7 +322,7 @@ export function providerConfig(llm: LlmEnv): ProviderConfig | null {
     baseUrl: llm.baseUrl,
     apiKey: llm.apiKey,
     tokenParam: llm.tokenParam,
-    routes: llm.routes,
+    efforts: llm.efforts,
     caFiles: llm.caBundle,
     checkTimeoutMs: llm.checkTimeoutMs,
     requestTimeoutMs: 60_000,

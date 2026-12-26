@@ -1,0 +1,584 @@
+import {
+  type ArchitectureDoc,
+  type LlmCallRequest,
+  type LlmCallResult,
+  type LlmPort,
+  type PipelineEvent,
+  type TopologyProposal,
+  topologyProposalSchema,
+} from '@systemcraft/domain';
+import { evaluate, validate } from '@systemcraft/engine';
+import { describe, expect, it, vi } from 'vitest';
+import { answersTo, drafted, FLASH, pipeline, questionOf, type Scenario, TEXT } from './drafts.js';
+import { bundles, draftHarness, draftJob, drive, fixtureLlm } from './helpers.js';
+
+// Whole designs are sized here, several a test: about a second each, and several times that on a busy CI machine.
+vi.setConfig({ testTimeout: 60_000 });
+
+const gates = (events: PipelineEvent[]) =>
+  Object.fromEntries(
+    events.flatMap((e) => (e.type === 'gate' ? [[e.data.gate, e.data] as const] : [])),
+  );
+/** Replaces the answer of one task. */
+const answering =
+  (task: string, answer: () => Promise<LlmCallResult<never>>) =>
+  (port: LlmPort): LlmPort => ({
+    call: <T>(request: LlmCallRequest<T>) =>
+      request.task === task ? answer() : port.call(request),
+  });
+const status = (value: 'refused' | 'invalid' | 'blocked' | 'error', code: string) => async () => ({
+  origin: 'fixture' as const,
+  cached: false,
+  attempt: 1,
+  usage: null,
+  costMicroUsd: 0,
+  status: value,
+  code,
+});
+
+describe('AIA-07 draft pipeline', () => {
+  it('B.3 asks for the provider limits first, and proposes nothing until it has them', async () => {
+    const { llm } = fixtureLlm('flash-sale');
+    const harness = draftHarness(llm);
+    const { outcome } = await drive(pipeline, draftJob(FLASH), harness.deps);
+    expect(questionOf(outcome)).toMatchObject({
+      clarificationId: 'clr_aaaaaaaaaaaaaaaa',
+      items: [{ itemId: 'missing_required:rateLimitRps:payments.checkout' }],
+    });
+    expect([harness.proposals, harness.reports]).toEqual([[], []]);
+  });
+
+  it('B.3 lands an INFEASIBLE as-built proposal without the gateway that limited it', async () => {
+    const { outcome, events, proposals, reports } = await drafted('flash-sale');
+    expect(outcome.status).toBe('succeeded');
+    expect(proposals).toHaveLength(1);
+    const result = evaluate({ doc: proposals[0]!.proposedVersionDoc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    expect(result.verdict.overall).toBe('INFEASIBLE');
+    const { G3, G4 } = gates(events);
+    expect(G3).toMatchObject({ status: 'warn' });
+    // The gateway cannot carry the peak and nothing asks for it, so code leaves it out (AIA-11). The budget stays missed.
+    expect(proposals[0]!.diffSummary).toContain('API Gateway replaced by a load balancer');
+    expect(G3?.details.map((d) => d.message)).toEqual(['budget misses its target']);
+    // Retries, breakers and idempotency come from the MUST rules, whatever the model cited.
+    expect(G4).toMatchObject({ status: 'pass' });
+    const text = reports[0]!.narrative.segments;
+    expect(text[0]).toEqual({ kind: 'text', text: 'This draft does not meet every target.' });
+    // Every figure is a metric with links, never text.
+    expect(text.flatMap((s) => (s.kind === 'text' ? [s.text] : [])).join('')).not.toMatch(/\d/);
+  });
+
+  it.each(Object.keys(TEXT) as Scenario[])(
+    'T-10 · %s ends as one valid, repeatable proposal with its origins and policy',
+    async (scenario) => {
+      const { outcome, proposals, requests } = await drafted(scenario);
+      expect(outcome).toMatchObject({ status: 'succeeded', result: { type: 'report' } });
+      // The booking design's first payment path breaks TR-04, so it is the one that needs a repair.
+      expect(requests.map((r) => `${r.task}${r.repair ? ' repair' : ''}`)).toEqual([
+        'extract',
+        'topology',
+        ...(scenario === 'b4-booking' ? ['topology repair'] : []),
+        'draft_explain',
+      ]);
+      expect(proposals).toHaveLength(1);
+      const [proposal] = proposals;
+      const errors = validate({ doc: proposal!.proposedVersionDoc }, bundles).filter(
+        (i) => i.severity === 'error',
+      );
+      expect(errors).toEqual([]);
+      expect(proposal).toMatchObject({ versionOrigin: 'ai_draft', policy: { source: 'proposed' } });
+      expect(proposal?.proposedRequirement?.traits.length).toBeGreaterThan(0);
+      expect(proposal?.inputOrigins['/constraints/monthlyBudgetUsd']).toBe('draft');
+      expect(proposal?.inputOrigins['/workload/payloadKB']).toBe('profile_default');
+      expect((await drafted(scenario)).proposals).toEqual(proposals);
+    },
+    // Two full sizings of up to half a second each, on a machine that may be busy.
+    60_000,
+  );
+
+  it('AIA-10 · side paths get an assumed share, whatever the model says, and it reaches the engine', async () => {
+    const { proposals } = await drafted('b4-booking');
+    const { proposedVersionDoc: doc, inputOrigins } = proposals[0]!;
+    const shares = doc.edges.flatMap((e, i) =>
+      Object.entries(e.share ?? {}).map(([cls, value]) => ({
+        to: doc.nodes.find((n) => n.id === e.target)?.variant,
+        cls,
+        value,
+        origin: inputOrigins[`/edges/${i}/share/${cls}`],
+      })),
+    );
+    expect(shares).toContainEqual({
+      to: 'search.opensearch',
+      cls: 'read',
+      value: 0.3,
+      origin: 'assumed',
+    });
+    expect(shares.every((s) => s.origin === 'assumed')).toBe(true);
+    const result = evaluate({ doc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    const writes = doc.workload.rps * (1 - doc.workload.readShare);
+    const pay = doc.nodes.find((n) => n.standsFor === 'payment')!;
+    expect(result.regimes.baseline.nodes[pay.id]?.offered.writeRps).toBeCloseTo(writes * 0.05);
+  });
+
+  it('D-47 · the explanation is written about what a component stands for', async () => {
+    const { requests } = await drafted('b4-booking');
+    const asked = requests.filter((r) => r.task === 'draft_explain').at(-1)!;
+    const text = asked.messages.map((m) => m.content).join('');
+    for (const name of ['scheduler.eventbridge', 'external.payment', 'email.ses'])
+      expect(text).toContain(`"variant":"${name}"`);
+  });
+
+  it('AIA-10 · every write of a flash sale stays an order', async () => {
+    const { proposals } = await drafted('flash-sale');
+    expect(proposals[0]?.proposedVersionDoc.edges.some((e) => e.share)).toBe(false);
+  });
+
+  /** The flash sale whose payment queue is filled by a schedule instead of the checkout, as a live answer once did. */
+  const unpaid = (port: LlmPort, repaired: boolean): LlmPort => {
+    let first: unknown;
+    return {
+      call: <T>(request: LlmCallRequest<T>) => {
+        if (request.task !== 'topology') return port.call(request);
+        const broken = !request.repair || !repaired;
+        const schema = {
+          safeParse: (value: unknown) => {
+            const answer = structuredClone(value) as TopologyProposal;
+            if (broken) {
+              const [client] = answer.nodes;
+              answer.nodes.push(
+                { ...client!, id: 'cron', type: 'scheduler', variant: 'scheduler.eventbridge' },
+                { ...client!, id: 'jobs', type: 'worker', variant: 'worker.lambda' },
+              );
+              for (const edge of answer.edges) {
+                if (edge.target === 'orderq') edge.source = 'jobs';
+              }
+              answer.edges.push({
+                source: 'cron',
+                target: 'jobs',
+                mode: 'async',
+                carries: 'writes',
+                purpose: 'Runs jobs.',
+              });
+            }
+            return request.schema.safeParse(answer);
+          },
+        };
+        // The fixture has one answer; a repair gets the same one, broken again or not.
+        if (request.repair && first) {
+          const parsed = schema.safeParse(first);
+          if (parsed.success) {
+            return Promise.resolve({
+              origin: 'fixture' as const,
+              cached: false,
+              attempt: 2,
+              usage: null,
+              costMicroUsd: 0,
+              status: 'ok' as const,
+              value: parsed.data,
+            });
+          }
+        }
+        return port.call({
+          ...request,
+          schema: {
+            safeParse: (value) => {
+              first = value;
+              return schema.safeParse(value);
+            },
+          },
+        });
+      },
+    };
+  };
+  const repairsOf = (requests: LlmCallRequest<unknown>[]) =>
+    requests.filter((r) => r.task === 'topology').length;
+
+  it('a payment no customer reaches goes back to the model, and the repaired design is used', async () => {
+    const sent: LlmCallRequest<unknown>[] = [];
+    const { outcome, events, proposals, reports } = await drafted('flash-sale', (port) => {
+      const inner = unpaid(port, true);
+      return { call: (request) => (sent.push(request), inner.call(request)) };
+    });
+    expect(outcome.status).toBe('succeeded');
+    const repair = sent.find((r) => r.task === 'topology' && r.repair);
+    expect(repair?.messages[1]?.content).toContain('no customer request leads to pay, only cron');
+    expect(gates(events)['G1']?.status).toBe('repaired');
+    expect(gates(events)['G4']?.status).toBe('pass');
+    expect(proposals[0]?.proposedVersionDoc.nodes.some((n) => n.id === 'cron')).toBe(false);
+    expect(JSON.stringify(reports[0]?.narrative)).not.toContain('Almost no customer traffic');
+  });
+
+  it('a gap that stays keeps the valid design, says so, and is not paid for a third time', async () => {
+    const sent: LlmCallRequest<unknown>[] = [];
+    const { outcome, events, proposals, reports } = await drafted('flash-sale', (port) => {
+      sent.length = 0;
+      const inner = unpaid(port, false);
+      return { call: (request) => (sent.push(request), inner.call(request)) };
+    });
+    expect(outcome.status).toBe('succeeded');
+    expect(proposals).toHaveLength(1);
+    expect(repairsOf(sent)).toBe(2);
+    expect(gates(events)['G4']?.details.map((d) => d.code)).toContain('payments.checkout');
+    expect(gates(events)['G3']?.details.map((d) => d.code)).toContain('low_traffic');
+    const text = reports[0]!.narrative.segments
+      .flatMap((s) => (s.kind === 'text' ? [s.text] : []))
+      .join('');
+    expect(text).toMatch(/Almost no customer traffic reaches .*, so the real load and cost may be/);
+  });
+
+  it('a repair that is cut off does not cost the valid design it was to improve', async () => {
+    const { outcome, proposals } = await drafted('flash-sale', (port) => {
+      const inner = unpaid(port, false);
+      return {
+        call: (request) =>
+          request.task === 'topology' && request.repair
+            ? status('error', 'E_GATEWAY_UNAVAILABLE')()
+            : inner.call(request),
+      };
+    });
+    expect(outcome.status).toBe('succeeded');
+    expect(proposals).toHaveLength(1);
+  });
+
+  it('no repair is started that the attempt has no time for', async () => {
+    const { llm, requests } = fixtureLlm('b4-booking');
+    const harness = draftHarness(llm);
+    const soon = new Date(Date.now() + 10_000).toISOString();
+    const asked = await drive(pipeline, draftJob(TEXT['b4-booking']), harness.deps);
+    const job = draftJob(TEXT['b4-booking'], {
+      answers: answersTo(asked.outcome),
+      attemptDeadline: soon,
+    });
+    harness.deps.llm = fixtureLlm('b4-booking').llm;
+    const { outcome, events } = await drive(pipeline, job, harness.deps);
+    expect(outcome.status).toBe('succeeded');
+    expect(gates(events)['G4']?.status).toBe('warn');
+    expect(requests.some((r) => r.repair)).toBe(false);
+    expect(harness.proposals).toHaveLength(1);
+  });
+
+  it('what the model says a connection is for becomes a visible share, and never a figure of its own', async () => {
+    const hooks = (doc: { edges: readonly { id: string; share?: unknown }[] }) =>
+      doc.edges.findIndex((e) => e.id === 'app__hookq');
+    const naming =
+      (traffic: 'some' | 'on_failure') =>
+      (port: LlmPort): LlmPort => ({
+        call: <T>(request: LlmCallRequest<T>) =>
+          port.call({
+            ...request,
+            schema: {
+              safeParse: (value: unknown) => {
+                const answer = structuredClone(value) as Partial<TopologyProposal>;
+                const edge = answer.edges?.find((e) => e.source === 'app' && e.target === 'hookq');
+                if (edge) edge.traffic = traffic;
+                return request.schema.safeParse(answer);
+              },
+            },
+          }),
+      });
+    const plain = (await drafted('b6-saas')).proposals[0]!;
+    expect(plain.proposedVersionDoc.edges[hooks(plain.proposedVersionDoc)]?.share).toBeUndefined();
+    for (const [use, write] of [
+      ['some', 0.05],
+      ['on_failure', 0.001],
+    ] as const) {
+      const [p] = (await drafted('b6-saas', naming(use))).proposals;
+      const at = hooks(p!.proposedVersionDoc);
+      expect(p!.proposedVersionDoc.edges[at]?.share).toEqual({ write });
+      expect(p!.inputOrigins[`/edges/${at}/share/write`]).toBe('assumed');
+    }
+  });
+
+  describe('a design that is badly overloaded', () => {
+    /** Twice what the gateway may carry; the budget is out of the way. */
+    const BUSY = 'Web app at 20,000 RPS, 80% reads, 75% cache hit ratio, $1,500,000 a month';
+    /** Drafts it with the second answer changed, and counts the calls for a design. */
+    const busy = async (change: (p: TopologyProposal) => void, text = BUSY) => {
+      const { llm, requests } = fixtureLlm('i1');
+      const harness = draftHarness({
+        call: <T>(request: LlmCallRequest<T>) =>
+          llm.call({
+            ...request,
+            schema: {
+              safeParse: (value: unknown) => {
+                if (request.task !== 'topology' || !request.repair)
+                  return request.schema.safeParse(value);
+                const answer = topologyProposalSchema.parse(structuredClone(value));
+                change(answer);
+                return request.schema.safeParse(answer);
+              },
+            },
+          }),
+      });
+      const { outcome, events } = await drive(pipeline, draftJob(text), harness.deps);
+      expect(outcome.status).toBe('succeeded');
+      expect(harness.proposals).toHaveLength(1);
+      const designs = requests.filter((r) => r.task === 'topology');
+      return { doc: harness.proposals[0]!.proposedVersionDoc, designs, events };
+    };
+    const leaveOut = (id: string, from: string, to: string) => (p: TopologyProposal) => {
+      p.nodes = p.nodes.filter((n) => n.id !== id);
+      p.edges = p.edges.filter((e) => e.source !== id && e.target !== id);
+      p.edges.push({ source: from, target: to, mode: 'sync', carries: 'both', purpose: 'Calls' });
+    };
+    const has = (doc: ArchitectureDoc, id: string) => doc.nodes.some((n) => n.id === id);
+
+    it('goes back to the model once, which is told where and what feeds it, never by how much', async () => {
+      const { doc, designs, events } = await busy(leaveOut('gw', 'client', 'lb'));
+      expect(designs).toHaveLength(2);
+      const asked = designs[1]!.messages[1]!.content;
+      const data = JSON.parse(asked.slice(asked.indexOf('{'), asked.lastIndexOf('}') + 1));
+      expect(data.repair).toEqual([
+        expect.objectContaining({ code: 'overload', node: 'gw', allowed: expect.any(String) }),
+      ]);
+      expect(data.repair[0].allowed).toContain('client');
+      expect(data.repair[0].allowed).not.toMatch(/\d/);
+      expect(has(doc, 'gw')).toBe(false);
+      expect(gates(events)['G1']?.status).toBe('repaired');
+    });
+
+    it('keeps the first design when the second is no better, and does not ask a third time', async () => {
+      const same = await busy(() => undefined);
+      expect(same.designs).toHaveLength(2);
+      expect(has(same.doc, 'gw')).toBe(true);
+      // Without its cache the database is far more overloaded, so this answer is not used.
+      const worse = await busy((p) => {
+        p.nodes = p.nodes.filter((n) => n.id !== 'cache');
+        p.edges = p.edges.filter((e) => e.source !== 'cache' && e.target !== 'cache');
+        p.edges.find((e) => e.source === 'app' && e.target === 'db')!.carries = 'both';
+      });
+      expect(worse.designs).toHaveLength(2);
+      expect(has(worse.doc, 'cache')).toBe(true);
+    });
+
+    it('a small overload is not worth another call: sizes and savings deal with it', async () => {
+      const text = 'Web app at 11,000 RPS, 80% reads, 75% cache hit ratio, $1,500,000 a month';
+      expect((await busy(() => undefined, text)).designs).toHaveLength(1);
+    });
+  });
+
+  describe('a design with fewer outside companies than the requirement names', () => {
+    const PRICES =
+      'Price site that asks three outside suppliers for a price. 200 RPS, 80% reads, 75% cache hit ratio, $15,000 a month. Each provider is limited to 5,000 RPS';
+    /** The web app fixture, with `first` and then `second` suppliers that every request asks. */
+    const priced = async (first: number, second: number, text = PRICES) => {
+      const { llm, requests } = fixtureLlm('i1');
+      const harness = draftHarness({
+        call: <T>(request: LlmCallRequest<T>) =>
+          llm.call({
+            ...request,
+            schema: {
+              safeParse: (value: unknown) => {
+                if (request.task !== 'topology') return request.schema.safeParse(value);
+                const p = topologyProposalSchema.parse(structuredClone(value));
+                const app = p.nodes.find((n) => n.id === 'app')!;
+                for (let i = 1; i <= (request.repair ? second : first); i += 1) {
+                  p.nodes.push({
+                    ...app,
+                    id: `supplier-${i}`,
+                    type: 'external',
+                    variant: 'external.api',
+                    label: `Supplier ${i}`,
+                    qualitative: {},
+                  });
+                  p.edges.push({
+                    source: 'app',
+                    target: `supplier-${i}`,
+                    mode: 'sync',
+                    carries: 'both',
+                    purpose: 'Asks',
+                    traffic: 'every_request',
+                  });
+                }
+                return request.schema.safeParse(p);
+              },
+            },
+          }),
+      });
+      const { outcome, events } = await drive(pipeline, draftJob(text), harness.deps);
+      expect(outcome.status).toBe('succeeded');
+      const { proposedVersionDoc: doc, diffSummary } = harness.proposals[0]!;
+      const designs = requests.filter((r) => r.task === 'topology');
+      const drawn = doc.nodes.filter((n) => n.standsFor === 'third_party');
+      const result = evaluate({ doc }, bundles);
+      if (!result.valid) throw new Error('invalid');
+      const calls = drawn.map((n) => {
+        const { readRps, writeRps } = result.regimes.baseline.nodes[n.id]!.offered;
+        return Math.round(readRps + writeRps);
+      });
+      return { designs, calls, diffSummary, G4: gates(events)['G4'] };
+    };
+
+    it('goes back to the model once, and every company gets every request', async () => {
+      const { designs, calls, diffSummary, G4 } = await priced(2, 3);
+      expect(designs).toHaveLength(2);
+      const asked = designs[1]!.messages[1]!.content;
+      const data = JSON.parse(asked.slice(asked.indexOf('{'), asked.lastIndexOf('}') + 1));
+      // The summary leaves every quantity out, so the first call needs the user's words as well.
+      expect(designs[0]!.messages[1]!.content).toContain('three outside suppliers');
+      expect(data.repair).toEqual([
+        expect.objectContaining({
+          code: 'missing_company',
+          allowed: expect.stringContaining('“three outside suppliers”'),
+        }),
+      ]);
+      expect(calls).toEqual([200, 200, 200]);
+      expect(diffSummary).not.toContain('too low');
+      expect(G4?.details.map((d) => d.code)).not.toContain('missing_company');
+    });
+
+    it('says so when the second answer is still short, and does not ask a third time', async () => {
+      const { designs, calls, diffSummary, G4 } = await priced(2, 2);
+      expect(designs).toHaveLength(2);
+      expect(calls).toEqual([200, 200]);
+      const note =
+        'The requirement says “three outside suppliers”, but the design has 2, so its load and cost are too low.';
+      expect(diffSummary).toContain(`. ${note}`);
+      expect(G4).toMatchObject({ status: 'warn' });
+      expect(G4?.details).toContainEqual({ code: 'missing_company', message: note });
+    });
+
+    it('costs no extra call when all are drawn, or when the requirement gives no number', async () => {
+      expect((await priced(3, 3)).designs).toHaveLength(1);
+      const open = PRICES.replace('three outside suppliers', 'outside suppliers');
+      expect((await priced(1, 1, open)).designs).toHaveLength(1);
+    });
+  });
+
+  it('a load no size carries gets the closest size, and the draft says which part it is', async () => {
+    const { llm } = fixtureLlm('i1');
+    const harness = draftHarness(llm);
+    const text = 'Web app at 20,000 RPS, 80% reads, 75% cache hit ratio, $1,500,000 a month';
+    const { outcome } = await drive(pipeline, draftJob(text), harness.deps);
+    expect(outcome.status).toBe('succeeded');
+    const { proposedVersionDoc: doc, diffSummary } = harness.proposals[0]!;
+    const db = doc.nodes.find((n) => n.variant === 'rdbms.postgres')!;
+    expect(db.tier).toBe('sql.large');
+    const result = evaluate({ doc }, bundles);
+    if (!result.valid) throw new Error('invalid');
+    const rho = Number(result.regimes.baseline.nodes[db.id]?.rho);
+    expect(rho).toBeGreaterThan(0.95);
+    expect(diffSummary).toContain('connections. No available size is enough for ');
+    expect(diffSummary).toContain(`${db.label} (${Math.round(rho * 100)}% of its capacity)`);
+    expect(diffSummary).toContain('; the limit is 95%.');
+    // A draft whose sizes are enough says nothing of the kind.
+    expect((await drafted('i1')).proposals[0]!.diffSummary).not.toContain('No available size');
+  });
+
+  it('two budgets are a question, and no design is composed from them', async () => {
+    const { llm, requests } = fixtureLlm('i1');
+    const harness = draftHarness(llm);
+    const text = 'Web app at 1,000 RPS, budget $1,500 a month, budget $2,500 a month';
+    const { outcome } = await drive(pipeline, draftJob(text), harness.deps);
+    expect(questionOf(outcome)?.items.map((i) => i.itemId)).toContain('conflict:budgetUsd');
+    expect(harness.proposals).toEqual([]);
+    expect(requests.map((r) => r.task)).toEqual(['extract']);
+  });
+
+  it.each([
+    ['refused', status('refused', 'E_REFUSED')],
+    ['invalid', status('invalid', 'E_SCHEMA_INVALID')],
+    ['failing', status('error', 'E_GATEWAY_UNAVAILABLE')],
+    ['throwing', () => Promise.reject(new Error('lost'))],
+  ])('AIA-FR-14 a %s explanation leaves exactly one applicable proposal', async (_name, answer) => {
+    const { outcome, events, proposals, reports } = await drafted(
+      'i1',
+      answering('draft_explain', answer),
+    );
+    expect(outcome).toMatchObject({ status: 'degraded', result: { type: 'report' } });
+    expect(proposals).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'partial_result').map((e) => e.data)).toMatchObject([
+      { kind: 'proposal' },
+      { kind: 'claims' },
+    ]);
+    // The verdict is code's, so it is still there.
+    const shown = JSON.stringify(reports[0]?.narrative.segments);
+    expect(shown).toContain('This draft meets every target the engine checks.');
+    expect(shown).toContain('AI explanation unavailable');
+  });
+
+  it('a slow explanation is given up when the job must wrap up', async () => {
+    const { llm } = fixtureLlm('i1');
+    const listeners = new Set<() => void>();
+    const signal = {
+      aborted: false,
+      addEventListener: (_: 'abort', fn: () => void) => void listeners.add(fn),
+      removeEventListener: (_: 'abort', fn: () => void) => void listeners.delete(fn),
+    };
+    const never = answering('draft_explain', () => {
+      setTimeout(() => listeners.forEach((fn) => fn()), 5);
+      return new Promise(() => {});
+    });
+    const harness = draftHarness(never(llm));
+    const { outcome } = await drive(pipeline, draftJob(TEXT.i1, { signal }), harness.deps);
+    expect(outcome.status).toBe('degraded');
+    expect(harness.proposals).toHaveLength(1);
+  });
+
+  it('repairs are shared by the stages: one for the extraction leaves one for the graph', async () => {
+    const { llm, requests } = fixtureLlm('edge-repair');
+    const harness = draftHarness(answering('draft_explain', status('refused', 'E_REFUSED'))(llm));
+    const text = 'Booking site with payments at 300 RPS for $900 a month';
+    await drive(pipeline, draftJob(text), harness.deps);
+    expect(requests.map((r) => `${r.task}${r.repair ? ' repair' : ''}`)).toEqual([
+      'extract',
+      'extract repair',
+      'topology',
+      'topology repair',
+    ]);
+    expect(harness.proposals).toHaveLength(1);
+  });
+
+  it('a label that is too long is trimmed instead of costing the design', async () => {
+    const long = `${'Payment and booking service '.repeat(3)}end`;
+    const { outcome, proposals, requests } = await drafted('i1', (port) => ({
+      call: (request) =>
+        port.call({
+          ...request,
+          schema: {
+            safeParse: (value) => {
+              const answer = structuredClone(value) as { nodes?: { label: string }[] };
+              if (answer.nodes?.[0]) answer.nodes[0].label = long;
+              return request.schema.safeParse(answer);
+            },
+          },
+        }),
+    }));
+    expect(outcome.status).toBe('succeeded');
+    expect(requests).toHaveLength(3);
+    expect(proposals[0]?.proposedVersionDoc.nodes[0]?.label).toBe(long.slice(0, 60).trim());
+  });
+
+  it('a repair of a malformed answer says where it was wrong, not what it said', async () => {
+    const { llm, requests } = fixtureLlm('edge-repair');
+    const harness = draftHarness(answering('draft_explain', status('refused', 'E_REFUSED'))(llm));
+    const text = 'Booking site with payments at 300 RPS for $900 a month';
+    await drive(pipeline, draftJob(text), harness.deps);
+    expect(requests[1]?.messages[1]?.content).toContain('"field":"/domain"');
+  });
+
+  it('a blocked call ends the job blocked, with a reason and no proposal', async () => {
+    const { llm } = fixtureLlm('i1');
+    const harness = draftHarness(answering('topology', status('blocked', 'E_BUDGET'))(llm));
+    const { outcome } = await drive(pipeline, draftJob(TEXT.i1), harness.deps);
+    expect(outcome).toMatchObject({ status: 'blocked', error: { code: 'E_BUDGET' } });
+    expect(harness.proposals).toEqual([]);
+  });
+
+  it('every component the model may pick comes with evidence to cite', async () => {
+    const { requests } = await drafted('i1');
+    const topology = requests.find((r) => r.task === 'topology')!;
+    const data: {
+      components: { variant: string; type: string }[];
+      facts: { id: string; variants: string | string[] }[];
+    } = JSON.parse(topology.messages[1]!.content.slice('<data>\n'.length, -'\n</data>'.length));
+    for (const type of ['client', 'loadBalancer', 'worker', 'queue', 'rdbms', 'external']) {
+      const variants = data.components.filter((c) => c.type === type).map((c) => c.variant);
+      expect(variants.length).toBeGreaterThan(0);
+    }
+    expect(data.facts.map((f) => f.id)).toEqual(
+      expect.arrayContaining(['alb-layer7-routing', 'worker-visibility-timeout', 'sqs-decouple']),
+    );
+  });
+});

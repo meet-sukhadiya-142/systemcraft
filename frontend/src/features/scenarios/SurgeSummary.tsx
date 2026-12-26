@@ -1,5 +1,5 @@
 import type { ScenarioSet, SizingChoice, SurgeOutcome } from '@systemcraft/domain';
-import { ArrowRight, RotateCw } from 'lucide-react';
+import { ArrowRight, FileText, RotateCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DeltaChip, dimension, explainRunNumber, HEALTH, percent } from '@/features/results';
 import { Badge, Button, formatMoney, MoneyLink, Spinner } from '@/shared/ui';
@@ -31,11 +31,14 @@ type NodeProps = { labelOf: (nodeId: string) => string; onFocusNode: (nodeId: st
 export function SurgeSummary({
   editor,
   currentVersionId,
+  onReport,
   ...node
 }: NodeProps & {
   editor: EditorPort;
   /** The version the canvas shows, or null while it has unsaved edits. */
   currentVersionId: string | null;
+  /** Asks for the decision report of the stored set (module 13). */
+  onReport?: (set: ScenarioSet) => void;
 }) {
   const load = useScenarios((s) => s.load);
   const { status, set, error } = useScenarios((s) => s.surge);
@@ -73,6 +76,11 @@ export function SurgeSummary({
         </>
       )}
       {set?.surge && <Outcome set={set} surge={set.surge} {...node} />}
+      {set && onReport && editor.canStore && (
+        <Button size="sm" onClick={() => onReport(set)}>
+          <FileText className="size-3.5" aria-hidden /> Generate decision report
+        </Button>
+      )}
       {set && set.versionId !== currentVersionId && (
         <span className="flex items-center gap-2 text-warning">
           From before your latest edits {compute('Recompute')}

@@ -66,7 +66,10 @@ function outgoing(
   limiters: Propagation['limiters'],
 ): Record<TrafficClass, number> {
   const node = model.nodes.get(id);
-  if (!node || node.archetype.startsWith('store.')) return { read: 0, write: 0 };
+  if (!node) return { read: 0, write: 0 };
+  // A store ends every request, but each write it takes is one event on its change feeds (errata 2026-12-25).
+  if (node.role === 'store' && node.archetype !== 'batch.window')
+    return { read: 0, write: inflow.write };
   const lambda = inflow.read + inflow.write;
   const scaled = (out: number): Record<TrafficClass, number> =>
     lambda > 0
@@ -184,7 +187,12 @@ export function propagate(
   const limiters: Propagation['limiters'] = new Map();
   const batchActive = opts.batch === true && model.batch !== undefined;
   const seed = (id: string, read: number, write: number) => {
-    const flow = { read, write, bytes: (read + write) * payloadKB * KB };
+    const flow = {
+      read,
+      write,
+      bytes: (read + write) * payloadKB * KB,
+      writeBytes: write * payloadKB * KB,
+    };
     seeds.set(id, flow);
     nodeIn.set(id, { ...flow });
   };
@@ -222,12 +230,16 @@ export function propagate(
         }
       }
       const bytes = (arriving.read + arriving.write) * edge.payloadKB * KB;
+      const writeBytes = arriving.write * edge.payloadKB * KB;
+      // Object storage counts files, not the records in them (A§8.9); the data stays the same.
+      arriving.write /= edge.itemsPerFile;
       edges.set(edge.id, { source, read: arriving.read, write: arriving.write, bytes });
       const target = nodeIn.get(edge.target);
       if (target) {
         target.read += arriving.read;
         target.write += arriving.write;
         target.bytes += bytes;
+        target.writeBytes += writeBytes;
       }
     }
   }

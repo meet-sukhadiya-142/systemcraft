@@ -35,6 +35,7 @@ import componentRdbms from '../data/cards/component/rdbms.json' with { type: 'js
 import componentRealtime from '../data/cards/component/realtime.json' with { type: 'json' };
 import componentSearch from '../data/cards/component/search.json' with { type: 'json' };
 import componentServerless from '../data/cards/component/serverless.json' with { type: 'json' };
+import componentSource from '../data/cards/component/source.json' with { type: 'json' };
 import componentStream from '../data/cards/component/stream.json' with { type: 'json' };
 import componentStreamProcessor from '../data/cards/component/streamProcessor.json' with { type: 'json' };
 import componentWaf from '../data/cards/component/waf.json' with { type: 'json' };
@@ -146,6 +147,7 @@ export function defaultRawKnowledge(): RawKnowledge {
       componentRealtime,
       componentSearch,
       componentServerless,
+      componentSource,
       componentStream,
       componentStreamProcessor,
       componentWaf,

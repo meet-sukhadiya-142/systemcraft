@@ -283,6 +283,8 @@ On the preview: open I1, drag the cache hit ratio and watch PostgreSQL turn red 
   - [ ] [AIA-07](./modules/11-ai-draft-and-advisor.md#aia-07) Draft pipeline end to end
   - [ ] [AIA-08](./modules/11-ai-draft-and-advisor.md#aia-08) Advisor v1
   - [ ] [AIA-09](./modules/11-ai-draft-and-advisor.md#aia-09) Draft dialog, clarification form, requirements checklist and Advisor chat v1
+  - [ ] [AIA-10](./modules/11-ai-draft-and-advisor.md#aia-10) Traffic assumptions of a draft
+  - [ ] [AIA-11](./modules/11-ai-draft-and-advisor.md#aia-11) A draft over its budget is made cheaper
 - **12 Scenarios and optimisation**
   - [ ] [SCN-01](./modules/12-scenarios-and-optimisation.md#scn-01) Sizer `sizeAll`
   - [ ] [SCN-02](./modules/12-scenarios-and-optimisation.md#scn-02) Scenario routes

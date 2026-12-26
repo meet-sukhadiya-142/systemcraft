@@ -1,5 +1,5 @@
 import type { Database } from '@systemcraft/db';
-import type { LlmPort } from '@systemcraft/domain';
+import { aiEffortSchema, type LlmPort } from '@systemcraft/domain';
 import {
   type AttemptInfo,
   type CallRecorder,
@@ -37,6 +37,8 @@ export interface JobLlmDeps {
     attempt: number;
     traceId: string;
     tags: readonly string[];
+    /** The job's settings snapshot; `ai.effort` is the effort it was admitted with. */
+    config: Readonly<Record<string, unknown>>;
     /** The job attempt's deadline; no transport retry starts after it. */
     attemptDeadline?: Date | null;
   };
@@ -51,6 +53,8 @@ export interface JobLlmDeps {
 export function createJobLlm(d: JobLlmDeps): LlmPort {
   const demo = d.job.tags.includes('demo');
   const origin = d.transport.origin;
+  const parsedEffort = aiEffortSchema.safeParse(d.job.config['ai.effort']);
+  const effort = parsedEffort.success ? parsedEffort.data : 'medium';
   const units = new Map<string, 'llmCalls' | 'repairs'>();
 
   const span = (info: AttemptInfo, spanId: string, extra: Partial<SpanRow> = {}): SpanRow => ({
@@ -66,6 +70,7 @@ export function createJobLlm(d: JobLlmDeps): LlmPort {
     status: 'open',
     attrs: {
       llmAttempt: info.callNo,
+      effort: info.effort,
       ...(info.retry > 0 ? { retry: info.retry, route: info.route } : {}),
     },
     origin,
@@ -189,6 +194,7 @@ export function createJobLlm(d: JobLlmDeps): LlmPort {
           outcome.status === 'ok' ? 'ok' : 'error',
           {
             llmAttempt: info.callNo,
+            effort: info.effort,
             ...(info.retry > 0 ? { retry: info.retry, route: info.route } : {}),
             status: outcome.status,
             code: outcome.code,
@@ -208,6 +214,7 @@ export function createJobLlm(d: JobLlmDeps): LlmPort {
   return createCaller({
     transport: d.transport,
     recorder,
+    effort,
     scenarioId: scenarioOf(d.job.tags),
     signal: d.signal,
     deadline: () => d.job.attemptDeadline?.getTime() ?? null,

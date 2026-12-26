@@ -1,0 +1,16 @@
+{
+  "description": "I1: nothing else on the list helps, so the model stops.",
+  "match": {
+    "task": "architect_moves",
+    "scenarioId": "i1-architect",
+    "promptVersion": "architect_moves@v1"
+  },
+  "status": "ok",
+  "response": {
+    "moves": []
+  },
+  "usage": {
+    "inputTokens": 4300,
+    "outputTokens": 8
+  }
+}

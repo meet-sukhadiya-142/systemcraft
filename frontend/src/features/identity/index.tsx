@@ -1,4 +1,5 @@
 import type { AppRoute } from '@/shared/route';
+import { AccountSettingsPage } from './AccountSettingsPage';
 import { InvitePage } from './InvitePage';
 import { WorkspaceSettingsPage } from './WorkspaceSettingsPage';
 
@@ -11,5 +12,6 @@ export { CreateWorkspaceDialog, WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export const routes: AppRoute[] = [
   { path: '/invite/:token', element: <InvitePage />, public: true },
+  { path: '/settings/account', element: <AccountSettingsPage /> },
   { path: '/settings/workspace', element: <WorkspaceSettingsPage /> },
 ];

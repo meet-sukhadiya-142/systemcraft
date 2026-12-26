@@ -4,6 +4,7 @@ import { requirementTextSchema } from '../text.js';
 import {
   advisorMessageSchema,
   clarificationAnswersSchema,
+  clarificationSchema,
   confirmedRequirementSchema,
   coverageReportSchema,
   findingSchema,
@@ -17,6 +18,7 @@ import {
   moveIdSchema,
   workloadSchema,
 } from './graph.js';
+import { aiEffortSchema } from './llm.js';
 import { versionOriginSchema } from './routes.js';
 import {
   basisRequestSchema,
@@ -74,6 +76,7 @@ export const jobInputSchema = z
       kind: z.literal('draft'),
       requirement: requirementTextSchema,
       answers: clarificationAnswersSchema.optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
@@ -81,12 +84,14 @@ export const jobInputSchema = z
       threadId: idSchema('thr').optional(),
       question: requirementTextSchema,
       basis: basisRequestSchema.optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
       kind: z.literal('report'),
       scenarioSetId: idSchema('scn'),
       question: requirementTextSchema.optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
@@ -96,6 +101,7 @@ export const jobInputSchema = z
       pinnedMove: z
         .strictObject({ moveId: moveIdSchema, targetIds: z.array(z.string().max(40)).max(20) })
         .optional(),
+      effort: aiEffortSchema.optional(),
       ...space,
       ...replay,
     }),
@@ -103,6 +109,7 @@ export const jobInputSchema = z
       kind: z.literal('architect'),
       mode: z.literal('from_proposal'),
       proposalId: idSchema('prp'),
+      effort: aiEffortSchema.optional(),
       ...space,
       ...replay,
     }),
@@ -111,6 +118,7 @@ export const jobInputSchema = z
       mode: z.literal('from_numbers'),
       workload: workloadSchema,
       constraints: constraintsSchema,
+      effort: aiEffortSchema.optional(),
       ...space,
     }),
     z.strictObject({
@@ -121,6 +129,7 @@ export const jobInputSchema = z
     z.strictObject({
       kind: z.literal('review'),
       proposalId: idSchema('prp').optional(),
+      effort: aiEffortSchema.optional(),
       ...replay,
     }),
     z.strictObject({
@@ -209,7 +218,7 @@ export type Proposal = z.infer<typeof proposalSchema>;
 export const jobResultSchema = z.strictObject({
   type: z.enum(['version', 'advisor_message', 'report', 'findings', 'search', 'clarification']),
   id: z.string(),
-  clarification: z.unknown().optional(),
+  clarification: clarificationSchema.optional(),
 });
 export type JobResult = z.infer<typeof jobResultSchema>;
 
@@ -225,6 +234,8 @@ export const jobSchema = z
     versionId: idSchema('ver').nullable(),
     kind: jobKindSchema,
     status: jobStatusSchema,
+    /** The effort the job was admitted with; null for kinds that make no model call. */
+    effort: aiEffortSchema.nullable(),
     stage: z.string().nullable(),
     progress: z.strictObject({ done: z.number(), total: z.number().nullable() }).nullable(),
     origin: jobOriginSchema,
@@ -237,6 +248,8 @@ export const jobSchema = z
     basis: basisRequestSchema.nullable(),
     baselineRunId: idSchema('run').nullable(),
     destinationHeadVersionId: idSchema('ver').nullable(),
+    /** `advise` only: the thread the answer is written to, which submission makes for a first question. */
+    threadId: idSchema('thr').optional(),
     attempt: z.number().int().min(0),
     cancelRequested: z.boolean(),
     tags: z.array(z.string()),
@@ -483,6 +496,8 @@ export const projectTraceRunSchema = z.strictObject({
   /** Summed from the job's ledger rows; null when any is unknown. */
   llmCostMicroUsd: z.number().int().nullable(),
   engineRuns: z.number().int(),
+  /** The effort the run's job was admitted with; null for kinds that make no model call. */
+  effort: aiEffortSchema.nullable(),
   origin: jobOriginSchema,
 });
 export type ProjectTraceRun = z.infer<typeof projectTraceRunSchema>;
@@ -611,3 +626,20 @@ export const advisorThreadResponseSchema = z
   })
   .meta({ id: 'AdvisorThreadResponse' });
 export type AdvisorThreadResponse = z.infer<typeof advisorThreadResponseSchema>;
+
+// ── Findings of a design and the state of its review (§5.9; here because they carry a job status) ──
+
+export const findingsResponseSchema = z
+  .strictObject({
+    findings: z.array(findingSchema),
+    /** The newest review of this design in any state: without one, no reviewer finding means "not reviewed". */
+    review: z.strictObject({ jobId: idSchema('job'), status: jobStatusSchema }).nullable(),
+  })
+  .meta({ id: 'FindingsResponse' });
+export type FindingsResponse = z.infer<typeof findingsResponseSchema>;
+
+/** Setting a reviewer finding aside, or taking that back. It never changes a verdict. */
+export const patchFindingRequestSchema = z
+  .strictObject({ status: z.enum(['open', 'dismissed']) })
+  .meta({ id: 'PatchFindingRequest' });
+export type PatchFindingRequest = z.infer<typeof patchFindingRequestSchema>;

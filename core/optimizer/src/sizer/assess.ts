@@ -84,9 +84,17 @@ const price = (a: Assessed): number => a.costMicroUsd ?? Number.POSITIVE_INFINIT
 export const byRank = (a: Assessed, b: Assessed): number =>
   order(price(a), price(b)) || order(a.latencyMs, b.latencyMs) || order(a.rho, b.rho);
 
-const violation = (a: Assessed): number =>
-  a.failed.reduce((worst, c) => Math.max(worst, (numeric(c.actual) - c.target) / c.target), 0);
+const violation = (failed: readonly FailedCheck[]): number =>
+  failed.reduce((worst, c) => Math.max(worst, (numeric(c.actual) - c.target) / c.target), 0);
+const measured = (a: Assessed): FailedCheck[] =>
+  a.failed.filter((c) => Number.isFinite(numeric(c.actual)));
 
-/** A§9.8 step 5: fewest failed checks, then the smallest normalised violation, then cost. */
+/**
+ * CONTRACTS §3.5 `asBuilt`: fewest failed checks, then the smallest normalised violation, then cost. An unstable latency
+ * has no size, so between two unstable designs the violations that do have one decide.
+ */
 export const byCloseness = (a: Assessed, b: Assessed): number =>
-  order(a.failed.length, b.failed.length) || order(violation(a), violation(b)) || byRank(a, b);
+  order(a.failed.length, b.failed.length) ||
+  order(violation(a.failed), violation(b.failed)) ||
+  order(violation(measured(a)), violation(measured(b))) ||
+  byRank(a, b);

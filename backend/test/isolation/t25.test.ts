@@ -360,6 +360,10 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
 
   it('IDs in a request body are resolved in the caller workspace too (404)', async () => {
     const meta = (await call(a.cookie, 'GET', '/api/meta')).json<Meta>();
+    const { findings: ofB } = (
+      await call(b.cookie, 'GET', `/api/findings?projectId=${b.projectId}&versionId=${b.versionId}`)
+    ).json<{ findings: { findingId: string }[] }>();
+    const findingOfB = ofB[0]!.findingId;
     const attempts: [string, () => Promise<{ statusCode: number }>][] = [
       [
         'POST /api/engine/runs',
@@ -445,6 +449,10 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         'GET /api/findings (B version)',
         () =>
           call(a.cookie, 'GET', `/api/findings?projectId=${b.projectId}&versionId=${b.versionId}`),
+      ],
+      [
+        'PATCH /api/findings/:id',
+        () => call(a.cookie, 'PATCH', `/api/findings/${findingOfB}`, { status: 'dismissed' }),
       ],
       [
         'POST /api/import (into B)',

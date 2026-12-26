@@ -1,0 +1,461 @@
+{
+  "description": "The second look at the booking design (AIA-11): without the API Gateway, which nothing asks for and which charges for every request.",
+  "match": {
+    "task": "topology",
+    "scenarioId": "b4-booking",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "customer",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Customers",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "partner",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Partners",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "cdn",
+        "type": "cdn",
+        "variant": "cdn.cloudfront",
+        "label": "CDN",
+        "rationale": {
+          "text": "Serves cacheable reads close to users.",
+          "patternIds": [],
+          "factIds": ["cloudfront-edge-cache", "cloudfront-lowest-latency-edge"]
+        }
+      },
+      {
+        "id": "media",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Media bucket",
+        "rationale": {
+          "text": "Keeps files and objects durably.",
+          "patternIds": [],
+          "factIds": ["s3-event-notifications", "s3-event-at-least-once"]
+        }
+      },
+      {
+        "id": "waf",
+        "type": "waf",
+        "variant": "waf.webAcl",
+        "label": "WAF",
+        "rationale": {
+          "text": "Filters abusive requests before they reach the gateway.",
+          "patternIds": [],
+          "factIds": ["waf-inspection"]
+        }
+      },
+      {
+        "id": "lb",
+        "type": "loadBalancer",
+        "variant": "loadBalancer.alb",
+        "label": "Load balancer",
+        "rationale": {
+          "text": "Spreads requests across the service tasks.",
+          "patternIds": [],
+          "factIds": ["alb-layer7-routing", "alb-rule-conditions"]
+        }
+      },
+      {
+        "id": "api",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "Booking API",
+        "rationale": {
+          "text": "Runs the stateless service.",
+          "patternIds": [],
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+        }
+      },
+      {
+        "id": "cache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Cache",
+        "rationale": {
+          "text": "Absorbs repeated reads in front of the store.",
+          "patternIds": [],
+          "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        }
+      },
+      {
+        "id": "db",
+        "type": "rdbms",
+        "variant": "rdbms.postgres",
+        "label": "Bookings DB",
+        "qualitative": {
+          "deployment": "multiAzInstance"
+        },
+        "rationale": {
+          "text": "Holds the system-of-record data with transactions.",
+          "patternIds": [],
+          "factIds": ["rds-read-replica-async", "rds-replicas-scale-reads"]
+        }
+      },
+      {
+        "id": "search",
+        "type": "search",
+        "variant": "search.opensearch",
+        "label": "Search",
+        "rationale": {
+          "text": "Answers full-text queries.",
+          "patternIds": [],
+          "factIds": ["search-index-sync"]
+        }
+      },
+      {
+        "id": "pay",
+        "type": "external",
+        "variant": "external.payment",
+        "label": "Payment provider",
+        "rationale": {
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "patternIds": [],
+          "factIds": ["idem-client-request-id"]
+        }
+      },
+      {
+        "id": "saga",
+        "type": "workflow",
+        "variant": "workflow.stepFunctions",
+        "label": "Booking saga",
+        "rationale": {
+          "text": "Coordinates multi-step work with retries.",
+          "patternIds": [],
+          "factIds": ["os-step-functions-orchestrator"]
+        }
+      },
+      {
+        "id": "hotelq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Hotel queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "hotelw",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "Hotel worker",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "hotel",
+        "type": "external",
+        "variant": "external.api",
+        "label": "Hotel provider",
+        "rationale": {
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
+          "patternIds": [],
+          "factIds": ["cb-probe-recovery"]
+        }
+      },
+      {
+        "id": "events",
+        "type": "pubsub",
+        "variant": "pubsub.eventbridge",
+        "label": "Event bus",
+        "rationale": {
+          "text": "Routes domain events to their consumers.",
+          "patternIds": [],
+          "factIds": ["maz-standby-failover"]
+        }
+      },
+      {
+        "id": "mailq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Mail queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "mailer",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Mailer",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "ses",
+        "type": "email",
+        "variant": "email.ses",
+        "label": "Email (SES)",
+        "rationale": {
+          "text": "Sends notification emails.",
+          "patternIds": [],
+          "factIds": ["notify-retry-provider"]
+        }
+      },
+      {
+        "id": "cron",
+        "type": "scheduler",
+        "variant": "scheduler.eventbridge",
+        "label": "Scheduler",
+        "rationale": {
+          "text": "Starts scheduled work.",
+          "patternIds": [],
+          "factIds": ["sched-cron-target"]
+        }
+      },
+      {
+        "id": "jobs",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Scheduled jobs",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "payq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Payment queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        }
+      },
+      {
+        "id": "payw",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "Payment worker",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "customer",
+        "target": "cdn",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Customers to CDN, synchronous"
+      },
+      {
+        "source": "cdn",
+        "target": "media",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "CDN to Media bucket, synchronous"
+      },
+      {
+        "source": "cdn",
+        "target": "waf",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "CDN to WAF, synchronous"
+      },
+      {
+        "source": "partner",
+        "target": "waf",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Partners to WAF, synchronous"
+      },
+      {
+        "source": "waf",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "WAF to Load balancer, synchronous"
+      },
+      {
+        "source": "lb",
+        "target": "api",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Load balancer to Booking API, synchronous"
+      },
+      {
+        "source": "api",
+        "target": "cache",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Booking API to Cache, synchronous"
+      },
+      {
+        "source": "cache",
+        "target": "db",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Cache to Bookings DB, synchronous"
+      },
+      {
+        "source": "api",
+        "target": "db",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Booking API to Bookings DB, synchronous"
+      },
+      {
+        "source": "api",
+        "target": "search",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Booking API to Search, synchronous"
+      },
+      {
+        "source": "api",
+        "target": "saga",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Booking API to Booking saga, asynchronous"
+      },
+      {
+        "source": "saga",
+        "target": "hotelq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Booking saga to Hotel queue, asynchronous"
+      },
+      {
+        "source": "hotelq",
+        "target": "hotelw",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Hotel queue to Hotel worker, asynchronous"
+      },
+      {
+        "source": "hotelw",
+        "target": "hotel",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Hotel worker to Hotel provider, synchronous"
+      },
+      {
+        "source": "hotelw",
+        "target": "db",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Hotel worker to Bookings DB, synchronous"
+      },
+      {
+        "source": "api",
+        "target": "events",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Booking API to Event bus, asynchronous"
+      },
+      {
+        "source": "events",
+        "target": "mailq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Event bus to Mail queue, asynchronous"
+      },
+      {
+        "source": "mailq",
+        "target": "mailer",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Mail queue to Mailer, asynchronous"
+      },
+      {
+        "source": "mailer",
+        "target": "ses",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Mailer to Email (SES), synchronous"
+      },
+      {
+        "source": "cron",
+        "target": "jobs",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Scheduler to Scheduled jobs, asynchronous",
+        "patternId": "scheduler-worker"
+      },
+      {
+        "source": "jobs",
+        "target": "db",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Scheduled jobs to Bookings DB, synchronous",
+        "classMap": "w_to_rw"
+      },
+      {
+        "source": "api",
+        "target": "payq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Queues payments."
+      },
+      {
+        "source": "payq",
+        "target": "payw",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Takes payments."
+      },
+      {
+        "source": "payw",
+        "target": "pay",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Charges customers."
+      },
+      {
+        "source": "payw",
+        "target": "db",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Records payments."
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 6400,
+    "outputTokens": 1700
+  }
+}

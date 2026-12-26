@@ -179,8 +179,8 @@
       "feasibilityMode": "no_critical"
     },
     "versions": {
-      "engine": "0.5.0",
-      "catalog": "cat-2026-12-24",
+      "engine": "0.10.0",
+      "catalog": "cat-2026-12-26",
       "pricingSnapshot": "org-chart-2026-12-18",
       "assumptions": "asm-2026-12-24",
       "knowledge": "test"
@@ -207,8 +207,8 @@
       "versionId": "ver_aaaaaaaaaaaaaaaa",
       "patch": null,
       "runId": "run_aaaaaaaaaaaaaaaa",
-      "inputHash": "4a4af85b9be299cea419435c82400c6ad7a21245c1881aa8a215ccbd53d48201",
-      "resultHash": "c4f49b67e068665d1ecc041495023467f89d45508d619ccfb8e4bf9109fd5f96",
+      "inputHash": "6c62440e6a8826535d48386a660502d3e1fa401eb9b246c6acb06b933a9cbc52",
+      "resultHash": "9af4d544aa401880b8cd70cbad82589c819278900d907fca3b5bbabad74315e1",
       "verdict": "FEASIBLE",
       "totalMicroUsd": 946140879,
       "systemMaxRps": 1250,
@@ -222,8 +222,8 @@
       "versionId": "ver_bbbbbbbbbbbbbbbb",
       "patch": null,
       "runId": "run_bbbbbbbbbbbbbbbb",
-      "inputHash": "fe3bdf4d665c549cbbcfe65062f29285eebaf6024af1eef0afbd723ef5732b38",
-      "resultHash": "327f3fc9c02f9ba9581b0166a1b3f4ef19ecbd1cb32fb735d1d36171abad0c1a",
+      "inputHash": "15e3f489d9701b1f75ed8690e3b4ad66ef00ad2441a66de6dee8eeaf1d371900",
+      "resultHash": "51645b6ecfdaf59fdebbcc669495790af486ba47c81e665fce32264895792591",
       "verdict": "FEASIBLE",
       "totalMicroUsd": 1005590879,
       "systemMaxRps": 1250,

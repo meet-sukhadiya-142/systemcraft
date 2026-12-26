@@ -83,6 +83,9 @@
           "text": "Absorbs repeated reads in front of the store.",
           "patternIds": [],
           "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        },
+        "qualitative": {
+          "writePolicy": "invalidate"
         }
       },
       {
@@ -105,6 +108,9 @@
           "text": "Stores key-value records at high request rates.",
           "patternIds": [],
           "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        },
+        "qualitative": {
+          "readConsistency": "strong"
         }
       },
       {
@@ -116,6 +122,9 @@
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -131,13 +140,13 @@
       },
       {
         "id": "pay",
-        "type": "compute",
-        "variant": "compute.fargate",
-        "label": "Payment provider (provider adapter)",
+        "type": "external",
+        "variant": "external.payment",
+        "label": "Payment provider",
         "rationale": {
-          "text": "Calls the external provider within its rate limit.",
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+          "factIds": ["idem-client-request-id"]
         }
       },
       {
@@ -149,6 +158,9 @@
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -164,11 +176,11 @@
       },
       {
         "id": "ses",
-        "type": "pubsub",
-        "variant": "pubsub.sns",
-        "label": "Email notifications (SNS email)",
+        "type": "email",
+        "variant": "email.ses",
+        "label": "Email (SES)",
         "rationale": {
-          "text": "Sends notification emails to an SNS email subscription.",
+          "text": "Sends notification emails.",
           "patternIds": [],
           "factIds": ["notify-retry-provider"]
         }
@@ -250,7 +262,7 @@
         "target": "pay",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Order worker to Payment provider (provider adapter), synchronous"
+        "purpose": "Order worker to Payment provider, synchronous"
       },
       {
         "source": "orderw",
@@ -269,9 +281,9 @@
       {
         "source": "mailer",
         "target": "ses",
-        "mode": "async",
+        "mode": "sync",
         "carries": "writes",
-        "purpose": "Mailer to Email notifications (SNS email), asynchronous"
+        "purpose": "Mailer to Email (SES), synchronous"
       },
       {
         "source": "gw",

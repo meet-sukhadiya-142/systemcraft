@@ -9,7 +9,7 @@ import {
 } from '@systemcraft/domain';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BundleError, verifyBundles } from '#core/config/bundles.js';
+import { BundleError, loadPromptFiles, verifyBundles } from '#core/config/bundles.js';
 import { paths } from '#core/config/paths.js';
 import { catalogBodies } from './routes.js';
 import { testDatabaseUrl } from '@systemcraft/db/testing';
@@ -48,7 +48,7 @@ withDb('GET /api/catalog', () => {
     for (const v of body.variants) {
       expect(v.unselectableReason === undefined).toBe(v.selectable);
     }
-    // D-47: every one of the 33 components is selectable.
+    // D-47: every one of the 35 components is selectable.
     expect(body.variants.filter((v) => !v.selectable)).toEqual([]);
     expect(body.variantAliases.map((a) => a.from)).toContain('queue.sqsFifo');
     expect(price('rdbms.postgres')?.monthlyMicroUsd).toBe(94_900_000);
@@ -94,9 +94,9 @@ withDb('registries and reference', () => {
   it('serves capacity and latency at the catalog version', async () => {
     const capacity = (await get('/api/catalog/capacity')).json();
     const latency = (await get('/api/catalog/latency')).json();
-    expect(capacity.version).toBe('cat-2026-12-24');
+    expect(capacity.version).toBe('cat-2026-12-26');
     expect(capacity.entries.length).toBeGreaterThan(10);
-    expect(latency.version).toBe('cat-2026-12-24');
+    expect(latency.version).toBe('cat-2026-12-26');
     expect(latency.entries.length).toBeGreaterThan(10);
   });
 
@@ -158,7 +158,15 @@ describe('verifyBundles', () => {
   };
 
   it('accepts the committed manifest', () => {
-    expect(verifyBundles(paths.bundlesManifest).stub).toBe(true);
+    const { manifest } = verifyBundles(paths.bundlesManifest);
+    expect(manifest.digests['prompts']).toBe(loadPromptFiles().digest);
+  });
+
+  it('refuses prompt files its release was not built with', () => {
+    const changed = { ...loadPromptFiles(), digest: '0'.repeat(64) };
+    expect(() => verifyBundles(paths.bundlesManifest, undefined, undefined, changed)).toThrow(
+      /"prompts"/,
+    );
   });
 
   it('refuses a changed digest, version or missing file', () => {

@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic topology for the data pipeline (Appendix B.5), written from the committed seed design; ",
+  "description": "Synthetic topology for the data pipeline (Appendix B.5), written from the committed seed design.",
   "match": {
     "task": "topology",
     "scenarioId": "b5-pipeline",
@@ -72,6 +72,9 @@
           "text": "Stores key-value records at high request rates.",
           "patternIds": [],
           "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        },
+        "qualitative": {
+          "readConsistency": "eventual"
         }
       },
       {
@@ -94,6 +97,67 @@
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "role": "deadLetter"
+        }
+      },
+      {
+        "id": "dw",
+        "type": "warehouse",
+        "variant": "warehouse.redshiftServerless",
+        "label": "Warehouse",
+        "rationale": {
+          "text": "Keeps data for analysis.",
+          "patternIds": [],
+          "factIds": ["batch-scale-to-volume"]
+        }
+      },
+      {
+        "id": "files",
+        "type": "source",
+        "variant": "source.batch",
+        "label": "Nightly files",
+        "rationale": {
+          "text": "Drops partner files.",
+          "patternIds": [],
+          "factIds": ["source-event-at-least-once"]
+        }
+      },
+      {
+        "id": "landing",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Landing bucket",
+        "rationale": {
+          "text": "Keeps the raw files.",
+          "patternIds": [],
+          "factIds": ["batch-file-events"]
+        }
+      },
+      {
+        "id": "fileq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "File-ready queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "One message a file.",
+          "patternIds": [],
+          "factIds": ["dlq-isolates-poison"]
+        }
+      },
+      {
+        "id": "loader",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "File loader",
+        "rationale": {
+          "text": "Loads each file.",
+          "patternIds": [],
+          "factIds": ["worker-redelivery"]
         }
       }
     ],
@@ -117,14 +181,16 @@
         "target": "enrich",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Event stream to Enricher, asynchronous"
+        "purpose": "Event stream to Enricher, asynchronous",
+        "patternId": "stream-ingestion"
       },
       {
         "source": "enrich",
         "target": "refcache",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Enricher to Reference cache, synchronous"
+        "purpose": "Enricher to Reference cache, synchronous",
+        "classMap": "w_to_r"
       },
       {
         "source": "refcache",
@@ -146,6 +212,51 @@
         "mode": "sync",
         "carries": "writes",
         "purpose": "Enricher to Data lake, synchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "dw",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Enricher to Warehouse, synchronous"
+      },
+      {
+        "source": "files",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Loads files.",
+        "batchUnit": "file"
+      },
+      {
+        "source": "files",
+        "target": "fileq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Loads files.",
+        "batchUnit": "file"
+      },
+      {
+        "source": "fileq",
+        "target": "loader",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Loads files."
+      },
+      {
+        "source": "loader",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Loads files.",
+        "classMap": "w_to_r"
+      },
+      {
+        "source": "loader",
+        "target": "dw",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Loads files."
       }
     ]
   },

@@ -3,6 +3,7 @@ import { canonicalJson } from '@systemcraft/domain';
 import { freeSpot } from '../canvas/placement';
 import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { edgeId, nodeId } from './ids';
+import { originsById, originsByPosition } from '@systemcraft/domain';
 
 // Stale-parent rebase (EDT-07): replay my draft's changes since `base` onto the server head (`theirs`),
 // entity by entity. My edits win field-for-field over untouched or concurrently edited entities; the
@@ -213,6 +214,13 @@ export function rebase(
   if (groups.length > 0) doc.groups = groups;
   else delete doc.groups;
 
-  const inputOrigins = mergeRecord(base.inputOrigins, theirs.inputOrigins, mine.inputOrigins);
+  const inputOrigins = originsByPosition(
+    doc,
+    mergeRecord(
+      originsById(b, base.inputOrigins),
+      originsById(t, theirs.inputOrigins),
+      originsById(m, mine.inputOrigins),
+    ),
+  );
   return { doc, inputOrigins, conflicts };
 }

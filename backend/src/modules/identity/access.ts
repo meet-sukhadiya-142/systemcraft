@@ -1,6 +1,6 @@
 import { type Executor, schema, type Tx, withTenant } from '@systemcraft/db';
 import { AppError, type Person, type Role } from '@systemcraft/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { type ModuleContext, type RequestContext, requireDb } from '#core/http/context.js';
 
 // Module 06 §2.2, the second isolation layer: every project-scoped route resolves its project through
@@ -35,6 +35,10 @@ const WORKSPACE_ROLES: Record<WorkspaceAction, readonly Role[]> = {
 
 export const canOnProject = (role: Role, action: ProjectAction) =>
   PROJECT_ROLES[action].includes(role);
+
+/** Deleting a project: a workspace owner or admin, or the editor who created it. */
+export const canDeleteProject = (role: Role, createdBy: string | null, userId: string) =>
+  role === 'owner' || role === 'admin' || (role === 'editor' && createdBy === userId);
 
 const article = (role: Role) => (role === 'owner' || role === 'admin' ? 'an' : 'a');
 
@@ -73,12 +77,20 @@ export async function requireProject(
   ctx: RequestContext,
   projectId: string,
   action: ProjectAction,
+  options: { includeDeleted?: boolean } = {},
 ): Promise<ProjectAccess> {
   const [row] = await tx
     .select({ project: projects, creator: creatorColumns })
     .from(projects)
     .leftJoin(users, eq(users.id, projects.createdBy))
-    .where(and(eq(projects.id, projectId), eq(projects.workspaceId, ctx.workspace.id)));
+    .where(
+      and(
+        eq(projects.id, projectId),
+        eq(projects.workspaceId, ctx.workspace.id),
+        // A deleted project answers 404 like one that never existed, except to its own restore.
+        options.includeDeleted ? undefined : isNull(projects.deletedAt),
+      ),
+    );
   if (!row) {
     throw new AppError('E_NOT_FOUND', 'No such project.', { details: [{ field: 'projectId' }] });
   }
@@ -141,7 +153,13 @@ export async function projectElsewhere(
       tx
         .select({ id: projects.id })
         .from(projects)
-        .where(and(eq(projects.id, projectId), eq(projects.workspaceId, other.id))),
+        .where(
+          and(
+            eq(projects.id, projectId),
+            eq(projects.workspaceId, other.id),
+            isNull(projects.deletedAt),
+          ),
+        ),
     );
     if (found.length) return { workspaceId: other.id, workspaceName: other.name };
   }

@@ -210,7 +210,7 @@ export function palettePrice(
     const factor = deployment?.billingFactor.instance ?? 1;
     const excluded = variant.meters
       .filter((meter) => meter !== tieredMeter)
-      .filter((meter) => !(meter.meterId === 'replicas' && !variant.defaults.readReplicas))
+      .filter((meter) => !(meter.meterId.startsWith('replica') && !variant.defaults.readReplicas))
       .map((meter) => METER_LABELS[meter.meterId] ?? meter.meterId);
     const basis = [
       `${String(HOURS_PER_MONTH)} h`,

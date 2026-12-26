@@ -1,0 +1,35 @@
+{
+  "description": "B.4: a booking and its payment message are stored in two separate steps.",
+  "match": {
+    "task": "review",
+    "scenarioId": "b4-booking",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": [
+      {
+        "item": "J1",
+        "severity": "error",
+        "nodeIds": ["api", "db", "payq"],
+        "rationale": "The Booking API writes the booking to the Bookings DB and sends the payment message as a separate step. If only one succeeds, a booking exists without a payment or a customer pays without a booking. Store both together with an outbox.",
+        "factIds": ["os-dual-write-risk", "outbox-atomic-publish"],
+        "claimIds": [],
+        "confidence": "high"
+      },
+      {
+        "item": "J4",
+        "severity": "info",
+        "nodeIds": ["saga"],
+        "rationale": "The Booking saga commits each step on its own, so a failed hotel request leaves earlier steps in place. Check that every step has a compensating step that undoes it.",
+        "factIds": ["saga-compensation"],
+        "claimIds": [],
+        "confidence": "medium"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 180
+  }
+}

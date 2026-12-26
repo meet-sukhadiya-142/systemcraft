@@ -1,11 +1,13 @@
-import type {
-  ArchitectureDoc,
-  EdgeSpec,
-  NodeSpec,
-  OptionRef,
-  ScenarioOption,
-  ScenarioSet,
-  SwapTarget,
+import {
+  type ArchitectureDoc,
+  type EdgeSpec,
+  isOutside,
+  type NodeSpec,
+  type OptionRef,
+  type ScenarioOption,
+  type ScenarioSet,
+  standInOf,
+  type SwapTarget,
 } from '@systemcraft/domain';
 import { create } from 'zustand';
 import { api } from '@/shared/api/client';
@@ -155,7 +157,8 @@ export const isCurrent = (set: ScenarioSet, versionId: string | null, load: Scen
 
 const COUNTS = ['replicas', 'shards', 'partitions'];
 export const canScale = (node: NodeSpec) =>
-  node.tier !== undefined || COUNTS.some((name) => name in node.config);
+  // A provider's capacity is its own limit, not a size of ours.
+  !isOutside(node) && (node.tier !== undefined || COUNTS.some((name) => name in node.config));
 
 type NodeTarget = Extract<SwapTarget, { nodeId: string }>['target'];
 const TARGETS: Record<string, { target: NodeTarget; label: string }> = {
@@ -163,7 +166,7 @@ const TARGETS: Record<string, { target: NodeTarget; label: string }> = {
   compute: { target: 'serverless.lambda', label: 'Lambda' },
   apiGateway: { target: 'loadBalancer.alb', label: 'Application Load Balancer' },
 };
-export const canSwap = (node: NodeSpec) => node.type in TARGETS;
+export const canSwap = (node: NodeSpec) => node.type in TARGETS && !standInOf(node);
 
 /** Only a synchronous call from a compute service can move behind a queue. */
 export const canQueue = (doc: ArchitectureDoc, edge: EdgeSpec) =>

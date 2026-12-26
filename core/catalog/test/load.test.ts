@@ -93,7 +93,7 @@ describe('loadBundles', () => {
     }
   });
 
-  it('D-47 has the 33 reference components, named and grouped as in the reference', () => {
+  it('D-47 has the 33 reference components, named and grouped as in the reference, and the two parts of a batch pipeline', () => {
     const { families, variants, variantAliases } = loaded.bundles.catalog;
     const order = new Map(families.map((f) => [f.id, f]));
     const palette = [...variants]
@@ -101,6 +101,8 @@ describe('loadBundles', () => {
       .map((v) => [order.get(v.family)?.group, v.label]);
     expect(palette).toEqual([
       ['Source', 'Client'],
+      // This one and the warehouse are added for the data pipeline of the problem statement (errata 2026-12-25).
+      ['Source', 'File drops (batch)'],
       ['Traffic', 'CloudFront'],
       ['Traffic', 'ALB'],
       ['Traffic', 'NLB'],
@@ -133,6 +135,7 @@ describe('loadBundles', () => {
       ['Storage', 'SNS'],
       ['Storage', 'EventBridge'],
       ['Storage', 'S3'],
+      ['Storage', 'Redshift Serverless'],
     ]);
     const ids = new Set(variants.map((v) => v.id));
     for (const alias of variantAliases) {

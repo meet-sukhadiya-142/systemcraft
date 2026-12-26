@@ -64,6 +64,14 @@ describe('RES-02 the node on the canvas', () => {
     );
   });
 
+  it('D-47: a provider outside the system has no replicas to change', () => {
+    const { unmount } = renderNode(dataOf('app'));
+    expect(screen.getByRole('button', { name: /^More replicas/ })).toBeInTheDocument();
+    unmount();
+    renderNode(dataOf('app', (d) => void (node(d, 'app').standsFor = 'payment')));
+    expect(screen.queryByRole('button', { name: /^More replicas/ })).toBeNull();
+  });
+
   it('RES-04: clicking PostgreSQL utilisation opens the inspector on its binding ρ', async () => {
     renderNode(dataOf('db'));
     await userEvent.click(

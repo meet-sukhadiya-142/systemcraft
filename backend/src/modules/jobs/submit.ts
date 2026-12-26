@@ -1,22 +1,38 @@
-import { createHash } from 'node:crypto';
 import { schema, type Tx } from '@systemcraft/db';
 import {
+  type AiEffort,
+  aiEffortSchema,
   AppError,
   type BasisRequest,
+  clampEffort,
+  clarificationSchema,
+  type ClarificationAnswers,
   type createJobRequestSchema,
   hashCanonical,
   type JobInput,
   type JobStatus,
+  jobInputSchema,
   jobStatusSchema,
+  sha256Hex,
 } from '@systemcraft/domain';
+import { checkAnswers as answerIssues } from '@systemcraft/quality';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
 import { callerKey, rateLimited } from '#core/security/rate-limit.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
-import { fixtureTag, normaliseText } from './fixture-tags.js';
-import { allowanceOf, countsAsAiJob, isReplay, pipelineOf, priorityOf } from './kinds.js';
+import { fixtureTag } from './fixture-tags.js';
+import {
+  allowanceOf,
+  countsAsAiJob,
+  isContinue,
+  isReplay,
+  KINDS,
+  pipelineOf,
+  priorityOf,
+  resumeOf,
+} from './kinds.js';
 import type { JobsCore } from './core.js';
 
 const {
@@ -46,6 +62,8 @@ interface Pins {
   baselineRunId: string | null;
   baselineInputHash: string | null;
   proposalId: string | null;
+  /** A review of a proposal: the job that stored it. */
+  proposalJobId: string | null;
 }
 
 const fieldError = (
@@ -53,10 +71,6 @@ const fieldError = (
   message: string,
   field: string,
 ) => new AppError(code, message, { details: [{ field }] });
-
-const resultRefSchema = z.looseObject({
-  result: z.looseObject({ type: z.string(), id: z.string() }).nullable().optional(),
-});
 
 async function versionOf(tx: Tx, projectId: string, versionId: string, field: string) {
   const [row] = await tx
@@ -97,6 +111,7 @@ async function resolvePins(
     baselineRunId: null,
     baselineInputHash: null,
     proposalId: null,
+    proposalJobId: null,
   };
   const pinVersion = async (versionId: string | null | undefined, field: string) => {
     const id = versionId ?? project.headVersionId;
@@ -133,13 +148,26 @@ async function resolvePins(
     pins.baselineInputHash = core.runs.inputHash(start);
   };
 
+  const isVerified = async (): Promise<boolean> => {
+    if (!pins.versionInputHash) return false;
+    const [run] = await tx
+      .select({ id: engineRuns.id })
+      .from(engineRuns)
+      .where(
+        and(eq(engineRuns.projectId, project.id), eq(engineRuns.inputHash, pins.versionInputHash)),
+      );
+    return run !== undefined;
+  };
+
   switch (input.kind) {
     case 'draft':
       await pinVersion(body.versionId, '/versionId');
-      if (input.answers) await checkAnswers(tx, project.id, input.requirement, input.answers);
       break;
     case 'advise':
-      await pinVersion(body.versionId ?? input.basis?.versionId, '/versionId');
+      await pinVersion(input.basis?.versionId ?? body.versionId, '/versionId');
+      // A verified design is the evidence the answer starts from; without one, only concepts can be answered.
+      if (pins.versionId && (await isVerified()))
+        await pinBasis(input.basis ?? { versionId: pins.versionId });
       if (input.threadId) {
         const [thread] = await tx
           .select({ id: advisorThreads.id })
@@ -155,9 +183,15 @@ async function resolvePins(
         if (body.versionId) {
           throw fieldError('E_VALIDATION', 'A proposal review takes no versionId.', '/versionId');
         }
-        await pinProposal(input.proposalId, '/input/proposalId', ['checked', 'applied']);
+        const { jobId } = await pinProposal(input.proposalId, '/input/proposalId', [
+          'checked',
+          'applied',
+        ]);
+        pins.proposalJobId = jobId;
       } else {
         await pinVersion(body.versionId, '/versionId');
+        // The stored run is what the review reads; without one it ends with that reason and no model call.
+        if (pins.versionId && (await isVerified())) await pinBasis({ versionId: pins.versionId });
       }
       break;
     case 'report': {
@@ -187,18 +221,7 @@ async function resolvePins(
     case 'architect':
       if (input.mode === 'improve') {
         await pinVersion(input.basis.versionId, '/input/basis/versionId');
-        const [run] = pins.versionInputHash
-          ? await tx
-              .select({ id: engineRuns.id })
-              .from(engineRuns)
-              .where(
-                and(
-                  eq(engineRuns.projectId, project.id),
-                  eq(engineRuns.inputHash, pins.versionInputHash),
-                ),
-              )
-          : [];
-        if (!run) {
+        if (!(await isVerified())) {
           throw fieldError(
             'E_VALIDATION',
             'The Architect improves a verified version only.',
@@ -234,6 +257,15 @@ async function resolvePins(
   return pins;
 }
 
+/** The effort a `continue`'s search was admitted with; the workspace default when it had none. */
+async function resumedEffort(tx: Tx, resumeOf: string, fallback: unknown): Promise<AiEffort> {
+  const [source] = await tx.select().from(jobs).where(eq(jobs.id, resumeOf));
+  const parsed = aiEffortSchema.safeParse(
+    z.record(z.string(), z.unknown()).parse(source?.config ?? {})['ai.effort'],
+  );
+  return parsed.success ? parsed.data : aiEffortSchema.parse(fallback);
+}
+
 /** A `continue` job copies every pin of the INCOMPLETE search it resumes (CONTRACTS §5.8). */
 async function copyPins(core: JobsCore, tx: Tx, projectId: string, resumeOf: string, pins: Pins) {
   await core.search.resumable(tx, projectId, resumeOf);
@@ -250,25 +282,32 @@ async function copyPins(core: JobsCore, tx: Tx, projectId: string, resumeOf: str
   });
 }
 
-/** Draft answers must belong to the clarification that job returned for this exact text (CONTRACTS §5.8). */
-async function checkAnswers(
+const clarifiedSchema = z.looseObject({
+  result: z.looseObject({
+    type: z.literal('clarification'),
+    clarification: clarificationSchema,
+  }),
+});
+
+/**
+ * Draft answers must fit the clarification that job raised for this exact text (CONTRACTS §5.8). A clarification can
+ * follow another one, so the answers its own job was given come along: the user never answers a question twice.
+ */
+async function withEarlierAnswers(
   tx: Tx,
   projectId: string,
   requirement: string,
-  answers: NonNullable<Extract<JobInput, { kind: 'draft' }>['answers']>,
-) {
+  answers: ClarificationAnswers,
+): Promise<ClarificationAnswers> {
   const [source] = await tx
-    .select({ kind: jobs.kind, resultRef: jobs.resultRef })
+    .select({ kind: jobs.kind, input: jobs.input, resultRef: jobs.resultRef })
     .from(jobs)
     .where(and(eq(jobs.id, answers.sourceJobId), eq(jobs.projectId, projectId)));
-  const ref = source ? resultRefSchema.safeParse(source.resultRef) : null;
-  const result = ref?.success ? ref.data.result : null;
-  const textHash = createHash('sha256').update(normaliseText(requirement), 'utf8').digest('hex');
+  const raised = clarifiedSchema.safeParse(source?.resultRef);
   if (
     source?.kind !== 'draft' ||
-    result?.type !== 'clarification' ||
-    result.id !== answers.clarificationId ||
-    answers.textHash !== textHash
+    !raised.success ||
+    raised.data.result.clarification.textHash !== sha256Hex(requirement.normalize('NFC'))
   ) {
     throw fieldError(
       'E_VALIDATION',
@@ -276,6 +315,29 @@ async function checkAnswers(
       '/input/answers',
     );
   }
+  const issues = answerIssues(raised.data.result.clarification, answers);
+  if (issues.length > 0) {
+    throw new AppError('E_VALIDATION', 'The answers do not fit the questions.', {
+      details: issues.map(({ field, message }) => ({
+        field: `/input/answers${field ?? ''}`,
+        message,
+      })),
+    });
+  }
+  const before = jobInputSchema.parse(source.input);
+  const earlier = before.kind === 'draft' ? (before.answers?.items ?? []) : [];
+  const answered = new Set(answers.items.map((i) => i.itemId));
+  return {
+    ...answers,
+    items: [...earlier.filter((i) => !answered.has(i.itemId)), ...answers.items],
+  };
+}
+
+/** A simulated proposal is reviewed by its own scenario: nothing in the design itself names one. */
+async function tagOf(tx: Tx, jobId: string | null): Promise<string | undefined> {
+  if (!jobId) return undefined;
+  const [job] = await tx.select({ tags: jobs.tags }).from(jobs).where(eq(jobs.id, jobId));
+  return job?.tags.find((t) => t.startsWith('fixture:'));
 }
 
 export interface Submitted {
@@ -289,18 +351,17 @@ export async function submitJob(
   c: RequestContext,
   body: ParsedRequest,
 ): Promise<Submitted> {
-  const input = body.input;
-  const replay = isReplay(input);
-  if (!replay && !pipelineOf(core.pipelines, input)) {
+  const replay = isReplay(body.input);
+  if (!replay && !pipelineOf(core.pipelines, body.input)) {
     throw new AppError(
       'E_UNAVAILABLE',
-      `${input.kind} jobs are not available in this release yet.`,
+      `${body.input.kind} jobs are not available in this release yet.`,
       {
         details: [{ field: '/kind' }],
       },
     );
   }
-  const aiJob = countsAsAiJob(input);
+  const aiJob = countsAsAiJob(body.input);
   if (aiJob) {
     const retry = core.ctx.limiters.aiJobs.check(callerKey(c), c.workspace.id, {
       perUser: c.config['limits.aiJobsPerUserPer10Min'],
@@ -316,6 +377,18 @@ export async function submitJob(
     c,
   )(async (tx): Promise<Submitted> => {
     const { project } = await requireProject(tx, c, body.projectId, 'run_job');
+    const input: JobInput =
+      body.input.kind === 'draft' && body.input.answers
+        ? {
+            ...body.input,
+            answers: await withEarlierAnswers(
+              tx,
+              project.id,
+              body.input.requirement,
+              body.input.answers,
+            ),
+          }
+        : body.input;
     const pins = await resolvePins(core, tx, project, body);
     const inputHash = hashCanonical({
       input,
@@ -328,20 +401,38 @@ export async function submitJob(
       ...(demo ? ['demo'] : []),
       ...(core.ctx.env.llm.transport === 'fixture' && !replay
         ? [
-            await fixtureTag(
-              core.fixtures,
-              input.kind,
-              'requirement' in input
-                ? input.requirement
-                : 'question' in input
-                  ? (input.question ?? null)
-                  : null,
-              pins.versionInputHash,
-            ),
+            (await tagOf(tx, pins.proposalJobId)) ??
+              (await fixtureTag(
+                core.fixtures,
+                input.kind,
+                'requirement' in input
+                  ? input.requirement
+                  : 'question' in input
+                    ? (input.question ?? null)
+                    : null,
+                pins.versionInputHash,
+              )),
           ]
         : []),
     ];
     const jobId = newId('job');
+    // The effort the job may use: its request's, else the workspace's, capped by the platform ceiling.
+    // Follow-ups copy this snapshot, so the automatic review and alternatives inherit it.
+    const resume = resumeOf(input);
+    const config =
+      KINDS[input.kind].usesLlm && !isContinue(input)
+        ? {
+            ...c.config,
+            'ai.effort': clampEffort(
+              'effort' in input && input.effort ? input.effort : c.config['ai.effort'],
+              c.config['ai.maxEffort'],
+            ),
+          }
+        : resume
+          ? // A `continue` resumes a search: it shows the effort that search was admitted with,
+            // whatever the workspace default is now.
+            { ...c.config, 'ai.effort': await resumedEffort(tx, resume, c.config['ai.effort']) }
+          : c.config;
     const inserted = await tx
       .insert(jobs)
       .values({
@@ -361,7 +452,7 @@ export async function submitJob(
         destinationHeadId: pins.destinationHeadId,
         proposalId: pins.proposalId,
         remaining: allowanceOf(input),
-        config: c.config,
+        config,
         priority: priorityOf(tags),
         tags,
       })

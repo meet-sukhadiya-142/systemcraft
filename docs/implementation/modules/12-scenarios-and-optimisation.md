@@ -624,6 +624,8 @@ Failure controls use the existing `POST /api/engine/runs` document form (CONTRAC
 | D17 | Submission pins the basis; the runner evaluates it and pins the baseline run. | A request never waits for the engine |
 | D18 | A continued Architect search that proves a strictly better design saves the proposal itself; an `alternatives` job only reports. | `continue` has no pipeline of module 13 to do it |
 | D19 | An unfinished search with nothing left to visit (a missing price, a refused proof) cannot be continued: `422 E_VALIDATION`. | Its continuation could only repeat the same answer |
+| D20 | When no size of a component carries its load, `sizeAll` leaves the least overloaded tier with the fewest replicas that come as close, whatever it costs. The cheaper tier is not kept for being within the budget. | It used to leave the cheapest tier, so a database that needed `sql.large` was shown at 480% on `sql.small`. CONTRACTS §3.5 asks for the closest configuration |
+| D21 | A cache is sized after the queue worker that writes to the store behind it, and `limiting` names only what the returned design still overloads. | Each write clears a cache entry (A§8.5), so the worker's size changes the cache's load. The flash sale was reported as having no solution for its cache although the returned size carried it |
 
 ## 4. Testing
 

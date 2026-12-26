@@ -5,6 +5,7 @@ import { workspaceRoutes } from './routes/workspaces.js';
 import { registerSignInCheck } from './sessions.js';
 
 export {
+  canDeleteProject,
   canOnProject,
   creatorColumns,
   type ProjectAccess,

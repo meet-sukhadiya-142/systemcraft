@@ -1,5 +1,7 @@
 import { schema, type Tx, withSystem, withTenant } from '@systemcraft/db';
 import {
+  type AdvisorMessage,
+  advisorMessageSchema,
   AppError,
   architectureDocSchema,
   type EngineInput,
@@ -14,12 +16,13 @@ import {
   policyContextSchema,
 } from '@systemcraft/domain';
 import { policyDigest, policyFor } from '@systemcraft/knowledge';
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { requirementAt } from '#modules/editor/index.js';
+import { genericDesign, requirementAt } from '#modules/editor/index.js';
 import { allowanceSchema, checkpointSchema } from './checkpoint.js';
 import type { JobsCore } from './core.js';
 import { buildDeps } from './deps.js';
+import { scheduleReview } from './follow-ups.js';
 import { isReplay, KINDS, pipelineOf, resumeOf } from './kinds.js';
 import type { Claimed, Own } from './types.js';
 import { proposedRequirementSchema } from './proposals.js';
@@ -33,7 +36,7 @@ import {
 import { runReplay } from './replay.js';
 import { traceIdOf } from './tracing/span.js';
 
-const { engineRuns, graphVersions, jobs, projects, proposals } = schema;
+const { advisorMessages, engineRuns, graphVersions, jobs, projects, proposals } = schema;
 
 // Module 08 §2.3 "Claim", "Lease", "Deadlines in the pipeline", "Cancel" and "Outcome": one attempt of one
 // job on this process. The claim is an idempotent UPDATE; every later write is fenced by withOwnership.
@@ -102,6 +105,11 @@ export interface RunningAttempt {
  * there would hold up the request.
  */
 async function pinBaseline(core: JobsCore, job: Claimed, own: Own): Promise<void> {
+  const generic = genericOf(core, job);
+  if (generic && !job.baselineRunId) {
+    await pinRun(core, job, own, { doc: generic.doc });
+    return;
+  }
   if (!job.basisId || job.baselineRunId || !job.versionId) return;
   const { input, versionId, requirementRev } = job;
   const request = 'basis' in input && input.basis ? input.basis : { versionId };
@@ -113,7 +121,21 @@ async function pinBaseline(core: JobsCore, job: Claimed, own: Own): Promise<void
       'E_PROOF_STALE',
       'The design to improve changed since the job was submitted.',
     );
-  const outcome = await core.runs.run((fn) => own(({ tx }) => fn(tx)), job.projectId, basis.input);
+  await pinRun(core, job, own, basis.input);
+}
+
+/** An Architect job "from numbers" has no design of its own: it starts from the generic one, never from a version. */
+const genericOf = (core: JobsCore, { input }: Claimed) =>
+  input.kind === 'architect' && input.mode === 'from_numbers'
+    ? genericDesign(
+        input.workload,
+        input.constraints,
+        core.ctx.bundles.catalog.bundles.pricing.snapshotId,
+      )
+    : null;
+
+async function pinRun(core: JobsCore, job: Claimed, own: Own, input: EngineInput): Promise<void> {
+  const outcome = await core.runs.run((fn) => own(({ tx }) => fn(tx)), job.projectId, input);
   if (outcome.kind === 'invalid')
     throw new AppError(
       'E_GRAPH_INVALID',
@@ -139,6 +161,26 @@ async function originsOf(tx: Tx, job: Claimed): Promise<InputOrigins> {
       : [];
   return inputOriginsSchema.parse(row?.origins ?? {});
 }
+
+/** The thread's last messages, without the ones this job wrote in an earlier attempt. */
+async function historyOf(tx: Tx, threadId: string, jobId: string): Promise<AdvisorMessage[]> {
+  const rows = await tx
+    .select({ content: advisorMessages.content })
+    .from(advisorMessages)
+    .where(
+      and(
+        eq(advisorMessages.threadId, threadId),
+        or(isNull(advisorMessages.jobId), ne(advisorMessages.jobId, jobId)),
+      ),
+    )
+    .orderBy(desc(advisorMessages.createdAt))
+    .limit(HISTORY_LIMIT);
+  return rows.reverse().flatMap((row) => {
+    const parsed = advisorMessageSchema.safeParse(row.content);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+const HISTORY_LIMIT = 6;
 
 async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Promise<JobContext> {
   return withTenant(core.db, job.workspaceId, async (tx: Tx) => {
@@ -183,8 +225,8 @@ async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Pro
           input,
           inputHash: run.inputHash,
           runId: job.baselineRunId,
-          inputOrigins: await originsOf(tx, job),
-          source: job.proposalId ? 'proposal' : 'basis',
+          inputOrigins: genericOf(core, job)?.inputOrigins ?? (await originsOf(tx, job)),
+          source: job.proposalId ? 'proposal' : genericOf(core, job) ? 'generic_b1' : 'basis',
         };
       }
     }
@@ -211,6 +253,9 @@ async function contextOf(core: JobsCore, job: Claimed, signal: AbortSignal): Pro
       checkpoint: checkpointSchema.parse(job.checkpoint),
       config: z.record(z.string(), z.unknown()).parse(job.config),
       signal,
+      ...(input.kind === 'advise' && input.threadId
+        ? { history: await historyOf(tx, input.threadId, job.id) }
+        : {}),
     };
   });
 }
@@ -284,6 +329,7 @@ export async function runAttempt(
   const finalise = (final: Final) =>
     own(async (owned) => {
       await finaliseLocked(owned.tx, owned.append, job.id, final);
+      await scheduleReview(core, owned.tx, job, final);
     });
 
   let stageSpan: { end(status: 'ok' | 'error'): Promise<void> } | null = null;
@@ -317,6 +363,7 @@ export async function runAttempt(
         attempt: job.attempt,
         traceId: traceIdOf(job.id),
         tags: job.tags,
+        config: z.record(z.string(), z.unknown()).parse(job.config),
         versionId: job.versionId,
         requirementRev: job.requirementRev,
         basisId: job.basisId,

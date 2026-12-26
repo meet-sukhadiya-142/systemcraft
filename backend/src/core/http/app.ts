@@ -123,7 +123,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     ai:
       deps.ai ??
       (env.llm.transport === 'direct'
-        ? { ...simulatedAiStatus, routesVerified: () => false }
+        ? {
+            ...simulatedAiStatus,
+            routesVerified: () => false,
+            check: async () => ({
+              ...(await simulatedAiStatus.check()),
+              mode: 'live' as const,
+              ok: false,
+              routesVerified: false,
+              efforts: [],
+              reason: 'config',
+              message: 'No AI provider is configured on this server.',
+            }),
+          }
         : simulatedAiStatus),
     readiness,
     limiters: { login: createLoginLimiter(env), aiJobs: createAiJobLimiter(env) },

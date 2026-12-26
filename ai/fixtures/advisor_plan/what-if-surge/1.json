@@ -13,7 +13,7 @@
         "tool": "runSurge",
         "multiplier": {
           "kind": "input",
-          "id": "q1"
+          "id": "in-1"
         },
         "mode": "sustained"
       }

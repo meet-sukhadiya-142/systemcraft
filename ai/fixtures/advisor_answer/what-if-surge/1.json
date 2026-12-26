@@ -1,0 +1,24 @@
+{
+  "description": "What-if: the surge explained with cited facts; code states the figures.",
+  "match": {
+    "task": "advisor_answer",
+    "scenarioId": "what-if-surge",
+    "promptVersion": "advisor_answer@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["uc1"],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The database is the part to look at first: its instance class fixes the processor and memory it has.",
+        "factIds": ["rds-class-sets-capacity"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 320
+  }
+}

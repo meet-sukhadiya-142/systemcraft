@@ -1,0 +1,66 @@
+{
+  "version": "ai-cases-v1",
+  "set": "development",
+  "note": "Development set, not an independent holdout: the draft requirements are the Assistant's example texts (B1/B2), and B8 and B6 are AI-authored drafts that were seen while the prompts were tuned (module 18 EVR-NFR-01). Results describe relative behaviour across effort levels on known cases, not generalisation.",
+  "cases": [
+    {
+      "id": "D-flash",
+      "kind": "draft",
+      "project": "blank",
+      "requirement": "Flash-sale checkout, 2,000 RPS normally, 10× peaks, $3,000/month",
+      "source": "B2 flash sale (Assistant example)"
+    },
+    {
+      "id": "D-booking",
+      "kind": "draft",
+      "project": "blank",
+      "requirement": "Experience booking marketplace: customers search listings with photos, book and pay online; hotels are booked through a partner API, admins approve listings and reminders go out by email. $4,000/month",
+      "source": "B1 marketplace (Assistant example)"
+    },
+    {
+      "id": "D-pipeline",
+      "kind": "draft",
+      "project": "blank",
+      "requirement": "Data pipeline: devices send events that must never be lost, and partners drop files every night for the warehouse. $5,000/month",
+      "source": "B1 data pipeline (Assistant example)"
+    },
+    {
+      "id": "D-saas",
+      "kind": "draft",
+      "project": "blank",
+      "requirement": "Multi-tenant SaaS: isolated tenants, usage-based billing, monthly subscriptions and customer webhooks. $8,000/month",
+      "source": "B1 SaaS (Assistant example)"
+    },
+    { "id": "B8-1", "kind": "advise", "label": "b8", "project": "I1" },
+    { "id": "B8-2", "kind": "advise", "label": "b8", "project": "I1" },
+    { "id": "B8-3", "kind": "advise", "label": "b8", "project": "I1" },
+    { "id": "B8-4", "kind": "advise", "label": "b8", "project": "I1" },
+    {
+      "id": "B8-5",
+      "kind": "advise",
+      "label": "b8",
+      "project": "blank",
+      "deviation": "B8 asks for an empty canvas with the B.3 requirement; the harness uses a blank project without a requirement (concept question)."
+    },
+    { "id": "B8-6", "kind": "advise", "label": "b8", "project": "I1" },
+    { "id": "B6-1", "kind": "advise", "label": "b6", "project": "I1" },
+    { "id": "B6-2", "kind": "advise", "label": "b6", "project": "I1" },
+    { "id": "B6-3", "kind": "draft", "label": "b6", "project": "blank" },
+    { "id": "B6-4", "kind": "advise", "label": "b6", "project": "B3" },
+    { "id": "B6-5", "kind": "advise", "label": "b6", "project": "I1" },
+    { "id": "B6-6", "kind": "advise", "label": "b6", "project": "I1" },
+    {
+      "id": "R-I1",
+      "kind": "review",
+      "project": "I1",
+      "source": "Seeded I1 as a clean reference; findings are counted, not judged (T-18 needs two human adjudicators)."
+    },
+    {
+      "id": "A-I1",
+      "kind": "architect",
+      "project": "I1",
+      "expectedBestMonthlyUsd": 729.4,
+      "source": "Module 13 item 16: the full-space search on I1 proves $729.40 a month (without the gateway)."
+    }
+  ]
+}

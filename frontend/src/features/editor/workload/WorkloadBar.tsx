@@ -1,94 +1,19 @@
-import type { InputOrigin } from '@systemcraft/domain';
-import { Check, ChevronDown, Gauge, Lightbulb, SlidersHorizontal } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { useReactFlow } from '@xyflow/react';
+import { ChevronDown, Gauge, Lightbulb, SlidersHorizontal } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { usePreviewBundle } from '@/shared/api/queries';
-import { Button, Popover, Tooltip, cn } from '@/shared/ui';
+import { Button, Popover, cn } from '@/shared/ui';
 import { usePreview } from '@/features/results';
 import { Field, NumberInput, Segmented, Toggle } from '../inspector/fields';
+import { assumptionTargets } from '../model/assumptionTargets';
+import { useCatalogIndex } from '../model/context';
+import { viewport } from '../canvas/viewport';
 import { type BriefPointer, useEditor } from '../model/store';
+import { useView } from '../model/view';
+import { OriginChip } from './OriginChip';
 
 // The workload bar (EDT-06): the five brief values that drive every number stay visible. Values the person
 // has not confirmed carry an origin chip, so an assumption never passes for a requirement.
-
-const ORIGIN: Partial<Record<InputOrigin, { label: string; hint: string; className: string }>> = {
-  sample: {
-    label: 'Sample',
-    hint: 'From the sample design. Edit it to make it yours.',
-    className: 'border-info/40 text-info',
-  },
-  profile_default: {
-    label: 'Default',
-    hint: 'A profile default, not a stated requirement.',
-    className: 'border-line-strong text-muted',
-  },
-  assumed: {
-    label: 'Assumed',
-    hint: 'Assumed to complete the brief. Confirm or change it.',
-    className: 'border-warning/50 text-warning',
-  },
-  user: {
-    label: 'Your value',
-    hint: 'You entered or confirmed this value.',
-    className: 'border-healthy/40 text-healthy',
-  },
-  draft: {
-    label: 'Draft',
-    hint: 'Drafted from the requirement text. Review before relying on it.',
-    className: 'border-elastic/50 text-elastic',
-  },
-};
-
-function OriginChip({ pointer }: { pointer: string }) {
-  const origin = useEditor((s) => s.inputOrigins[pointer]);
-  const setDocField = useEditor((s) => s.setDocField);
-  const meta = origin ? ORIGIN[origin] : undefined;
-  if (!meta) return null;
-  if (origin === 'user') {
-    return (
-      <Tooltip content={meta.hint}>
-        <span
-          tabIndex={0}
-          className={cn(
-            'rounded-full border px-1.5 text-[10px] leading-4 font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent',
-            meta.className,
-          )}
-        >
-          {meta.label}
-        </span>
-      </Tooltip>
-    );
-  }
-  return (
-    <Popover
-      align="start"
-      className="w-64 p-3"
-      trigger={
-        <button
-          type="button"
-          aria-label={`${meta.label} value. Explain or confirm it`}
-          className={cn(
-            'rounded-full border px-1.5 text-[10px] leading-4 font-medium transition-colors outline-none hover:bg-tile-hover focus-visible:ring-2 focus-visible:ring-accent',
-            meta.className,
-          )}
-        >
-          {meta.label}
-        </button>
-      }
-    >
-      <p className="text-xs font-semibold">{meta.label} value</p>
-      <p className="mt-1 text-xs text-muted">{meta.hint}</p>
-      <Button
-        size="sm"
-        className="mt-3 w-full"
-        // Only the origin changes; the number, and so the engine result, stays the same.
-        onClick={() => setDocField(() => undefined, { [pointer]: 'user' })}
-      >
-        <Check className="h-3.5 w-3.5" />
-        Use as my value
-      </Button>
-    </Popover>
-  );
-}
 
 /** Values the engine filled in because the document leaves them open (`result.assumptionsApplied`). */
 function AssumptionsChip() {
@@ -98,7 +23,8 @@ function AssumptionsChip() {
   const byKey = new Map(registry?.map((entry) => [entry.key, entry]));
   return (
     <Popover
-      className="w-80 p-3"
+      // A little see-through, so the components it points at stay visible behind it.
+      className="w-80 bg-surface/85 p-3 backdrop-blur-[2px]"
       trigger={
         <Button
           variant="ghost"
@@ -119,25 +45,93 @@ function AssumptionsChip() {
       <p className="mt-0.5 text-xs text-muted">
         The design leaves these open, so the engine used the catalog values below.
       </p>
-      <ul className="mt-2 divide-y divide-line">
-        {applied.map(({ key, value }) => {
-          const entry = byKey.get(key);
-          return (
-            <li key={key} className="py-2 text-xs">
-              <div className="flex items-baseline justify-between gap-2">
-                <code className="font-mono text-[11px]">{key}</code>
-                <span className="font-medium tabular-nums">{String(value)}</span>
-              </div>
-              {entry && (
-                <p className="mt-0.5 text-muted">
-                  {entry.usedFor}. {entry.rationale.replace(/\.$/, '')}.
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <AssumptionList applied={applied} byKey={byKey} />
     </Popover>
+  );
+}
+
+type Applied = { key: string; value: unknown };
+
+/**
+ * The assumptions, each tied to what it is about: pointing at or focusing one lights those components on the
+ * canvas and dims the rest (a key such as `rdbms.readsPerVcpu` is about the relational databases).
+ */
+function AssumptionList({
+  applied,
+  byKey,
+}: {
+  applied: readonly Applied[];
+  byKey: Map<string, { usedFor: string; rationale: string }>;
+}) {
+  const doc = useEditor((s) => s.doc);
+  const index = useCatalogIndex();
+  const setView = useView((s) => s.set);
+  const flow = useReactFlow();
+  // Leaving the list for any reason, such as Esc, must not leave the canvas dimmed.
+  useEffect(() => () => setView({ spotlight: null }), [setView]);
+  const label = (id: string) => doc.nodes.find((n) => n.id === id)?.label || id;
+
+  return (
+    <ul className="mt-2 divide-y divide-line">
+      {applied.map(({ key, value }) => {
+        const entry = byKey.get(key);
+        const targets = assumptionTargets(key, doc, index);
+        const light = () =>
+          setView({ spotlight: { nodeIds: targets.nodeIds, edgeIds: targets.edgeIds } });
+        const unlight = () => setView({ spotlight: null });
+        // Centres what the assumption is about, away from this list, for a component the list covers.
+        const show = () => {
+          if (targets.scope === 'design' || targets.nodeIds.length + targets.edgeIds.length === 0)
+            return;
+          viewport.fitted = false;
+          void flow.fitView({
+            ...(targets.nodeIds.length > 0 ? { nodes: targets.nodeIds.map((id) => ({ id })) } : {}),
+            duration: 300,
+            maxZoom: 1.2,
+            padding: '30%',
+          });
+        };
+        const about =
+          targets.scope === 'design'
+            ? 'Applies to the whole design'
+            : targets.scope === 'connections'
+              ? `Applies to every connection (${targets.edgeIds.length})`
+              : targets.nodeIds.length > 0
+                ? `Applies to ${targets.nodeIds.map(label).join(', ')}`
+                : 'No such component on the canvas';
+        return (
+          <li
+            key={key}
+            tabIndex={0}
+            onMouseEnter={light}
+            onMouseLeave={unlight}
+            onFocus={light}
+            onBlur={unlight}
+            onClick={show}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') show();
+            }}
+            className="-mx-1.5 cursor-default rounded-md px-1.5 py-2 text-xs outline-none hover:bg-tile-hover focus-visible:bg-tile-hover focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <code className="font-mono text-[11px]">{key}</code>
+              <span className="font-medium tabular-nums">{String(value)}</span>
+            </div>
+            {entry && (
+              <p className="mt-0.5 text-muted">
+                {entry.usedFor}. {entry.rationale.replace(/\.$/, '')}.
+              </p>
+            )}
+            <p className="mt-0.5 text-info">
+              {about}
+              {targets.nodeIds.length > 0 && (
+                <span className="text-subtle"> · click to centre</span>
+              )}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

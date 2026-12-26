@@ -10,6 +10,7 @@ import {
   engineInputSchema,
   type EngineResult,
   hashCanonical,
+  isOutside,
   ISSUE_CODE_PARAM,
   type Issue,
   type MeasuredCheck,
@@ -56,11 +57,12 @@ import { drainRates, type QueueSim, queueMetrics, simulateQueues } from './queue
 import { planRegimes, secondsByRegime } from './regimes.js';
 import { validateAndResolve } from './validate.js';
 
-export const ENGINE_VERSION = '0.5.0';
+export const ENGINE_VERSION = '0.10.0';
 
 /**
  * The canonical engine input (A§8.2): nodes sorted by ID with the resolved tier and defaults merged into
- * config, edges sorted by ID; labels, names, layout and groups never reach the hash.
+ * config, edges sorted by ID; labels, names, layout and groups never reach the hash. What a node stands for does when it is
+ * a system someone else runs, because the cost depends on it.
  */
 export function canonicalise(
   doc: ArchitectureDoc,
@@ -81,6 +83,7 @@ export function canonicalise(
         ...(tier === undefined ? {} : { tier }),
         config: { ...(variant?.defaults ?? {}), ...node.config },
         ...(node.policies === undefined ? {} : { policies: node.policies }),
+        ...(isOutside(node) ? { standsFor: node.standsFor } : {}),
       };
     }),
     edges: byId(doc.edges),
@@ -733,8 +736,12 @@ function run(
       derivations.add(
         `/regimes/${r}/edges/${edge.id}/writeRps`,
         formula,
-        `source writes × calls ${fmt(edge.calls)} × attempts ${fmt(edge.attempts)}`,
-        { calls: edge.calls, attempts: edge.attempts },
+        `source writes × calls ${fmt(edge.calls)} × attempts ${fmt(edge.attempts)}${edge.itemsPerFile === 1 ? '' : ` ÷ ${fmt(edge.itemsPerFile)} items per file`}`,
+        {
+          calls: edge.calls,
+          attempts: edge.attempts,
+          ...(edge.itemsPerFile === 1 ? {} : { itemsPerFile: edge.itemsPerFile }),
+        },
         flow?.write ?? 0,
       );
     }

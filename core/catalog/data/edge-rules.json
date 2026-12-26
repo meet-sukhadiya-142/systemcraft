@@ -15,7 +15,7 @@
     "from": "entry",
     "to": "compute",
     "modes": ["sync", "async"],
-    "fromVariants": ["client.*"]
+    "fromVariants": ["client.*", "source.batch"]
   },
   {
     "from": "entry",
@@ -26,7 +26,7 @@
     "from": "entry",
     "to": "store",
     "modes": ["sync"],
-    "fromVariants": ["client.*"],
+    "fromVariants": ["client.*", "source.batch"],
     "toVariants": ["objectStorage.*"],
     "note": "File drops and uploads only; a client → database edge is never allowed"
   },

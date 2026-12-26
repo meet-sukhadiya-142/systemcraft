@@ -21,6 +21,65 @@ export const TASK_IDS = [
 export const taskIdSchema = z.enum(TASK_IDS);
 export type TaskId = z.infer<typeof taskIdSchema>;
 
+// ── AI effort levels ───────────────────────────────────────────────────────────────────────────
+// Users choose an effort level, never a model: code maps (provider preset × effort × task profile) to a
+// route. `medium` is the default and behaves exactly as the single route set did before effort existed.
+
+export const AI_EFFORTS = ['low', 'medium', 'high', 'advanced'] as const;
+export const aiEffortSchema = z.enum(AI_EFFORTS);
+export type AiEffort = z.infer<typeof aiEffortSchema>;
+export const DEFAULT_AI_EFFORT: AiEffort = 'medium';
+
+export const effortRank = (effort: AiEffort): number => AI_EFFORTS.indexOf(effort);
+
+/** The lower of `effort` and `max`: how an administrator's ceiling caps a request. */
+export const clampEffort = (effort: AiEffort, max: AiEffort): AiEffort =>
+  effortRank(effort) <= effortRank(max) ? effort : max;
+
+// ── Model routes (ARCHITECTURE §2.2): the canonical schema ai/llm and `ai.routes` both use ───────
+
+export const LLM_PROFILES = ['fast', 'design', 'explain', 'critic'] as const;
+export type LlmProfile = (typeof LLM_PROFILES)[number];
+export const llmProfileSchema = z.enum(LLM_PROFILES);
+
+export const LLM_OUTPUT_MODES = ['json_schema', 'json_object', 'text'] as const;
+
+const modelNameSchema = z.string().min(1).max(200).nullable();
+
+/** One profile's route at one effort: a primary model and an optional fallback and request shaping. */
+export const llmRouteSchema = z
+  .strictObject({
+    primary: modelNameSchema,
+    fallback: modelNameSchema,
+    reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
+    output: z.enum(LLM_OUTPUT_MODES).optional(),
+    /** Multiplies the task's output cap (1–2); advanced routes may answer longer. */
+    outputCapFactor: z.number().min(1).max(2).optional(),
+  })
+  .meta({ id: 'LlmRoute' });
+export type LlmRoute = z.infer<typeof llmRouteSchema>;
+
+const profileRoutesSchema = z.partialRecord(llmProfileSchema, llmRouteSchema);
+
+/**
+ * `LLM_MODEL_ROUTES` and the `ai.routes` setting: the four profile keys override the MEDIUM effort (the
+ * pre-effort shape, still accepted); an effort key overrides that effort's routes per profile. When both a
+ * flat profile key and `medium` name a profile, `medium` wins.
+ */
+export const effortRoutesOverrideSchema = z
+  .strictObject({
+    fast: llmRouteSchema.optional(),
+    design: llmRouteSchema.optional(),
+    explain: llmRouteSchema.optional(),
+    critic: llmRouteSchema.optional(),
+    low: profileRoutesSchema.optional(),
+    medium: profileRoutesSchema.optional(),
+    high: profileRoutesSchema.optional(),
+    advanced: profileRoutesSchema.optional(),
+  })
+  .meta({ id: 'EffortRoutesOverride' });
+export type EffortRoutesOverride = z.infer<typeof effortRoutesOverrideSchema>;
+
 /** B.5 'w→r', 'w→rw'; B.6 'r→w,w→w' (errata 2026-12-18). */
 export const classMapPresetSchema = z.enum(['w_to_r', 'w_to_rw', 'rw_to_w']);
 export type ClassMapPreset = z.infer<typeof classMapPresetSchema>;
@@ -30,6 +89,17 @@ const prose = (max: number) => z.string().min(1).max(max);
 export const factIdsSchema = z.tuple([id], id);
 
 // ── topology (design profile) ──────────────────────────────────────────────────────────────────
+
+/**
+ * What a connection is for, when it is not the way all the work goes: a record of each request or an outside service
+ * that each request asks, only some of the changes, or only work that failed. Never a figure: code turns it into a share (AIA-10).
+ */
+export const trafficUseSchema = z.enum(['every_request', 'some', 'on_failure']);
+export type TrafficUse = z.infer<typeof trafficUseSchema>;
+
+/** What a worker puts in object storage: small records collected into files, or items that are files themselves. */
+export const storedAsSchema = z.enum(['many_per_file', 'one_per_file']);
+export type StoredAs = z.infer<typeof storedAsSchema>;
 
 export const topologyProposalSchema = z
   .strictObject({
@@ -61,6 +131,8 @@ export const topologyProposalSchema = z
           batchUnit: z.enum(['record', 'file']).optional(),
           classMap: classMapPresetSchema.optional(),
           patternId: id.optional(),
+          traffic: trafficUseSchema.optional(),
+          stores: storedAsSchema.optional(),
         }),
       )
       .max(80),

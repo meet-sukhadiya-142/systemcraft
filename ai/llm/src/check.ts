@@ -115,7 +115,7 @@ export async function checkConnection(
   try {
     const t = transport ?? createDirectTransport(provider);
     const models = await t.listModels({ timeoutMs: provider.checkTimeoutMs });
-    return { ok: true, models, latencyMs: latency(), ...verifyRoutes(provider.routes, models) };
+    return { ok: true, models, latencyMs: latency(), ...verifyRoutes(provider.efforts, models) };
   } catch (error) {
     return { ok: false, latencyMs: latency(), ...classifyFailure(error) };
   }

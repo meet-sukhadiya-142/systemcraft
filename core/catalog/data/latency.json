@@ -8,6 +8,15 @@
     "retrievedAt": "2026-12-18"
   },
   {
+    "variant": "source.batch",
+    "lfMs": 0,
+    "model": "delay",
+    "baseMs": 0,
+    "sourceType": "derived_formula",
+    "rationale": "A file drop starts the batch path; no latency of its own (A§8.8)",
+    "retrievedAt": "2026-12-23"
+  },
+  {
     "variant": "apiGateway.http",
     "lfMs": 5,
     "model": "delay",
@@ -353,6 +362,15 @@
     "sourceType": "official_spec",
     "sourceUrl": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html",
     "rationale": "First-byte latency of about 100–200 ms for small objects",
+    "retrievedAt": "2026-12-23"
+  },
+  {
+    "variant": "warehouse.redshiftServerless",
+    "lfMs": 0,
+    "model": "delay",
+    "baseMs": 0,
+    "sourceType": "derived_formula",
+    "rationale": "Batch work is judged against its window, not per-request latency (A§8.8)",
     "retrievedAt": "2026-12-23"
   },
   {

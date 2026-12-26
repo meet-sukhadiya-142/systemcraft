@@ -1,0 +1,267 @@
+{
+  "description": "The second look at this design (AIA-11): nothing can go, so it is repeated and the first one is kept.",
+  "match": {
+    "task": "topology",
+    "scenarioId": "b5-pipeline",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "devices",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Devices",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "ingest",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "Ingest API",
+        "rationale": {
+          "text": "Authenticates, throttles and routes API calls.",
+          "patternIds": [],
+          "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        }
+      },
+      {
+        "id": "stream",
+        "type": "stream",
+        "variant": "stream.kinesis",
+        "label": "Event stream",
+        "rationale": {
+          "text": "Ingests ordered events for replayable consumers.",
+          "patternIds": [],
+          "factIds": ["kinesis-retention", "kinesis-retention-max"]
+        }
+      },
+      {
+        "id": "enrich",
+        "type": "worker",
+        "variant": "worker.lambda",
+        "label": "Enricher",
+        "rationale": {
+          "text": "Processes buffered work idempotently.",
+          "patternIds": [],
+          "factIds": ["worker-visibility-timeout", "worker-redelivery"]
+        }
+      },
+      {
+        "id": "refcache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Reference cache",
+        "rationale": {
+          "text": "Absorbs repeated reads in front of the store.",
+          "patternIds": [],
+          "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        }
+      },
+      {
+        "id": "ref",
+        "type": "nosql",
+        "variant": "nosql.dynamodb",
+        "label": "Reference table",
+        "rationale": {
+          "text": "Stores key-value records at high request rates.",
+          "patternIds": [],
+          "factIds": ["nosql-conditional-update", "ddb-eventual-default"]
+        },
+        "qualitative": {
+          "readConsistency": "eventual"
+        }
+      },
+      {
+        "id": "lake",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Data lake",
+        "rationale": {
+          "text": "Keeps files and objects durably.",
+          "patternIds": [],
+          "factIds": ["s3-event-notifications", "s3-event-at-least-once"]
+        }
+      },
+      {
+        "id": "poison",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "Poison queue",
+        "rationale": {
+          "text": "Buffers work for asynchronous consumers.",
+          "patternIds": [],
+          "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "role": "deadLetter"
+        }
+      },
+      {
+        "id": "dw",
+        "type": "warehouse",
+        "variant": "warehouse.redshiftServerless",
+        "label": "Warehouse",
+        "rationale": {
+          "text": "Keeps data for analysis.",
+          "patternIds": [],
+          "factIds": ["batch-scale-to-volume"]
+        }
+      },
+      {
+        "id": "files",
+        "type": "source",
+        "variant": "source.batch",
+        "label": "Nightly files",
+        "rationale": {
+          "text": "Drops partner files.",
+          "patternIds": [],
+          "factIds": ["source-event-at-least-once"]
+        }
+      },
+      {
+        "id": "landing",
+        "type": "objectStorage",
+        "variant": "objectStorage.s3",
+        "label": "Landing bucket",
+        "rationale": {
+          "text": "Keeps the raw files.",
+          "patternIds": [],
+          "factIds": ["batch-file-events"]
+        }
+      },
+      {
+        "id": "fileq",
+        "type": "queue",
+        "variant": "queue.sqs",
+        "label": "File-ready queue",
+        "qualitative": {
+          "dlq": true
+        },
+        "rationale": {
+          "text": "One message a file.",
+          "patternIds": [],
+          "factIds": ["dlq-isolates-poison"]
+        }
+      },
+      {
+        "id": "loader",
+        "type": "worker",
+        "variant": "worker.fargate",
+        "label": "File loader",
+        "rationale": {
+          "text": "Loads each file.",
+          "patternIds": [],
+          "factIds": ["worker-redelivery"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "devices",
+        "target": "ingest",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Devices to Ingest API, synchronous"
+      },
+      {
+        "source": "ingest",
+        "target": "stream",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Ingest API to Event stream, asynchronous"
+      },
+      {
+        "source": "stream",
+        "target": "enrich",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Event stream to Enricher, asynchronous",
+        "patternId": "stream-ingestion"
+      },
+      {
+        "source": "enrich",
+        "target": "refcache",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Enricher to Reference cache, synchronous",
+        "classMap": "w_to_r"
+      },
+      {
+        "source": "refcache",
+        "target": "ref",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Reference cache to Reference table, synchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "poison",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Enricher to Poison queue, asynchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "lake",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Enricher to Data lake, synchronous"
+      },
+      {
+        "source": "enrich",
+        "target": "dw",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Enricher to Warehouse, synchronous"
+      },
+      {
+        "source": "files",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Loads files.",
+        "batchUnit": "file"
+      },
+      {
+        "source": "files",
+        "target": "fileq",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Loads files.",
+        "batchUnit": "file"
+      },
+      {
+        "source": "fileq",
+        "target": "loader",
+        "mode": "async",
+        "carries": "writes",
+        "purpose": "Loads files."
+      },
+      {
+        "source": "loader",
+        "target": "landing",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Loads files.",
+        "classMap": "w_to_r"
+      },
+      {
+        "source": "loader",
+        "target": "dw",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "Loads files."
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 6400,
+    "outputTokens": 1700
+  }
+}

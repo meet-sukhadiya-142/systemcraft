@@ -5,9 +5,11 @@ import {
   type ArchitectureDoc,
   type Bundles,
   type ComputedFinding,
+  computedFindingSchema,
   type EngineInput,
   type EnginePort,
   type Finding,
+  findingSchema,
   hashCanonical,
   candidateEventSchema,
   type Knowledge,
@@ -17,7 +19,7 @@ import {
   type ScenarioPort,
   type SpanFactory,
 } from '@systemcraft/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
@@ -28,6 +30,7 @@ import {
   searchEvaluationsLeft,
   takeSearchEvaluations,
 } from './checkpoint.js';
+import { scheduleAlternatives } from './follow-ups.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
 import { knowledgePort, storedPolicyDigest } from './policy.js';
 import type { Own } from './types.js';
@@ -57,6 +60,8 @@ export interface JobFacts {
   attempt: number;
   traceId: string;
   tags: readonly string[];
+  /** The job's settings snapshot (its `ai.effort` picks the routes it may use). */
+  config: Readonly<Record<string, unknown>>;
   versionId: string | null;
   requirementRev: number | null;
   basisId: string | null;
@@ -308,6 +313,21 @@ export function buildDeps(
             .where(eq(proposals.id, job.proposalId));
           appliedVersionId = p?.applied ?? null;
         }
+        // A retry after a crash finds its own earlier findings: one job never lists a finding twice.
+        const target: Finding['target'] = job.proposalId
+          ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
+          : { kind: 'version', versionId: job.versionId ?? '' };
+        const saved = await o.tx.select().from(findings).where(eq(findings.jobId, job.jobId));
+        if (saved.length > 0) {
+          return saved.map((row) =>
+            findingSchema.parse({
+              ...computedFindingSchema.parse(row.payload),
+              findingId: row.id,
+              status: row.status,
+              target,
+            }),
+          );
+        }
         const out: Finding[] = [];
         for (const f of computed) {
           const findingId = newId('fnd');
@@ -328,9 +348,7 @@ export function buildDeps(
             ...f,
             findingId,
             status: 'open',
-            target: job.proposalId
-              ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
-              : { kind: 'version', versionId: job.versionId ?? '' },
+            target,
           });
         }
         return out;
@@ -348,7 +366,10 @@ export function buildDeps(
           .where(and(eq(proposals.jobId, job.jobId), eq(proposals.inputHash, inputHash)));
         if (saved) return saved.id;
         const [check] = await o.tx
-          .select({ id: engineRuns.id })
+          .select({
+            id: engineRuns.id,
+            cost: sql<string | null>`${engineRuns.result} -> 'cost' ->> 'status'`,
+          })
           .from(engineRuns)
           .where(
             and(
@@ -386,6 +407,15 @@ export function buildDeps(
           versionOrigin: record.versionOrigin,
           state: 'checked',
         });
+        // An unpriced design has no cost to beat.
+        if (job.kind === 'draft' && check.cost === 'AVAILABLE') {
+          await scheduleAlternatives(o.tx, job.jobId, {
+            id: proposalId,
+            docHash: hashCanonical(record.proposedVersionDoc),
+            inputHash,
+            runId: record.checkRunId,
+          });
+        }
         // A job that names a proposal keeps that pin; its own one is found by its job.
         if (!job.proposalId)
           await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));

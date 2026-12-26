@@ -1,0 +1,74 @@
+{
+  "description": "Attempt 2 still has no con for option C, so the report is degraded.",
+  "match": {
+    "task": "report",
+    "scenarioId": "edge-missing-con-exhausted",
+    "promptVersion": "report@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["c1", "c2"],
+    "prosCons": [
+      {
+        "optionId": "A",
+        "dimension": "authThrottling",
+        "polarity": "pro",
+        "factIds": ["apigw-http-route-throttling"],
+        "text": "The gateway can throttle a stage or a single route before requests reach the service."
+      },
+      {
+        "optionId": "A",
+        "dimension": "resizeDowntime",
+        "polarity": "con",
+        "factIds": ["rds-class-change-downtime"],
+        "text": "Moving the database to another class interrupts it, so growing later needs a planned window."
+      },
+      {
+        "optionId": "B",
+        "dimension": "resizeDowntime",
+        "polarity": "pro",
+        "factIds": ["compute-horizontal-continuity"],
+        "text": "Service tasks can be added while the running ones keep serving."
+      },
+      {
+        "optionId": "B",
+        "dimension": "throughputCeiling",
+        "polarity": "con",
+        "factIds": ["rds-primary-only-writes"],
+        "text": "All writes go to the primary database, so read replicas do not relieve a write bottleneck."
+      },
+      {
+        "optionId": "C",
+        "dimension": "resizeDowntime",
+        "polarity": "pro",
+        "factIds": ["fargate-resize-new-revision"],
+        "text": "The service takes its new task size through an ordinary deployment."
+      },
+      {
+        "optionId": "next",
+        "dimension": "quotaRemoval",
+        "polarity": "pro",
+        "factIds": ["alb-no-request-rate-quota"],
+        "text": "The published load balancer quotas do not cap the request rate the way the shared gateway quota does."
+      },
+      {
+        "optionId": "next",
+        "dimension": "gatewayCapabilities",
+        "polarity": "con",
+        "factIds": ["alb-rule-actions"],
+        "text": "Listener rules offer a short list of actions, so other gateway features have to move elsewhere."
+      }
+    ],
+    "notes": [
+      {
+        "kind": "consider",
+        "text": "Keep the service stateless, so that tasks can be added without moving sessions.",
+        "factIds": ["compute-stateless-design"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 7200,
+    "outputTokens": 900
+  }
+}

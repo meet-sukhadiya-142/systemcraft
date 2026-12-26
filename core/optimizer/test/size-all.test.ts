@@ -49,6 +49,14 @@ describe('SCN-01 S-B1001 (B10-01)', () => {
     expect(result.failed).toMatchObject([{ check: 'budget', actual: 216240000, status: 'FAIL' }]);
   });
 
+  it('of sizes that are all unstable, the least overloaded is the closest', () => {
+    const doc = b1001();
+    doc.workload = { ...doc.workload, rps: 10_000 };
+    const result = size(doc, target({ enforceBudget: false }));
+    expect(result.status).toBe('NO_SOLUTION');
+    expect(appOf(result.asBuilt.input.doc)).toMatchObject({ tier: 'compute.large', replicas: 3 });
+  });
+
   it('reaches the same cost over the full catalog ranges, without claiming a proof', () => {
     const doc = b1001();
     const result = sizeAll({ doc }, target(), bundles, noPolicy);
@@ -83,6 +91,82 @@ describe('SCN-01 whole designs', () => {
       ([, n]) => typeof n.rho === 'number' && n.rho > 0.95,
     );
     expect(over.map(([id]) => id).sort()).toEqual(['gw', 'stock']);
+  });
+
+  it.each([14_550, 20_000])('leaves the closest size when none is enough, at %i RPS', (rps) => {
+    const doc = i1();
+    doc.workload = { ...doc.workload, rps };
+    const result = sizeAll({ doc }, target({ enforceBudget: false }), bundles, noPolicy);
+    expect(result).toMatchObject({ status: 'NO_SOLUTION', best: null });
+    expect(result.limiting?.map((f) => f.limiting?.nodeId)).toContain('db');
+    const built = result.asBuilt.input.doc;
+    expect(built.nodes.find((n) => n.id === 'db')?.tier).toBe('sql.large');
+    // The other components are still sized for the load.
+    expect(run(built).regimes.baseline.nodes['app']?.rho).toBeLessThanOrEqual(0.95);
+  });
+
+  it('adds no replicas that do not bring the closest size any closer', () => {
+    const doc = i1();
+    doc.workload = { ...doc.workload, rps: 20_000 };
+    const at = (replicas?: number) => {
+      const built = sizeAll({ doc }, target({ enforceBudget: false }), bundles, noPolicy).asBuilt
+        .input.doc;
+      const db = built.nodes.find((n) => n.id === 'db')!;
+      if (replicas !== undefined) db.config = { ...db.config, readReplicas: replicas };
+      return {
+        replicas: Number(db.config['readReplicas']),
+        rho: Number(run(built).regimes.baseline.nodes['db']?.rho),
+      };
+    };
+    const chosen = at();
+    expect(chosen.replicas).toBeGreaterThan(0);
+    expect(at(chosen.replicas + 1).rho).toBe(chosen.rho);
+    expect(at(chosen.replicas - 1).rho).toBeGreaterThan(chosen.rho);
+  });
+
+  it('sizes a cache for the writes a queue worker makes behind it', () => {
+    // Every write of the worker clears a cache entry, so the cache is sized after the worker (A§8.5).
+    const doc = i1();
+    const { defaults } = bundles.catalog.variants.find((v) => v.id === 'worker.fargate')!;
+    doc.workload = { ...doc.workload, rps: 9_000, readShare: 0.4 };
+    doc.nodes.push(
+      { id: 'q', type: 'queue', variant: 'queue.sqs', label: 'Orders', config: {} },
+      {
+        id: 'w',
+        type: 'worker',
+        variant: 'worker.fargate',
+        label: 'Order worker',
+        tier: 'worker',
+        config: { ...defaults },
+      },
+    );
+    doc.edges = doc.edges.map((e) =>
+      e.source === 'app' && e.target === 'db' ? { ...e, target: 'q', mode: 'async' } : e,
+    );
+    doc.edges.push(
+      { id: 'q__w', source: 'q', target: 'w', mode: 'async', carries: 'writes' },
+      { id: 'w__db', source: 'w', target: 'db', mode: 'sync', carries: 'writes' },
+    );
+    const result = sizeAll({ doc }, target({ enforceBudget: false }), bundles, noPolicy);
+    const { regimes } = run(result.asBuilt.input.doc);
+    expect(Number(regimes.baseline.nodes['cache']?.rho)).toBeLessThanOrEqual(0.95);
+    expect(result.limiting?.map((f) => f.limiting?.nodeId) ?? []).not.toContain('cache');
+  });
+
+  it('names as limiting only what is still overloaded in the design it returns', () => {
+    const result = sizeAll({ doc: copy<ArchitectureDoc>(b3Json) }, target(), bundles, noPolicy);
+    const { regimes } = run(result.asBuilt.input.doc);
+    expect(result.limiting).not.toHaveLength(0);
+    for (const { regime, limiting } of result.limiting ?? [])
+      expect(Number(regimes[regime!]?.nodes[limiting!.nodeId]?.rho)).toBeGreaterThan(0.95);
+  });
+
+  it('leaves the closest size over budget too: money does not make an overload better', () => {
+    const doc = i1();
+    doc.workload = { ...doc.workload, rps: 20_000 };
+    doc.constraints = { ...doc.constraints, monthlyBudgetUsd: 1 };
+    const built = sizeAll({ doc }, target(), bundles, noPolicy).asBuilt.input.doc;
+    expect(built.nodes.find((n) => n.id === 'db')?.tier).toBe('sql.large');
   });
 
   it.each([1000, 2300, 3000])('matches the complete enumeration of I1 at %i RPS', (rps) => {

@@ -1,0 +1,29 @@
+{
+  "description": "Synthetic explanation of the b5-pipeline draft: claims by ID and cited notes, no figures.",
+  "match": {
+    "task": "draft_explain",
+    "scenarioId": "b5-pipeline",
+    "promptVersion": "draft_explain@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["c1", "c2"],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The stream keeps events readable, so a consumer can catch up after a problem.",
+        "factIds": ["kinesis-retention"]
+      },
+      {
+        "kind": "consider",
+        "text": "A file event can arrive more than once, so the load has to tolerate repeats.",
+        "factIds": ["batch-file-events"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 260
+  }
+}

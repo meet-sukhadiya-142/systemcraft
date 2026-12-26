@@ -13,9 +13,11 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
+  PencilRuler,
   Redo2,
   Save,
   Search,
+  Sparkles,
   SquareDashedMousePointer,
   Trash2,
   Undo2,
@@ -24,6 +26,7 @@ import {
 import { Dialog as D } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { openAssistant } from '@/features/ai';
 import { Kbd } from '@/shared/ui';
 import { tidy } from '../canvas/Canvas';
 import { fitAll } from '../canvas/viewport';
@@ -139,6 +142,14 @@ export function CommandPalette({ projectId, name }: { projectId: string; name: s
                 >
                   Fit the design to the screen
                 </Entry>
+                <Entry icon={<Sparkles />} onSelect={run(() => openAssistant('ask'))}>
+                  Ask the assistant
+                </Entry>
+                {!readOnly && (
+                  <Entry icon={<PencilRuler />} onSelect={run(() => openAssistant('draft'))}>
+                    Draft a design from a description
+                  </Entry>
+                )}
                 <Entry icon={<History />} onSelect={run(() => set({ historyOpen: true }))}>
                   Version history
                 </Entry>

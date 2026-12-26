@@ -1,4 +1,10 @@
-import type { ArchitectureDoc, EdgeSpec, InputOrigins, NodeSpec } from '@systemcraft/domain';
+import type {
+  ArchitectureDoc,
+  EdgeSpec,
+  InputOrigins,
+  NodeSpec,
+  VersionDetail,
+} from '@systemcraft/domain';
 import { type Draft, enableMapSet } from 'immer';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
@@ -7,6 +13,7 @@ import { freeShift } from '../canvas/placement';
 import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { edgeId, nodeId } from './ids';
 import { familySlug } from './meta';
+import { movedOrigins, originsById, originsByPosition } from '@systemcraft/domain';
 
 enableMapSet();
 
@@ -73,6 +80,8 @@ export interface EditorState extends SyncState {
   duplicateSelection: () => void;
   setBrief: (pointer: BriefPointer, value: number | string | boolean) => void;
   setDocField: (recipe: (doc: ArchitectureDoc) => void, origins?: Record<string, 'user'>) => void;
+  /** Shows a version the server has made the head, as one undo step: it is saved already. */
+  adoptVersion: (version: VersionDetail) => void;
   /** Makes a computed design current in one undo step; the name, workload and targets stay. */
   applyDoc: (doc: ArchitectureDoc) => void;
 }
@@ -253,10 +262,12 @@ export const useEditor = create<EditorState>()(
             const nodes = new Set(s.selection.nodes);
             const edges = new Set(s.selection.edges);
             if (nodes.size === 0 && edges.size === 0) return;
+            const origins = originsById(s.doc as ArchitectureDoc, s.inputOrigins);
             s.doc.nodes = s.doc.nodes.filter((n) => !nodes.has(n.id));
             s.doc.edges = s.doc.edges.filter(
               (e) => !edges.has(e.id) && !nodes.has(e.source) && !nodes.has(e.target),
             );
+            s.inputOrigins = originsByPosition(s.doc as ArchitectureDoc, origins);
             for (const id of nodes) delete s.doc.layout[id];
             if (s.doc.groups) {
               for (const group of s.doc.groups)
@@ -327,9 +338,29 @@ export const useEditor = create<EditorState>()(
             s.rev += 1;
           }),
 
+        adoptVersion: (version) =>
+          edit((s) => {
+            s.doc = version.doc;
+            s.inputOrigins = version.inputOrigins;
+            s.selection = { nodes: [], edges: [] };
+            s.rev += 1;
+            s.savedRev = s.rev;
+            s.saveError = null;
+            s.headVersionId = version.versionId;
+            s.baseDoc = version.doc;
+            s.baseInputOrigins = version.inputOrigins;
+            s.serverState = version.state;
+            s.serverHashes =
+              version.inputHash && version.resultHash
+                ? { inputHash: version.inputHash, resultHash: version.resultHash }
+                : null;
+            s.savedAt = version.createdAt;
+          }),
+
         applyDoc: (doc) =>
           edit((s) => {
             const { name, workload, constraints } = s.doc;
+            s.inputOrigins = movedOrigins(s.doc as ArchitectureDoc, doc, s.inputOrigins);
             s.doc = { ...doc, name, workload, constraints };
             s.selection.nodes = s.selection.nodes.filter((id) =>
               doc.nodes.some((n) => n.id === id),

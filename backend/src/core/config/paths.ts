@@ -19,6 +19,7 @@ function findBackendRoot(): string {
 }
 
 const root = findBackendRoot();
+const compiled = fileURLToPath(import.meta.url).endsWith('.js');
 
 export const paths = {
   backend: root,
@@ -36,5 +37,9 @@ export const paths = {
     'preview-bundle.json',
   ),
   /** True when running the tsup bundle rather than TypeScript sources through tsx or Vitest. */
-  compiled: fileURLToPath(import.meta.url).endsWith('.js'),
+  compiled,
+  /** Versioned prompt files (module 11); the build copies them next to the server bundle. */
+  prompts: compiled
+    ? join(root, 'dist', 'prompts')
+    : join(root, '..', 'ai', 'pipelines', 'prompts'),
 };

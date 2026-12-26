@@ -18,7 +18,7 @@
     "policyDigest": "0e7ac95aa9c958a6fc27b0f0ead531f96601a5e177ec890c3962dea5719f5c6d",
     "versions": {
       "engine": "0.5.0",
-      "catalog": "cat-2026-12-24",
+      "catalog": "cat-2026-12-26",
       "pricingSnapshot": "org-chart-2026-12-18",
       "assumptions": "asm-2026-12-24",
       "knowledge": "kn-2026-12-24"

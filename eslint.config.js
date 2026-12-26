@@ -53,6 +53,10 @@ export default defineConfig([
     '.turbo/**',
     'docs/**',
     'evidence/**',
+    // vendored agent skills (installed by `npx skills` or a skill's own installer)
+    '.agents/**',
+    '.claude/skills/**',
+    '.github/skills/**',
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,
@@ -116,9 +120,9 @@ export default defineConfig([
     },
   },
   {
-    // CONTRACTS §10 check 11: the pipeline adapters type everything through the schemas, never by a cast.
-    files: ['backend/src/modules/jobs/**/*.ts'],
-    ignores: ['**/*.test.ts'],
+    // CONTRACTS §10 check 11: the pipelines and their adapters type everything through the schemas, never by a cast.
+    files: ['backend/src/modules/jobs/**/*.ts', 'ai/pipelines/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/test/**'],
     rules: {
       '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
     },

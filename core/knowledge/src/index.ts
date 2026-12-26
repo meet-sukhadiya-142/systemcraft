@@ -60,3 +60,13 @@ export {
   SAMPLE_REQUIREMENTS,
   type SampleRequirement,
 } from './raw.js';
+export {
+  ITEMS_PER_FILE,
+  RECORD_KB,
+  SIDE_PATHS,
+  type SidePathKind,
+  sidePaths,
+  type SystemKind,
+  type TrafficUses,
+  withTrafficShares,
+} from './traffic-shares.js';

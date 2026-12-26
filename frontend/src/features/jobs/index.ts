@@ -1,9 +1,9 @@
 // Module 08 web client (JOB-04, JOB-06, JOB-08): the job event stream, one job's live state and chip, the
 // trace views, the replay picker, the budget and the editor header's "AI runs" panel.
 
-export { jobsKeys, traceIdOf } from './api';
+export { jobsKeys, traceIdOf, useBudget, useSubmitJob } from './api';
 export { BudgetIndicator } from './BudgetIndicator';
-export { JobsButton, type JobsButtonProps } from './JobsPanel';
+export { AiRunsView, JobsButton, type JobsButtonProps } from './JobsPanel';
 export { JobStateChip, type JobStateChipProps } from './JobStateChip';
 export { ReplayPicker, type ReplayPickerProps } from './ReplayPicker';
 export {
@@ -19,6 +19,8 @@ export {
   mergeJobRecord,
   reduceJobEvent,
   useJobState,
+  type JobCandidate,
+  type JobGate,
   type JobHandle,
   type JobState,
 } from './sse/jobStore';

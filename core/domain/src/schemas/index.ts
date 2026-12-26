@@ -1,5 +1,11 @@
 import type { z } from 'zod';
-import { errorEnvelopeSchema, healthzSchema, metaSchema, readyzSchema } from './platform.js';
+import {
+  aiCheckSchema,
+  errorEnvelopeSchema,
+  healthzSchema,
+  metaSchema,
+  readyzSchema,
+} from './platform.js';
 import {
   acceptInvitationResponseSchema,
   createInvitationRequestSchema,
@@ -22,13 +28,18 @@ import {
   createProjectResponseSchema,
   engineRunRequestSchema,
   engineRunResponseSchema,
-  findingsResponseSchema,
   listProjectsResponseSchema,
   previewBundleSchema,
   projectDetailSchema,
   saveVersionRequestSchema,
 } from './routes.js';
-import { confirmedRequirementSchema } from './ai.js';
+import { clarificationSchema, confirmedRequirementSchema, g0ReportSchema } from './ai.js';
+import {
+  claimCatalogEntrySchema,
+  groundingContextSchema,
+  groundingReportSchema,
+  issuedClaimSchema,
+} from './claims.js';
 import {
   budgetSummarySchema,
   createJobRequestSchema,
@@ -39,10 +50,12 @@ import {
   projectTracesResponseSchema,
   promptRecordResponseSchema,
   traceResponseSchema,
+  findingsResponseSchema,
 } from './jobs.js';
 import { effectiveSettingsResponseSchema } from './settings.js';
 import { knowledgeCardSchema, policyContextSchema, retrievalManifestSchema } from './knowledge.js';
 import { llmFixtureSchema, ratesCardSchema } from './llm.js';
+import { decisionReportDetailSchema } from './reports.js';
 import {
   candidateEventSchema,
   certificateSchema,
@@ -62,11 +75,13 @@ export * from './engine.js';
 export * from './routes.js';
 export * from './identity.js';
 export * from './ai.js';
+export * from './claims.js';
 export * from './jobs.js';
 export * from './settings.js';
 export * from './knowledge.js';
 export * from './llm.js';
 export * from './scenarios.js';
+export * from './reports.js';
 
 /**
  * Schema for each fixture in `core/domain/fixtures/api/`, keyed by the file name up to its first dot
@@ -78,6 +93,7 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   healthz: healthzSchema,
   readyz: readyzSchema,
   meta: metaSchema,
+  'ai-check': aiCheckSchema,
   'signup-request': signupRequestSchema,
   'login-request': loginRequestSchema,
   'judge-session-request': judgeSessionRequestSchema,
@@ -125,6 +141,13 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'policy-context': policyContextSchema,
   'retrieval-manifest': retrievalManifestSchema,
   findings: findingsResponseSchema,
+  // 11 AI draft and Advisor (AIA-01, AIA-06)
+  'g0-report': g0ReportSchema,
+  clarification: clarificationSchema,
+  'issued-claim': issuedClaimSchema,
+  'claim-catalog-entry': claimCatalogEntrySchema,
+  'grounding-context': groundingContextSchema,
+  'grounding-report': groundingReportSchema,
   // 12 Scenarios and optimisation
   'scenario-surge-request': surgeScenarioRequestSchema,
   'scenario-scaling-request': scalingScenarioRequestSchema,
@@ -135,4 +158,6 @@ export const apiFixtureSchemas: Record<string, z.ZodType> = {
   'search-scope': searchScopeSchema,
   'coverage-record': coverageRecordSchema,
   certificate: certificateSchema,
+  // 13 AI decisions (AID-01)
+  'decision-report': decisionReportDetailSchema,
 };
