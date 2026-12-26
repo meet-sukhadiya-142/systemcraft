@@ -1,0 +1,7 @@
+{
+  "active": "openai",
+  "aiAvailable": true,
+  "mode": "live",
+  "efforts": ["low", "medium", "high", "advanced"],
+  "canManage": false
+}

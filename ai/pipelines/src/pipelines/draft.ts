@@ -20,6 +20,7 @@ import {
   type SizingResult,
   movedOrigins,
   toPointer,
+  type TopologyProposal,
   type ValidResult,
 } from '@systemcraft/domain';
 import { deriveTraits, knowledgeSubset, proposedPolicy } from '@systemcraft/knowledge';
@@ -28,8 +29,12 @@ import {
   checklist,
   coverage,
   crossCheckExtraction,
+  decidesPayments,
   missingCompanies,
   namedCompanies,
+  NO_INPUT,
+  type StatedShare,
+  statedShares,
 } from '@systemcraft/quality';
 import { bindFacts } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
@@ -107,6 +112,54 @@ export function unfitNote(
   return ` No available size is enough for ${parts.join(', ')}; the limit is ${percent(first[1].target)}. The closest size is used, so the design itself has to change.`;
 }
 
+/** What takes the time when the latency target is missed: more capacity was tried and does not get there. */
+export function slowNote(doc: Pick<ArchitectureDoc, 'nodes'>, result: ValidResult): string {
+  const missed = result.verdict.checks.flatMap((c) =>
+    c.check === 'latency' && c.status === 'FAIL' && typeof c.actual === 'number' ? [c] : [],
+  );
+  const [worst] = missed.sort((a, b) => Number(b.actual) - Number(a.actual));
+  const metrics = worst && result.regimes[worst.regime ?? 'baseline'];
+  if (!worst || !metrics) return '';
+  const [slowest] = metrics.latency.criticalPath
+    .flatMap((id) => {
+      const { read, write } = metrics.nodes[id]?.latencyMs ?? {};
+      const ms = Math.max(...[read, write].map((v) => (typeof v === 'number' ? v : 0)));
+      return ms > 0 ? [{ id, ms }] : [];
+    })
+    .sort((a, b) => b.ms - a.ms || (a.id < b.id ? -1 : 1));
+  if (!slowest) return '';
+  const name = doc.nodes.find((n) => n.id === slowest.id)?.label ?? slowest.id;
+  const [ms, total] = [slowest.ms, Number(worst.actual)].map((v) =>
+    Math.round(v).toLocaleString('en-US'),
+  );
+  return ` More capacity does not reach the latency target of ${worst.target} ms: ${name} alone takes ${ms} of ${total} ms, so the design itself has to change.`;
+}
+
+/** Told to the model with the rest of what the text asks for. */
+const OWN_PAYMENTS =
+  'this system decides on the payments itself, without an outside payment provider';
+/** Said on the draft when it still has one after the second answer. */
+const inventedNote = (providers: readonly { label: string }[]): string =>
+  providers
+    .map(
+      ({ label }) =>
+        ` Your text says this system decides on the payments itself, but the design calls an outside one, ${label}: remove it if there is none.`,
+    )
+    .join('');
+/** Before the draft asks the user for the limit of a provider that nobody mentioned. */
+const inventedProvider = ({ nodes }: TopologyProposal): Issue[] =>
+  nodes
+    .filter((n) => n.variant === 'external.payment')
+    .map((n) => ({
+      code: 'invented_provider',
+      severity: 'error',
+      ruleId: 'G0',
+      message: 'The requirement names no outside payment provider',
+      field: '/nodes',
+      nodeId: n.id,
+      hint: `Leave ${n.id} out: ${OWN_PAYMENTS}. Its service answers from its own data. Keep the rest of the design`,
+    }));
+
 type Short = ReturnType<typeof missingCompanies>[number];
 const quoted = (words: readonly string[]): string => words.map((w) => `“${w}”`).join(' and ');
 /** Said on the draft itself: every company that is not drawn is a call nobody pays for in the figures. */
@@ -117,6 +170,53 @@ const shortNote = (short: readonly Short[]): string =>
         ` The requirement says ${quoted(words)}, but the design has ${drawn}, so its load and cost are too low.`,
     )
     .join('');
+
+const ASSUMED: readonly [pointer: string, say: (value: string | number | boolean) => string][] = [
+  ['/workload/readShare', (v) => `${tidy(Number(v) * 100)}% reads`],
+  ['/workload/payloadKB', (v) => `${v} KB a request`],
+  ['/constraints/maxLatencyMs', (v) => `a ${v} ms latency target`],
+  ['/workload/peak/multiplier', (v) => `${v}× peaks`],
+  ['/workload/peak/durationSec', (v) => `peaks of ${tidy(Number(v) / 60)} minutes`],
+  ['/workload/peak/perMonth', (v) => `${v} peaks a month`],
+];
+const tidy = (value: number): number => Math.round(value * 100) / 100;
+
+/** What the text did not say and the draft filled in, and which of its figures the draft could not use. */
+function readingNote(
+  { assumed, spans }: G0Report,
+  text: string,
+  shares: readonly StatedShare[],
+  doc: ArchitectureDoc,
+  origins: InputOrigins,
+): string {
+  const filled = ASSUMED.flatMap(([pointer, say]) => {
+    const given = assumed.find((a) => a.pointer === pointer);
+    return given ? [say(given.value)] : [];
+  });
+  const { readShare } = doc.workload;
+  const applied = ({ value, of }: StatedShare): boolean =>
+    doc.edges.some((e, i) =>
+      (['read', 'write'] as const).some((cls) => {
+        const base = of === 'writes' ? 1 : cls === 'read' ? readShare : 1 - readShare;
+        return (
+          origins[toPointer(['edges', i, 'share', cls])] === 'draft' &&
+          Math.abs((e.share?.[cls] ?? -1) - Math.min(1, value / base)) < 1e-9
+        );
+      }),
+    );
+  const unused = spans.flatMap(({ span, binding }) => {
+    if (!binding || !('rejected' in binding) || binding.rejected !== NO_INPUT) return [];
+    const words = text.slice(...span);
+    const share = shares.find((s) => s.words.startsWith(words));
+    return share && applied(share) ? [] : [`“${share?.words ?? words}”`];
+  });
+  return (
+    (filled.length > 0
+      ? ` Your text does not say these, so they are assumed: ${filled.join(', ')}.`
+      : '') +
+    (unused.length > 0 ? ` Not used from your text: ${[...new Set(unused)].join(', ')}.` : '')
+  );
+}
 
 /** One draft raises at most one clarification, so its ID is the job's own: a retry raises the same one. */
 const clarificationIdOf = (jobId: string): string => jobId.replace(/^job_/, 'clr_');
@@ -191,7 +291,14 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
     if (extraction.status === 'exhausted') {
       return failed('E_SCHEMA_INVALID', 'The requirement could not be read. Try rephrasing it.');
     }
-    const spec = extraction.value;
+    // A system that decides on payments itself calls nobody for them, whatever the extraction made of the word.
+    const ownPayments = decidesPayments(requirement);
+    const spec = ownPayments
+      ? {
+          ...extraction.value,
+          capabilities: extraction.value.capabilities.filter((c) => c.id !== 'payments.checkout'),
+        }
+      : extraction.value;
 
     // B, C · Every value is resolved, defaulted or asked about by code.
     const profile =
@@ -264,10 +371,16 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       return fresh;
     };
 
+    const shares = statedShares(requirement);
     // The summary has no quantities, so without the user's words the model cannot know how many companies to draw.
     const wanted = {
       ...spec,
-      unmapped: [...spec.unmapped, ...namedCompanies(requirement).flatMap((c) => c.words)],
+      unmapped: [
+        ...spec.unmapped,
+        ...namedCompanies(requirement).flatMap((c) => c.words),
+        ...shares.map((s) => s.words),
+        ...(ownPayments ? [OWN_PAYMENTS] : []),
+      ],
     };
 
     // E, F · A valid graph from the model, or a labelled template.
@@ -291,6 +404,8 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
         report = reconcile(requiredInputs);
         return inputsOf(report);
       },
+      shares,
+      ownPayments ? inventedProvider : undefined,
     );
     if (graph.status === 'stopped') return unavailable(graph, 'Composing the design');
     if (graph.status === 'missing_inputs') {
@@ -351,11 +466,12 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
         draftSummary(doc, graph.status === 'template' ? graph : undefined) +
         (again || dear
           ? costNote(first.run.result, checked === first ? null : run.result, saved?.changes ?? [])
-          : (checked.unfit || checked.note) && graph.status !== 'template'
-            ? '.'
-            : '') +
+          : graph.status === 'template'
+            ? ''
+            : '.') +
         checked.unfit +
-        checked.note,
+        checked.note +
+        readingNote(report, requirement, shares, drawn.doc, drawn.inputOrigins),
       checks,
       checkRunId: run.runId,
       policy,
@@ -493,11 +609,18 @@ async function assessment(
   const covered = coverage(spec, doc, run.result, subset, policy, bundles);
   const missing = covered.capabilities.filter((c) => c.status === 'gap');
   const short = missingCompanies(requirement, doc);
+  const invented = decidesPayments(requirement)
+    ? doc.nodes.filter((n) => n.standsFor === 'payment')
+    : [];
   const violated = (covered.rules ?? []).filter((r) => r.status === 'violated');
   const gaps = [
     ...missing.map((c): Detail => ({ code: c.id, message: c.reason ?? 'Not covered' })),
     ...violated.map((r): Detail => ({ code: r.ruleId, message: r.reason ?? 'Violated' })),
     ...short.map((s): Detail => ({ code: 'missing_company', message: shortNote([s]).trim() })),
+    ...invented.map((n): Detail => ({
+      code: 'invented_provider',
+      message: inventedNote([n]).trim(),
+    })),
   ];
   const found = checklist(doc, run.result, policy, subset, bundles);
   const findings = found.map((f): Detail => ({
@@ -527,6 +650,13 @@ async function assessment(
           subset.rules.find((rule) => rule.ruleId === r.ruleId)?.then ?? r.ruleId,
         ),
       ),
+    ...invented.map((n) =>
+      shortfall(
+        'invented_provider',
+        `The requirement names no outside payment provider, and ${n.id} is one`,
+        `leave ${n.id} out: ${OWN_PAYMENTS}. Its service answers from its own data. Keep the rest of the design`,
+      ),
+    ),
     ...short.map((s) =>
       shortfall(
         'missing_company',
@@ -549,7 +679,7 @@ async function assessment(
   ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
   const serious = found.filter((f) => f.severity === 'error').length;
   const unfit = unfitNote(doc, sizing.limiting);
-  const note = shortNote(short);
+  const note = slowNote(doc, run.result) + shortNote(short) + inventedNote(invented);
   const beyond = beyondSizes(doc, run.result);
   return { ok: true, doc, run, covered, idle, shortfalls, beyond, unfit, note, serious, results };
 }

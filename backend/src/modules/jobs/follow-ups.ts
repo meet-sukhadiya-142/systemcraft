@@ -52,6 +52,9 @@ async function insertFollowUp(
       proposalId: proposal.id,
       remaining: allowanceOf(input),
       config: parent.config,
+      // The automatic review runs on the key its parent pinned, never on another one (KEY-03).
+      keySource: parent.keySource,
+      credentialId: parent.credentialId,
       priority: parent.priority,
       tags: parent.tags,
     })

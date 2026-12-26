@@ -24,9 +24,11 @@ import {
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CanvasLegend, HEALTH, markPreviewPaint, usePreview } from '@/features/results';
-import { openAssistant } from '@/features/ai';
+import { openAssistant, useAssistant } from '@/features/ai';
 import { Button, Kbd, Tooltip, cn } from '@/shared/ui';
 import { addVariant } from '../model/actions';
+import { useNarrow } from '../useNarrow';
+import { panelsOnItemClick } from './inspect';
 import { checkEdge } from '../model/catalog';
 import { useCatalogIndex } from '../model/context';
 import { useEditor } from '../model/store';
@@ -65,6 +67,13 @@ export function Canvas() {
   const spotlight = useView((s) => s.spotlight);
   const setView = useView((s) => s.set);
   const flow = useReactFlow();
+  const narrow = useNarrow();
+  // A click on a component or connection opens the inspector if it was closed (also a re-click of the
+  // item already selected, which changes no selection).
+  const inspectOnClick = useCallback(() => {
+    const change = panelsOnItemClick(useView.getState(), useAssistant.getState().open, narrow);
+    if (change) useView.getState().set(change);
+  }, [narrow]);
   const [overlay, setOverlay] = useState<Record<string, { x: number; y: number }>>({});
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({});
   const frame = useRef<HTMLDivElement>(null);
@@ -258,6 +267,8 @@ export function Canvas() {
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeClick={inspectOnClick}
+        onEdgeClick={inspectOnClick}
         onNodeDragStop={onDragStop}
         onSelectionDragStop={(e, dragged) => onDragStop(e, null, dragged)}
         onConnect={onConnect}

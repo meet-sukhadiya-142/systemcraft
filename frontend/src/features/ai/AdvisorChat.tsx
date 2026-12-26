@@ -17,6 +17,7 @@ import { Rendered } from './Rendered';
 import { RequirementBox, sendable } from './RequirementBox';
 import { openStoredReport } from './reportStore';
 import { type AssistantPort, rememberThread, useAssistant } from './store';
+import { randomUuid } from '@/shared/browser';
 
 // AIA-FR-21: questions and answers about the saved design. A figure opens its run, a suggestion runs in one click.
 
@@ -170,7 +171,7 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
         kind: 'advise',
         projectId: port.projectId,
         versionId,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: randomUuid(),
         input: {
           kind: 'advise',
           question,

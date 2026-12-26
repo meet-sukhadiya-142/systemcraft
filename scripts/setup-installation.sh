@@ -147,6 +147,8 @@ REVIEW_AUTORUN=true
 TRUST_PROXY=false
 APP_ACCESS_CODE=$(openssl rand -hex 16)
 SESSION_SECRET=$(openssl rand -base64 32)
+# Encrypts the AI provider keys workspaces save (D-50).
+PROVIDER_KEYS_KEK=$(openssl rand -base64 32)
 DATABASE_URL=postgres://systemcraft:$(openssl rand -hex 24)@127.0.0.1:$PG_PORT/systemcraft
 EOF
     sudo install -o root -g root -m 600 "$tmp" "$ENV_FILE"

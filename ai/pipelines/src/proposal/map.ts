@@ -58,6 +58,8 @@ export type MapResult =
       inputOrigins: InputOrigins;
       /** What the model says a connection is for, by the connection's ID. */
       uses: Record<string, TrafficUse>;
+      /** What each connection is for, in the model's words. */
+      purposes: Record<string, string>;
     }
   /** Typed inputs nobody gave. G0 asks for them (`G0Context.requiredInputs`); they are never repaired or guessed. */
   | { status: 'missing_inputs'; requiredInputs: RequiredInput[] }
@@ -314,6 +316,7 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
   // 2 · Edges: IDs, batch units and class maps, and the numbers of the pattern each one names.
   const edges: EdgeSpec[] = [];
   const uses: Record<string, TrafficUse> = {};
+  const purposes: Record<string, string> = {};
   const edgeIds = new Set<string>();
   /** Connections the model says collect small records into files. */
   const collected = new Set<string>();
@@ -402,6 +405,7 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     }
     if (batchUnit === 'file') need({ name: 'recordsPerFile' });
     if (raw.traffic !== undefined) uses[id] = raw.traffic;
+    purposes[id] = raw.purpose;
     if (raw.stores === 'many_per_file') collected.add(id);
     edges.push(edge);
   });
@@ -423,6 +427,36 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     );
     if (cachesAside.has(edge.target) && edge.carries === 'both' && writesElsewhere)
       edge.carries = 'reads';
+  }
+
+  // Files have a size of their own on the way to whoever opens them: out of object storage, and where they leave AWS.
+  const fileSize = ctx.resolved.find((r) => r.name === 'filePayloadKB');
+  if (fileSize) {
+    const familyOf = new Map(mapped.map(({ node }) => [node.id, node.type]));
+    const readsInto = (id: string) =>
+      edges.filter((e) => e.target === id && e.mode === 'sync' && e.carries !== 'writes');
+    const stores = mapped.filter(({ node }) => node.type === 'objectStorage');
+    const carrying = new Set(stores.flatMap(({ node }) => readsInto(node.id)));
+    /** Back to the users, or to the CDN that answers them. */
+    const wayOut = (from: readonly string[]): { edges: EdgeSpec[]; cdn: boolean } => {
+      const out: EdgeSpec[] = [];
+      let cdn = false;
+      const seen = new Set(from);
+      for (const id of seen)
+        for (const e of readsInto(id)) {
+          if (familyOf.get(id) === 'cdn') cdn = true;
+          if (familyOf.get(id) === 'cdn' || familyOf.get(e.source) === 'client') out.push(e);
+          else seen.add(e.source);
+        }
+      return { edges: out, cdn };
+    };
+    const ways = [...carrying].map((e) => wayOut([e.source]));
+    // Beside a CDN, a service that also reads the bucket works on the files; it does not send them out.
+    const direct = ways.some((w) => w.cdn) ? ways.filter((w) => w.cdn) : ways;
+    for (const e of [...carrying, ...direct.flatMap((w) => w.edges)]) {
+      e.payloadKB = fileSize.value;
+      inputOrigins[toPointer(['edges', edges.indexOf(e), 'payloadKB'])] = fileSize.origin;
+    }
   }
 
   // Only what takes its work from a queue or stream can collect it into files. In doubt each item is a file of its own,
@@ -501,7 +535,7 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     layout: {},
   });
   if (parsed.success) {
-    return { status: 'ok', doc: withScheduleShares(parsed.data), inputOrigins, uses };
+    return { status: 'ok', doc: withScheduleShares(parsed.data), inputOrigins, uses, purposes };
   }
   for (const issue of parsed.error.issues) bad([...issue.path].map(String), issue.message);
   return { status: 'invalid', issues };

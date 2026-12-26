@@ -62,6 +62,7 @@ export {
 } from './raw.js';
 export {
   ITEMS_PER_FILE,
+  type SaidShares,
   RECORD_KB,
   SIDE_PATHS,
   type SidePathKind,

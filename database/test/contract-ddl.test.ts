@@ -9,8 +9,8 @@ import { type TestDb, testDatabaseUrl, withTestDb } from '../src/testing.js';
 // migrations create the same tables and columns.
 
 /** Raised by every migration that adds a table (0002: +workspaces, memberships, invitations, audit_events,
- * platform_settings, workspace_settings; −project_members). */
-const TABLE_COUNT = 28;
+ * platform_settings, workspace_settings; −project_members; 0004: +provider_credentials). */
+const TABLE_COUNT = 29;
 
 const root = new URL('../../', import.meta.url);
 const migrations = fileURLToPath(new URL('database/migrations', root));

@@ -39,6 +39,9 @@ export interface JobLlmDeps {
     tags: readonly string[];
     /** The job's settings snapshot; `ai.effort` is the effort it was admitted with. */
     config: Readonly<Record<string, unknown>>;
+    /** KEY-03: `workspace` spend is recorded outside the team budget, against the pinned credential. */
+    keySource?: 'platform' | 'workspace';
+    credentialId?: string | null;
     /** The job attempt's deadline; no transport retry starts after it. */
     attemptDeadline?: Date | null;
   };
@@ -140,7 +143,8 @@ export function createJobLlm(d: JobLlmDeps): LlmPort {
           model: info.model,
           microUsd: request.reservationMicroUsd,
           tag: demo ? 'demo' : null,
-          keyClass: demo ? 'demo' : 'main',
+          keyClass: d.job.keySource === 'workspace' ? 'workspace' : demo ? 'demo' : 'main',
+          credentialId: d.job.keySource === 'workspace' ? (d.job.credentialId ?? null) : null,
           workspaceId: d.job.workspaceId,
           spanId,
         });

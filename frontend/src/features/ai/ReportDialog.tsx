@@ -14,6 +14,7 @@ import {
   useReportTarget,
 } from './reportStore';
 import { ReportView } from './ReportView';
+import { randomUuid } from '@/shared/browser';
 
 export interface ReportDialogProps {
   projectId: string;
@@ -70,7 +71,7 @@ function Written({
   const [jobId, setJobId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Made once for this attempt, not in the effect: an effect that runs twice must find the same paid job.
-  const [nonce] = useState(() => crypto.randomUUID());
+  const [nonce] = useState(() => randomUuid());
   useEffect(() => {
     let left = false;
     const ask = (idempotencyKey: string) =>

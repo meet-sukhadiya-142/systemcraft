@@ -98,3 +98,87 @@ describe('AI connection', () => {
     expect(document.body.textContent).not.toMatch(/https?:\/\//);
   });
 });
+
+describe('AI connection with the workspace’s own key (D-50)', () => {
+  const ws = 'wsp_adalovelace2345a';
+  const me = { activeWorkspace: { workspaceId: ws, role: 'owner' } };
+  const ownState = (canManage: boolean) => ({
+    active: 'openai',
+    aiAvailable: true,
+    mode: 'live',
+    efforts: ['low', 'medium', 'high', 'advanced'],
+    canManage,
+    ...(canManage
+      ? {
+          providers: [
+            { provider: 'crest', offered: false, key: null },
+            {
+              provider: 'openai',
+              offered: true,
+              key: {
+                id: 'pcr_openaikey234567a',
+                provider: 'openai',
+                last4: 'FxkA',
+                status: 'valid',
+                efforts: ['low', 'medium', 'high', 'advanced'],
+                checkedAt: '2026-12-26T10:00:00.000Z',
+                createdBy: null,
+                updatedAt: '2026-12-26T10:00:00.000Z',
+                lastUsedAt: null,
+              },
+            },
+          ],
+        }
+      : {}),
+  });
+
+  function stub(canManage: boolean) {
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+      calls.push(`${init.method ?? 'GET'} ${path}`);
+      const json =
+        path === '/api/me'
+          ? me
+          : path === `/api/workspaces/${ws}/ai-provider`
+            ? ownState(canManage)
+            : path === `/api/workspaces/${ws}/ai-provider/keys/openai/check`
+              ? {
+                  key: ownState(true).providers![1]!.key,
+                  check: {
+                    ...(simulated as AiCheck),
+                    mode: 'live',
+                    message: 'The provider accepted the key.',
+                  },
+                  state: ownState(true),
+                }
+              : { ...(meta as Meta), aiMode: 'simulated', routesVerified: null };
+      return new Response(JSON.stringify(json), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+  }
+
+  it('shows the workspace key as live, never "Simulated AI", and tests that key', async () => {
+    stub(true);
+    mount();
+    expect(
+      await screen.findByText(/Live: OpenAI \(this workspace’s key ••••FxkA\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Simulated AI')).toBeNull();
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await waitFor(() =>
+      expect(calls).toContain(`POST /api/workspaces/${ws}/ai-provider/keys/openai/check`),
+    );
+    expect(calls).not.toContain('POST /api/ai/check');
+  });
+
+  it('a member sees the workspace key as live but cannot test it', async () => {
+    stub(false);
+    mount();
+    expect(await screen.findByText(/Live: OpenAI \(this workspace’s key\)/)).toBeInTheDocument();
+    expect(screen.queryByText('Simulated AI')).toBeNull();
+    expect(screen.getByText(/Only a workspace owner or admin can test/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled();
+  });
+});

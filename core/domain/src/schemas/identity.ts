@@ -123,6 +123,8 @@ export const workspaceSchema = z
     name: z.string(),
     kind: workspaceKindSchema,
     createdAt: z.iso.datetime(),
+    /** D-51: the personal workspace created at sign-up, which cannot be deleted. */
+    isDefault: z.boolean().optional(),
   })
   .meta({ id: 'Workspace' });
 export type Workspace = z.infer<typeof workspaceSchema>;
@@ -184,6 +186,18 @@ export const createWorkspaceRequestSchema = z
 export const renameWorkspaceRequestSchema = z
   .strictObject({ name: workspaceNameSchema })
   .meta({ id: 'RenameWorkspaceRequest' });
+
+/** ADM-04 (D-51): the owner types the workspace's name to confirm a delete. */
+export const deleteWorkspaceRequestSchema = z
+  .strictObject({ confirmName: z.string().min(1).max(200) })
+  .meta({ id: 'DeleteWorkspaceRequest' });
+export type DeleteWorkspaceRequest = z.infer<typeof deleteWorkspaceRequestSchema>;
+
+/** The workspace is hidden at once; its data is due for purging after `purgeAfter` (ISO 8601 UTC). */
+export const deleteWorkspaceResponseSchema = z
+  .strictObject({ status: z.literal('deleting'), purgeAfter: z.string() })
+  .meta({ id: 'DeleteWorkspaceResponse' });
+export type DeleteWorkspaceResponse = z.infer<typeof deleteWorkspaceResponseSchema>;
 
 // ── Members ────────────────────────────────────────────────────────────────────────────────────
 

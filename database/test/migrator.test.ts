@@ -8,7 +8,15 @@ import { MigrationDriftError, migrationStatus, runMigrations } from '../src/migr
 import { type TestDb, testDatabaseUrl, withTestDb } from '../src/testing.js';
 
 const migrations = fileURLToPath(new URL('../migrations', import.meta.url));
-const ALL = ['0000_init', '0001_accounts', '0002_tenancy', '0003_project_soft_delete'];
+const ALL = [
+  '0000_init',
+  '0001_accounts',
+  '0002_tenancy',
+  '0003_project_soft_delete',
+  '0004_provider_keys',
+  '0005_provider_key_unchecked',
+  '0006_workspace_lifecycle',
+];
 
 async function status(url: string, folder = migrations) {
   const client = new pg.Client({ connectionString: url });

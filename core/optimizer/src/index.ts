@@ -1,3 +1,4 @@
+export { backlogRho } from './sizer/backlog.js';
 export { applyMove } from './moves/apply-move.js';
 export {
   applySizing,

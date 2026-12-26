@@ -269,6 +269,7 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
       userId: b.userId,
       invitationId: b.invitationId,
       sessionId: b.sessionId,
+      provider: 'openai',
     };
     if (name !== 'id') return values[name] ?? `unknown-${name}`;
     if (path.startsWith('/api/projects/')) return b.projectId;
@@ -287,6 +288,8 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
       case 'PATCH /api/projects/{id}':
       case 'PATCH /api/workspaces/{id}':
         return { body: { name: 'Taken over' } };
+      case 'DELETE /api/workspaces/{id}':
+        return { body: { confirmName: 'B' } };
       case 'POST /api/projects/{id}/versions':
         return { body: { parentId: b.versionId, clientRev: 1, doc: I1, inputOrigins: {} } };
       case 'PUT /api/projects/{id}/head':
@@ -303,6 +306,10 @@ describe.skipIf(!testDatabaseUrl())('T-25 · tenant isolation (module 06 IAM-06)
         return { body: { role: 'editor' } };
       case 'PATCH /api/workspaces/{id}/settings':
         return { body: { patch: { 'workspace.defaultInviteRole': 'viewer' } } };
+      case 'PUT /api/workspaces/{id}/ai-provider':
+        return { body: { active: 'platform' } };
+      case 'PUT /api/workspaces/{id}/ai-provider/keys/{provider}':
+        return { body: { apiKey: 'sk-test-isolation-0123456789abcd' } };
       default:
         return {};
     }

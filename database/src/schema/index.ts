@@ -7,3 +7,4 @@ export * from './jobs.js';
 export * from './knowledge.js';
 export * from './identity.js';
 export * from './admin.js';
+export * from './providers.js';

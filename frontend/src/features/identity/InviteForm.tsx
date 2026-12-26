@@ -4,6 +4,8 @@ import { type FormEvent, useState } from 'react';
 import { useCreateInvitation } from '@/shared/api/queries';
 import { Button, Input, Select, type SelectOption, Spinner } from '@/shared/ui';
 import { ROLE_DESCRIPTION, ROLE_LABEL } from './roles';
+import { copyText } from '@/shared/browser';
+import { toast } from 'sonner';
 
 const option = (role: Role): SelectOption<Role> => ({
   value: role,
@@ -64,12 +66,10 @@ export function InviteForm({
 
   const copy = async () => {
     if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+    // Plain HTTP (the VM) has no Clipboard API: copyText falls back, and says when nothing worked.
+    const copied = await copyText(link);
+    setCopied(copied);
+    if (!copied) toast.message('Copy this link', { description: link });
   };
 
   return (

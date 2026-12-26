@@ -4,6 +4,8 @@ import {
   createInvitationRequestSchema,
   createInvitationResponseSchema,
   createWorkspaceRequestSchema,
+  deleteWorkspaceRequestSchema,
+  deleteWorkspaceResponseSchema,
   idSchema,
   invitationPreviewSchema,
   listAuditResponseSchema,
@@ -23,6 +25,7 @@ import { ctxOf, type ModuleContext, requireDb } from '#core/http/context.js';
 import { rateLimited } from '#core/security/rate-limit.js';
 import { requireWorkspace } from '../access.js';
 import { audit, listAudit } from '../audit.js';
+import { deleteWorkspace, workspaceEvents } from '../delete-workspace.js';
 import {
   createInvitation,
   INVITATION_TOKEN_OK,
@@ -50,6 +53,7 @@ const workspaceOf = (row: typeof workspaces.$inferSelect) => ({
   name: row.name,
   kind: row.kind === 'demo' ? ('demo' as const) : ('standard' as const),
   createdAt: row.createdAt.toISOString(),
+  isDefault: row.isDefault,
 });
 
 const publish = (event: MembershipEvent | null) => {
@@ -128,6 +132,34 @@ export const workspaceRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = as
         });
         return workspaceOf(row!);
       });
+    },
+  );
+
+  // ADM-04 (D-51): the owner deletes a workspace, typing its name; it is hidden at once.
+  app.delete(
+    '/api/workspaces/:id',
+    {
+      schema: {
+        tags,
+        params: workspaceParams,
+        body: deleteWorkspaceRequestSchema,
+        response: { 202: deleteWorkspaceResponseSchema },
+      },
+    },
+    async (request, reply) => {
+      const c = ctxOf(request);
+      const { id } = request.params;
+      const deleted = await withTenant(requireDb(ctx), id, (tx) =>
+        deleteWorkspace(tx, c, id, request.body.confirmName),
+      );
+      // After the commit: live streams of every member close, and the job runner cancels its jobs.
+      for (const userId of deleted.memberIds) {
+        publish({ type: 'member_removed', workspaceId: id, userId, role: null });
+      }
+      workspaceEvents.emit('deleted', { workspaceId: id });
+      return reply
+        .code(202)
+        .send({ status: 'deleting', purgeAfter: deleted.purgeAfter.toISOString() });
     },
   );
 

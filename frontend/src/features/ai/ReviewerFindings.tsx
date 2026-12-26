@@ -3,11 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { JobStateChip, useJobState, useSubmitJob } from '@/features/jobs';
-import { keys, useMeta } from '@/shared/api/queries';
+import { keys, useAiStatus, useMeta } from '@/shared/api/queries';
 import { Badge, Button, cn, Skeleton, Spinner } from '@/shared/ui';
 import { patchFinding, type ReviewTarget, useFindings } from './api';
 import { Rendered } from './Rendered';
 import { type AssistantPort, requestSearch, useAssistant } from './store';
+import { randomUuid } from '@/shared/browser';
 
 // AID-FR-20 to 25 (A§10.9): the reviewer's advice on one design. It changes nothing by itself: "Fix" starts an
 // Architect job with the suggested change pinned, and "Dismiss" sets a finding aside.
@@ -55,6 +56,7 @@ export function ReviewerFindings({
 }) {
   const client = useQueryClient();
   const meta = useMeta().data;
+  const ai = useAiStatus();
   const submit = useSubmitJob();
   const effort = useAssistant((s) => s.effort);
   const [starting, setStarting] = useState(false);
@@ -91,7 +93,7 @@ export function ReviewerFindings({
       const created = await submit.mutateAsync({
         kind: 'review',
         projectId: port.projectId,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: randomUuid(),
         ...('versionId' in of
           ? { versionId: of.versionId, input: { kind: 'review', effort } }
           : { input: { kind: 'review', proposalId: of.proposalId, effort } }),
@@ -117,7 +119,7 @@ export function ReviewerFindings({
   const open = findings.filter((f) => f.status !== 'dismissed');
   const dismissed = findings.filter((f) => f.status === 'dismissed');
   // Live calls wait until the routes are checked for the selected effort; simulated AI has none.
-  const unready = meta?.aiMode === 'live' && !meta.aiEfforts.includes(effort);
+  const unready = ai.mode === 'live' && !(ai.efforts ?? []).includes(effort);
   const labelOf = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
   const card = (finding: Finding) => (
     <FindingCard

@@ -215,6 +215,28 @@ describe('AIA-11 remove_optional', () => {
     expect(run(next).regimes.baseline.nodes['app']?.offered.readRps).toBe(800);
   });
 
+  it('the files a CDN sent out leave by the next connection as large as they were', () => {
+    const doc = behindCdn();
+    doc.edges.find((e) => e.target === 'gw')!.payloadKB = 80;
+    const next = applied(doc, move('remove_optional', 'gw'));
+    expect(next.edges.find((e) => e.id === 'client__lb')?.payloadKB).toBe(80);
+    const egress = (d: ArchitectureDoc) => {
+      const { cost } = run(d);
+      if (cost.status !== 'AVAILABLE') throw new Error('no cost');
+      return cost.lines.find((l) => /Data transfer out|Internet egress/.test(l.item))?.quantity;
+    };
+    expect(egress(next)).toBeCloseTo(egress(doc)!, 6);
+    // Pages already use the next connection, at their own size: one connection cannot have both.
+    doc.edges.push({
+      id: 'client__lb',
+      source: 'client',
+      target: 'lb',
+      mode: 'sync',
+      carries: 'both',
+    });
+    expect(problem(doc, 'gw')).toBe('E_MOVE_PRECONDITION');
+  });
+
   it('keeps a CDN that serves files from a bucket, which must not face the internet itself', () => {
     const doc = behindCdn();
     doc.nodes.push({

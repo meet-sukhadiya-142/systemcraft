@@ -10,6 +10,7 @@ import { evaluate } from '@systemcraft/engine';
 import { eligibility } from '@systemcraft/knowledge';
 import {
   applySizing,
+  backlogRho,
   choiceAt,
   currentSizing,
   type NodeChoices,
@@ -82,11 +83,15 @@ export function nodeSizer(
       .sort((a, b) => inOrder(size(a.tier), size(b.tier))),
   };
 
+  /** The load of the component and of what waits for it. */
+  const loadOf = (sized: ArchitectureDoc, result: ValidResult): number =>
+    Math.max(peakRho(result, nodeId), backlogRho(sized, result, nodeId));
+
   const at = (choice: SizingChoice): Sized | null => {
     const next = applySizing(doc, [choice], bundles);
     const result = evaluate({ ...input, doc: next }, bundles);
     return result.valid
-      ? { doc: next, choice, result, clears: !overloaded(peakRho(result, nodeId), mode) }
+      ? { doc: next, choice, result, clears: !overloaded(loadOf(next, result), mode) }
       : null;
   };
 
@@ -98,11 +103,11 @@ export function nodeSizer(
     let best = low < 0 ? null : at(choiceAt(choices, ladder, high));
     if (!best) return null;
     const { clears } = best;
-    const floor = peakRho(best.result, nodeId);
+    const floor = loadOf(best.doc, best.result);
     while (low < high) {
       const middle = Math.floor((low + high) / 2);
       const sized = at(choiceAt(choices, ladder, middle));
-      if (sized && (clears ? sized.clears : peakRho(sized.result, nodeId) <= floor)) {
+      if (sized && (clears ? sized.clears : loadOf(sized.doc, sized.result) <= floor)) {
         best = sized;
         high = middle;
       } else low = middle + 1;
@@ -136,7 +141,7 @@ export function nodeSizer(
         );
         const { eligible } = eligibility(sized.doc, sized.result, policy, bundles);
         const cost = totalOf(sized.result) ?? Number.POSITIVE_INFINITY;
-        const rho = sized.clears ? 0 : peakRho(sized.result, nodeId);
+        const rho = sized.clears ? 0 : loadOf(sized.doc, sized.result);
         return [
           { sized, key: [Number(!sized.clears), rho, Number(!eligible), Number(slow), cost] },
         ];

@@ -1,6 +1,6 @@
 import type { BudgetSummary } from '@systemcraft/domain';
 import { Wallet } from 'lucide-react';
-import { useMeta } from '@/shared/api/queries';
+import { useAiStatus } from '@/shared/api/queries';
 import { pct, plural } from '@/shared/format';
 import { Badge, Skeleton, cn, formatMoney } from '@/shared/ui';
 import { useBudget } from './api';
@@ -43,7 +43,7 @@ const BAR: Record<BudgetSummary['state'], string> = {
 
 export function BudgetIndicator({ className }: { className?: string }) {
   const budget = useBudget();
-  const simulated = useMeta().data?.aiMode === 'simulated';
+  const simulated = useAiStatus().mode === 'simulated';
   if (budget.isPending) return <Skeleton className={cn('h-12', className)} />;
   if (budget.isError) {
     return (

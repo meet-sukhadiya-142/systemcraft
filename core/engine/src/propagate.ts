@@ -21,9 +21,12 @@ export interface PropagateOptions {
   unit?: boolean;
   /** Limiters admit min(λ, limit); the rest is shed or waits (regime and cost passes). */
   clampLimiters?: boolean;
-  /** Buffer drain rates μ: a buffer passes on min(arrivals, μ) (regime passes, A§8.6). */
+  /**
+   * Drain rates μ by queue, or by connection for the readers of a stream: each passes on min(arrivals, μ) (regime
+   * passes, A§8.6).
+   */
   drain?: ReadonlyMap<string, number>;
-  /** Buffers clearing a backlog: they pass on μ (the recovery regime). */
+  /** Queues and stream readers clearing a backlog: they pass on μ (the recovery regime). */
   forceDrain?: ReadonlySet<string>;
   /** Adds the workload batch flows (V ÷ W records/s, or files ÷ W per file edge). */
   batch?: boolean;
@@ -219,8 +222,15 @@ export function propagate(
       batchActive && (archetype === 'source.batch' || archetype === 'batch.window')
         ? batchRoute(model, outEdges)
         : routeOut(outEdges, outgoing(model, id, inflow, opts, limiters));
+    const arrivals = inflow.read + inflow.write;
     for (const edge of outEdges) {
-      const source = routed.get(edge.id) ?? { read: 0, write: 0 };
+      const source = { ...(routed.get(edge.id) ?? { read: 0, write: 0 }) };
+      // A reader of a stream keeps its own pace; `outgoing` has already held back a queue.
+      const pace = archetype === 'buffer.stream' ? opts.drain?.get(edge.id) : undefined;
+      if (pace !== undefined && Number.isFinite(pace) && arrivals > 0) {
+        const taken = opts.forceDrain?.has(edge.id) ? pace : Math.min(arrivals, pace);
+        for (const cls of CLASSES) source[cls] = (source[cls] * taken) / arrivals;
+      }
       const factor = edge.calls * edge.attempts;
       const arriving = { read: 0, write: 0 };
       for (const cls of CLASSES) {
