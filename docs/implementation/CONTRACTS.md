@@ -822,11 +822,15 @@ type AdvisorStep =
   | { tool: 'compareScaling' | 'sizeNode'; nodeId: string }
   | ({ tool: 'swapComponent' } & SwapTarget)
   | { tool: 'explainMetric'; claimId: string }
-  | { tool: 'getCards'; cardIds: [string, ...string[]] };   // [GD] 1–3 IDs from the concept catalog; any other ID rejects the plan
+  | { tool: 'getCards'; cardIds: [string, ...string[]] }    // [GD] 1–3 IDs from the concept catalog; any other ID rejects the plan
+  // [errata 2026-12-26, module 11 AIA-12] read-only: what the design is made of, and what its checks found
+  | { tool: 'describeComponents'; nodeIds: [string, ...string[]] }      // 1–12
+  | { tool: 'reviewDesign'; topics: ('security' | 'reliability' | 'data_safety' | 'tenant_isolation' | 'operations')[] };
 type AdvisorPlan =
   | { intent: 'out_of_scope'; steps: [] }
   | { intent: 'concept'; steps: Extract<AdvisorStep, { tool: 'getCards' }>[] }
-  | { intent: 'explain_metric' | 'what_if' | 'compare_options' | 'recommend_fix';
+  | { intent: 'describe_design' | 'review_design'      // [errata 2026-12-26, module 11 AIA-12]
+            | 'explain_metric' | 'what_if' | 'compare_options' | 'recommend_fix';
       steps: AdvisorStep[] };   // maxItems: 4; intent-specific allow-list
 
 type ClaimSet = {
@@ -879,7 +883,10 @@ type DecisionReport = { reportId: string; jobId?: string;       // the read rout
                         status: 'complete' | 'degraded'; versions: Record<string, string> };
 type AdvisorMessage = { messageId: string; threadId: string; versionId: string; role: 'user' | 'assistant';
                         question?: string; plan?: AdvisorPlan; toolResults?: { tool: string; ref: string }[];
-                        answer?: RenderedAnswer; suggestedScenarios?: ScenarioSpec[]; createdAt: string };
+                        answer?: RenderedAnswer; suggestedScenarios?: ScenarioSpec[];
+                        suggestedQuestions?: string[];                     // after a refusal [errata 2026-12-26]
+                        suggestedActions?: ('run_review' | 'failure_tests')[];   // after a design review [errata 2026-12-26]
+                        createdAt: string };
 // [GD, errata 2026-12-19] A computed finding: what checklist() (G5), the preview worker and R1's validated output produce. It has
 // no storage identity, so it exists before any version or proposal does (unsaved edits, a draft in progress, replay evidence).
 type ComputedFinding = { source: 'checklist' | 'reviewer'; item: string; severity: 'error' | 'warn' | 'info';
@@ -1623,8 +1630,8 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 |---|---|
 | `GET /api/advisor/threads/:id` | `{ "threadId", "projectId", "messages": AdvisorMessage[] }` (last 50) |
 | `GET /api/reports/:id` | `DecisionReport` (rendered segments with links; `status: "degraded"` when the AI explanation was withheld) |
-| `GET /api/findings?projectId=prj_…&versionId=ver_…` or `…&proposalId=prp_…` (exactly one; errata 2026-12-19; both or neither → `422 E_VALIDATION`, module 10 P-2) | `{ "findings": Finding[], "review": … }` (checklist G5 + reviewer R1, severity-sorted, each with its `target`). A `versionId` query also returns the reviewer findings of the proposal that version was applied from; a `proposalId` query returns that proposal's reviewer findings. Reviewer findings come from the latest finished review of that design only (module 13 AID-03). `review` is the newest review of the design in any state (`{ jobId, status }`), or `null` when it was never reviewed |
-| `PATCH /api/findings/:id` `{ "status": "open" \| "dismissed" }` | `Finding`: a reviewer finding set aside, or taken back (editor or higher; module 13 AID-05). A checklist finding → `422 E_VALIDATION`; another workspace's → 404. A new review starts with open findings |
+| `GET /api/findings?projectId=prj_…&versionId=ver_…` or `…&proposalId=prp_…` (exactly one; errata 2026-12-19; both or neither → `422 E_VALIDATION`, module 10 P-2), optionally `&earlier=true` with a version (errata 2026-12-26): when it has no finished review, the reviewer findings of the nearest reviewed version before it, with `earlierVersionId`; the search stops at a draft, template or import | `{ "findings": Finding[], "review": … }` (checklist G5 + reviewer R1, severity-sorted, each with its `target`). A `versionId` query also returns the reviewer findings of the proposal that version was applied from; a `proposalId` query returns that proposal's reviewer findings. Reviewer findings come from the latest finished review of that design only (module 13 AID-03). `review` is the newest review of the design in any state (`{ jobId, status }`), or `null` when it was never reviewed |
+| `PATCH /api/findings/:id` `{ "status": "open" \| "dismissed" \| "fixed" }` | `Finding`: a reviewer finding set aside, marked done (`fixed`, errata 2026-12-26), or taken back (editor or higher; module 13 AID-05). A checklist finding → `422 E_VALIDATION`; another workspace's → 404. A new review of a saved version keeps the newest decision about the same `item` and `nodeIds`, unless the finding is now more serious (errata 2026-12-26) |
 
 ### 5.10 Traces and budget
 
@@ -1852,6 +1859,7 @@ type PipelineDeps = {
            // [GD, errata 2026-12-19] Review jobs only. The adapter attaches the reviewed subject as the target (JobContext.proposal,
            // otherwise the job's version), the IDs and status 'open'; a pipeline never names a target.
            saveFindings(f: ComputedFinding[]): Promise<Finding[]>;
+           reviewOf(versionId: string): Promise<ComputedFinding[] | null>;   // open findings of its latest finished review [errata 2026-12-26]
            saveProposal(p: ProposalRecord): Promise<string> };   // proposals table, never a version
   span: SpanFactory; checkpoint: CheckpointStore;       // every write runs inside the attempt's ownership check
 };

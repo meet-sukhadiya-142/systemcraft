@@ -16,13 +16,20 @@ import { Outdated, useOutdated } from './Outdated';
 import { Rendered } from './Rendered';
 import { RequirementBox, sendable } from './RequirementBox';
 import { openStoredReport } from './reportStore';
-import { type AssistantPort, rememberThread, useAssistant } from './store';
+import { type AssistantPort, openAssistant, rememberThread, useAssistant } from './store';
 
 // AIA-FR-21: questions and answers about the saved design. A figure opens its run, a suggestion runs in one click.
 
 /** The parts of a message its shared schema leaves open: what ran, and what to try next. */
-function extrasOf(message: AdvisorMessage): { reportId: string | null; next: ScenarioSpec[] } {
-  const { toolResults, suggestedScenarios } = message;
+function extrasOf(message: AdvisorMessage): {
+  reportId: string | null;
+  next: ScenarioSpec[];
+  questions: string[];
+  actions: string[];
+} {
+  const { toolResults, suggestedScenarios, suggestedQuestions, suggestedActions } = message;
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((v) => typeof v === 'string').slice(0, 4) : [];
   const ran = Array.isArray(toolResults)
     ? (toolResults as { tool?: unknown; ref?: unknown }[])
     : [];
@@ -33,6 +40,8 @@ function extrasOf(message: AdvisorMessage): { reportId: string | null; next: Sce
       const parsed = scenarioSpecSchema.safeParse(spec);
       return parsed.success ? [parsed.data] : [];
     }),
+    questions: strings(suggestedQuestions),
+    actions: strings(suggestedActions),
   };
 }
 
@@ -77,6 +86,7 @@ function Answer({
   port,
   onReport,
   onAgain,
+  onAsk,
 }: {
   message: AdvisorMessage;
   doc: ArchitectureDoc;
@@ -84,8 +94,10 @@ function Answer({
   onReport: (reportId: string) => void;
   /** Asks the same question about the design as it is now. */
   onAgain: (() => void) | null;
+  /** Asks a suggested question; null while another one is being answered. */
+  onAsk: ((question: string) => void) | null;
 }) {
-  const { reportId, next } = extrasOf(message);
+  const { reportId, next, questions, actions } = extrasOf(message);
   const outdated = useOutdated(port.projectId, message.versionId);
   if (!message.answer) return null;
   const possible = port.canEdit ? next.filter((spec) => fits(spec, doc)) : [];
@@ -105,11 +117,37 @@ function Answer({
           This answer is about an earlier version of the design.
         </Outdated>
       )}
-      {(reportId !== null || possible.length > 0) && (
+      {port.canEdit && questions.length > 0 && (
+        <div className="flex flex-col items-start gap-1.5" role="group" aria-label="Try asking">
+          <p className="text-xs text-muted">Try asking</p>
+          {questions.map((question) => (
+            <Button
+              key={question}
+              variant="outline"
+              size="sm"
+              disabled={!onAsk}
+              onClick={() => onAsk?.(question)}
+            >
+              {question}
+            </Button>
+          ))}
+        </div>
+      )}
+      {(reportId !== null || possible.length > 0 || (port.canEdit && actions.length > 0)) && (
         <div className="flex flex-wrap gap-1.5">
           {reportId !== null && (
             <Button variant="outline" size="sm" onClick={() => onReport(reportId)}>
               <FileText className="size-3.5" aria-hidden /> Open as report
+            </Button>
+          )}
+          {port.canEdit && actions.includes('run_review') && (
+            <Button variant="outline" size="sm" onClick={() => openAssistant('review')}>
+              Get an AI review
+            </Button>
+          )}
+          {port.canEdit && actions.includes('failure_tests') && (
+            <Button variant="outline" size="sm" onClick={port.openFailures}>
+              Open failure tests
             </Button>
           )}
           {possible.map((spec, i) => (
@@ -124,10 +162,16 @@ function Answer({
 }
 
 export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: ArchitectureDoc }) {
-  const { threadId, asked, set, effort } = useAssistant();
+  const { threadId, asked, set, effort, suggestedQuestion } = useAssistant();
   const client = useQueryClient();
   const submit = useSubmitJob();
   const [text, setText] = useState('');
+  // A question suggested elsewhere is filled in once, for the person to read, change and send.
+  useEffect(() => {
+    if (suggestedQuestion === null) return;
+    setText(suggestedQuestion);
+    set({ suggestedQuestion: null });
+  }, [suggestedQuestion, set]);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const handle = useJobState(asked?.jobId ?? null);
@@ -244,6 +288,7 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
                     ? () => void send(shown[i - 1]?.question ?? '')
                     : null
                 }
+                onAsk={busy ? null : (question) => void send(question)}
               />
             ),
           )}

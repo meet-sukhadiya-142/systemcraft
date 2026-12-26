@@ -9,6 +9,7 @@ import type {
   ScenarioSet,
   ValidResult,
 } from '@systemcraft/domain';
+import { reasonsFor } from './reasons.js';
 import { renderAnswer, type RenderInput } from './render.js';
 
 // AID-FR-02 (A§9.7, §10.7): the decision is the stored comparison's, put into words here. No model output reaches it.
@@ -150,6 +151,91 @@ const claimOf = (issued: readonly IssuedClaim[], deltaId: string): string[] =>
     .filter((c) => c.operand.kind === 'delta' && c.operand.deltaId === deltaId)
     .map((c) => c.claimId);
 
+/** Whether an earlier option already ran this very design, such as a swap that needed no resizing. */
+const repeats = ({ options }: ScenarioSet, optionId: string): boolean => {
+  const at = options.findIndex((o) => o.optionId === optionId);
+  const runId = options[at]?.runId;
+  return runId != null && options.slice(0, at).some((o) => o.runId === runId);
+};
+
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
+/**
+ * Requirements rule every option out. That alone answers nothing, so code says which requirement, and, when no
+ * alternative does better than the design as it is, that there is no reason to change it (A§9.7 step 6).
+ */
+function renderBlocked(set: ScenarioSet, input: RenderInput): RenderedSegment[] {
+  const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
+  const name = (id: string) => input.names?.[id] ?? id;
+  const { eligibility, deltas } = set.comparison;
+  const failed = (id: string) => eligibility.find((e) => e.optionId === id)?.failedPredicates ?? [];
+  const messages = set.options.flatMap(({ label, blocked }) =>
+    blocked ? [`${label}: ${blocked.message}.`] : [],
+  );
+  const now = set.options.find((o) => o.kind === 'baseline' && !o.blocked && o.runId !== null);
+  const others = set.options.filter(
+    (o) =>
+      o.optionId !== now?.optionId && !o.blocked && o.runId !== null && !repeats(set, o.optionId),
+  );
+  if (!now || others.length === 0) {
+    const why = reasonsFor(
+      eligibility.flatMap((e) => (messages.length > 0 ? [] : e.failedPredicates)),
+    );
+    return say(['Every option is blocked.', ...messages, ...why.map(sentence)].join(' '));
+  }
+
+  const own = failed(now.optionId);
+  const shared = own.filter((id) => others.every((o) => failed(o.optionId).includes(id)));
+  const extra = (o: ScenarioSet['options'][number]) =>
+    failed(o.optionId).filter((id) => !own.includes(id));
+  const number = (value: number | string | null) => (typeof value === 'number' ? value : null);
+  /** No better in any respect the engine measured, and no closer to the requirements. */
+  const noBetter = others.every((o) => {
+    const worse = (a: number | null, b: number | null, lessIsBetter: boolean) =>
+      a !== null && b !== null && (lessIsBetter ? a >= b : a <= b);
+    return (
+      own.every((id) => failed(o.optionId).includes(id)) &&
+      !(o.verdict === 'FEASIBLE' && now.verdict !== 'FEASIBLE') &&
+      worse(o.totalMicroUsd, now.totalMicroUsd, true) &&
+      worse(number(o.systemMaxRps), number(now.systemMaxRps), false) &&
+      worse(number(o.e2eMs), number(now.e2eMs), true)
+    );
+  });
+  const costs = deltas
+    .filter(
+      (d) =>
+        d.metric === 'monthlyCost' &&
+        d.fromOptionId === now.optionId &&
+        others.some((o) => o.optionId === d.toOptionId),
+    )
+    .flatMap((d) => claimOf(input.issued, d.deltaId));
+  const missed = input.issued
+    .filter((c) => c.comparator === 'violates' && others.some((o) => o.optionId === c.optionId))
+    .map((c) => c.claimId);
+  const reasons = reasonsFor(shared.length > 0 ? shared : own);
+  return [
+    ...say(
+      noBetter
+        ? `Keep the current design: ${others.map((o) => name(o.optionId).replace(/^(.+) → (.+)$/, 'moving $1 to $2')).join(' and ')} would not make it faster, add capacity or cut the cost.`
+        : 'None of these can be recommended yet, because each one breaks a requirement.',
+    ),
+    ...(reasons.length > 0
+      ? say(
+          ` ${noBetter ? 'It still needs a change of its own' : 'What is missing'}: ${reasons.join('; ')}.`,
+        )
+      : []),
+    ...messages.flatMap((m) => say(` ${m}`)),
+    ...others.flatMap((o) => {
+      const more = reasonsFor(extra(o)).filter((r) => !reasons.includes(r));
+      return more.length > 0
+        ? say(` ${name(o.optionId)} also breaks a requirement: ${more.join('; ')}.`)
+        : [];
+    }),
+    ...figuresOf([...costs, ...missed], input),
+    ...say(' If a requirement does not apply, remove it in the Requirements tab and ask again.'),
+  ];
+}
+
 /** The recommendation, stored next step, missing prices or blocked options, each figure linked to its runs. */
 export function renderDecision(set: ScenarioSet, input: RenderInput): RenderedSegment[] {
   const { comparison } = set;
@@ -170,8 +256,15 @@ export function renderDecision(set: ScenarioSet, input: RenderInput): RenderedSe
       const best = comparison.recommendation?.optionId ?? '';
       const costs = comparison.deltas
         .filter((d) => d.metric === 'monthlyCost' && [d.fromOptionId, d.toOptionId].includes(best))
+        .filter((d) => !repeats(set, d.fromOptionId === best ? d.toOptionId : d.fromOptionId))
         .flatMap((d) => claimOf(input.issued, d.deltaId));
-      return [...say(`Recommended: ${name(best)}.`), ...figures([...costs, ...checks(best)])];
+      const stay = set.options.find((o) => o.optionId === best)?.kind === 'baseline';
+      return [
+        ...say(stay ? 'Recommended: keep the current design.' : `Recommended: ${name(best)}.`),
+        // The difference is what the question is about, so it comes before the checks.
+        ...figures(costs),
+        ...figures(checks(best)),
+      ];
     }
     case 'no_fit': {
       const { noFit } = comparison;
@@ -199,11 +292,7 @@ export function renderDecision(set: ScenarioSet, input: RenderInput): RenderedSe
       );
     }
     case 'all_blocked':
-      return say(
-        `Every option is blocked. ${set.options
-          .flatMap(({ label, blocked }) => (blocked ? [`${label}: ${blocked.message}.`] : []))
-          .join(' ')}`.trimEnd(),
-      );
+      return renderBlocked(set, input);
   }
 }
 

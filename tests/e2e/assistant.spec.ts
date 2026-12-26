@@ -150,3 +150,52 @@ test('AIA-09: picking High effort sends it on the job and shows it in the runs',
   await expect(runs.getByText('AI effort')).toBeVisible();
   await expect(runs.getByText('High', { exact: true })).toBeVisible();
 });
+
+test('AIA-12: "what db is used in this?" and "Is this architecture secure?" are answered', async ({
+  page,
+}) => {
+  await signUp(page);
+  await openCheckoutSample(page);
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  const ask = async (question: string) => {
+    await assistant.getByRole('textbox', { name: 'Your question' }).fill(question);
+    await assistant.getByRole('button', { name: 'Ask', exact: true }).click();
+  };
+  await ask('what db is used in this?');
+  await expect(assistant).toContainText('PostgreSQL: RDS (PostgreSQL), size sql.small');
+  await ask('Is this architecture secure?');
+  await expect(assistant).toContainText('There is no web application firewall (WAF)');
+  await expect(assistant).toContainText('Not shown in the design: encryption');
+  await page.screenshot({ path: 'evidence/e2e/ai-design-questions.png' });
+  await assistant.getByRole('button', { name: 'Get an AI review' }).click();
+  await expect(assistant.getByRole('tab', { name: 'Review' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('AIA-09: every tab fits the narrowest Assistant, and none moves the page sideways', async ({
+  page,
+}) => {
+  await signUp(page);
+  await page.evaluate(() => localStorage.setItem('systemcraft.assistant.width', '340'));
+  await openCheckoutSample(page);
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  for (const name of ['Requirements', 'Review', 'Ask']) {
+    await assistant.getByRole('tab', { name }).click();
+    const seen = await assistant.evaluate((panel) => {
+      const tabs = [...panel.querySelectorAll('[role=tablist] [role=tab]')];
+      let moved = 0;
+      for (let e: Element | null = panel; e; e = e.parentElement) moved += e.scrollLeft;
+      const edge = panel.getBoundingClientRect();
+      return {
+        width: Math.round(edge.width),
+        cutOff: tabs.filter((t) => t.getBoundingClientRect().right > edge.right).length,
+        moved,
+      };
+    });
+    expect(seen).toEqual({ width: 340, cutOff: 0, moved: 0 });
+  }
+});

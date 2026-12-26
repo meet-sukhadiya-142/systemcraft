@@ -19,6 +19,8 @@ export const DRAFT_EXAMPLES = [
 ] as const;
 
 export const QUESTION_EXAMPLES = [
+  'What components does this design use?',
+  'Is this design secure?',
   'Why is the database amber?',
   'What happens at 3× traffic?',
   'Do we need API Gateway here?',

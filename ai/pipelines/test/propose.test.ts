@@ -48,6 +48,7 @@ describe('AIA-05 checked proposal', () => {
         saveReport: unused,
         saveAdvisorMessage: unused,
         saveFindings: unused,
+        reviewOf: () => Promise.reject(new Error('not used')),
       },
     };
   };

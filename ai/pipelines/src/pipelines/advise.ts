@@ -17,8 +17,11 @@ import {
   type ScenarioSet,
   type ScenarioSpec,
 } from '@systemcraft/domain';
-import { FACT_DIMENSIONS } from '@systemcraft/knowledge';
-import { allowList } from '@systemcraft/quality';
+import { designGraph, FACT_DIMENSIONS, knowledgeSubset } from '@systemcraft/knowledge';
+import { allowList, checklist } from '@systemcraft/quality';
+import { describeComponents, describeDesign, technologyOf } from '../claims/describe.js';
+import { type Posture, postureOf, TOPIC_DIMENSIONS, TOPIC_LABEL } from '../claims/posture.js';
+import { layOut, noteLists, sections } from '../claims/layout.js';
 import { bindConceptFacts, bindFacts, changedVariants } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
 import {
@@ -29,8 +32,9 @@ import {
   renderVerdict,
 } from '../claims/decision.js';
 import { type ClaimRun, issueClaims } from '../claims/issue.js';
-import { renderAnswer, type RenderInput, unstated } from '../claims/render.js';
+import { renderAnswer, renderCited, type RenderInput, unstated } from '../claims/render.js';
 import { answerData, planData } from '../context/advise.js';
+import { reviewFacts } from '../context/review.js';
 import type { PromptLibrary } from '../prompts.js';
 import { askGrounded } from './grounded.js';
 import { checkPlan, type Operations, planInputs, type PlanInputs } from './plan.js';
@@ -49,7 +53,7 @@ const MAX_FACTS = 120;
 
 const TEXT = {
   outOfScope:
-    'I can only answer questions about this design, its checked results and the reviewed knowledge cards. This question needs something else, so I have not guessed.',
+    'I have no checked information that answers this, so I have not guessed. I can describe this design, review its security or reliability, explain its results, test changes, and explain how its parts work.',
   noDesign:
     'This question needs a saved design without errors. Save or fix the design, then ask again. Questions about concepts work without one.',
   noPlan:
@@ -58,6 +62,16 @@ const TEXT = {
   notRun:
     'One of the steps could not be calculated for this design, so it is missing from this answer.',
 };
+
+/** Offered with a refusal: questions every valid design can answer. Simulated AI has a fixture for each. */
+const TRY_INSTEAD = [
+  'What components does this design use?',
+  'Is this design secure?',
+  'What happens at 3× traffic?',
+];
+/** Words that make a question worth a second look before it is refused. */
+const ABOUT_A_DESIGN =
+  /\b(?:architect\w*|design\w*|system|components?|databases?|dbs?|caches?|queues?|servers?|services?|apis?|gateways?|load ?balancers?|storage|tech(?:nology|nologies| ?stack)?|secur\w*|insecure|vulnerab\w*|encrypt\w*|reliab\w*|availab\w*|resilien\w*|fail\w*|crash\w*|outage|tenants?|isolat\w*|backups?|data ?loss|lose data|monitor\w*|observab\w*|bottlenecks?|scal\w+|traffic|latency|costs?|expensive|cheaper|budget|weak\w*|wrong|risks?|improve\w*)\b/i;
 
 const stage = (name: string, label: string, index: number): PipelineEvent => ({
   type: 'stage',
@@ -146,7 +160,8 @@ const setEvidence = (
     deps,
     key,
     about,
-    set.options,
+    // The checked next step is labelled with its move's ID; the decision says what it does.
+    set.options.map((o) => (o.kind === 'next_action' ? { ...o, label: 'The next step' } : o)),
     { scenarioSetId: set.scenarioSetId, deltas: set.comparison.deltas },
     (input) => (decision ? [...renderDecision(set, input), ...blockers(set)] : []),
   );
@@ -381,6 +396,210 @@ function relevant(issued: readonly IssuedClaim[], named: ReadonlySet<string>): I
   return [...issued].sort((a, b) => rank(a) - rank(b));
 }
 
+/** The design's components as the answer's model sees them: the name on the canvas, and what it is. */
+const componentsOf = (doc: ArchitectureDoc, bundles: PipelineDeps['bundles']) =>
+  designGraph(doc, bundles)
+    .list()
+    .map((n) => ({ id: n.id, label: n.spec.label, technology: technologyOf(n) }));
+
+const bullets = (title: string, items: readonly RenderedSegment[][]): RenderedSegment[] =>
+  items.length === 0
+    ? []
+    : [...say(`\n${title}`), ...items.flatMap((item) => [...say('\n• '), ...item])];
+
+/** What the design shows about each topic, in one order: in place, to check, found by the AI review, not shown. */
+function renderPosture(posture: readonly Posture[]): RenderedSegment[] {
+  const [only] = posture;
+  if (posture.length === 1 && only?.notApplicable) return say(only.notApplicable);
+  // One point can belong to two topics; it is counted once.
+  const open =
+    new Set(posture.flatMap((p) => p.toCheck)).size +
+    posture.reduce((n, p) => n + p.reviewed.length, 0);
+  const about = posture.map((p) => TOPIC_LABEL[p.topic].toLowerCase()).join(', ');
+  const seen = posture.some((p) => p.inPlace.length > 0);
+  const opening =
+    open === 0 && !seen
+      ? `The design does not show enough to judge ${about}.`
+      : open === 0
+        ? `The checks found no problem with ${about}, but a diagram cannot prove it.`
+        : `Not confirmed: there ${open === 1 ? 'is one point' : `are ${open} points`} to check about ${about}.`;
+  return [
+    ...say(opening),
+    ...posture.flatMap((p) => [
+      ...(posture.length > 1 ? say(`\n\n${TOPIC_LABEL[p.topic]}`) : say('\n')),
+      ...bullets('In place:', p.inPlace.map(say)),
+      ...bullets('To check:', p.toCheck.map(say)),
+      ...bullets(
+        'Found by the AI review:',
+        p.reviewed.map(({ message }) =>
+          typeof message === 'string' ? say(message) : [...message.segments],
+        ),
+      ),
+      ...say(`\nNot shown in the design: ${p.notShown}.`),
+    ]),
+  ];
+}
+
+const MAX_REVIEW_FACTS = 60;
+/** From this many topics on, the question is about the design as a whole. */
+const WHOLE_REVIEW = 4;
+
+/** AIA-12: a design question answered from the rule checks and the last AI review, explained with cited facts. */
+async function reviewAnswer(
+  ctx: {
+    job: Parameters<Pipeline>[0];
+    deps: PipelineDeps;
+    prompts: PromptLibrary;
+    budget: RepairBudget;
+    question: string;
+    operations: Operations;
+    doc: ArchitectureDoc;
+    origin: RenderedAnswer['origin'];
+  },
+  run: ClaimRun,
+  versionId: string,
+) {
+  const { job, deps, prompts, budget, question, operations, doc, origin } = ctx;
+  const { bundles } = deps;
+  const { k } = deps.knowledge;
+  const { policy } = job;
+  const { topics } = operations;
+  const subset = knowledgeSubset(k);
+  const reviewed = await deps.store.reviewOf(versionId);
+  const posture = postureOf(
+    topics,
+    doc,
+    run.result,
+    policy,
+    bundles,
+    subset.checklist,
+    checklist(doc, run.result, policy, subset, bundles),
+    reviewed ?? [],
+  );
+  const lead = [
+    // A review of everything is long enough without a description of its parts.
+    ...(operations.describe.length > 0 && topics.length < WHOLE_REVIEW
+      ? say(`${describeComponents(doc, operations.describe, bundles)}\n\n`)
+      : []),
+    // "What is wrong with this design?" is about its targets too.
+    ...(topics.length >= WHOLE_REVIEW
+      ? [
+          ...renderVerdict(
+            run.result,
+            { issued: issueClaims([run]), runs: [run], facts: [], names: labels(doc) },
+            'design',
+          ),
+          ...say('\n\n'),
+        ]
+      : []),
+    ...renderPosture(posture),
+  ];
+
+  const about = new Set(topics.flatMap((t) => TOPIC_DIMENSIONS[t]));
+  const retrieved = deps.knowledge.retrieve({
+    task: 'advisor_answer',
+    traits: policy.traits,
+    capabilities: policy.capabilities.map((c) => c.id),
+    domain: job.requirement?.spec.domain ?? 'generic',
+    scaleBand: 'M',
+    variants: [...new Set(doc.nodes.flatMap(namesOf))].sort(),
+    dimensions: [...about],
+    cardIds: [],
+  });
+  const bindings = bindFacts(
+    retrieved.facts,
+    [{ optionId: 'design', doc }],
+    bundles.catalog,
+    k.cards,
+  );
+  const bound = new Set(bindings.map((b) => b.factId));
+  const facts = reviewFacts(
+    retrieved.facts.filter((f) => bound.has(f.factId)),
+    about,
+    MAX_REVIEW_FACTS,
+  );
+  const answer =
+    facts.length === 0
+      ? null
+      : await beforeWrapUp(
+          askGrounded(deps.llm, prompts, budget, {
+            task: 'advisor_answer',
+            projectId: job.projectId,
+            data: answerData(
+              question,
+              [
+                {
+                  about: 'What the design shows',
+                  stated: lead
+                    .map((s) =>
+                      s.kind === 'text' ? s.text : s.kind === 'citation' ? '' : '[figure]',
+                    )
+                    .join(''),
+                  options: [],
+                  claims: [],
+                },
+              ],
+              componentsOf(doc, bundles),
+              facts,
+            ),
+            manifest: retrieved.manifest,
+            context: {
+              issuedClaims: [],
+              bindings,
+              requiredDimensions: [],
+              allowList: allowList(
+                bundles.catalog,
+                doc.nodes.map((n) => n.id),
+              ),
+            },
+          }),
+          job.signal,
+        );
+  const grounded = answer?.grounded ?? null;
+  const from = answer?.origin ?? origin;
+  // About the design as a whole there is no single result to open with, so the direct answer of the notes comes first.
+  const all = grounded?.accepted.notes ?? [];
+  const opening = topics.length >= WHOLE_REVIEW && all[0] ? (renderCited(all[0], facts) ?? []) : [];
+  const notes = noteLists(opening.length > 0 ? all.slice(1) : all, facts, {
+    explain: 'What this means',
+    consider: 'Worth considering',
+  });
+  // With nothing to cite, the checks are the whole answer.
+  const complete = facts.length === 0 || grounded !== null;
+  return {
+    complete,
+    gate: {
+      type: 'gate',
+      data: {
+        gate: 'G7',
+        status: !complete ? 'degraded' : (answer?.repairs ?? 0) > 0 ? 'repaired' : 'pass',
+        details: complete
+          ? []
+          : [
+              {
+                code: answer?.status === 'stopped' ? answer.code : 'E_EXPLANATION',
+                message: 'The explanation is unavailable; the checked results are shown',
+              },
+            ],
+      },
+    } satisfies PipelineEvent,
+    answer: {
+      segments: sections([
+        opening,
+        lead,
+        notes.segments,
+        complete ? [] : say(EXPLANATION_UNAVAILABLE),
+      ]),
+      withheldClaims: (grounded?.withheld.length ?? 0) + notes.dropped,
+      origin: from,
+    } satisfies RenderedAnswer,
+    actions: [
+      ...(reviewed === null ? ['run_review' as const] : []),
+      ...(topics.includes('reliability') ? ['failure_tests' as const] : []),
+    ],
+  };
+}
+
 export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
   async function* runAdvisor(job, deps): AsyncGenerator<PipelineEvent, JobOutcome, void> {
     if (job.input.kind !== 'advise' || job.input.threadId === undefined) {
@@ -442,6 +661,10 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       deps.knowledge.conceptCatalog(),
       job.policy.locks,
     );
+    // A refusal of a question that looks answerable is asked once more; a second one stands (AIA-12).
+    let refused: AdvisorPlan | null = null;
+    const answerable =
+      ABOUT_A_DESIGN.test(question) || (doc?.nodes.some((n) => mentions(question, n)) ?? false);
     const planned = await ask(deps.llm, prompts, budget, {
       task: 'advisor_plan',
       schema: advisorPlanSchema,
@@ -450,6 +673,22 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       manifest: null,
       check: (plan) => {
         const checked = checkPlan(plan, known);
+        if (checked.ok && plan.intent === 'out_of_scope' && answerable && refused === null) {
+          refused = plan;
+          return {
+            ok: false,
+            issues: [
+              {
+                code: 'maybe_in_scope',
+                severity: 'error',
+                ruleId: 'plan',
+                message: 'The question looks answerable',
+                field: '/intent',
+                hint: 'describe_design, review_design, explain_metric, what_if, compare_options, recommend_fix, concept; out_of_scope only when none can answer it',
+              },
+            ],
+          };
+        }
         return checked.ok ? { ok: true, value: { plan, ...checked } } : checked;
       },
     });
@@ -459,6 +698,13 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       withheldClaims: 0,
       origin,
     });
+    const refuse = (plan: AdvisorPlan) =>
+      finish(plain(TEXT.outOfScope), true, {
+        plan,
+        ...(doc ? { suggestedQuestions: TRY_INSTEAD } : {}),
+      });
+    // The second look failed or gave nothing usable: the first answer stands.
+    if (planned.status !== 'ok' && refused !== null) return refuse(refused);
     if (planned.status === 'stopped') {
       return {
         status: planned.reason === 'blocked' ? 'blocked' : 'failed',
@@ -491,14 +737,63 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       data: { gate: 'G1', status: planned.repairs > 0 ? 'repaired' : 'pass', details: [] },
     };
     if (plan.intent === 'out_of_scope' || plan.steps.length === 0) {
-      return finish(plain(TEXT.outOfScope), true, { plan });
+      return refuse(plan);
     }
     if (needsDesign && (!baseline || !base || !doc || job.baseVersionId === null)) {
       return finish(plain(TEXT.noDesign), true, { plan });
     }
 
+    // Read from the design itself: no second model call, so no name or setting can be made up.
+    if (plan.intent === 'describe_design' && base && doc) {
+      const asked = operations.claimIds;
+      const figures = renderAnswer(
+        { accepted: { claimIds: asked, prosCons: [], notes: [] }, withheld: [] },
+        {
+          issued,
+          runs: [{ runId: base.runId, result: base.result }],
+          facts: [],
+          names: labels(doc),
+        },
+        origin,
+      );
+      const text = [
+        ...(operations.whole ? [describeDesign(doc, deps.bundles)] : []),
+        ...(operations.describe.length > 0
+          ? [describeComponents(doc, operations.describe, deps.bundles)]
+          : []),
+      ].join('\n\n');
+      return finish(
+        {
+          segments: [...say(text), ...(asked.length > 0 ? [...say(' '), ...figures.segments] : [])],
+          withheldClaims: figures.withheldClaims,
+          origin,
+        },
+        true,
+        { plan },
+      );
+    }
+
+    /** What the design costs in all, or its budget, when the plan asks about it. */
+    const costClaims = issued.filter(
+      (c) =>
+        c.subject === 'design' && c.unit === 'microUSD' && operations.claimIds.includes(c.claimId),
+    );
+
     // 3 · Stored results only.
     yield stage('run', 'Calculating', 2);
+    if (plan.intent === 'review_design' && base && doc && job.baseVersionId !== null) {
+      const review = await reviewAnswer(
+        { job, deps, prompts, budget, question, operations, doc, origin },
+        { runId: base.runId, result: base.result },
+        job.baseVersionId,
+      );
+      yield stage('answer', 'Writing the answer', 3);
+      yield review.gate;
+      return finish(review.answer, review.complete, {
+        plan,
+        suggestedActions: review.actions,
+      });
+    }
     const evidence: Evidence[] = [];
     let executed: Executed | null = null;
     if (needsDesign && base && doc && job.baseVersionId !== null) {
@@ -538,11 +833,32 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
         docs: [{ optionId: 'design', doc }],
         lead:
           operations.claimIds.length > 0
-            ? bandsOf(
-                base.result,
-                issued.filter((c) => operations.claimIds.includes(c.claimId)),
-                names,
-              )
+            ? [
+                ...bandsOf(
+                  base.result,
+                  issued.filter((c) => operations.claimIds.includes(c.claimId)),
+                  names,
+                ),
+                // The bill comes with what makes it up: its total first, then its largest part.
+                ...(costClaims.length > 0
+                  ? [
+                      ...renderAnswer(
+                        {
+                          accepted: {
+                            claimIds: costClaims.map((c) => c.claimId),
+                            prosCons: [],
+                            notes: [],
+                          },
+                          withheld: [],
+                        },
+                        input,
+                        origin,
+                      ).segments,
+                      ...say(' '),
+                      ...renderLargestCost(base.result, input),
+                    ]
+                  : []),
+              ]
             : onlyDesign
               ? renderVerdict(base.result, input, 'design')
               : executed.cheaper
@@ -576,6 +892,11 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       ...issued.filter((c) => claimed.has(c.claimId)).map((c) => c.subject),
     ]);
     for (const node of doc?.nodes ?? []) if (mentions(question, node)) about.add(node.id);
+    // Why a design costs what it does is mostly why its largest part does.
+    if (costClaims.length > 0 && base?.result.cost.status === 'AVAILABLE') {
+      const [largest] = Object.entries(base.result.cost.byNode).sort(([, a], [, b]) => b - a);
+      if (largest) about.add(largest[0]);
+    }
     const named = new Set([...claimed, ...about]);
     const request = {
       task: 'advisor_answer' as const,
@@ -652,12 +973,7 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       askGrounded(deps.llm, prompts, budget, {
         task: 'advisor_answer',
         projectId: job.projectId,
-        data: answerData(
-          question,
-          groups,
-          doc?.nodes.map(({ id, label }) => ({ id, label })) ?? [],
-          facts,
-        ),
+        data: answerData(question, groups, doc ? componentsOf(doc, deps.bundles) : [], facts),
         manifest: (design ?? concept)?.manifest ?? null,
         context,
       }),
@@ -683,37 +999,47 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
     const from = answer?.origin ?? origin;
     const chosen = [...new Set([...claimed, ...(grounded?.accepted.claimIds ?? [])])];
     let withheld = grounded?.withheld.length ?? 0;
-    const parts: RenderedSegment[][] = [];
-    const leads = evidence.flatMap((e) => e.lead);
-    for (const e of evidence) {
+    // A verdict nobody asked for is context, not the answer; everything else code says is what it decided.
+    const general =
+      operations.claimIds.length === 0 &&
+      !executed?.surge &&
+      !executed?.cheaper &&
+      (executed?.sets.length ?? 0) === 0;
+    // A search answers with what it found; the design it started from comes after it.
+    const ordered = executed?.cheaper ? [...evidence].reverse() : evidence;
+    const spaced = (parts: readonly RenderedSegment[][]) =>
+      parts.filter((p) => p.length > 0).flatMap((p, i) => (i === 0 ? p : [...say(' '), ...p]));
+    const leads = spaced(ordered.map((e) => e.lead));
+    const figures: RenderedSegment[][] = [];
+    for (const e of ordered) {
       const input: RenderInput = { issued: e.issued, runs: e.runs, facts: [], names: e.names };
       const own = new Set(e.issued.map((c) => c.claimId));
       const claimIds = unstated(
         chosen.filter((id) => own.has(id)),
         input,
-        [...leads, ...parts.flat()],
+        [...leads, ...figures.flat()],
       );
-      const figures = renderAnswer(
+      const shown = renderAnswer(
         { accepted: { claimIds, prosCons: [], notes: [] }, withheld: [] },
         input,
         from,
       );
-      withheld += figures.withheldClaims;
-      parts.push(e.lead, figures.segments);
+      withheld += shown.withheldClaims;
+      figures.push(shown.segments);
     }
-    if (executed?.refused) parts.push(say(TEXT.notRun));
-    if (grounded) {
-      const notes = renderAnswer(
-        { accepted: { ...grounded.accepted, claimIds: [] }, withheld: [] },
-        { issued: [], runs: [], facts },
-        from,
-      );
-      withheld += notes.withheldClaims;
-      parts.push(notes.segments);
-    } else parts.push(say(EXPLANATION_UNAVAILABLE));
-    const segments = parts
-      .filter((p) => p.length > 0)
-      .flatMap((p, i) => (i === 0 ? p : [...say(' '), ...p]));
+    const laidOut = layOut({
+      decided: general ? [] : leads,
+      context: general ? leads : [],
+      figures: spaced(figures),
+      notes: grounded?.accepted.notes ?? [],
+      facts,
+    });
+    withheld += laidOut.dropped;
+    const segments = sections([
+      laidOut.segments,
+      executed?.refused ? say(TEXT.notRun) : [],
+      grounded ? [] : say(EXPLANATION_UNAVAILABLE),
+    ]);
     return finish({ segments, withheldClaims: withheld, origin: from }, complete, {
       plan,
       toolResults: executed?.refs ?? [],

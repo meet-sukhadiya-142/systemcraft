@@ -258,6 +258,7 @@ export function draftHarness(llm: LlmPort) {
       saveCandidate: unused,
       saveAdvisorMessage: unused,
       saveFindings: unused,
+      reviewOf: async () => null,
     },
     span: { start: unused },
     checkpoint: { load: async () => ({}), save: async () => {} },

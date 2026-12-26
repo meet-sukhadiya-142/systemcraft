@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '@/shared/api/client';
 import { fetchVersion } from '@/shared/api/queries';
 import { useEditor } from '../model/store';
-import { flush, resetAutosave } from './autosave';
+import { flush, recheckOutdated, resetAutosave } from './autosave';
 
 vi.mock('@/shared/api/client', async (actual) => ({
   ...(await actual<typeof import('@/shared/api/client')>()),
@@ -88,5 +88,76 @@ describe('autosave after a stale parent', () => {
     expect(s.headVersionId).toBe('ver_mine');
     expect(s.rev).toBe(s.savedRev);
     expect(s.doc.nodes.filter((n) => n.id.startsWith('cache'))).toHaveLength(2);
+  });
+});
+
+describe('EDT-07 · a version last checked by an older engine', () => {
+  const load = (inputHash = 'in-old') =>
+    useEditor.getState().load({
+      projectId: 'prj_test',
+      userId: 'usr_test',
+      readOnly: false,
+      versionId: 'ver_base',
+      doc: i1Doc(),
+      inputOrigins: {},
+      state: 'verified',
+      hashes: { inputHash, resultHash: 'out-old' },
+      at: '2026-12-23T00:00:00.000Z',
+    });
+  beforeEach(() => {
+    resetAutosave();
+    vi.mocked(api).mockReset();
+  });
+
+  it('is run again, and its new hashes can match the browser', async () => {
+    load();
+    vi.mocked(api).mockResolvedValueOnce({ inputHash: 'in-new', resultHash: 'out-new' });
+    await recheckOutdated('in-new');
+    expect(posts()).toEqual([
+      ['POST', '/api/engine/runs', { projectId: 'prj_test', versionId: 'ver_base' }],
+    ]);
+    expect(useEditor.getState()).toMatchObject({
+      serverState: 'verified',
+      serverHashes: { inputHash: 'in-new', resultHash: 'out-new' },
+    });
+  });
+
+  it('is asked for once, also when the server still disagrees', async () => {
+    load();
+    vi.mocked(api).mockResolvedValue({ inputHash: 'in-other', resultHash: 'out-other' });
+    await recheckOutdated('in-new');
+    await recheckOutdated('in-new');
+    expect(posts()).toHaveLength(1);
+    expect(useEditor.getState().recheckedVersionId).toBe('ver_base');
+  });
+
+  it('can be verified by hand when the run fails', async () => {
+    load();
+    vi.mocked(api).mockRejectedValueOnce(new ApiError(0, 'E_NETWORK', 'Cannot reach the server.'));
+    await recheckOutdated('in-new');
+    expect(useEditor.getState()).toMatchObject({ serverState: 'pending', verifying: false });
+  });
+
+  it.each<[string, () => void]>([
+    ['the hashes agree', () => load('in-new')],
+    [
+      'there are unsaved edits',
+      () => {
+        load();
+        addCache();
+        useEditor.getState().patchSync({ serverHashes: { inputHash: 'in-old', resultHash: 'o' } });
+      },
+    ],
+    [
+      'the design is view only',
+      () => {
+        load();
+        useEditor.setState({ readOnly: true });
+      },
+    ],
+  ])('is left alone when %s', async (_name, arrange) => {
+    arrange();
+    await recheckOutdated('in-new');
+    expect(posts()).toEqual([]);
   });
 });

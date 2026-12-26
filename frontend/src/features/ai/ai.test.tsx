@@ -8,7 +8,7 @@ import {
 } from '@systemcraft/domain';
 import queuedJson from '@systemcraft/domain/fixtures/api/job.queued.json' with { type: 'json' };
 import requirementJson from '@systemcraft/domain/fixtures/api/requirement.json' with { type: 'json' };
-import { cleanup, configure, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -34,6 +34,7 @@ import {
   describeProject,
   enterProject,
   rememberThread,
+  suggestQuestion,
   useAssistant,
 } from './store';
 
@@ -68,6 +69,7 @@ const portOf = (over: Partial<AssistantPort> = {}): AssistantPort => ({
   adopt: vi.fn(() => Promise.resolve()),
   restore: vi.fn(() => Promise.resolve()),
   runScenario: vi.fn(),
+  openFailures: vi.fn(),
   edit: vi.fn(() => Promise.resolve()),
   focusNode: vi.fn(),
   trafficShares: () => null,
@@ -552,6 +554,72 @@ describe('Advisor chat (AIA-FR-21)', () => {
       screen.getByRole('button', { name: 'Swap API Gateway for a load balancer' }),
     ).toBeEnabled();
     expect(screen.queryByRole('button', { name: /^Scale/ })).toBeNull();
+  });
+
+  it('AIA-12 · an answer with sections shows headings and lists, and an older one a paragraph', () => {
+    const { unmount } = renderWithClient(
+      <Rendered
+        answer={say(
+          'Check first.\n\nSecurity\nTo check:\n• Redis: no limit.\n• No firewall.\n\nWhy:\n• It is open.',
+        )}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Security', level: 4 })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 5 }).map((h) => h.textContent)).toEqual([
+      'To check',
+      'Why',
+    ]);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Redis: no limit.',
+      'No firewall.',
+      'It is open.',
+    ]);
+    expect(screen.getByText('Redis:').tagName).toBe('STRONG');
+    unmount();
+    renderWithClient(<Rendered answer={say('It is busy. It still copes.')} />);
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByText('It is busy. It still copes.')).toBeInTheDocument();
+  });
+
+  it('a question suggested elsewhere waits in the box until it is sent', async () => {
+    const api = serve({ current: adviseJob({ status: 'running' }) });
+    renderWithClient(<AdvisorChat port={portOf()} doc={i1()} />);
+    act(() => suggestQuestion('How do I fix this in my design? It is open.'));
+    const box = screen.getByRole('textbox', { name: 'Your question' });
+    await waitFor(() => expect(box).toHaveValue('How do I fix this in my design? It is open.'));
+    expect(api.calls('POST', '/api/jobs')).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+  });
+
+  it('AIA-12 · a refusal offers questions to ask, and a review its next steps', async () => {
+    useAssistant.setState({ threadId: THREAD });
+    const api = serve({ current: adviseJob({ status: 'running' }) }, (r) =>
+      r.path === `/api/advisor/threads/${THREAD}`
+        ? reply({
+            threadId: THREAD,
+            projectId: PROJECT,
+            messages: [
+              {
+                ...message('assistant', { answer: say('I have not guessed.') }),
+                suggestedQuestions: ['Is this design secure?'],
+                suggestedActions: ['run_review', 'failure_tests'],
+              },
+            ],
+          })
+        : undefined,
+    );
+    const port = portOf();
+    renderWithClient(<AdvisorChat port={port} doc={i1()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open failure tests' }));
+    expect(port.openFailures).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Get an AI review' }));
+    expect(useAssistant.getState().tab).toBe('review');
+    await userEvent.click(screen.getByRole('button', { name: 'Is this design secure?' }));
+    await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+    expect(api.calls('POST', '/api/jobs')[0]!.body).toMatchObject({
+      input: { question: 'Is this design secure?' },
+    });
   });
 
   it('AIA-10 · an answer about an earlier design says so, and is asked again on request only', async () => {

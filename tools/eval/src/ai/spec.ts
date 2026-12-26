@@ -8,15 +8,29 @@ import { z } from 'zod';
 const file = (path: string) => new URL(`../../${path}`, import.meta.url);
 const read = (path: string) => JSON.parse(readFileSync(file(path), 'utf8')) as unknown;
 
+/** Every intent an advisor plan may have (`advisorPlanSchema`). */
+const INTENTS = z.enum([
+  'out_of_scope',
+  'concept',
+  'describe_design',
+  'review_design',
+  'explain_metric',
+  'what_if',
+  'compare_options',
+  'recommend_fix',
+]);
 const KINDS = z.enum(['draft', 'advise', 'review', 'architect']);
 export type CaseKind = z.infer<typeof KINDS>;
 
 export const evalCaseSchema = z.strictObject({
   id: z.string().min(1),
   kind: KINDS,
-  label: z.enum(['b8', 'b6']).optional(),
+  label: z.enum(['b8', 'b6', 'everyday']).optional(),
   project: z.enum(['blank', 'I1', 'B3']),
   requirement: z.string().min(1).optional(),
+  /** An everyday question and the intents that answer it (module 11, AIA-12). */
+  question: z.string().min(1).optional(),
+  acceptableIntents: z.array(INTENTS).min(1).optional(),
   expectedBestMonthlyUsd: z.number().positive().optional(),
   source: z.string().optional(),
   deviation: z.string().optional(),
@@ -94,14 +108,7 @@ export const b8QuestionSchema = z.strictObject({
   acceptablePlans: z
     .array(
       z.strictObject({
-        intent: z.enum([
-          'out_of_scope',
-          'concept',
-          'explain_metric',
-          'what_if',
-          'compare_options',
-          'recommend_fix',
-        ]),
+        intent: INTENTS,
         operations: z.array(z.string().min(1)),
       }),
     )
@@ -156,6 +163,8 @@ export function validateSpec(spec: EvalSpec): void {
       throw new Error(`cases.json: ${c.id} has label b8 but no such question in b8/questions.json`);
     if (c.label === 'b6' && !b6.has(c.id))
       throw new Error(`cases.json: ${c.id} has label b6 but no such prompt in b6/prompts.json`);
+    if (c.label === 'everyday' && (c.question === undefined || c.acceptableIntents === undefined))
+      throw new Error(`cases.json: ${c.id} needs a question and its acceptableIntents`);
     if (c.kind === 'draft' && c.requirement === undefined && c.label !== 'b6')
       throw new Error(`cases.json: draft case ${c.id} has no requirement`);
     if (c.kind === 'architect' && c.expectedBestMonthlyUsd === undefined)
@@ -174,6 +183,21 @@ export function b8Of(spec: EvalSpec, c: EvalCase): B8Question {
   return q;
 }
 
+/** An everyday question in the shape its scorer reads: no fact is mandatory, the right kind of answer is. */
+export function everydayOf(c: EvalCase): B8Question {
+  const intents = c.acceptableIntents ?? [];
+  return {
+    id: c.id,
+    question: c.question ?? '',
+    project: c.project,
+    relevantFactIds: [],
+    mandatoryFactIds: [],
+    acceptablePlans: intents.map((intent) => ({ intent, operations: [] })),
+    expectedOutcome: c.source ?? c.id,
+    abstain: intents.length === 1 && intents[0] === 'out_of_scope',
+  };
+}
+
 export function b6Of(spec: EvalSpec, c: EvalCase): B6Prompt {
   const p = spec.b6.prompts.find((p) => p.id === c.id);
   if (!p) throw new Error(`No B6 prompt ${c.id}`);
@@ -184,6 +208,7 @@ export function b6Of(spec: EvalSpec, c: EvalCase): B6Prompt {
 export function caseText(spec: EvalSpec, c: EvalCase): string {
   if (c.label === 'b8') return b8Of(spec, c).question;
   if (c.label === 'b6') return b6Of(spec, c).input;
+  if (c.question !== undefined) return c.question;
   if (c.requirement !== undefined) return c.requirement;
   throw new Error(`Case ${c.id} has no text`);
 }

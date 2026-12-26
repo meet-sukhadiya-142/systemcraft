@@ -1,0 +1,17 @@
+{
+  "description": "The second look at an out-of-scope question: the refusal stands.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "out-of-scope",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "out_of_scope",
+    "steps": []
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

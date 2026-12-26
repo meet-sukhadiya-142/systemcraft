@@ -32,7 +32,7 @@ export const TASKS = Object.keys(TASK_PROFILE) as Task[];
 
 export const OUTPUT_CAPS: Record<Task, number> = {
   extract: 1600,
-  advisor_plan: 800,
+  advisor_plan: 1200,
   topology: 4000,
   architect_moves: 600,
   advisor_answer: 1500,

@@ -1,0 +1,21 @@
+{
+  "description": "What the whole design is made of: code writes the answer, so there is no second call.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "describe-design",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "describe_design",
+    "steps": [
+      {
+        "tool": "getArchitecture"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

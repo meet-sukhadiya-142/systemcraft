@@ -14,7 +14,16 @@ import {
   scoreReview,
   succeeded,
 } from './scoring.js';
-import { b6Of, b8Of, type EvalCase, type EvalSpec, caseText, sampleOf, scoreKind } from './spec.js';
+import {
+  b6Of,
+  b8Of,
+  type EvalCase,
+  type EvalSpec,
+  caseText,
+  everydayOf,
+  sampleOf,
+  scoreKind,
+} from './spec.js';
 
 // Module 18 §2.5/§2.6 runner: a fresh project per case × effort × repeat (every run is uncached), a
 // budget guard before every job, and one JSONL line per result written incrementally so a crash keeps
@@ -48,7 +57,7 @@ export type Outcome =
 export interface CaseResult {
   caseId: string;
   kind: EvalCase['kind'];
-  label?: 'b8' | 'b6';
+  label?: 'b8' | 'b6' | 'everyday';
   scoreKind: string;
   effort: AiEffort;
   effortEffective: AiEffort | null;
@@ -313,6 +322,9 @@ async function runCase(
   } else if (testCase.label === 'b8') {
     ctx.message = await assistantMessage(client, job);
     scored = scoreAdvise(ctx, b8Of(spec, testCase));
+  } else if (testCase.label === 'everyday') {
+    ctx.message = await assistantMessage(client, job);
+    scored = scoreAdvise(ctx, everydayOf(testCase));
   } else if (testCase.kind === 'draft') {
     if (job.proposal) ctx.policy = await db.proposalPolicy(job.proposal.proposalId);
     if (job.result?.type === 'report')

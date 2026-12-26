@@ -172,7 +172,9 @@ describe('SCN-10 compare view', () => {
     pickTwo();
     openCompare();
     show();
-    expect(await screen.findByText(/Every option is blocked by your confirmed/)).toBeVisible();
+    expect(
+      await screen.findByText(/Every option breaks one of this project’s requirements/),
+    ).toBeVisible();
     expect(screen.queryByText(/closest/)).toBeNull();
     expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
     await userEvent.click(screen.getAllByRole('button', { name: /^Re-run this swap/ })[0]!);

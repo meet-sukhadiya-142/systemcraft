@@ -287,8 +287,14 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
 
     const amber = await ask('advisor-0', 'Why is the database amber?');
     expect(textOf(amber.answer)).toMatch(
-      /^PostgreSQL is in the Warning band, shown in amber.*utilisation is 80%/,
+      /^PostgreSQL is in the Warning band, shown in amber[\s\S]*utilisation is 80%/,
     );
+
+    const database = await ask('advisor-db', 'what db is used in this?');
+    expect(textOf(database.answer)).toMatch(/^PostgreSQL: RDS \(PostgreSQL\), size sql\.small/);
+    const secure = await ask('advisor-secure', 'Is this architecture secure?');
+    expect(textOf(secure.answer)).toContain('There is no web application firewall');
+    expect(secure.suggestedActions).toEqual(['run_review']);
 
     const compared = await ask('advisor-1', 'Should we move the database to NoSQL for a 3× surge?');
     expect(textOf(compared.answer)).toMatch(/^No option meets every target\./);
@@ -302,7 +308,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
 
     const cheaper = await ask('advisor-3', 'Do we need API Gateway here?');
     expect(textOf(cheaper.answer)).toMatch(
-      /costs less than this one.*Monthly cost|This design: monthly cost/i,
+      /costs less than this one[\s\S]*Monthly cost|This design: monthly cost/i,
     );
     expect(cheaper.toolResults).toMatchObject([{ tool: 'findCheaper' }]);
 
@@ -311,7 +317,7 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
 
     const thread = (await call('GET', `/api/advisor/threads/${threadId}`)).json();
     expect(thread.messages.map((m: { role: string }) => m.role)).toEqual(
-      Array.from({ length: 5 }, () => ['user', 'assistant']).flat(),
+      Array.from({ length: 7 }, () => ['user', 'assistant']).flat(),
     );
     // The last planner call saw the thread, without a figure in it.
     const calls = await t.asSystem((tx) =>
@@ -415,6 +421,87 @@ describe.skipIf(!testDatabaseUrl())('AI pipelines on the server', () => {
         expect(listed.map((f) => f.item)).toEqual(ITEMS);
         for (const f of listed) expect(found.map((x) => x.findingId)).not.toContain(f.findingId);
       }
+    }, 60_000);
+
+    it('a review outlives an edit, and what people decided about it outlives a new review', async () => {
+      const project = await newProject('Review after an edit');
+      const { projectId } = project;
+      const first = project.headVersionId;
+      await run(projectId, 'review-first', { kind: 'review' });
+      const read = async (versionId: string, more = '') =>
+        findingsResponseSchema.parse(
+          (
+            await call('GET', `/api/findings?projectId=${projectId}&versionId=${versionId}${more}`)
+          ).json(),
+        );
+      const reviewer = (r: Awaited<ReturnType<typeof read>>) =>
+        r.findings
+          .filter((f) => f.source === 'reviewer')
+          .map(({ item, status, target }) => ({ item, status, target }));
+      const found = (await read(first)).findings.filter((f) => f.source === 'reviewer');
+      for (const [item, status] of [
+        ['J6', 'fixed'],
+        ['J7', 'dismissed'],
+      ] as const) {
+        const patched = await t.app.inject({
+          method: 'PATCH',
+          url: `/api/findings/${found.find((f) => f.item === item)!.findingId}`,
+          headers: { cookie },
+          payload: { status },
+        });
+        expect(patched.json()).toMatchObject({ status });
+      }
+
+      // An edit that leaves the engine's input as it is, so simulated AI still knows the design.
+      const { doc } = (await call('GET', `/api/versions/${first}`)).json();
+      const edit = async (label: string, parentId: string) => {
+        doc.nodes[0].label = label;
+        const saved = await call('POST', `/api/projects/${projectId}/versions`, {
+          parentId,
+          clientRev: 1,
+          doc,
+          inputOrigins: {},
+        });
+        expect(saved.statusCode, saved.body).toBe(201);
+        return saved.json<{ versionId: string }>().versionId;
+      };
+      const second = await edit('Shoppers', first);
+      const third = await edit('Shoppers and guests', second);
+
+      // Without the flag nothing changes for other readers; with it the review is still there, with its version.
+      const plainRead = await read(third);
+      expect(reviewer(plainRead)).toEqual([]);
+      expect(plainRead).not.toHaveProperty('earlierVersionId');
+      const kept = await read(third, '&earlier=true');
+      const target = { kind: 'version', versionId: first };
+      expect(kept).toMatchObject({ review: null, earlierVersionId: first });
+      expect(reviewer(kept)).toEqual([
+        { item: 'J6', status: 'fixed', target },
+        { item: 'J7', status: 'dismissed', target },
+      ]);
+
+      // Reviewed again: its own findings, with the decisions carried over.
+      await run(projectId, 'review-third', { kind: 'review' });
+      const again = await read(third, '&earlier=true');
+      expect(again).not.toHaveProperty('earlierVersionId');
+      expect(reviewer(again)).toEqual([
+        { item: 'J6', status: 'fixed', target: { kind: 'version', versionId: third } },
+        { item: 'J7', status: 'dismissed', target: { kind: 'version', versionId: third } },
+      ]);
+      // Another project never sees any of it.
+      const other = await newProject('Not reviewed');
+      expect(
+        reviewer(
+          findingsResponseSchema.parse(
+            (
+              await call(
+                'GET',
+                `/api/findings?projectId=${other.projectId}&versionId=${other.headVersionId}&earlier=true`,
+              )
+            ).json(),
+          ),
+        ),
+      ).toEqual([]);
     }, 60_000);
 
     it('AID-FR-20 · a saved version is reviewed on demand, against its stored run', async () => {
