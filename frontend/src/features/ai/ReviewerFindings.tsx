@@ -8,6 +8,7 @@ import { Badge, Button, cn, Skeleton, Spinner } from '@/shared/ui';
 import { patchFinding, type ReviewTarget, useFindings } from './api';
 import { Rendered } from './Rendered';
 import { type AssistantPort, requestSearch, useAssistant } from './store';
+import { randomUuid } from '@/shared/browser';
 
 // AID-FR-20 to 25 (A§10.9): the reviewer's advice on one design. It changes nothing by itself: "Fix" starts an
 // Architect job with the suggested change pinned, and "Dismiss" sets a finding aside.
@@ -92,7 +93,7 @@ export function ReviewerFindings({
       const created = await submit.mutateAsync({
         kind: 'review',
         projectId: port.projectId,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: randomUuid(),
         ...('versionId' in of
           ? { versionId: of.versionId, input: { kind: 'review', effort } }
           : { input: { kind: 'review', proposalId: of.proposalId, effort } }),
