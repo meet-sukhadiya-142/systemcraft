@@ -241,13 +241,113 @@ describe('AIA-07 draft pipeline', () => {
     expect(proposals).toHaveLength(1);
   });
 
+  describe('a system that decides on payments itself', () => {
+    const OWN = `Banks send transactions and we approve or decline each one. ${TEXT.i1}, 2 KB payload, 200 ms latency`;
+    /** The web app fixture; the first answer, and the second too when `stubborn`, calls a payment provider. */
+    const decided = async (stubborn: boolean, text = OWN) => {
+      const { llm, requests } = fixtureLlm('i1');
+      const harness = draftHarness({
+        call: <T>(request: LlmCallRequest<T>) =>
+          llm.call({
+            ...request,
+            schema: {
+              safeParse: (value: unknown) => {
+                if (request.task !== 'topology' || (request.repair && !stubborn))
+                  return request.schema.safeParse(value);
+                const p = topologyProposalSchema.parse(structuredClone(value));
+                const app = p.nodes.find((n) => n.id === 'app')!;
+                const own = {
+                  type: 'external',
+                  variant: 'external.payment',
+                  label: 'Card network',
+                };
+                p.nodes.push({ ...app, ...own, id: 'pay', qualitative: {} });
+                p.edges.push({
+                  source: 'app',
+                  target: 'pay',
+                  mode: 'sync',
+                  carries: 'writes',
+                  purpose: 'Charge',
+                });
+                return request.schema.safeParse(p);
+              },
+            },
+          }),
+      });
+      const { outcome } = await drive(pipeline, draftJob(text), harness.deps);
+      const designs = requests.filter((r) => r.task === 'topology');
+      return { outcome, designs, proposals: harness.proposals };
+    };
+
+    it('an invented provider goes back once, before the user is asked for its limit', async () => {
+      const { outcome, designs, proposals } = await decided(false);
+      expect(questionOf(outcome)).toBeNull();
+      expect(designs).toHaveLength(2);
+      expect(designs[0]!.messages[1]!.content).toContain('decides on the payments itself');
+      expect(designs[1]!.messages[1]!.content).toContain('"code":"invented_provider"');
+      expect(proposals[0]!.proposedVersionDoc.nodes.some((n) => n.standsFor)).toBe(false);
+      expect(proposals[0]!.diffSummary).not.toContain('outside one');
+    });
+
+    it('one that is drawn again is asked about as before: the draft is not lost', async () => {
+      const { outcome, designs, proposals } = await decided(true);
+      expect(designs).toHaveLength(2);
+      expect(questionOf(outcome)?.items.map((i) => i.field)).toEqual(['rateLimitRps']);
+      expect(proposals).toEqual([]);
+    });
+
+    it('a text that names a provider keeps it, with no extra call', async () => {
+      const text = OWN.replace('each one.', 'each one through a payment provider.');
+      const { outcome, designs } = await decided(true, text);
+      expect(designs).toHaveLength(1);
+      expect(questionOf(outcome)?.items.map((i) => i.field)).toEqual(['rateLimitRps']);
+    });
+  });
+
+  it('a latency target out of reach names what takes the time, and one that is met says nothing', async () => {
+    const draft = async (latency: string) => {
+      const harness = draftHarness(fixtureLlm('i1').llm);
+      const text = `${TEXT.i1}, ${latency} latency`;
+      await drive(pipeline, draftJob(text), harness.deps);
+      return harness.proposals[0]!;
+    };
+    const missed = await draft('5 ms');
+    expect(missed.diffSummary).toMatch(
+      /More capacity does not reach the latency target of 5 ms: .+ alone takes \d+ of \d+ ms, so the design itself has to change\./,
+    );
+    expect((await draft('200 ms')).diffSummary).not.toContain('More capacity');
+  });
+
+  it('the draft says what the text left out, and which of its figures it could not use', async () => {
+    const { proposals } = await drafted('i1');
+    expect(proposals[0]!.diffSummary).toMatch(
+      /Your text does not say these, so they are assumed: 2 KB a request, a 200 ms latency target\.$/,
+    );
+    const harness = draftHarness(fixtureLlm('i1').llm);
+    const text = `${TEXT.i1}, 2 KB payload, 200 ms latency, 99.9% availability. 5% of parcels are returned`;
+    await drive(pipeline, draftJob(text), harness.deps);
+    expect(harness.proposals[0]!.diffSummary).toMatch(
+      /Not used from your text: “99\.9%”, “5% of parcels are returned”\.$/,
+    );
+    expect(harness.proposals[0]!.diffSummary).not.toContain('assumed');
+  });
+
   it('no repair is started that the attempt has no time for', async () => {
     const { llm, requests } = fixtureLlm('b4-booking');
     const harness = draftHarness(llm);
     const soon = new Date(Date.now() + 10_000).toISOString();
-    const asked = await drive(pipeline, draftJob(TEXT['b4-booking']), harness.deps);
+    // The traffic first, then the limits of the providers it drew.
+    const first = answersTo(
+      (await drive(pipeline, draftJob(TEXT['b4-booking']), harness.deps)).outcome,
+    );
+    harness.deps.llm = fixtureLlm('b4-booking').llm;
+    const second = answersTo(
+      (await drive(pipeline, draftJob(TEXT['b4-booking'], { answers: first }), harness.deps))
+        .outcome,
+    );
+    harness.deps.llm = fixtureLlm('b4-booking').llm;
     const job = draftJob(TEXT['b4-booking'], {
-      answers: answersTo(asked.outcome),
+      answers: { ...second, items: [...first.items, ...second.items] },
       attemptDeadline: soon,
     });
     harness.deps.llm = fixtureLlm('b4-booking').llm;

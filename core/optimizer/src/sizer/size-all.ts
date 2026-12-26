@@ -10,6 +10,7 @@ import type {
   SizingTarget,
   SizingValues,
 } from '@systemcraft/domain';
+import { backlogRho } from './backlog.js';
 import { eligibility } from '@systemcraft/knowledge';
 import { assess, type Assessed, byCloseness, byRank, counts, inputHash } from './assess.js';
 import {
@@ -127,6 +128,8 @@ function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles:
       .map((n) => n.id),
   );
   const drainedBy = new Map<string, string>();
+  /** Readers of a stream that has several: each is behind, or not, by itself. */
+  const readers = new Set<string>();
   const coupled = new Set<string>();
   const queue: string[] = [];
   for (const id of isBuffer) {
@@ -135,6 +138,12 @@ function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles:
     if (own.length === 0) continue;
     if (consumers.length === 1 && own[0] !== undefined) drainedBy.set(id, own[0]);
     else for (const c of [id, ...own]) coupled.add(c);
+    const isStream =
+      variantOf(
+        doc.nodes.find((n) => n.id === id)!,
+        bundles,
+      )?.archetype === 'buffer.stream';
+    if (isStream && consumers.length > 1) for (const c of own) readers.add(c);
     queue.push(...own);
   }
   const next = (id: string): string[] => [
@@ -159,7 +168,7 @@ function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles:
   for (const consumer of new Set(queue)) {
     for (const id of reach([consumer])) level.set(id, (level.get(id) ?? 0) + 1);
   }
-  return { drainedBy, coupled, level };
+  return { drainedBy, readers, coupled, level };
 }
 
 /** Highest utilisation a node answers for: its own and that of the buffers it drains alone. */
@@ -256,6 +265,8 @@ function sufficient(
   answersFor: readonly (readonly string[])[],
   held: readonly (Position | undefined)[],
   probing: ReadonlySet<number>,
+  /** How far a node is behind in the streams it reads beside others. */
+  behind: (a: Assessed, i: number) => number,
 ): Probe[][] {
   const probes = work.nodes.map((n) => n.ladders.map((l) => new Probe(l.counts, work.target)));
   const rounds = Math.max(0, ...[...probing].map((i) => probes[i]?.length ?? 0));
@@ -271,7 +282,8 @@ function sufficient(
       const found = work.at(picks);
       if (!found) return probes;
       for (const i of probing) {
-        probes[i]?.[current[i] ?? 0]?.report(loadOf(found, answersFor[i] ?? [], work.target));
+        const load = loadOf(found, answersFor[i] ?? [], work.target);
+        probes[i]?.[current[i] ?? 0]?.report(Math.max(load, behind(found, i)));
       }
     }
   }
@@ -418,6 +430,27 @@ function exhaustive(work: Work, policy: PolicyContext): SizingResult | null {
     : null;
 }
 
+/** Sizes this near the fastest that was found are as good as it, when even that one misses the target. */
+const AS_FAST = 1.05;
+
+const fails = (a: Assessed, check: FailedCheck['check']): boolean =>
+  a.failed.some((f) => f.check === check);
+
+/**
+ * When no step reached the latency target, the time is spent somewhere more capacity does not help, such as an outside
+ * provider. Of the sizes tried, the cheapest that is as good as the fastest is kept: speed that misses the target anyway
+ * is not worth its price. Only for sizes that carry the load; for the others the closest size is chosen as it is.
+ */
+function worthwhile<T extends { a: Assessed }>(tried: readonly T[], fastest: T): T {
+  if (!fails(fastest.a, 'latency') || fails(fastest.a, 'throughput')) return fastest;
+  const limit = fastest.a.latencyMs * AS_FAST;
+  if (!Number.isFinite(limit)) return fastest;
+  return tried.reduce((best, t) => {
+    if (t.a.latencyMs > limit || fails(t.a, 'throughput') || t.a.costMicroUsd === null) return best;
+    return best.a.costMicroUsd === null || t.a.costMicroUsd < best.a.costMicroUsd ? t : best;
+  }, fastest);
+}
+
 /** Starts from the cheapest sufficient sizes and buys latency at the best rate per micro-dollar (A§9.8 step 2). */
 function improve(
   work: Work,
@@ -437,6 +470,7 @@ function improve(
       );
     });
   let current = start;
+  const tried = [start];
   for (let round = 0; round < MAX_IMPROVEMENTS && !work.exhausted; round += 1) {
     const done = !current.a.failed.some((f) => f.check === 'latency');
     let next: { picks: Position[]; a: Assessed; rate: number } | undefined;
@@ -466,8 +500,9 @@ function improve(
     }
     if (!next) break;
     current = next;
+    tried.push(next);
   }
-  return current;
+  return worthwhile(tried, current);
 }
 
 /**
@@ -504,17 +539,22 @@ export function sizeAll(
   };
   if (size <= EXHAUSTIVE_MAX) return exhaustive(work, policy) ?? unsized();
 
-  const { drainedBy, coupled, level } = couplings(input.doc, nodes, bundles);
+  const { drainedBy, readers, coupled, level } = couplings(input.doc, nodes, bundles);
   const answersFor = nodes.map((n) => [
     n.nodeId,
     ...[...drainedBy].filter(([, consumer]) => consumer === n.nodeId).map(([buffer]) => buffer),
   ]);
+  const behind = (a: Assessed, i: number): number => {
+    const nodeId = nodes[i]?.nodeId ?? '';
+    if (!readers.has(nodeId)) return 0;
+    return backlogRho(input.doc, a.result, nodeId, (regime) => counts(target, regime));
+  };
   const levels = nodes.map((n) => level.get(n.nodeId) ?? 0);
   const options: Priced[][] = nodes.map(() => []);
   const held: (Position | undefined)[] = nodes.map(() => undefined);
   for (const at of [...new Set(levels)].sort((a, b) => a - b)) {
     const probing = new Set(levels.flatMap((l, i) => (l === at ? [i] : [])));
-    const found = priced(work, sufficient(work, answersFor, held, probing), held);
+    const found = priced(work, sufficient(work, answersFor, held, probing, behind), held);
     for (const i of probing) {
       options[i] = found[i] ?? [];
       held[i] = closestOf(options[i] ?? []);

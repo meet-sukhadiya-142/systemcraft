@@ -105,6 +105,59 @@ describe('SCN-01 whole designs', () => {
     expect(run(built).regimes.baseline.nodes['app']?.rho).toBeLessThanOrEqual(0.95);
   });
 
+  describe('a latency target no size reaches', () => {
+    /** I1 whose service also waits for an outside provider on every request. */
+    const waiting = (providerMs: number, maxLatencyMs: number, rps = 1000) => {
+      const doc = i1();
+      doc.workload = { ...doc.workload, rps };
+      doc.constraints = { ...doc.constraints, maxLatencyMs };
+      doc.nodes.push({
+        id: 'pay',
+        type: 'compute',
+        variant: 'compute.fargate',
+        tier: 'compute.small',
+        label: 'Provider',
+        config: { replicas: 40, cpuMsPerRequest: 0.4, ioOverheadMs: providerMs },
+        standsFor: 'payment',
+      });
+      doc.edges.push({
+        id: 'app__pay',
+        source: 'app',
+        target: 'pay',
+        mode: 'sync',
+        carries: 'both',
+        share: { read: 1, write: 1 },
+      });
+      const built = sizeAll({ doc }, target({ enforceBudget: false }), bundles, noPolicy).asBuilt
+        .input.doc;
+      const { cost, regimes } = run(built);
+      if (cost.status !== 'AVAILABLE') throw new Error('no cost');
+      return { cost: cost.totalMicroUsd, app: regimes.baseline.nodes['app']!, built };
+    };
+
+    it('buys no speed that does not get there: the cheapest sizes that carry the load stay', () => {
+      const missed = waiting(300, 150);
+      expect(missed.cost).toBe(waiting(300, 5000).cost);
+      expect(missed.app.rho).toBeGreaterThan(0.5);
+      expect(missed.app.rho).toBeLessThanOrEqual(0.95);
+    });
+
+    it('still buys speed that gets there', () => {
+      const latency = ({ built }: ReturnType<typeof waiting>) =>
+        Number(run(built).regimes.baseline.latency.e2eMs);
+      const relaxed = waiting(20, 5000);
+      const limit = latency(relaxed) - 3;
+      const tight = waiting(20, limit);
+      expect(latency(tight)).toBeLessThanOrEqual(limit);
+      expect(tight.cost).toBeGreaterThan(relaxed.cost);
+    });
+
+    it('a design that cannot carry the load keeps the closest size, slow or not', () => {
+      const built = waiting(300, 150, 20_000).built;
+      expect(built.nodes.find((n) => n.id === 'db')?.tier).toBe('sql.large');
+    });
+  });
+
   it('adds no replicas that do not bring the closest size any closer', () => {
     const doc = i1();
     doc.workload = { ...doc.workload, rps: 20_000 };
@@ -227,5 +280,75 @@ describe('SCN-01 whole designs', () => {
     expect(result.status).toBe('UNPRICED');
     expect(result.best?.costMicroUsd).toBeNull();
     expect(result.priceIssues?.length).toBeGreaterThan(0);
+  });
+});
+
+/** Work that `readers` take from one buffer; every message costs a worker what it costs in A§8.6 (500 a second). */
+function buffered(
+  variant: 'stream.kinesis' | 'queue.sqs',
+  rps: number,
+  readers: string[],
+  peak?: ArchitectureDoc['workload']['peak'],
+): ArchitectureDoc {
+  const doc = i1();
+  const like = (id: string, of: string, config: Record<string, unknown>) => {
+    const found = bundles.catalog.variants.find((v) => v.id === of)!;
+    return {
+      id,
+      type: found.family,
+      variant: of,
+      label: id,
+      config,
+      ...(found.defaultTier === undefined ? {} : { tier: found.defaultTier }),
+    };
+  };
+  const link = (source: string, target: string, mode: 'sync' | 'async') => ({
+    id: `${source}__${target}`,
+    source,
+    target,
+    mode,
+    carries: 'writes' as const,
+  });
+  return {
+    ...doc,
+    nodes: [
+      like('web', 'client.web', {}),
+      like('lb', 'loadBalancer.alb', {}),
+      like('app', 'compute.fargate', { replicas: 40 }),
+      like('buffer', variant, variant === 'queue.sqs' ? {} : { shards: 40 }),
+      ...readers.flatMap((r) => [
+        like(r, 'worker.fargate', { replicas: 1 }),
+        like(`${r}-table`, 'nosql.dynamodb', {}),
+      ]),
+    ] as ArchitectureDoc['nodes'],
+    edges: [
+      link('web', 'lb', 'sync'),
+      link('lb', 'app', 'sync'),
+      link('app', 'buffer', 'async'),
+      ...readers.flatMap((r) => [link('buffer', r, 'async'), link(r, `${r}-table`, 'sync')]),
+    ],
+    workload: { rps, readShare: 0, payloadKB: 1, asyncTargetSec: 300, ...(peak ? { peak } : {}) },
+    constraints: { ...doc.constraints, monthlyBudgetUsd: 1e6, maxLatencyMs: 5000 },
+    layout: {},
+  };
+}
+
+describe('workers behind a buffer (A§8.6)', () => {
+  const copies = (doc: ArchitectureDoc, id: string) =>
+    doc.nodes.find((n) => n.id === id)?.config['replicas'];
+
+  it('each reader of a stream gets the size that keeps up, also when all of them are too small', () => {
+    const doc = buffered('stream.kinesis', 2000, ['bills', 'search']);
+    const built = sizeAll({ doc }, target(), bundles, noPolicy).asBuilt.input.doc;
+    // 2,000 a second: 5 workers take 2,375 for good, 4 only 1,900.
+    expect([copies(built, 'bills'), copies(built, 'search')]).toEqual([5, 5]);
+    expect(run(built).regimes.baseline.nodes['buffer']?.health).not.toBe('critical');
+  });
+
+  it('one reader that needs a few does not make another one larger', () => {
+    const doc = buffered('stream.kinesis', 2000, ['bills', 'audit']);
+    doc.edges.find((e) => e.target === 'audit')!.share = { write: 0.1 };
+    const built = sizeAll({ doc }, target(), bundles, noPolicy).asBuilt.input.doc;
+    expect([copies(built, 'bills'), copies(built, 'audit')]).toEqual([5, 1]);
   });
 });

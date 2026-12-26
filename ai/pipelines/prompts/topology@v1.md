@@ -26,6 +26,7 @@ Answer with one JSON object that matches the output schema: a complete design fo
 - Some components charge for every call. Keep a workflow orchestrator and per-message notifications off a path that every request takes, and collect small events before object storage.
 - Follow each need from the person or event that starts it to the provider or store where it ends. A customer's payment or booking starts at the customer's request, so the service that handles that request must lead to it; a schedule only starts renewals, reminders and other timed work.
 - Where one request asks several outside companies, draw a component for each of them, as many as `alsoAskedFor` names, all called by the same service. One component stands for one company, except for customers who receive webhooks.
+- Draw a payment provider only for money that somebody outside takes. A system that approves, scores or settles payments itself has none.
 - Work that waits for a person, such as an approval, belongs to a workflow orchestrator that a service starts.
 - Traffic starts at a client, a batch source or a schedule. Every queue and stream needs a consumer, and calls never form a cycle.
 - `examples` are other systems in a compact notation. Use them for structure only; do not copy components this system does not need.

@@ -198,6 +198,59 @@ describe('AIA-03 proposal mapping', () => {
     );
   });
 
+  it('files have the size the text gives them, where users open them and nowhere else', () => {
+    /** The web app with photos in a bucket, read by a CDN or by the service. */
+    const sizes = (by: 'cdn' | 'app' | 'worker', value: number | null = 80) => {
+      const result = mapped(
+        'i1',
+        (p) => {
+          const like = p.nodes.find((n) => n.id === 'app')!;
+          const node = (id: string, type: string, variant: string) =>
+            p.nodes.push({ ...like, id, type, variant, label: id, qualitative: {} });
+          const edge = (
+            source: string,
+            target: string,
+            mode: 'sync' | 'async',
+            carries: 'reads' | 'writes',
+          ) => p.edges.push({ source, target, mode, carries, purpose: 'Photos' });
+          node('photos', 'objectStorage', 'objectStorage.s3');
+          if (by === 'cdn') {
+            node('edge', 'cdn', 'cdn.cloudfront');
+            edge('client', 'edge', 'sync', 'reads');
+            edge('edge', 'photos', 'sync', 'reads');
+            edge('app', 'photos', 'sync', 'writes');
+          } else if (by === 'app') edge('app', 'photos', 'sync', 'reads');
+          else {
+            node('q', 'queue', 'queue.sqs');
+            node('resize', 'worker', 'worker.fargate');
+            edge('app', 'q', 'async', 'writes');
+            edge('q', 'resize', 'async', 'writes');
+            edge('resize', 'photos', 'sync', 'writes');
+          }
+        },
+        value === null ? [] : [given('filePayloadKB', value)],
+      );
+      if (result.status !== 'ok') throw new Error(JSON.stringify(result));
+      return Object.fromEntries(
+        result.doc.edges.flatMap((e, i) =>
+          e.payloadKB === undefined
+            ? []
+            : [
+                [
+                  `${e.source}>${e.target}`,
+                  [e.payloadKB, result.inputOrigins[`/edges/${i}/payloadKB`]],
+                ],
+              ],
+        ),
+      );
+    };
+    expect(sizes('cdn')).toEqual({ 'client>edge': [80, 'user'], 'edge>photos': [80, 'user'] });
+    // Without a CDN they leave by the entrance.
+    expect(sizes('app')).toEqual({ 'client>gw': [80, 'user'], 'app>photos': [80, 'user'] });
+    expect(sizes('worker')).toEqual({});
+    expect(sizes('cdn', null)).toEqual({});
+  });
+
   it('records a worker collects are assumed 100 to a file, and only where that can be', () => {
     /** The booking design, with a log of its requests kept in object storage. */
     const itemsPerFile = (stores: 'many_per_file' | 'one_per_file' | undefined, fed = true) => {

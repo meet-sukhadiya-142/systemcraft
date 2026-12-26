@@ -251,23 +251,47 @@ function consumerRate(model: Model, edge: { target: string }): number {
   return rate;
 }
 
+const isProcessing = (node: RNode): boolean =>
+  node.archetype.startsWith('buffer.') &&
+  !isDeadLetter(node) &&
+  typeof node.config['bufferSec'] !== 'number';
+
+/** What a consumer takes for good, below its limit so that it can catch up (A§8.6). */
+const paced = (model: Model, rate: number): number =>
+  Number.isFinite(rate)
+    ? rate * model.assumption('queue.consumerDrainCap', 0.95)
+    : Number.POSITIVE_INFINITY;
+
 /**
- * Drain rate μ of a processing buffer (A§8.6): queues add competing consumers, streams take the slowest
- * consumer group, capped at the drain-cap share. Undefined for dead-letter and delivery buffers; 0 with no
- * consumer; Infinity when no consumer has a modelled limit.
+ * The pace of each reader of a stream, by its connection, in messages of the stream a second. Every reader has its own
+ * place in the stream, so a slow one falls behind alone. A reader that only takes a part moves through it faster.
+ */
+export function readerRates(model: Model, node: RNode): Map<string, number> {
+  if (node.archetype !== 'buffer.stream' || !isProcessing(node)) return new Map();
+  return new Map(
+    (model.out.get(node.id) ?? []).map((e) => {
+      const part = (e.carries.write ? e.share.write : 0) * e.calls * e.attempts;
+      const rate = part > 0 ? consumerRate(model, e) / part : Number.POSITIVE_INFINITY;
+      return [e.id, paced(model, rate)];
+    }),
+  );
+}
+
+/**
+ * Drain rate μ of a processing buffer (A§8.6): queues add competing consumers, a stream is as far as its slowest reader,
+ * capped at the drain-cap share. Undefined for dead-letter and delivery buffers; 0 with no consumer; Infinity when no
+ * consumer has a modelled limit.
  */
 export function drainRate(model: Model, node: RNode): number | undefined {
-  if (!node.archetype.startsWith('buffer.') || isDeadLetter(node)) return undefined;
-  if (typeof node.config['bufferSec'] === 'number') return undefined;
-  const rates = (model.out.get(node.id) ?? []).map((e) => consumerRate(model, e));
-  if (rates.length === 0) return 0;
-  const raw =
-    node.archetype === 'buffer.stream'
-      ? rates.reduce((a, b) => Math.min(a, b))
-      : rates.reduce((a, b) => a + b, 0);
-  return Number.isFinite(raw)
-    ? raw * model.assumption('queue.consumerDrainCap', 0.95)
-    : Number.POSITIVE_INFINITY;
+  if (!isProcessing(node)) return undefined;
+  const out = model.out.get(node.id) ?? [];
+  if (out.length === 0) return 0;
+  if (node.archetype === 'buffer.stream')
+    return [...readerRates(model, node).values()].reduce((a, b) => Math.min(a, b));
+  return paced(
+    model,
+    out.map((e) => consumerRate(model, e)).reduce((a, b) => a + b, 0),
+  );
 }
 
 export interface StoreShape {

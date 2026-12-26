@@ -42,11 +42,16 @@ export const answersTo = (outcome: JobOutcome): ClarificationAnswers => {
     clarificationId: question.clarificationId,
     sourceJobId: 'job_aaaaaaaaaaaaaaaa',
     textHash: question.textHash,
-    items: question.items.map((item) => ({
-      itemId: item.itemId,
-      optionIndex: item.options.findIndex((o) => o.kind === 'typed'),
-      value: TYPED[item.subject ?? item.field] ?? 1,
-    })),
+    items: question.items.map((item) => {
+      // The usual traffic is offered as an answer; everything else is typed.
+      const usual = item.options.findIndex((o) => o.kind === 'use_value');
+      if (usual >= 0) return { itemId: item.itemId, optionIndex: usual };
+      return {
+        itemId: item.itemId,
+        optionIndex: item.options.findIndex((o) => o.kind === 'typed'),
+        value: TYPED[item.subject ?? item.field] ?? 1,
+      };
+    }),
   };
 };
 
@@ -64,7 +69,9 @@ export async function drafted(
     const done = await drive(pipeline, job, harness.deps);
     if (!questionOf(done.outcome)) return { ...done, ...harness, requests, round };
     if (harness.proposals.length > 0) throw new Error('a question came with a proposal');
-    answers = answersTo(done.outcome);
+    // Every answer so far goes along, as the form sends them.
+    const now = answersTo(done.outcome);
+    answers = { ...now, items: [...(answers?.items ?? []), ...now.items] };
   }
   throw new Error('still asking after three rounds');
 }

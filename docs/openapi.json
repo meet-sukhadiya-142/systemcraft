@@ -642,10 +642,12 @@
                     "readShare",
                     "payloadKB",
                     "callPayloadKB",
+                    "filePayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
-                    "sendRatePerSec"
+                    "sendRatePerSec",
+                    "asyncTargetSec"
                   ]
                 },
                 "inputId": {
@@ -1072,10 +1074,12 @@
                     "readShare",
                     "payloadKB",
                     "callPayloadKB",
+                    "filePayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
-                    "sendRatePerSec"
+                    "sendRatePerSec",
+                    "asyncTargetSec"
                   ]
                 },
                 "value": {
@@ -5023,6 +5027,64 @@
                             },
                             "retentionOk": {
                               "type": "boolean"
+                            },
+                            "readers": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "drainRateMps": {
+                                    "type": "number"
+                                  },
+                                  "steadyUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "peakBacklog": {
+                                    "type": "number"
+                                  },
+                                  "maxAgeSec": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "ageUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "drainRateMps",
+                                  "steadyUtilisation",
+                                  "peakBacklog",
+                                  "maxAgeSec",
+                                  "ageUtilisation"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -5384,6 +5446,64 @@
                           },
                           "retentionOk": {
                             "type": "boolean"
+                          },
+                          "readers": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "drainRateMps": {
+                                  "type": "number"
+                                },
+                                "steadyUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "peakBacklog": {
+                                  "type": "number"
+                                },
+                                "maxAgeSec": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "ageUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "drainRateMps",
+                                "steadyUtilisation",
+                                "peakBacklog",
+                                "maxAgeSec",
+                                "ageUtilisation"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -6207,6 +6327,64 @@
                             },
                             "retentionOk": {
                               "type": "boolean"
+                            },
+                            "readers": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "drainRateMps": {
+                                    "type": "number"
+                                  },
+                                  "steadyUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "peakBacklog": {
+                                    "type": "number"
+                                  },
+                                  "maxAgeSec": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "ageUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "drainRateMps",
+                                  "steadyUtilisation",
+                                  "peakBacklog",
+                                  "maxAgeSec",
+                                  "ageUtilisation"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -6568,6 +6746,64 @@
                           },
                           "retentionOk": {
                             "type": "boolean"
+                          },
+                          "readers": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "drainRateMps": {
+                                  "type": "number"
+                                },
+                                "steadyUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "peakBacklog": {
+                                  "type": "number"
+                                },
+                                "maxAgeSec": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "ageUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "drainRateMps",
+                                "steadyUtilisation",
+                                "peakBacklog",
+                                "maxAgeSec",
+                                "ageUtilisation"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -20987,10 +21223,12 @@
                     "readShare",
                     "payloadKB",
                     "callPayloadKB",
+                    "filePayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
-                    "sendRatePerSec"
+                    "sendRatePerSec",
+                    "asyncTargetSec"
                   ]
                 },
                 "inputId": {
@@ -21417,10 +21655,12 @@
                     "readShare",
                     "payloadKB",
                     "callPayloadKB",
+                    "filePayloadKB",
                     "cacheHitRatio",
                     "recordsPerFile",
                     "rateLimitRps",
-                    "sendRatePerSec"
+                    "sendRatePerSec",
+                    "asyncTargetSec"
                   ]
                 },
                 "value": {
@@ -25388,6 +25628,64 @@
                             },
                             "retentionOk": {
                               "type": "boolean"
+                            },
+                            "readers": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "drainRateMps": {
+                                    "type": "number"
+                                  },
+                                  "steadyUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "peakBacklog": {
+                                    "type": "number"
+                                  },
+                                  "maxAgeSec": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "ageUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "drainRateMps",
+                                  "steadyUtilisation",
+                                  "peakBacklog",
+                                  "maxAgeSec",
+                                  "ageUtilisation"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -25749,6 +26047,64 @@
                           },
                           "retentionOk": {
                             "type": "boolean"
+                          },
+                          "readers": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "drainRateMps": {
+                                  "type": "number"
+                                },
+                                "steadyUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "peakBacklog": {
+                                  "type": "number"
+                                },
+                                "maxAgeSec": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "ageUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "drainRateMps",
+                                "steadyUtilisation",
+                                "peakBacklog",
+                                "maxAgeSec",
+                                "ageUtilisation"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -26572,6 +26928,64 @@
                             },
                             "retentionOk": {
                               "type": "boolean"
+                            },
+                            "readers": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "drainRateMps": {
+                                    "type": "number"
+                                  },
+                                  "steadyUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "peakBacklog": {
+                                    "type": "number"
+                                  },
+                                  "maxAgeSec": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  },
+                                  "ageUtilisation": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "const": "unbounded"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "drainRateMps",
+                                  "steadyUtilisation",
+                                  "peakBacklog",
+                                  "maxAgeSec",
+                                  "ageUtilisation"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -26933,6 +27347,64 @@
                           },
                           "retentionOk": {
                             "type": "boolean"
+                          },
+                          "readers": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "drainRateMps": {
+                                  "type": "number"
+                                },
+                                "steadyUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "peakBacklog": {
+                                  "type": "number"
+                                },
+                                "maxAgeSec": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                },
+                                "ageUtilisation": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "unbounded"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "drainRateMps",
+                                "steadyUtilisation",
+                                "peakBacklog",
+                                "maxAgeSec",
+                                "ageUtilisation"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [

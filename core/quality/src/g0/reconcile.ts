@@ -19,6 +19,9 @@ import { parseQuantities, PEAK_RPS } from './parse.js';
 type Input = (typeof STATED_INPUTS)[number];
 type Item = Clarification['items'][number];
 
+/** Why a quantity was left out: nothing in the calculation takes it. */
+export const NO_INPUT = 'Matches no input of the calculation';
+
 export interface G0Context {
   answers: ClarificationAnswers | null;
   profile: DomainProfile;
@@ -101,6 +104,7 @@ export const G0_FIELDS: Readonly<Record<Input, Field>> = {
     min: 0.01,
     max: 10_240,
   },
+  filePayloadKB: { label: 'file size', unit: 'KB', min: 0.01, max: 10_485_760 },
   cacheHitRatio: { label: 'cache hit ratio', unit: 'ratio', min: 0, max: 1 },
   recordsPerFile: {
     label: 'number of records per file',
@@ -109,8 +113,17 @@ export const G0_FIELDS: Readonly<Record<Input, Field>> = {
     max: 1_000_000_000,
   },
   rateLimitRps: { label: 'provider rate limit', unit: 'rps', min: 0.01, max: 10_000_000 },
+  asyncTargetSec: {
+    label: 'deadline for background work',
+    unit: 's',
+    min: 1,
+    max: 86_400,
+    pointer: '/workload/asyncTargetSec',
+  },
   sendRatePerSec: { label: 'provider send rate', unit: 'perSec', min: 0.01, max: 1_000_000 },
 };
+/** 1500 as `1,500`. */
+const grouped = (value: number): string => String(value).replace(/\B(?=(\d{3})+$)/g, ',');
 const PEAK_INPUTS = ['peakMultiplier', 'peakDurationSec', 'peaksPerMonth'] as const;
 
 const isInput = (name: string): name is Input => STATED_INPUTS.some((input) => input === name);
@@ -268,7 +281,7 @@ export function crossCheckExtraction(
     const [only, ...rest] = candidates;
     if (claim && others.length === 0) bind(span, claim.name, 'model', claim.subject);
     else if (span.percentile !== undefined || span.candidateFields.includes(PEAK_RPS)) continue;
-    else if (only === undefined) reject(span, 'Matches no input of the calculation');
+    else if (only === undefined) reject(span, NO_INPUT);
     else if (rest.length === 0) {
       const subjects = ctx.requiredInputs.filter((r) => r.name === only);
       bind(span, only, 'code', subjects.length === 1 ? subjects[0]?.subject : undefined);
@@ -320,6 +333,12 @@ export function crossCheckExtraction(
     );
     if (distinct.length === 1 && inRange(name, valueIn(first.span, name))) {
       resolve(name, valueIn(first.span, name), first.span, 'draft', subject);
+      continue;
+    }
+    // The design has one deadline for background work, so the strictest one covers them all.
+    if (name === 'asyncTargetSec') {
+      const [strictest] = distinct.sort((a, b) => a.value - b.value);
+      if (strictest) resolve(name, strictest.value, strictest, 'draft', subject);
       continue;
     }
     const usable = distinct.filter((s) => inRange(name, valueIn(s, name)));
@@ -439,7 +458,6 @@ export function crossCheckExtraction(
   }
 
   const defaults: Partial<Record<Input, number>> = {
-    ...(workload.rps === undefined ? {} : { rps: workload.rps }),
     ...(workload.readShare === undefined ? {} : { readShare: workload.readShare }),
     ...(workload.payloadKB === undefined ? {} : { payloadKB: workload.payloadKB }),
     ...(constraints.maxLatencyMs === undefined ? {} : { maxLatencyMs: constraints.maxLatencyMs }),
@@ -488,7 +506,21 @@ export function crossCheckExtraction(
         ...(subject === undefined ? {} : { subject }),
         kind: 'missing_required',
         message: `The ${G0_FIELDS[name].label}${subject === undefined ? '' : ` for ${subject}`} is needed and was not given.`,
-        options: [...options, typed(name)],
+        // Traffic drives every figure, so it is never assumed: the usual value is an answer to choose.
+        options: [
+          ...options,
+          ...(name === 'rps' && workload.rps !== undefined
+            ? [
+                {
+                  kind: 'use_value' as const,
+                  value: workload.rps,
+                  unit: 'rps',
+                  label: `Use ${grouped(workload.rps)} requests a second, typical for this kind of system`,
+                },
+              ]
+            : []),
+          typed(name),
+        ],
       },
       [],
     );
@@ -504,7 +536,7 @@ export function crossCheckExtraction(
     const { pointer } = G0_FIELDS[name];
     if (pointer && !valueOf(name) && !open.has(name)) assume(pointer, defaults[name]);
   }
-  assume('/workload/asyncTargetSec', workload.asyncTargetSec);
+  if (!valueOf('asyncTargetSec')) assume('/workload/asyncTargetSec', workload.asyncTargetSec);
   assume('/constraints/feasibilityMode', constraints.feasibilityMode);
 
   const order = (name: Input) => STATED_INPUTS.indexOf(name);

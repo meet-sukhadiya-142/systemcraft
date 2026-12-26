@@ -34,10 +34,14 @@ export const STATED_INPUTS = [
   'payloadKB',
   /** What each call to an outside service sends, when the requirement gives it a size of its own. */
   'callPayloadKB',
+  /** The size of the files users open: `images of 80 KB`. */
+  'filePayloadKB',
   'cacheHitRatio',
   'recordsPerFile',
   'rateLimitRps',
   'sendRatePerSec',
+  /** How late work may finish that nobody waits for: `graded within 5 minutes`. */
+  'asyncTargetSec',
 ] as const;
 
 const summarySchema = z.string().refine((value) => codePointLength(value) <= REQUIREMENT_MAX, {

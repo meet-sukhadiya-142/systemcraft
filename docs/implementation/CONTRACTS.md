@@ -340,7 +340,10 @@ type NodeMetrics = {
 type QueueMetrics = { arrivalMps: number; drainRateMps: number; steadyUtilisation: number | 'unbounded';
                       peakBacklog: number; endBacklog: number; departures: number;
                       drainSec: number | 'unbounded'; maxAgeSec: number | 'unbounded';
-                      ageUtilisation: number | 'unbounded'; retentionOk: boolean };
+                      ageUtilisation: number | 'unbounded'; retentionOk: boolean;
+                      readers?: Record<string, ReaderMetrics> };   // several readers of a stream, by node (errata 2026-12-26)
+type ReaderMetrics = Pick<QueueMetrics, 'drainRateMps' | 'steadyUtilisation' | 'peakBacklog' | 'maxAgeSec'
+                                       | 'ageUtilisation'>;
 type PriceIssue = { code: 'E_PRICE_MISSING'; item: string; nodeId?: string; message: string };
 type PricedCost = { status: 'AVAILABLE'; totalMicroUsd: number; peakProvisionedMicroUsd: number;
                     byNode: Record<string, number>; sharedMicroUsd: number; lines: CostLine[];
@@ -762,8 +765,10 @@ type RequirementSpec = { domain: DomainId; summary: string;
   capabilities: { id: CapabilityId; level: 'must' | 'should' }[];
   stated: { name: 'rps' | 'peakMultiplier' | 'peakDurationSec' | 'peaksPerMonth' | 'budgetUsd'
                  | 'maxLatencyMs' | 'readShare' | 'payloadKB' | 'cacheHitRatio'
+                 | 'filePayloadKB'                        // size of the files users open (errata 2026-12-26)
                  | 'callPayloadKB'                        // size of each call to an outside service (errata 2026-12-26)
-                 | 'recordsPerFile' | 'rateLimitRps' | 'sendRatePerSec';   // pattern inputs (PatternInput, §3.6)
+                 | 'recordsPerFile' | 'rateLimitRps' | 'sendRatePerSec'    // pattern inputs (PatternInput, §3.6)
+                 | 'asyncTargetSec';                       // deadline of background work (errata 2026-12-26)
             inputId: string;                              // G0 resolves the typed source span
             subject?: CapabilityId }[];                   // required for per-sink inputs: whose provider limit it is
   unmapped: string[]; assumptions: string[] };
