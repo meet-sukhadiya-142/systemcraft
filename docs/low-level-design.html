@@ -5,31 +5,46 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SystemCraft: low-level design</title>
 <style>
-@page{size:A4;margin:15mm 16mm 17mm}
+:root{--ink:#14213a;--navy:#0b1733;--accent:#2563eb;--sky:#60a5fa;--tint:#eef4ff;--line:#dfe6f1;--muted:#5f6f88}
+@page{size:A4;margin:15mm 16mm 18mm;
+  @bottom-left{content:"SystemCraft  ·  Low-level design";font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}
+  @bottom-right{content:counter(page) " / " counter(pages);font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}}
+@page:first{@bottom-left{content:none}}
 *{box-sizing:border-box}
-body{font:10pt/1.48 "Geist Variable",Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1c293c;margin:0 auto;max-width:178mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@media screen{body{padding:28px 16px}}
-h1{font-size:24pt;line-height:1.15;letter-spacing:-.025em;font-weight:680;color:#0f1b2e;margin:0 0 5px}
-.by{color:#5a6b82;margin:0 0 12px}
-h2{font-size:14.5pt;letter-spacing:-.015em;font-weight:660;color:#0f1b2e;border-top:1.5px solid #d3dae5;padding-top:9px;margin:20px 0 7px;break-after:avoid}
+body{font:10pt/1.5 "Geist Variable",Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0 auto;max-width:178mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media screen{html{background:#eef1f6}body{background:#fff;padding:28px 30px 40px;margin:24px auto;border-radius:14px;box-shadow:0 10px 40px rgba(11,23,51,.12);max-width:200mm}}
+.cover{position:relative;overflow:hidden;background:linear-gradient(130deg,#0b1733 0%,#132a5e 55%,#1d4ed8 100%);color:#fff;border-radius:14px;padding:16px 22px 15px;margin:0 0 12px}
+.cover::after{content:"";position:absolute;right:-60px;top:-70px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(96,165,250,.45),rgba(96,165,250,0) 70%)}
+.cover .brand{display:flex;align-items:center;gap:9px;margin-bottom:10px;position:relative;z-index:1}
+.cover .brand svg{width:26px;height:26px}
+.cover .brand span{font-weight:650;font-size:11pt;letter-spacing:.01em}
+.cover .eyebrow{font-size:7.8pt;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:#93c5fd;margin:0 0 4px;position:relative;z-index:1}
+.cover h1{font-size:23pt;line-height:1.12;letter-spacing:-.025em;font-weight:700;color:#fff;margin:0 0 5px;position:relative;z-index:1}
+.cover .by{color:#c9d6ee;margin:0;font-size:9.2pt;position:relative;z-index:1}
+h2{font-size:14pt;letter-spacing:-.012em;font-weight:680;color:var(--navy);padding:4px 10px 4px 12px;margin:16px 0 7px;border-left:4px solid var(--accent);background:linear-gradient(90deg,var(--tint),rgba(238,244,255,0) 85%);border-radius:0 6px 6px 0;break-after:avoid}
 h2.brk{break-before:page;margin-top:0}
-h3{font-size:11pt;font-weight:650;margin:13px 0 4px;break-after:avoid}
-p{margin:0 0 8px;orphans:3;widows:3}ul{margin:0 0 9px;padding-left:18px}li{margin:2px 0}
-a{color:#1f57c3;text-decoration:none}
+h3{font-size:11pt;font-weight:660;color:#1e40af;margin:14px 0 4px;break-after:avoid}
+p{margin:0 0 8px;orphans:3;widows:3}ul{margin:0 0 9px;padding-left:18px}li{margin:2px 0}li::marker{color:var(--accent)}
+strong{color:var(--navy)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(37,99,235,.3)}
+.rule{background:var(--tint);border:1px solid #c9d8fb;border-left:4px solid var(--accent);border-radius:8px;padding:7px 12px;font-size:10.4pt}
 code,.m{font-family:"Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace}
-code{font-size:.86em;background:#eff3f8;border-radius:3px;padding:.5px 3px;overflow-wrap:anywhere}
-table{width:100%;border-collapse:collapse;margin:5px 0 11px;font-size:9.2pt;line-height:1.4}
-th{text-align:left;font-weight:650;border-bottom:1.5px solid #b9c4d4;padding:4px 9px 4px 0;vertical-align:bottom}
-td{border-bottom:1px solid #dde3ec;padding:4.5px 9px 4.5px 0;vertical-align:top}tr{break-inside:avoid}thead{display:table-header-group}
-figure{margin:8px 0 11px;break-inside:avoid}svg{width:100%;height:auto;display:block;font-family:"Geist Variable",Geist,system-ui,sans-serif}
-figcaption{font-size:8.8pt;color:#5a6b82;margin-top:5px;font-style:italic}
+code{font-size:.85em;background:var(--tint);color:#1e3a8a;border-radius:4px;padding:.5px 4px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:9pt;line-height:1.38}
+th{text-align:left;font-weight:650;color:var(--navy);background:#e6eeff;border-bottom:2px solid var(--accent);padding:5px 9px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:4px 9px;vertical-align:top}
+tbody tr:nth-child(even) td{background:#f7f9fd}
+td:first-child{font-weight:600;color:var(--navy)}
+tr{break-inside:avoid}thead{display:table-header-group}
+figure{margin:8px 0 12px;break-inside:avoid;border:1px solid var(--line);border-radius:10px;padding:10px 10px 8px;background:#fff}
+svg{width:100%;height:auto;display:block;font-family:"Geist Variable",Geist,system-ui,sans-serif}
+figcaption{font-size:8.6pt;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-style:italic}
 p:has(+pre),p:has(+table),p:has(+figure){break-after:avoid}
-pre{font:7.7pt/1.5 "Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace;background:#f5f7fb;border:1px solid #d3dae5;border-radius:6px;padding:8px 10px;margin:5px 0 10px;white-space:pre-wrap;break-inside:avoid}
+pre{font:7.7pt/1.5 "Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace;background:#0f1b33;color:#dbe6ff;border-radius:8px;padding:9px 11px;margin:5px 0 10px;white-space:pre-wrap;break-inside:avoid}
 </style>
 </head>
 <body>
-<h1>SystemCraft: low-level design</h1>
-<p class="by">Team AI Alchemist · Crest Data Hackathon 2.0 · Problem statement 2 · 27 December 2026</p>
+<header class="cover"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="1"/><path d="M10 11 L16 22 L22 11" fill="none" stroke="#a1a1aa" stroke-width="1.6"/><circle cx="10" cy="11" r="3.2" fill="#fafafa"/><circle cx="22" cy="11" r="3.2" fill="#60a5fa"/><circle cx="16" cy="22" r="3.2" fill="#fafafa"/></svg><span>SystemCraft</span></div><p class="eyebrow">Design document</p><h1>Low-level design</h1><p class="by">Team AI Alchemist · Crest Data Hackathon 2.0 · Problem statement 2 · 27 December 2026</p></header>
 <p>This document shows how each part works inside: its data, calculations, decisions and limits. The <a href="./high-level-design.pdf">high-level design</a> explains the whole and the reasons behind it. <a href="./ARCHITECTURE.md">ARCHITECTURE.md</a> is the complete reference, and <a href="./openapi.json">openapi.json</a> describes every API route.</p>
 <ul><li><strong>Structure:</strong> 1 Modules · 2 Data</li><li><strong>Engine:</strong> 3 One run · 4 Capacities and prices · 5 Scenarios and failure tests · 6 Sizing and search</li><li><strong>AI:</strong> 7 A job · 8 A model call · 9 The five pipelines · 10 Checks</li><li><strong>Server and browser:</strong> 11 Server · 12 Workspaces and keys · 13 State in the browser</li><li><strong>Development:</strong> 14 Speed · 15 Adding a component · 16 Tests</li></ul>
 <h2 id="1-modules">1. Modules</h2>

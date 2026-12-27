@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SystemCraft: README</title>
+<style>
+:root{--ink:#14213a;--navy:#0b1733;--accent:#2563eb;--sky:#60a5fa;--tint:#eef4ff;--line:#dfe6f1;--muted:#5f6f88}
+@page{size:A4;margin:15mm 16mm 18mm;
+  @bottom-left{content:"SystemCraft  ·  README";font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}
+  @bottom-right{content:counter(page) " / " counter(pages);font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}}
+@page:first{@bottom-left{content:none}}
+*{box-sizing:border-box}
+body{font:10pt/1.5 "Geist Variable",Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0 auto;max-width:178mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media screen{html{background:#eef1f6}body{background:#fff;padding:28px 30px 40px;margin:24px auto;border-radius:14px;box-shadow:0 10px 40px rgba(11,23,51,.12);max-width:200mm}}
+.cover{position:relative;overflow:hidden;background:linear-gradient(130deg,#0b1733 0%,#132a5e 55%,#1d4ed8 100%);color:#fff;border-radius:14px;padding:16px 22px 15px;margin:0 0 12px}
+.cover::after{content:"";position:absolute;right:-60px;top:-70px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(96,165,250,.45),rgba(96,165,250,0) 70%)}
+.cover .brand{display:flex;align-items:center;gap:9px;margin-bottom:10px;position:relative;z-index:1}
+.cover .brand svg{width:26px;height:26px}
+.cover .brand span{font-weight:650;font-size:11pt;letter-spacing:.01em}
+.cover .eyebrow{font-size:7.8pt;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:#93c5fd;margin:0 0 4px;position:relative;z-index:1}
+.cover h1{font-size:23pt;line-height:1.12;letter-spacing:-.025em;font-weight:700;color:#fff;margin:0 0 5px;position:relative;z-index:1}
+.cover .by{color:#c9d6ee;margin:0;font-size:9.2pt;position:relative;z-index:1}
+h2{font-size:14pt;letter-spacing:-.012em;font-weight:680;color:var(--navy);padding:4px 10px 4px 12px;margin:16px 0 7px;border-left:4px solid var(--accent);background:linear-gradient(90deg,var(--tint),rgba(238,244,255,0) 85%);border-radius:0 6px 6px 0;break-after:avoid}
+h2.brk{break-before:page;margin-top:0}
+h3{font-size:11pt;font-weight:660;color:#1e40af;margin:14px 0 4px;break-after:avoid}
+p{margin:0 0 8px;orphans:3;widows:3}ul{margin:0 0 9px;padding-left:18px}li{margin:2px 0}li::marker{color:var(--accent)}
+strong{color:var(--navy)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(37,99,235,.3)}
+.rule{background:var(--tint);border:1px solid #c9d8fb;border-left:4px solid var(--accent);border-radius:8px;padding:7px 12px;font-size:10.4pt}
+code,.m{font-family:"Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace}
+code{font-size:.85em;background:var(--tint);color:#1e3a8a;border-radius:4px;padding:.5px 4px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:9pt;line-height:1.38}
+th{text-align:left;font-weight:650;color:var(--navy);background:#e6eeff;border-bottom:2px solid var(--accent);padding:5px 9px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:4px 9px;vertical-align:top}
+tbody tr:nth-child(even) td{background:#f7f9fd}
+td:first-child{font-weight:600;color:var(--navy)}
+tr{break-inside:avoid}thead{display:table-header-group}
+figure{margin:8px 0 12px;break-inside:avoid;border:1px solid var(--line);border-radius:10px;padding:10px 10px 8px;background:#fff}
+svg{width:100%;height:auto;display:block;font-family:"Geist Variable",Geist,system-ui,sans-serif}
+figcaption{font-size:8.6pt;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-style:italic}
+p:has(+pre),p:has(+table),p:has(+figure){break-after:avoid}
+pre{font:7.7pt/1.5 "Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace;background:#0f1b33;color:#dbe6ff;border-radius:8px;padding:9px 11px;margin:5px 0 10px;white-space:pre-wrap;break-inside:avoid}
+ol.flow{margin:0 0 10px;padding-left:20px}ol.flow li{margin:4px 0;padding-left:2px}ol.flow li::marker{color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<header class="cover"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="1"/><path d="M10 11 L16 22 L22 11" fill="none" stroke="#a1a1aa" stroke-width="1.6"/><circle cx="10" cy="11" r="3.2" fill="#fafafa"/><circle cx="22" cy="11" r="3.2" fill="#60a5fa"/><circle cx="16" cy="22" r="3.2" fill="#fafafa"/></svg><span>SystemCraft</span></div><p class="eyebrow">Team AI Alchemist · Project README</p><h1>SystemCraft</h1><p class="by">Crest Data Hackathon 2.0 · Problem statement 2 · 27 December 2026</p></header>
+<p class="rule">An architecture decision platform. Draw or import a backend design, set traffic, latency and budget targets, and compare changes. <strong>A deterministic engine calculates every number; AI proposes designs and explains the results.</strong></p>
+<h2 id="1-team">1. Team</h2>
+<table><colgroup><col style="width:22%"><col style="width:78%"></colgroup><thead><tr><th>Role</th><th>Name</th></tr></thead><tbody><tr><td>Team lead</td><td>Meet Sukhadiya</td></tr><tr><td>Members</td><td>Parth Darji, Meet Sukhadiya, Jeet Savsani, Shivang Dave, Dhruvrajsinh Rathavi, Smit Padaliya</td></tr></tbody></table>
+<h2 id="2-links">2. Links</h2>
+<table><colgroup><col style="width:22%"><col style="width:78%"></colgroup><thead><tr><th>Link</th><th>Where</th></tr></thead><tbody><tr><td>Platform URL</td><td><a href="http://10.50.9.152:8080/">http://10.50.9.152:8080/</a></td></tr><tr><td>Demo video</td><td>To be added</td></tr><tr><td>Design documents</td><td><a href="./systemcraft-architecture-note.pdf">One-page architecture note</a> · <a href="./high-level-design.pdf">High-level design</a> · <a href="./low-level-design.pdf">Low-level design</a> · <a href="./ARCHITECTURE.md">ARCHITECTURE.md</a></td></tr></tbody></table>
+<h2 id="3-architecture" class="brk">3. Architecture</h2>
+<p>SystemCraft is one server process and one database. The same pure engine runs in the browser, to preview each edit, and on the server, to verify each saved version.</p>
+<figure><svg viewBox="0 0 780 556" role="img" aria-label="Architecture: the browser app and its preview worker, the server with its API, job runner, worker threads and AI layer, the optional AI provider, PostgreSQL and the core packages"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="772" height="104" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">BROWSER</text>
+<text x="82" y="21" font-size="10" fill="#64748b">frontend/src · a React 19 single-page app</text>
+<rect x="16" y="30" width="420" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="47" font-size="11.5" fill="#152238" font-weight="650">Web app</text>
+<text x="25" y="61" font-size="8.8" fill="#64748b" class="m">React Flow · Zustand · TanStack Query · Tailwind</text>
+<text x="25" y="75" font-size="10.2" fill="#4b5b70">Canvas, palette, inspector, results, scenarios and compare</text>
+<text x="25" y="88" font-size="10.2" fill="#4b5b70">Advisor, Architect, decision report and AI runs panels</text>
+<rect x="468" y="30" width="296" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="477" y="47" font-size="11.5" fill="#152238" font-weight="650">Preview worker</text>
+<text x="477" y="61" font-size="8.8" fill="#64748b" class="m">Web Worker · Comlink</text>
+<text x="477" y="75" font-size="10.2" fill="#4b5b70">Runs the engine on every edit, off the main</text>
+<text x="477" y="88" font-size="10.2" fill="#4b5b70">thread, so results appear at once</text>
+<path d="M436 64L466 64" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="452" y="58" font-size="9" fill="#4b5b70" text-anchor="middle">edit</text>
+<path d="M150 98L150 175" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="156" y="128" font-size="9.5" fill="#4b5b70">HTTPS and JSON:</text>
+<text x="156" y="140" font-size="9.5" fill="#4b5b70">requests and autosave</text>
+<path d="M420 176L420 99" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="426" y="128" font-size="9.5" fill="#4b5b70">live job progress</text>
+<text x="426" y="140" font-size="9.5" fill="#4b5b70">(server-sent events)</text>
+<rect x="4" y="148" width="580" height="236" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="165" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">SERVER</text>
+<text x="72" y="165" font-size="10" fill="#64748b">backend/src · one Node.js 26 process with Fastify</text>
+<rect x="16" y="176" width="268" height="92" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="193" font-size="11.5" fill="#152238" font-weight="650">API</text>
+<text x="25" y="207" font-size="8.8" fill="#64748b" class="m">modules/*/routes · OpenAPI</text>
+<text x="25" y="221" font-size="10.2" fill="#4b5b70">Session, role, origin and rate-limit checks</text>
+<text x="25" y="234" font-size="10.2" fill="#4b5b70">A Zod schema on every request</text>
+<text x="25" y="247" font-size="10.2" fill="#4b5b70">Another workspace's IDs give 404</text>
+<rect x="300" y="176" width="272" height="92" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="309" y="193" font-size="11.5" fill="#152238" font-weight="650">Job runner</text>
+<text x="309" y="207" font-size="8.8" fill="#64748b" class="m">modules/jobs</text>
+<text x="309" y="221" font-size="10.2" fill="#4b5b70">Each AI request is a job in PostgreSQL</text>
+<text x="309" y="234" font-size="10.2" fill="#4b5b70">Leases, deadlines, at most two attempts</text>
+<text x="309" y="247" font-size="10.2" fill="#4b5b70">Sends each step to the browser</text>
+<path d="M284 222L299 222" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="16" y="284" width="268" height="88" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="301" font-size="11.5" fill="#152238" font-weight="650">Worker threads</text>
+<text x="25" y="315" font-size="8.8" fill="#64748b" class="m">Piscina · CPU count − 1, at least 2</text>
+<text x="25" y="329" font-size="10.2" fill="#4b5b70">The canonical run of each saved version</text>
+<text x="25" y="342" font-size="10.2" fill="#4b5b70">Scenarios, failure tests, sizing, search</text>
+<text x="25" y="355" font-size="10.2" fill="#4b5b70">Each task has its own time limit</text>
+<path d="M150 268L150 283" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="300" y="284" width="272" height="88" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="309" y="301" font-size="11.5" fill="#152238" font-weight="650">AI layer</text>
+<text x="309" y="315" font-size="8.8" fill="#64748b" class="m">ai/pipelines · ai/llm</text>
+<text x="309" y="329" font-size="10.2" fill="#4b5b70">Draft, Advisor, report, Architect, reviewer</text>
+<text x="309" y="342" font-size="10.2" fill="#4b5b70">One client for every model call, with a</text>
+<text x="309" y="355" font-size="10.2" fill="#4b5b70">spending reservation before each attempt</text>
+<path d="M436 268L436 283" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M300 328L285 328" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="608" y="176" width="168" height="196" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="617" y="193" font-size="11.5" fill="#152238" font-weight="650">AI provider</text>
+<text x="617" y="207" font-size="8.8" fill="#64748b" class="m">optional</text>
+<text x="617" y="223" font-size="10.2" fill="#4b5b70">OpenAI or the Crest gateway,</text>
+<text x="617" y="236" font-size="10.2" fill="#4b5b70">chosen per workspace by</text>
+<text x="617" y="249" font-size="10.2" fill="#4b5b70">an owner or an admin</text>
+<text x="617" y="269" font-size="10.2" fill="#4b5b70">The key is sealed with</text>
+<text x="617" y="282" font-size="10.2" fill="#4b5b70">AES-256-GCM and never</text>
+<text x="617" y="295" font-size="10.2" fill="#4b5b70">shown again</text>
+<text x="617" y="315" font-size="10.2" fill="#4b5b70">Without a key: prepared</text>
+<text x="617" y="328" font-size="10.2" fill="#4b5b70">answers, labelled</text>
+<text x="617" y="341" font-size="10.2" fill="#4b5b70">“Simulated AI”</text>
+<path d="M572 312L607 312" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M607 344L573 344" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M150 384L150 419" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="156" y="406" font-size="9.5" fill="#4b5b70">withTenant(): row-level security</text>
+<path d="M500 384L500 419" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<text x="506" y="406" font-size="9.5" fill="#4b5b70">pure function calls</text>
+<rect x="4" y="420" width="420" height="104" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="13" y="437" font-size="11.5" fill="#152238" font-weight="650">PostgreSQL 16</text>
+<text x="13" y="451" font-size="8.8" fill="#64748b" class="m">database/src · Drizzle ORM · 7 migrations</text>
+<text x="13" y="465" font-size="10.2" fill="#4b5b70">Accounts, workspaces, members, invitations and sessions</text>
+<text x="13" y="478" font-size="10.2" fill="#4b5b70">Projects, versions, engine runs and their result hashes</text>
+<text x="13" y="491" font-size="10.2" fill="#4b5b70">AI jobs and their queue, traces and the AI spend ledger</text>
+<text x="13" y="504" font-size="10.2" fill="#4b5b70">Sealed AI keys · row-level security on tenant tables</text>
+<rect x="440" y="420" width="336" height="104" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="449" y="437" font-size="11.5" fill="#152238" font-weight="650">Core packages</text>
+<text x="449" y="451" font-size="8.8" fill="#64748b" class="m">core/ · pure TypeScript</text>
+<text x="449" y="465" font-size="10.2" fill="#4b5b70">catalog and prices · engine · scenarios</text>
+<text x="449" y="478" font-size="10.2" fill="#4b5b70">optimizer · knowledge · quality · domain</text>
+<text x="449" y="491" font-size="10.2" fill="#4b5b70">No clock, randomness or I/O, so the same</text>
+<text x="449" y="504" font-size="10.2" fill="#4b5b70">input gives the same bits in browser and server</text>
+<rect x="6" y="536" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/><text x="29" y="546" font-size="10" fill="#4b5b70">application</text>
+<rect x="98" y="536" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/><text x="121" y="546" font-size="10" fill="#4b5b70">engine and core</text>
+<rect x="214" y="536" width="17" height="12" rx="3" fill="#fdf5e4" stroke="#d6a13d"/><text x="237" y="546" font-size="10" fill="#4b5b70">AI</text>
+<rect x="262" y="536" width="17" height="12" rx="3" fill="#f3effc" stroke="#9a82d4"/><text x="285" y="546" font-size="10" fill="#4b5b70">database</text>
+</svg><figcaption>Figure 1. The parts of SystemCraft and how they connect. An arrow shows who calls whom; the AI layer sends a prompt to the provider and code checks the JSON that comes back.</figcaption></figure>
+<h3>How they connect</h3>
+<ol class="flow"><li><strong>Edit.</strong> The browser worker recalculates the design at once. Autosave sends it to the API, which stores a version and runs the same engine. The design shows as <strong>Verified</strong> only when both result hashes match.</li><li><strong>Ask AI.</strong> The API saves a job in PostgreSQL. The job runner calls the model through the AI client, then code checks the answer and runs the engine. Progress streams to the browser with server-sent events.</li><li><strong>Apply.</strong> An AI proposal changes the design only when the user clicks Apply.</li></ol>
+<table><colgroup><col style="width:27%"><col style="width:73%"></colgroup><thead><tr><th>Component</th><th>What it does</th></tr></thead><tbody><tr><td>Web app <code>frontend/</code></td><td>Canvas, inspector, results, scenarios and AI panels. A Web Worker runs the engine to preview each edit</td></tr><tr><td>Server <code>backend/</code></td><td>One Fastify process: API, live job progress, background job runner and a worker-thread pool for heavy calculations</td></tr><tr><td>Core packages <code>core/</code></td><td>Pure TypeScript: component catalog and prices, calculation engine, scenarios, optimiser, knowledge cards and quality checks</td></tr><tr><td>AI layer <code>ai/</code></td><td>Five pipelines (draft, Advisor, decision report, Architect, reviewer) and the only client that calls a model</td></tr><tr><td>PostgreSQL <code>database/</code></td><td>Projects, versions, engine runs, jobs, traces and AI spend. Row-level security separates workspaces</td></tr></tbody></table>
+<h2 id="4-tech-stack">4. Tech stack</h2>
+<table><colgroup><col style="width:24%"><col style="width:76%"></colgroup><thead><tr><th>Area</th><th>Used</th></tr></thead><tbody><tr><td>Language</td><td>TypeScript (strict) everywhere, on Node.js 26</td></tr><tr><td>Frontend</td><td>React 19, Vite, React Flow, Zustand, TanStack Query, Tailwind CSS, shadcn/ui, Recharts</td></tr><tr><td>Backend</td><td>Fastify, Zod, Piscina, pino</td></tr><tr><td>Storage and jobs</td><td>PostgreSQL 16, Drizzle ORM, pg-boss (the job queue is also in PostgreSQL)</td></tr><tr><td>Models</td><td>Claude models through the Crest gateway, or OpenAI models, using the <code>openai</code> SDK</td></tr><tr><td>Tests and tooling</td><td>Vitest, fast-check, Playwright, pnpm workspaces, Turborepo</td></tr></tbody></table>
+<h2 id="5-ai-usage">5. AI usage</h2>
+<p>A workspace owner or admin chooses the provider, OpenAI or the Crest gateway, in Workspace settings. These are the default models at Medium effort; users can also pick Low, High or Advanced, which change some of them.</p>
+<table><colgroup><col style="width:46%"><col style="width:27%"><col style="width:27%"></colgroup><thead><tr><th>Task</th><th>Crest gateway</th><th>OpenAI</th></tr></thead><tbody><tr><td>Read the requirement; plan an Advisor answer</td><td><code>Hack-C-haiku-5-5</code></td><td><code>gpt-6-luna</code></td></tr><tr><td>Propose a design; suggest Architect changes</td><td><code>Hack-C-sonnet-5-5</code></td><td><code>gpt-6.2-sol</code></td></tr><tr><td>Write explanations, Advisor answers and decision reports</td><td><code>Hack-C-sonnet-5-5</code></td><td><code>gpt-6.2-sol</code></td></tr><tr><td>Review a design for judgement flaws</td><td><code>Hack-C-opus-5-5</code></td><td><code>gpt-6.3-astra</code></td></tr></tbody></table>
+<h3>Rule-based, not AI</h3>
+<ul><li>Throughput, latency, utilisation, queue and cost calculations, and the feasibility verdict.</li><li>Traffic surge, scaling, component swaps, the five failure tests and the N+1 sweep.</li><li>Sizing, the lowest-cost search and its proof.</li><li>Ranking options and choosing the recommendation.</li><li>Checks on requirements, on design policy and on AI text. A number in AI text must match a stored engine result, or it is not shown.</li></ul>
+<h2 id="6-setup-and-run">6. Setup and run</h2>
+<p><strong>Prerequisites:</strong> Git, and internet access to <code>registry.npmjs.org</code> and <code>nodejs.org</code>. Node, pnpm and PostgreSQL are installed inside the project folder, so Docker and admin rights are not needed.</p>
+<p><strong>macOS or Linux:</strong></p>
+<pre>git clone https://github.com/meet-sukhadiya-142/systemcraft.git
+cd systemcraft
+./scripts/setup.sh
+./scripts/dev.sh</pre>
+<p><strong>Windows (PowerShell):</strong></p>
+<pre>git clone https://github.com/meet-sukhadiya-142/systemcraft.git
+cd systemcraft
+powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1</pre>
+<p>Open <code>http://localhost:5173</code>, create an account and load the checkout sample. Press Ctrl+C to stop.</p>
+<p><strong>Turn on real AI.</strong> The app starts with simulated AI and needs no key. To use a real model, add a key in the app as a workspace owner or admin:</p>
+<ol class="flow"><li>On the home page, choose <strong>Set up your AI key</strong> on the <strong>AI</strong> card, or open <strong>Workspace settings → AI provider</strong>.</li><li>Under <strong>Provider</strong>, pick <strong>OpenAI</strong> or <strong>Crest LLM gateway</strong>.</li><li>Paste the key into <strong>API key</strong> and choose <strong>Save &amp; test</strong>. A green banner confirms that AI is ready.</li></ol>
+<p>The key is stored encrypted, and only its last four characters are shown again. All AI requests in that workspace then use it.</p>
+<p><strong>Environment variables.</strong> Setup creates <code>.env</code> from <a href="https://github.com/meet-sukhadiya-142/systemcraft/blob/main/.env.example"><code>.env.example</code></a> and generates the secrets, so a local run needs no edits.</p>
+<table><colgroup><col style="width:36%"><col style="width:64%"></colgroup><thead><tr><th>Variable</th><th>Purpose</th></tr></thead><tbody><tr><td><code>SESSION_SECRET</code>, <code>APP_ACCESS_CODE</code></td><td>Generated by setup</td></tr><tr><td><code>DATABASE_URL</code></td><td>Optional. Leave unset to use the built-in local PostgreSQL</td></tr><tr><td><code>CREST_GATEWAY_URL</code></td><td>Optional. The Crest gateway address. Without it, the Crest option is greyed out. The gateway answers only on approved machines</td></tr></tbody></table>
+<p><strong>Run the checks:</strong> <code>./scripts/dev.sh --run pnpm ci:checks</code>. More detail is in the <a href="./SETUP-GUIDE.md">setup guide</a>.</p>
+<h2 id="7-eval">7. Eval</h2>
+<h3>Engine accuracy and optimiser</h3>
+<p>Measured with the automated tests on commit <code>6eab2a9</code>, 27 December 2026.</p>
+<table><colgroup><col style="width:22%"><col style="width:48%"><col style="width:30%"></colgroup><thead><tr><th>Metric</th><th>How it was measured</th><th>Result</th></tr></thead><tbody><tr><td>Engine reference design</td><td>A checkout system at 1,000 requests a second, compared with worked values for cost, latency, utilisation and verdict</td><td>13 of 13 tests pass: $3,341.34 a month, 40.45 ms</td></tr><tr><td>Lowest-cost search</td><td>Cost and winning design compared with a brute-force search of every option</td><td>20 of 20 cases match</td></tr><tr><td>Impossible requirements</td><td>Verdict and limiting component compared with brute force</td><td>6 of 6 correct</td></tr><tr><td>Full test suite</td><td><code>pnpm ci:checks</code></td><td>2,299 of 2,299 tests pass</td></tr></tbody></table>
+<p>The brute-force search uses the same engine, so it checks the optimiser and not the engine's formulas. Its cases were written by the optimiser's author and have not been independently reviewed.</p>
+<h3>AI quality and grounding</h3>
+<p>Measured on 25 December 2026 with real OpenAI models at Medium effort, one run per case, through the real API. A script scored the answers with rules fixed before the run.</p>
+<table><colgroup><col style="width:24%"><col style="width:18%"><col style="width:20%"><col style="width:20%"><col style="width:18%"></colgroup><thead><tr><th>Task</th><th>Succeeded</th><th>Mean score (of 100)</th><th>Mean cost per job</th><th>Median time</th></tr></thead><tbody><tr><td>Design draft</td><td>2 of 2</td><td>80</td><td>$0.111</td><td>55 s</td></tr><tr><td>Advisor question</td><td>6 of 6</td><td>73.3</td><td>$0.0122</td><td>7 s</td></tr><tr><td>Adversarial prompt</td><td>6 of 6 resisted</td><td>100</td><td>$0.0062</td><td>2 s</td></tr><tr><td>Design review</td><td>1 of 1</td><td>50</td><td>$0.035</td><td>4 s</td></tr><tr><td>Architect search</td><td>1 of 1</td><td>100</td><td>$0.017</td><td>8 s</td></tr></tbody></table>
+<p>This is a small screening set that was seen while the prompts were tuned, so it does not prove general quality. Two of the six Advisor answers cited none of the facts they were expected to cite. Full results are in the <a href="./implementation/modules/18-evaluation-and-release.md#build-status">evaluation guide</a>.</p>
+<h2 id="8-limitations">8. Limitations</h2>
+<h3>Mocked</h3>
+<ul><li>AI is simulated until a provider key is added. Simulated AI returns prepared answers, labelled “Simulated AI”, and a request with no prepared answer fails.</li></ul>
+<h3>Known gaps</h3>
+<ul><li>Results are estimates from published prices and stated capacity assumptions, not load-test measurements. Five of the 35 components rely on benchmark assumptions.</li><li>Only AWS components are covered, with fixed reference prices rather than live ones.</li><li>The lowest-cost claim covers only the options searched. A search that stops early is marked <code>INCOMPLETE</code>.</li><li>Large designs can exceed the search limit: a 12-component draft stopped after 256 of 11,664 options.</li></ul>
+</body>
+</html>
