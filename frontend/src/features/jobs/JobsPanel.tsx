@@ -2,7 +2,6 @@ import { Activity, ArrowLeft, Clapperboard, ListTree, X } from 'lucide-react';
 import { Dialog as D, Tabs } from 'radix-ui';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { Button, SheetResizeHandle, Tooltip, useSheetWidth } from '@/shared/ui';
-import { BudgetIndicator } from './BudgetIndicator';
 import { KIND_LABEL, STATUS_LABEL } from './labels';
 import { ReplayPicker } from './ReplayPicker';
 import { PromptInspector } from './trace/PromptInspector';
@@ -139,7 +138,6 @@ function PanelBody({ projectId, versionId, readOnly }: Required<JobsButtonProps>
 export function AiRunsView({ projectId, versionId = null, readOnly = false }: JobsButtonProps) {
   return (
     <>
-      <BudgetIndicator className="border-b border-line px-5 py-3" />
       <PanelBody projectId={projectId} versionId={versionId} readOnly={readOnly} />
     </>
   );
@@ -180,7 +178,6 @@ export function JobsButton({ projectId, versionId = null, readOnly = false }: Jo
               <X className="size-4" />
             </D.Close>
           </div>
-          <BudgetIndicator className="border-b border-line px-5 py-3" />
           <PanelBody projectId={projectId} versionId={versionId} readOnly={readOnly} />
         </D.Content>
       </D.Portal>

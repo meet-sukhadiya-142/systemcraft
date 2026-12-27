@@ -1,5 +1,4 @@
 import type {
-  BudgetSummary,
   CancelJobResponse,
   CreateJobRequest,
   CreateJobResponse,
@@ -88,16 +87,6 @@ export const usePromptRecord = (traceId: string, spanId: string) =>
     staleTime: Infinity,
     retry: false,
   });
-
-export function useBudget() {
-  const workspaceId = useWorkspaceId();
-  return useQuery({
-    queryKey: [...jobsKeys.budget, workspaceId],
-    queryFn: () => api<BudgetSummary>('GET', '/api/budget'),
-    enabled: workspaceId !== null,
-    staleTime: 30_000,
-  });
-}
 
 /** A judge session receives the published recordings only (the server filters). */
 export function useRecordings() {

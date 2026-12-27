@@ -22,7 +22,7 @@ function PanelTab({ value, children }: { value: AssistantTab; children: ReactNod
   return (
     <Tabs.Trigger
       value={value}
-      className="flex h-7 shrink-0 items-center rounded-md px-1.5 text-xs text-muted outline-none hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-tile data-[state=active]:text-text"
+      className="flex h-8 shrink-0 flex-auto items-center justify-center rounded-md px-1.5 text-xs font-medium whitespace-nowrap text-muted outline-none transition-colors hover:bg-tile-hover hover:text-text focus-visible:ring-2 focus-visible:ring-accent data-[state=active]:bg-accent data-[state=active]:text-accent-ink data-[state=active]:shadow-sm"
     >
       {children}
     </Tabs.Trigger>
@@ -42,8 +42,11 @@ function ViewSwitch({
       aria-pressed={view === value}
       onClick={() => onChange(value)}
       className={cn(
-        'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent',
-        view === value ? 'bg-tile text-text shadow-sm' : 'text-muted hover:text-text',
+        'flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent',
+        // The same filled pill as the tabs below it.
+        view === value
+          ? 'bg-accent text-accent-ink shadow-sm'
+          : 'text-muted hover:bg-tile-hover hover:text-text',
       )}
     >
       {icon}
@@ -56,8 +59,8 @@ function ViewSwitch({
       aria-label="AI panel view"
       className="flex items-center gap-0.5 rounded-lg border border-line bg-page p-0.5"
     >
-      {item('assistant', 'Assistant', <Sparkles className="size-3.5" aria-hidden />)}
-      {item('runs', 'AI runs', <Activity className="size-3.5" aria-hidden />)}
+      {item('assistant', 'Assistant', <Sparkles className="size-4" aria-hidden />)}
+      {item('runs', 'AI runs', <Activity className="size-4" aria-hidden />)}
     </div>
   );
 }
@@ -129,10 +132,10 @@ export function AssistantPanel({ port, doc }: AssistantPanelProps) {
               <Tabs.List
                 aria-label="Assistant views"
                 // They fit the narrowest panel; with larger text the row scrolls by itself, never the page.
-                className="flex w-full min-w-0 shrink-0 items-center overflow-x-auto border-b border-line px-1.5 py-2 [scrollbar-width:none]"
+                className="mx-2.5 my-2.5 flex min-w-0 shrink-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-page p-0.5 [scrollbar-width:none]"
               >
-                <PanelTab value="ask">Ask</PanelTab>
-                <PanelTab value="draft">Draft a design</PanelTab>
+                <PanelTab value="ask">Advisor</PanelTab>
+                <PanelTab value="draft">Draft</PanelTab>
                 <PanelTab value="optimise">Optimise</PanelTab>
                 <PanelTab value="review">Review</PanelTab>
                 <PanelTab value="requirements">Requirements</PanelTab>
