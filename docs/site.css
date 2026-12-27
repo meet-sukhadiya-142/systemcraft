@@ -434,6 +434,24 @@ footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 26px 0 40
 @media (prefers-reduced-motion: reduce) {
   .node { transition: none; }
 }
+/* System architecture diagram: shown on the page and in the one-page note */
+.blueprint { margin: 28px 0; overflow-x: auto; }
+.blueprint figcaption { font-size: 1.24rem; font-weight: 650; margin-bottom: 12px; }
+.blueprint svg { display: block; width: 100%; min-width: 760px; max-width: 1000px; height: auto; margin: auto; font-size: 15px; fill: var(--muted); }
+.blueprint :is(text, marker) { stroke: none; }
+.blueprint text { text-anchor: middle; }
+.blueprint .band { fill: var(--surface); stroke: var(--tone); stroke-width: 1.5; }
+.blueprint .band-label { fill: var(--tone); font-size: 16px; font-weight: 700; text-anchor: start; }
+.blueprint .band-note { fill: var(--muted); font-size: 14px; font-weight: 400; }
+.blueprint .part { fill: var(--tile); stroke: var(--line); }
+.blueprint .outside { stroke: var(--subtle); stroke-dasharray: 6 5; }
+.blueprint .key { stroke: var(--tone, var(--accent)); stroke-width: 2.5; }
+.blueprint .part-name { fill: var(--text); font-size: 17px; font-weight: 700; }
+.blueprint .part-text { font-size: 14.5px; }
+.blueprint .link { fill: none; stroke: var(--subtle); stroke-width: 1.75; }
+.blueprint .link-label { fill: var(--text); font-size: 14px; }
+.blueprint marker { fill: var(--subtle); }
+
 @media print {
   :root { color-scheme: light; --page: white; --text: black; --surface: white; --tile: #fff; --muted: #222; --subtle: #444; --accent: #075849; --line: #bbc4ca; }
   .masthead, .actions, .stepper, .flow-picker, .back-to-map, .price-filter, .no-rates, footer { display: none !important; }
@@ -445,8 +463,8 @@ footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 26px 0 40
   .tag, code { color: black !important; }
 }
 
-/* The note prints the actual flow and I1 table, not another drawing. */
-@page architecture-note { size: A4; margin: 13mm 15mm; }
+/* The note prints the architecture diagram and I1 table of the page, not another drawing. */
+@page architecture-note { size: A4; margin: 10mm 15mm; }
 @media print {
   #note:target {
     page: architecture-note;
@@ -454,50 +472,86 @@ footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 26px 0 40
     --muted: #334d60;
     --subtle: #446177;
     --accent: #076353;
-    font: 10pt/1.35 Arial, sans-serif;
+    font: 9.5pt/1.4 Arial, sans-serif;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  #note:target :is(.skip, .screen-only, .text-link, .reading, .map-note, .explorer, .designs, .toolbar,
+  #note:target :is(.skip, .screen-only, .journey, .text-link, .reading, .map-note, .explorer, .designs, .toolbar,
                     #guide, #setup, #sharing, #optimisation .tag),
   #note:target #product > :not(.pair, .note-only) { display: none !important; }
   #note:target .note-only { display: block; }
+  #note:target span.note-only { display: inline; }
   #note:target .shell { width: 100%; }
   #note:target .intro { display: block; padding: 0 0 13px; }
   #note:target .eyebrow { margin-bottom: 8px; font-size: 8pt; }
   #note:target .eyebrow .note-only { margin-left: auto; }
   #note:target .badge { background: #dff4ee; font-size: 8pt; }
-  #note:target h1 { font-size: 25pt; }
+  #note:target h1 { font-size: 22pt; }
   #note:target .lead { font-size: 11pt; margin-top: 4px; max-width: none; }
-  #note:target .journey { border: 0; }
-  #note:target .board { padding: 0; gap: 7px; }
-  #note:target .pillars { --span: 20px; grid-template-columns: repeat(3, minmax(0, 1fr) var(--span)) minmax(0, 1fr); }
-  #note:target .pillars .wire { width: 100%; margin: 0; transform: none; }
-  #note:target .stage {
-    border: 1px solid #abc0cd;
-    border-radius: 6px;
-    padding: 8px;
-    gap: 5px;
-    background: #f4f8fb;
-    line-height: 1.22;
-    box-shadow: none;
-  }
-  #note:target .stage .tag, #note:target .terminal > span { color: var(--accent) !important; font-size: 7.5pt; }
-  #note:target .stage strong { font-size: 10pt; }
-  #note:target .stage small { display: block; font-size: 8pt; }
-  #note:target .terminal { padding: 6px 10px; gap: 12px; }
-  #note:target .loop { border-style: dashed; color: var(--accent); background: white; justify-self: end; }
-  #note:target .terminal:last-child { background: #e5f6f0; }
-  #note:target :is(h2, h3) { font-size: 13pt; margin: 13px 0 5px; color: var(--accent); }
-  #note:target .note-only p + p { margin-top: 6px; }
-  #note:target :is(#product, .pair, #optimisation) { display: block; margin: 0; padding: 0; border: 0; }
+  #note:target :is(h2, h3) { font-size: 11.5pt; margin: 0 0 3px; color: var(--accent); }
+  #note:target .blueprint { margin: 3mm 0 5mm; overflow: visible; }
+  #note:target .blueprint figcaption { display: none; }
+  #note:target .blueprint svg { min-width: 0; }
+  #note:target .blueprint .part { fill: white; stroke: #b9c8d2; }
+  #note:target .blueprint .band.blue { fill: #eef5fd; stroke: #8db4de; }
+  #note:target .blueprint .band.mint { fill: #eaf7f2; stroke: #7fc2ab; }
+  #note:target .blueprint .band.gold { fill: #fdf6e6; stroke: #dcb866; }
+  #note:target .blueprint .band.violet { fill: #f4f0fc; stroke: #b3a0dc; }
+  #note:target .blueprint .band-label { fill: var(--text); }
+  #note:target .blueprint .outside { stroke: var(--subtle); }
+  #note:target .blueprint .key { stroke: #b98a1d; }
+  #note:target .note-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7mm; }
+  #note:target :is(.note-steps p, #optimisation p, .note-only p, li):not(.sources) { color: var(--text); font-size: 9.5pt; }
+  #note:target .note-only p + h2 { margin-top: 4mm; }
+  #note:target ul { margin: 0; padding-left: 4mm; }
+  #note:target li + li { margin-top: 1mm; }
+  #note:target :is(#product, .pair, #optimisation) { display: block; min-width: 0; margin: 0; padding: 0; border: 0; }
+  #note:target #product { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 8mm; margin-top: 5mm; }
+  #note:target .sources-row { grid-column: 1 / -1; }
   #note:target #optimisation p { font-size: inherit; }
-  #note:target .comparison { margin: 8px 0; font-size: 10pt; }
+  #note:target .comparison { margin: 8px 0 0; font-size: 9.5pt; }
   #note:target .comparison caption { margin-bottom: 3px; font-size: 8pt; }
-  #note:target .comparison :is(th,td) { padding: 4px 10px; }
+  #note:target .comparison :is(th,td) { padding: 3px 8px; }
   #note:target .comparison thead { background: #e7eef3; }
-  #note:target .sources { font-size: 8.75pt; padding-top: 9px; border-top: 1px solid #abc0cd; color: var(--muted); }
+  #note:target .sources { font-size: 8pt; padding-top: 9px; border-top: 1px solid #abc0cd; color: var(--muted); }
   #note:target .sources a { text-decoration: underline; }
+
+  /* Theme shared with the design documents: navy cover band, blue accents, Geist. */
+  #note:target {
+    --text: #14213a; --muted: #4b5b70; --subtle: #5f6f88; --accent: #1d4ed8;
+    font-family: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #note:target .intro {
+    position: relative; padding: 12px 18px 13px; margin-bottom: 1mm; border-radius: 12px; color: #fff;
+    background: url("./favicon.svg") no-repeat right 18px top 14px / 30px 30px,
+                radial-gradient(circle at 92% 0%, rgba(96,165,250,.45), rgba(96,165,250,0) 42%),
+                linear-gradient(130deg, #0b1733 0%, #132a5e 55%, #1d4ed8 100%);
+  }
+  #note:target .eyebrow { font-family: inherit; letter-spacing: .14em; color: #93c5fd; margin-bottom: 5px; padding-right: 44px; }
+  #note:target .eyebrow .note-only { color: #c9d6ee; }
+  #note:target .badge { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.25); }
+  #note:target h1 { color: #fff; letter-spacing: -.025em; }
+  #note:target .lead { color: #c9d6ee; font-size: 10.5pt; }
+  #note:target :is(h2, h3) { color: #0b1733; border-left: 3px solid var(--accent); padding-left: 6px; }
+  #note:target .note-steps h2 { font-size: 11pt; }
+  #note:target strong { color: #0b1733; }
+  #note:target .blueprint .band.blue { fill: #eef4ff; stroke: #93b4f0; }
+  #note:target .blueprint .key { stroke: #1d4ed8; stroke-width: 2; }
+  #note:target .comparison caption { font-family: inherit; letter-spacing: .1em; color: #1e40af; }
+  #note:target .comparison thead { background: #e6eeff; }
+  #note:target .comparison thead th { border-bottom: 2px solid var(--accent); color: #0b1733; }
+  #note:target .comparison tbody tr:nth-child(even) td, #note:target .comparison tbody tr:nth-child(even) th { background: #f7f9fd; }
+  #note:target li::marker { color: var(--accent); }
+  #note:target .sources { border-top-color: #c9d8fb; }
+  #note:target .sources a { color: #1d4ed8; }
+  #note:target { line-height: 1.36; }
+  #note:target .intro { padding: 10px 18px 11px; }
+  #note:target .blueprint { margin: 2.5mm 0 3.5mm; }
+  #note:target :is(.note-steps p, #optimisation p, .note-only p, li):not(.sources) { font-size: 9.2pt; }
+  #note:target #product { margin-top: 3.5mm; }
+  #note:target .sources { padding-top: 6px; margin-top: 3mm; }
+  #note:target .eyebrow .note-only { margin-left: 0; }
+  #note:target .note-meta { margin: 5px 0 0; font-size: 7.5pt; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #93c5fd; }
 }
 
 /* Platform section (screen only): layered architecture with expandable components */

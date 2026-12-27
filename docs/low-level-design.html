@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SystemCraft: low-level design</title>
+<style>
+:root{--ink:#14213a;--navy:#0b1733;--accent:#2563eb;--sky:#60a5fa;--tint:#eef4ff;--line:#dfe6f1;--muted:#5f6f88}
+@page{size:A4;margin:15mm 16mm 18mm;
+  @bottom-left{content:"SystemCraft  ·  Low-level design";font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}
+  @bottom-right{content:counter(page) " / " counter(pages);font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}}
+@page:first{@bottom-left{content:none}}
+*{box-sizing:border-box}
+body{font:10pt/1.5 "Geist Variable",Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0 auto;max-width:178mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media screen{html{background:#eef1f6}body{background:#fff;padding:28px 30px 40px;margin:24px auto;border-radius:14px;box-shadow:0 10px 40px rgba(11,23,51,.12);max-width:200mm}}
+.cover{position:relative;overflow:hidden;background:linear-gradient(130deg,#0b1733 0%,#132a5e 55%,#1d4ed8 100%);color:#fff;border-radius:14px;padding:16px 22px 15px;margin:0 0 12px}
+.cover::after{content:"";position:absolute;right:-60px;top:-70px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(96,165,250,.45),rgba(96,165,250,0) 70%)}
+.cover .brand{display:flex;align-items:center;gap:9px;margin-bottom:10px;position:relative;z-index:1}
+.cover .brand svg{width:26px;height:26px}
+.cover .brand span{font-weight:650;font-size:11pt;letter-spacing:.01em}
+.cover .eyebrow{font-size:7.8pt;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:#93c5fd;margin:0 0 4px;position:relative;z-index:1}
+.cover h1{font-size:23pt;line-height:1.12;letter-spacing:-.025em;font-weight:700;color:#fff;margin:0 0 5px;position:relative;z-index:1}
+.cover .by{color:#c9d6ee;margin:0;font-size:9.2pt;position:relative;z-index:1}
+h2{font-size:14pt;letter-spacing:-.012em;font-weight:680;color:var(--navy);padding:4px 10px 4px 12px;margin:16px 0 7px;border-left:4px solid var(--accent);background:linear-gradient(90deg,var(--tint),rgba(238,244,255,0) 85%);border-radius:0 6px 6px 0;break-after:avoid}
+h2.brk{break-before:page;margin-top:0}
+h3{font-size:11pt;font-weight:660;color:#1e40af;margin:14px 0 4px;break-after:avoid}
+p{margin:0 0 8px;orphans:3;widows:3}ul{margin:0 0 9px;padding-left:18px}li{margin:2px 0}li::marker{color:var(--accent)}
+strong{color:var(--navy)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(37,99,235,.3)}
+.rule{background:var(--tint);border:1px solid #c9d8fb;border-left:4px solid var(--accent);border-radius:8px;padding:7px 12px;font-size:10.4pt}
+code,.m{font-family:"Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace}
+code{font-size:.85em;background:var(--tint);color:#1e3a8a;border-radius:4px;padding:.5px 4px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:9pt;line-height:1.38}
+th{text-align:left;font-weight:650;color:var(--navy);background:#e6eeff;border-bottom:2px solid var(--accent);padding:5px 9px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:4px 9px;vertical-align:top}
+tbody tr:nth-child(even) td{background:#f7f9fd}
+td:first-child{font-weight:600;color:var(--navy)}
+tr{break-inside:avoid}thead{display:table-header-group}
+figure{margin:8px 0 12px;break-inside:avoid;border:1px solid var(--line);border-radius:10px;padding:10px 10px 8px;background:#fff}
+svg{width:100%;height:auto;display:block;font-family:"Geist Variable",Geist,system-ui,sans-serif}
+figcaption{font-size:8.6pt;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-style:italic}
+p:has(+pre),p:has(+table),p:has(+figure){break-after:avoid}
+pre{font:7.7pt/1.5 "Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace;background:#0f1b33;color:#dbe6ff;border-radius:8px;padding:9px 11px;margin:5px 0 10px;white-space:pre-wrap;break-inside:avoid}
+</style>
+</head>
+<body>
+<header class="cover"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="1"/><path d="M10 11 L16 22 L22 11" fill="none" stroke="#a1a1aa" stroke-width="1.6"/><circle cx="10" cy="11" r="3.2" fill="#fafafa"/><circle cx="22" cy="11" r="3.2" fill="#60a5fa"/><circle cx="16" cy="22" r="3.2" fill="#fafafa"/></svg><span>SystemCraft</span></div><p class="eyebrow">Design document</p><h1>Low-level design</h1><p class="by">Team AI Alchemist · Crest Data Hackathon 2.0 · Problem statement 2 · 27 December 2026</p></header>
+<p>This document shows how each part works inside: its data, calculations, decisions and limits. The high-level design explains the whole and the reasons behind it. ARCHITECTURE.md is the complete reference, and openapi.json describes every API route.</p>
+<ul><li><strong>Structure:</strong> 1 Modules · 2 Data</li><li><strong>Engine:</strong> 3 One run · 4 Capacities and prices · 5 Scenarios and failure tests · 6 Sizing and search</li><li><strong>AI:</strong> 7 A job · 8 A model call · 9 The five pipelines · 10 Checks</li><li><strong>Server and browser:</strong> 11 Server · 12 Workspaces and keys · 13 State in the browser</li><li><strong>Development:</strong> 14 Speed · 15 Adding a component · 16 Tests</li></ul>
+<h2 id="1-modules">1. Modules</h2>
+<figure><svg viewBox="-10 0 790 462" role="img" aria-label="Modules by layer: browser, server, AI, core and database"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="772" height="102" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">BROWSER</text>
+<text x="81.09036" y="21" font-size="10" fill="#64748b" >frontend/src, may use the core but never the AI, server or database code</text>
+<rect x="16" y="30" width="118" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="47" font-size="11.5" fill="#152238" font-weight="650" >Editor</text>
+<text x="25" y="62" font-size="10.2" fill="#4b5b70" >canvas, palette,</text>
+<text x="25" y="75" font-size="10.2" fill="#4b5b70" >inspector, model,</text>
+<text x="25" y="88" font-size="10.2" fill="#4b5b70" >sync, export</text>
+<rect x="142" y="30" width="118" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="151" y="47" font-size="11.5" fill="#152238" font-weight="650" >Results</text>
+<text x="151" y="62" font-size="10.2" fill="#4b5b70" >metric cards, cost,</text>
+<text x="151" y="75" font-size="10.2" fill="#4b5b70" >latency, run</text>
+<text x="151" y="88" font-size="10.2" fill="#4b5b70" >inspector</text>
+<rect x="268" y="30" width="118" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="277" y="47" font-size="11.5" fill="#152238" font-weight="650" >Scenarios</text>
+<text x="277" y="62" font-size="10.2" fill="#4b5b70" >surge, options,</text>
+<text x="277" y="75" font-size="10.2" fill="#4b5b70" >failures, compare</text>
+<rect x="394" y="30" width="118" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="403" y="47" font-size="11.5" fill="#152238" font-weight="650" >AI and jobs</text>
+<text x="403" y="62" font-size="10.2" fill="#4b5b70" >assistant, report,</text>
+<text x="403" y="75" font-size="10.2" fill="#4b5b70" >Architect, traces</text>
+<rect x="520" y="30" width="118" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="529" y="47" font-size="11.5" fill="#152238" font-weight="650" >Accounts</text>
+<text x="529" y="62" font-size="10.2" fill="#4b5b70" >sign-in, workspace,</text>
+<text x="529" y="75" font-size="10.2" fill="#4b5b70" >projects, tours</text>
+<rect x="646" y="30" width="118" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="655" y="47" font-size="11.5" fill="#152238" font-weight="650" >Preview worker</text>
+<text x="655" y="62" font-size="10.2" fill="#4b5b70" >engine, checks and</text>
+<text x="655" y="75" font-size="10.2" fill="#4b5b70" >scenarios off the</text>
+<text x="655" y="88" font-size="10.2" fill="#4b5b70" >main thread</text>
+<rect x="4" y="126" width="500" height="102" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="143" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">SERVER</text>
+<text x="71.31552" y="143" font-size="10" fill="#64748b" >backend/src: a small kernel in core/ and nine modules</text>
+<rect x="16" y="152" width="113" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="169" font-size="11.5" fill="#152238" font-weight="650" >Kernel</text>
+<text x="25" y="184" font-size="10.2" fill="#4b5b70" >http, config,</text>
+<text x="25" y="197" font-size="10.2" fill="#4b5b70" >compute, security,</text>
+<text x="25" y="210" font-size="10.2" fill="#4b5b70" >lifecycle</text>
+<rect x="137" y="152" width="113" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="146" y="169" font-size="11.5" fill="#152238" font-weight="650" >Work</text>
+<text x="146" y="184" font-size="10.2" fill="#4b5b70" >editor, engine,</text>
+<text x="146" y="197" font-size="10.2" fill="#4b5b70" >scenarios, jobs</text>
+<rect x="258" y="152" width="113" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="267" y="169" font-size="11.5" fill="#152238" font-weight="650" >People</text>
+<text x="267" y="184" font-size="10.2" fill="#4b5b70" >identity, providers,</text>
+<text x="267" y="197" font-size="10.2" fill="#4b5b70" >admin</text>
+<rect x="379" y="152" width="113" height="68" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="388" y="169" font-size="11.5" fill="#152238" font-weight="650" >Reference</text>
+<text x="388" y="184" font-size="10.2" fill="#4b5b70" >catalog, knowledge</text>
+<rect x="520" y="126" width="256" height="102" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="532" y="143" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">AI</text>
+<text x="555.77184" y="143" font-size="10" fill="#64748b" >ai/</text>
+<rect x="532" y="152" width="112" height="68" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="541" y="169" font-size="11.5" fill="#152238" font-weight="650" >pipelines</text>
+<text x="541" y="184" font-size="10.2" fill="#4b5b70" >five pipelines, nine</text>
+<text x="541" y="197" font-size="10.2" fill="#4b5b70" >prompts</text>
+<rect x="652" y="152" width="112" height="68" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="661" y="169" font-size="11.5" fill="#152238" font-weight="650" >llm</text>
+<text x="661" y="184" font-size="10.2" fill="#4b5b70" >routes, budget,</text>
+<text x="661" y="197" font-size="10.2" fill="#4b5b70" >transports</text>
+<path d="M504 186L520 186" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="4" y="248" width="772" height="102" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="265" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">CORE</text>
+<text x="55.54368000000001" y="265" font-size="10" fill="#64748b" >core/, deterministic; each package may use only those to its left, and not all of them</text>
+<rect x="16" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="291" font-size="11.5" fill="#152238" font-weight="650" >domain</text>
+<text x="25" y="306" font-size="10.2" fill="#4b5b70" >schemas,</text>
+<text x="25" y="319" font-size="10.2" fill="#4b5b70" >hashes, IDs,</text>
+<text x="25" y="332" font-size="10.2" fill="#4b5b70" >errors</text>
+<rect x="124" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="133" y="291" font-size="11.5" fill="#152238" font-weight="650" >catalog</text>
+<text x="133" y="306" font-size="10.2" fill="#4b5b70" >limits, prices,</text>
+<text x="133" y="319" font-size="10.2" fill="#4b5b70" >edge rules</text>
+<rect x="232" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="241" y="291" font-size="11.5" fill="#152238" font-weight="650" >engine</text>
+<text x="241" y="306" font-size="10.2" fill="#4b5b70" >one run of a</text>
+<text x="241" y="319" font-size="10.2" fill="#4b5b70" >design</text>
+<rect x="340" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="349" y="291" font-size="11.5" fill="#152238" font-weight="650" >knowledge</text>
+<text x="349" y="306" font-size="10.2" fill="#4b5b70" >cards, rules,</text>
+<text x="349" y="319" font-size="10.2" fill="#4b5b70" >policy</text>
+<rect x="448" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="457" y="291" font-size="11.5" fill="#152238" font-weight="650" >quality</text>
+<text x="457" y="306" font-size="10.2" fill="#4b5b70" >checks G0, G4 to</text>
+<text x="457" y="319" font-size="10.2" fill="#4b5b70" >G8</text>
+<rect x="556" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="565" y="291" font-size="11.5" fill="#152238" font-weight="650" >optimizer</text>
+<text x="565" y="306" font-size="10.2" fill="#4b5b70" >sizing, moves,</text>
+<text x="565" y="319" font-size="10.2" fill="#4b5b70" >search, G9</text>
+<rect x="664" y="274" width="101" height="68" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="673" y="291" font-size="11.5" fill="#152238" font-weight="650" >scenarios</text>
+<text x="673" y="306" font-size="10.2" fill="#4b5b70" >surge, swap,</text>
+<text x="673" y="319" font-size="10.2" fill="#4b5b70" >failure</text>
+<path d="M60 106L60 126" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="67" y="120" font-size="9.8" fill="#4b5b70" >API</text>
+<path d="M512 106L512 248" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M250 228L250 248" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M584 228L584 248" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="4" y="370" width="500" height="58" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="387" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">DATABASE</text>
+<text x="87.08736" y="387" font-size="10" fill="#64748b" >database/src: tables, migrations, tenant helpers</text>
+<text x="16" y="410" font-size="10.2" fill="#4b5b70" >29 tables in 7 migrations · withTenant() and withSystem() · used only by the server and tools</text>
+<path d="M4 186L-6 186L-6 399L4 399" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="6" y="442" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="29" y="452" font-size="10" fill="#4b5b70" >application</text>
+<rect x="100.9" y="442" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="123.9" y="452" font-size="10" fill="#4b5b70" >deterministic</text>
+<rect x="205.90000000000003" y="442" width="17" height="12" rx="3" fill="#fdf5e4" stroke="#d6a13d"/>
+<text x="228.90000000000003" y="452" font-size="10" fill="#4b5b70" >AI</text>
+</svg><figcaption>Figure 1. The code by layer. An arrow means “uses”. The core uses nothing outside itself except a schema and a hash library.</figcaption></figure>
+<p>These functions connect the modules:</p>
+<table><colgroup><col style="width:33%"><col style="width:31%"><col style="width:36%"></colgroup><thead><tr><th>Function</th><th>File</th><th>Returns</th></tr></thead><tbody><tr><td><code>evaluate(input, bundles)</code></td><td><code>core/engine/src/evaluate.ts</code></td><td>One run: verdict, load, latency, cost and the formula behind each value; or a list of errors</td></tr><tr><td><code>explain(result, pointer)</code></td><td><code>core/engine/src/evaluate.ts</code></td><td>The formula and inputs behind one value</td></tr><tr><td><code>surge()</code>, <code>scaling()</code>, <code>swap()</code>, <code>compare()</code></td><td><code>core/scenarios/src/</code></td><td>Options with their runs, differences and a decision</td></tr><tr><td><code>sizeAll(input, target, …)</code></td><td><code>core/optimizer/src/</code></td><td>The same design with other sizes, and how much was proven</td></tr><tr><td><code>enumerate(input, space, …)</code></td><td><code>core/optimizer/src/</code></td><td>A search that can stop and continue, one row per settled combination</td></tr><tr><td><code>certify(…)</code></td><td><code>core/optimizer/src/</code></td><td>Whether a finished search really proves its claim</td></tr><tr><td><code>ground(claims, context)</code></td><td><code>core/quality/src/ground.ts</code></td><td>The AI items that may be shown, and the withheld ones</td></tr><tr><td><code>createCaller(…).call(request)</code></td><td><code>ai/llm/src/call.ts</code></td><td>A checked model answer, or the reason there is none</td></tr><tr><td><code>submitJob()</code>, <code>runAttempt()</code></td><td><code>backend/src/modules/jobs/</code></td><td>A stored job; one attempt of it</td></tr><tr><td><code>withTenant(db, workspaceId, fn)</code></td><td><code>database/src/tenant.ts</code></td><td>A transaction that can see one workspace only</td></tr></tbody></table>
+<h2 id="2-data">2. Data</h2>
+<figure><svg viewBox="0 0 780 452" role="img" aria-label="Data model: workspace, project, versions, runs, jobs, proposals and evidence"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="214" height="404" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">WHO</text>
+<rect x="16" y="30" width="190" height="66" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="25" y="47" font-size="11.5" fill="#152238" font-weight="650" >users</text>
+<text x="25" y="62" font-size="10.2" fill="#4b5b70" >email, password_hash; sessions</text>
+<text x="25" y="75" font-size="10.2" fill="#4b5b70" >hold the active workspace</text>
+<rect x="16" y="122" width="190" height="62" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="25" y="139" font-size="11.5" fill="#152238" font-weight="650" >memberships</text>
+<text x="25" y="154" font-size="10.2" fill="#4b5b70" >user, workspace, role: owner,</text>
+<text x="25" y="167" font-size="10.2" fill="#4b5b70" >admin, editor, viewer</text>
+<rect x="16" y="214" width="190" height="66" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="25" y="231" font-size="11.5" fill="#152238" font-weight="650" >workspaces</text>
+<text x="25" y="246" font-size="10.2" fill="#4b5b70" >name, kind, status; the tenant that</text>
+<text x="25" y="259" font-size="10.2" fill="#4b5b70" >owns everything else</text>
+<rect x="16" y="312" width="190" height="84" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="25" y="329" font-size="11.5" fill="#152238" font-weight="650" >Workspace extras</text>
+<text x="25" y="344" font-size="10.2" fill="#4b5b70" >workspace_settings,</text>
+<text x="25" y="357" font-size="10.2" fill="#4b5b70" >provider_credentials (sealed),</text>
+<text x="25" y="370" font-size="10.2" fill="#4b5b70" >invitations, audit_events</text>
+<path d="M111 96L111 122" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M111 214L111 184" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M111 280L111 312" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="234" y="4" width="260" height="404" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="246" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">WHAT WAS DESIGNED</text>
+<rect x="246" y="30" width="236" height="62" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="255" y="47" font-size="11.5" fill="#152238" font-weight="650" >projects</text>
+<text x="255" y="62" font-size="10.2" fill="#4b5b70" >name, head_version_id, requirement_rev,</text>
+<text x="255" y="75" font-size="10.2" fill="#4b5b70" >deleted_at</text>
+<rect x="246" y="122" width="236" height="88" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="255" y="139" font-size="11.5" fill="#152238" font-weight="650" >graph_versions</text>
+<text x="255" y="154" font-size="10.2" fill="#4b5b70" >doc, doc_hash, input_hash, parent_id, origin</text>
+<text x="255" y="169" font-size="10.2" fill="#4b5b70" >Never changed after it is written. Origins:</text>
+<text x="255" y="182" font-size="10.2" fill="#4b5b70" >user, import, ai_draft, reference_template,</text>
+<text x="255" y="195" font-size="10.2" fill="#4b5b70" >ai_architect, reviewer_fix</text>
+<rect x="246" y="240" width="236" height="66" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="255" y="257" font-size="11.5" fill="#152238" font-weight="650" >engine_runs</text>
+<text x="255" y="272" font-size="10.2" fill="#4b5b70" >input, result, input_hash, result_hash; one</text>
+<text x="255" y="285" font-size="10.2" fill="#4b5b70" >per project and input_hash</text>
+<rect x="246" y="336" width="112" height="60" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="255" y="353" font-size="11.5" fill="#152238" font-weight="650" >requirement</text>
+<text x="255" y="367" font-size="11.5" fill="#152238" font-weight="650" >revisions</text>
+<text x="255" y="382" font-size="10.2" fill="#4b5b70" >spec, traits</text>
+<rect x="370" y="336" width="112" height="60" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="379" y="353" font-size="11.5" fill="#152238" font-weight="650" >scenario_sets</text>
+<text x="379" y="368" font-size="10.2" fill="#4b5b70" >options, run IDs</text>
+<path d="M206 247L226 247L226 61L246 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M364 92L364 122" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M364 210L364 240" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="371" y="229" font-size="9.8" fill="#4b5b70" >by input_hash</text>
+<rect x="510" y="4" width="266" height="404" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="522" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">WHAT AI AND SEARCH DID</text>
+<rect x="522" y="30" width="242" height="74" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="531" y="47" font-size="11.5" fill="#152238" font-weight="650" >jobs</text>
+<text x="531" y="62" font-size="10.2" fill="#4b5b70" >kind, status, input, idempotency_key, attempt,</text>
+<text x="531" y="75" font-size="10.2" fill="#4b5b70" >lease, deadlines, allowance, key source</text>
+<rect x="522" y="134" width="115" height="62" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="531" y="151" font-size="11.5" fill="#152238" font-weight="650" >job_events</text>
+<text x="531" y="166" font-size="10.2" fill="#4b5b70" >numbered, for live</text>
+<text x="531" y="179" font-size="10.2" fill="#4b5b70" >progress</text>
+<rect x="649" y="134" width="115" height="62" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="658" y="151" font-size="11.5" fill="#152238" font-weight="650" >proposals</text>
+<text x="658" y="166" font-size="10.2" fill="#4b5b70" >checked design, not</text>
+<text x="658" y="179" font-size="10.2" fill="#4b5b70" >applied yet</text>
+<rect x="522" y="226" width="115" height="74" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="531" y="243" font-size="11.5" fill="#152238" font-weight="650" >trace_spans</text>
+<text x="531" y="258" font-size="10.2" fill="#4b5b70" >steps, tokens, cost;</text>
+<text x="531" y="271" font-size="10.2" fill="#4b5b70" >llm_prompts for 7</text>
+<text x="531" y="284" font-size="10.2" fill="#4b5b70" >days</text>
+<rect x="649" y="226" width="115" height="74" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="658" y="243" font-size="11.5" fill="#152238" font-weight="650" >budget_ledger</text>
+<text x="658" y="258" font-size="10.2" fill="#4b5b70" >reserved and real</text>
+<text x="658" y="271" font-size="10.2" fill="#4b5b70" >cost of each</text>
+<text x="658" y="284" font-size="10.2" fill="#4b5b70" >attempt</text>
+<rect x="522" y="330" width="115" height="66" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="531" y="347" font-size="11.5" fill="#152238" font-weight="650" >candidates</text>
+<text x="531" y="362" font-size="10.2" fill="#4b5b70" >candidate_evals,</text>
+<text x="531" y="375" font-size="10.2" fill="#4b5b70" >search_records</text>
+<rect x="649" y="330" width="115" height="66" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="658" y="347" font-size="11.5" fill="#152238" font-weight="650" >Texts</text>
+<text x="658" y="362" font-size="10.2" fill="#4b5b70" >reports, findings,</text>
+<text x="658" y="375" font-size="10.2" fill="#4b5b70" >advisor threads</text>
+<path d="M482 61L522 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M580 104L580 134" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M706 104L706 134" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="6" y="426" width="17" height="12" rx="3" fill="#f3effc" stroke="#9a82d4"/>
+<text x="29" y="436" font-size="10" fill="#4b5b70" >stored state</text>
+<rect x="106.1" y="426" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="129.1" y="436" font-size="10" fill="#4b5b70" >stored engine evidence</text>
+</svg><figcaption>Figure 2. The main tables. An arrow leads from a row to the rows that belong to it.</figcaption></figure>
+<p>The state of a version is not stored. It is worked out when read: <code>invalid</code> if it has no input hash, <code>verified</code> if a run with its input hash exists in the project, otherwise <code>pending</code>.</p>
+<h3>A design</h3>
+<p>This is part of the checkout sample. Labels, names and canvas positions do not affect the input hash; sizes, settings, connections, load and targets do.</p>
+<pre>{ "schemaVersion": "1.0", "name": "I1 sample",
+  "nodes": [
+    { "id": "app", "type": "compute", "variant": "compute.fargate", "tier": "compute.medium",
+      "config": { "replicas": 4 } },
+    { "id": "db", "type": "rdbms", "variant": "rdbms.postgres", "tier": "sql.small",
+      "config": { "deployment": "singleAz", "storageGB": 100 } }, … ],
+  "edges": [
+    { "id": "app__db", "source": "app", "target": "db", "mode": "sync", "carries": "writes" }, … ],
+  "workload": { "rps": 1000, "readShare": 0.8, "payloadKB": 2 },
+  "constraints": { "monthlyBudgetUsd": 1500, "maxLatencyMs": 200, … }, … }</pre>
+<h3>Its run</h3>
+<p>Part of the result of <code>evaluate()</code> for that design with engine 0.13.0, shortened:</p>
+<pre>{ "valid": true, "inputHash": "5aa419da9685…", "resultHash": "4cadd503281f…",
+  "versions": { "engine": "0.13.0", "catalog": "cat-2026-12-27", … },
+  "verdict": { "overall": "INFEASIBLE", "checks": [
+    { "check": "throughput", "status": "PASS", "actual": 0.8, "target": 0.95,
+      "limiting": { "nodeId": "db", "metric": "cpu", … }, … },
+    { "check": "latency", "status": "PASS", "actual": 40.44583333333333, "target": 200, … },
+    { "check": "budget", "status": "FAIL", "actual": 3341340879, "target": 1500000000, … } ] },
+  "derivations": { "/regimes/baseline/nodes/db/rho": {
+    "formulaId": "util.primaryReplica", "value": 0.8,
+    "expression": "λw ÷ μw + λr,primary ÷ μr = 200 ÷ 500 + 200 ÷ 500 = 0.8", … }, … } }</pre>
+<p>Money is stored in whole micro-dollars. Every reported value has an address in the result, such as <code>/cost/totalMicroUsd</code>, and AI text refers to figures through such addresses.</p>
+<h2 id="3-one-run-of-the-engine" class="brk">3. One run of the engine</h2>
+<figure><svg viewBox="0 0 780 548" role="img" aria-label="Steps of evaluate() with the checkout sample as an example"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="486" height="514" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">WHAT EVALUATE() DOES</text>
+<rect x="502" y="4" width="274" height="514" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="514" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">CHECKOUT SAMPLE</text>
+<text x="637.9801199999999" y="21" font-size="10" fill="#64748b" >1,000 requests a second</text>
+<rect x="16" y="28" width="462" height="62" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="45" font-size="11.5" fill="#152238" font-weight="650" >1 Check and name the input</text>
+<text x="25" y="60" font-size="10.2" fill="#4b5b70" >Schema, then rules V1 to V11 for values, connections and loops. Errors end the run.</text>
+<text x="25" y="75" font-size="10.2" fill="#4b5b70" >The sorted input, the versions and the data digests give the input hash.</text>
+<rect x="514" y="28" width="250" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="45" font-size="11.5" fill="#152238" font-weight="650" >Input</text>
+<text x="523" y="60" font-size="10.2" fill="#4b5b70" >6 components, 6 connections, no errors. Input</text>
+<text x="523" y="73" font-size="10.2" fill="#4b5b70" >hash 5aa419da9685…</text>
+<path d="M247 90L247 99.5" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="16" y="99.5" width="462" height="76" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="116.5" font-size="11.5" fill="#152238" font-weight="650" >2 Spread the load</text>
+<text x="25" y="131.5" font-size="10.2" fill="#4b5b70" >From the clients through every connection, reads and writes apart. A cache passes on its</text>
+<text x="25" y="144.5" font-size="10.2" fill="#4b5b70" >misses; a queue passes on what its consumers can take.</text>
+<text x="25" y="159.5" font-size="10.2" fill="#4b5b70" >One pass for each phase: baseline, peak, surge and recovery.</text>
+<rect x="514" y="99.5" width="250" height="76" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="116.5" font-size="11.5" fill="#152238" font-weight="650" >Load per second</text>
+<text x="523" y="131.5" font-size="10.2" fill="#4b5b70" >App: 800 reads and 200 writes. Cache: 75% hits,</text>
+<text x="523" y="144.5" font-size="10.2" fill="#4b5b70" >so 200 reads go on. Database: 200 reads and</text>
+<text x="523" y="157.5" font-size="10.2" fill="#4b5b70" >200 writes</text>
+<path d="M247 175.5L247 185.0" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="16" y="185.0" width="462" height="50" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="202.0" font-size="11.5" fill="#152238" font-weight="650" >3 Follow each queue</text>
+<text x="25" y="217.0" font-size="10.2" fill="#4b5b70" >Backlog grows by arrivals minus drain rate, phase by phase over the month. Age is peak</text>
+<text x="25" y="230.0" font-size="10.2" fill="#4b5b70" >backlog ÷ drain rate.</text>
+<rect x="514" y="185.0" width="250" height="50" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="202.0" font-size="11.5" fill="#152238" font-weight="650" >Queue</text>
+<text x="523" y="217.0" font-size="10.2" fill="#4b5b70" >No queue in this design</text>
+<path d="M247 235.0L247 244.5" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="16" y="244.5" width="462" height="76" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="261.5" font-size="11.5" fill="#152238" font-weight="650" >4 Rate each component</text>
+<text x="25" y="276.5" font-size="10.2" fill="#4b5b70" >Load ÷ capacity for every limit. The highest one counts: below 70% healthy, up to 95%</text>
+<text x="25" y="289.5" font-size="10.2" fill="#4b5b70" >warning, above critical.</text>
+<text x="25" y="304.5" font-size="10.2" fill="#4b5b70" >Latency = fixed part + service time + waiting time (Erlang C).</text>
+<rect x="514" y="244.5" width="250" height="76" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="261.5" font-size="11.5" fill="#152238" font-weight="650" >Database</text>
+<text x="523" y="276.5" font-size="10.2" fill="#4b5b70" >200 ÷ 500 + 200 ÷ 500 = 80%, warning. Latency 1</text>
+<text x="523" y="289.5" font-size="10.2" fill="#4b5b70" >+ 4 + 7.11 = 12.11 ms</text>
+<path d="M247 320.5L247 330.0" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="16" y="330.0" width="462" height="50" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="347.0" font-size="11.5" fill="#152238" font-weight="650" >5 Find the breaking point</text>
+<text x="25" y="362.0" font-size="10.2" fill="#4b5b70" >Load grows in a straight line, so the entry load at 95% follows from one pass.</text>
+<rect x="514" y="330.0" width="250" height="50" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="347.0" font-size="11.5" fill="#152238" font-weight="650" >Ceiling</text>
+<text x="523" y="362.0" font-size="10.2" fill="#4b5b70" >0.95 ÷ 0.0008 = 1,187.5 requests a second, at</text>
+<text x="523" y="375.0" font-size="10.2" fill="#4b5b70" >the database</text>
+<path d="M247 380.0L247 389.5" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="16" y="389.5" width="462" height="62" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="406.5" font-size="11.5" fill="#152238" font-weight="650" >6 Judge</text>
+<text x="25" y="421.5" font-size="10.2" fill="#4b5b70" >Slowest path a caller waits for, cost line by line, then three checks: throughput, latency,</text>
+<text x="25" y="434.5" font-size="10.2" fill="#4b5b70" >budget. One failure makes the design INFEASIBLE.</text>
+<rect x="514" y="389.5" width="250" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="406.5" font-size="11.5" fill="#152238" font-weight="650" >Verdict</text>
+<text x="523" y="421.5" font-size="10.2" fill="#4b5b70" >40.45 ms of 200 ms: pass. $3,341.34 of $1,500:</text>
+<text x="523" y="434.5" font-size="10.2" fill="#4b5b70" >fail</text>
+<path d="M247 451.5L247 461.0" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="16" y="461.0" width="462" height="40" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="478.0" font-size="11.5" fill="#152238" font-weight="650" >7 Record</text>
+<text x="25" y="493.0" font-size="10.2" fill="#4b5b70" >Store the formula behind every value and hash the result.</text>
+<rect x="514" y="461.0" width="250" height="40" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="523" y="478.0" font-size="11.5" fill="#152238" font-weight="650" >Evidence</text>
+<text x="523" y="493.0" font-size="10.2" fill="#4b5b70" >94 formulas. Result hash 4cadd503281f…</text>
+<rect x="6" y="528" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="29" y="538" font-size="10" fill="#4b5b70" >engine</text>
+<rect x="80.3" y="528" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="103.3" y="538" font-size="10" fill="#4b5b70" >example</text>
+</svg><figcaption>Figure 3. One run, with the checkout sample at normal load.</figcaption></figure>
+<p>The example can be checked by hand. 80% of 1,000 requests are reads, a request carries 2 KB, and a month has 2,628,000 seconds.</p>
+<table><colgroup><col style="width:21%"><col style="width:25%"><col style="width:7%"><col style="width:20%"><col style="width:27%"></colgroup><thead><tr><th>Component</th><th>Load and capacity per second</th><th>Use</th><th>Latency</th><th>Cost per month</th></tr></thead><tbody><tr><td>API Gateway, HTTP</td><td>1,000 of 10,000</td><td>10%</td><td>5 ms</td><td>2,628 million requests: 300 × $1.00 + 2,328 × $0.90 = $2,395.20</td></tr><tr><td>Load balancer, medium</td><td>1,000 of 5,000</td><td>20%</td><td>1 ms</td><td>$45.63 + two public addresses $7.30 = $52.93</td></tr><tr><td>App, 4 × Fargate medium</td><td>1,000 of 4 × 500</td><td>50%</td><td>16 + 4 + 1.33 = 21.33 ms</td><td>4 × $72.08 = $288.32</td></tr><tr><td>Redis cache, medium, one replica</td><td>1,200 of 30,000: 800 lookups, 200 fills, 200 clears</td><td>4%</td><td>1.00 ms</td><td>2 × $92.27 = $184.54</td></tr><tr><td>PostgreSQL, small</td><td>200 reads + 200 writes, 500 each</td><td>80%</td><td>1 + 4 + 7.11 = 12.11 ms</td><td>$47.45 + 100 GB × $0.12 = $59.45</td></tr><tr><td>Data to the internet</td><td>800 × 2 KB</td><td></td><td></td><td>4,010 GB × $0.09 = $360.90</td></tr><tr><td><strong>Design</strong></td><td>full at 1,250; limit of 95% at 1,187.5</td><td></td><td><strong>40.45 ms</strong></td><td><strong>$3,341.34</strong></td></tr></tbody></table>
+<ul><li><strong>Waiting time.</strong> Erlang C gives the chance that all vCPUs are busy. For the database it is 0.711 with 2 vCPUs at 80%: 0.711 × 4 ms ÷ (2 × 0.2) = 7.11 ms.</li><li><strong>Latency</strong> is the mean of the slowest synchronous path, including a cache miss. A full component has no upper limit, which is shown as <code>unstable</code>.</li><li><strong>Equal bits.</strong> The engine uses only <code>+ − × ÷</code>, comparisons and rounding. Lint forbids <code>Math.pow</code>, <code>Math.exp</code>, <code>Date</code> and randomness in the core, because their results can differ between machines.</li><li><strong>Autoscaling</strong> picks replicas for the load of each phase and pays for 15 extra minutes per peak.</li><li><strong>A missing price</strong> makes the cost <code>UNAVAILABLE</code>. A failed latency or throughput check still counts.</li></ul>
+<h2 id="4-capacities-and-prices">4. Capacities and prices</h2>
+<p>These are the eight component families of the problem statement, in <code>us-east-1</code>, from catalog <code>cat-2026-12-27</code> and price snapshot <code>org-chart-2026-12-18</code>. Capacities marked * come from the organisers' chart; the others are AWS quotas or, for the queue, a consequence of its consumers.</p>
+<table><colgroup><col style="width:18%"><col style="width:14%"><col style="width:28%"><col style="width:12%"><col style="width:28%"></colgroup><thead><tr><th>Component</th><th>Size</th><th>Capacity per second</th><th>Base latency</th><th>Price</th></tr></thead><tbody><tr><td>API Gateway</td><td>HTTP</td><td>10,000 requests per account</td><td>5 ms</td><td>$1.00 per million requests, $0.90 above 300 million</td></tr><tr><td>Load balancer (ALB)</td><td>small, medium, large</td><td>1,000 / 5,000 / 20,000 requests *</td><td>1 ms</td><td>$22.27 / $45.63 / $133.23 a month</td></tr><tr><td>Compute (Fargate)</td><td>small, medium, large</td><td>250 / 500 / 1,000 requests *</td><td>20 ms</td><td>$36.04 / $72.08 / $144.16 a month</td></tr><tr><td>Serverless (Lambda)</td><td>512 MB</td><td>1,000 running at once per account</td><td>2 ms + run time</td><td>$1.03 per million requests, for runs of up to 100 ms</td></tr><tr><td>Relational (RDS PostgreSQL)</td><td>small, medium, large</td><td>500 / 1,500 / 3,000 operations *</td><td>5 ms</td><td>$47.45 / $122.64 / $246.01 a month, $0.12 per GB</td></tr><tr><td>NoSQL (DynamoDB)</td><td>on demand</td><td>40,000 read and 40,000 write units per table; 3,000 and 1,000 per partition</td><td>5 ms</td><td>$0.13 per million reads, $0.63 per million writes, $0.25 per GB</td></tr><tr><td>Cache (ElastiCache Redis)</td><td>small, medium, large</td><td>10,000 / 30,000 / 60,000 operations *</td><td>1 ms</td><td>$37.96 / $92.27 / $127.90 per node a month</td></tr><tr><td>Queue (SQS)</td><td>standard</td><td>No send limit; its consumers set the drain rate</td><td>10 ms</td><td>$0.40 per million requests</td></tr></tbody></table>
+<ul><li><strong>35 components</strong> can be placed on the canvas. Five of them run on benchmark assumptions, which are labelled.</li><li><strong>196 prices:</strong> the organisers' chart is used first, and AWS reference prices fill the gaps. Tiered prices are applied to the account total and then shared out by usage.</li><li><strong>Every number has a type:</strong> official quota, official specification, organiser assumption, benchmark assumption or derived formula, with a source link where one exists.</li><li><strong>Frozen data.</strong> The server compares each data file with <code>bundles.manifest.json</code> at start and does not run if a digest differs.</li></ul>
+<h2 id="5-scenarios-and-failure-tests">5. Scenarios and failure tests</h2>
+<p>A scenario never changes the saved design. It builds copies, runs the engine on each and compares them at the same load. These are results for the checkout sample; the budget is $1,500 and the latency target 200 ms.</p>
+<table><colgroup><col style="width:33%"><col style="width:42%"><col style="width:25%"></colgroup><thead><tr><th>Question</th><th>Result</th><th>What decides</th></tr></thead><tbody><tr><td>As built, 1×</td><td>$3,341.34, 40.45 ms, database at 80%</td><td>Over budget</td></tr><tr><td>Unchanged at 3×</td><td>Database at 240%, app at 150%, latency unstable</td><td>Overloaded</td></tr><tr><td>Resized for 3×</td><td>$8,931.36, 82.43 ms: 13 small app copies, a small cache, a medium database</td><td>Over budget; most of it is the API gateway</td></tr><tr><td>Resized for 3×, gateway replaced by the load balancer</td><td>$1,805.76, 77.43 ms</td><td>Still $305.76 over budget</td></tr><tr><td>Database moved to DynamoDB at 3×, resized</td><td>$11,019.60, 80.00 ms, or $3,894.00 without the gateway</td><td>More expensive than the resized PostgreSQL</td></tr><tr><td>1× with the gateway replaced</td><td><strong>$946.14, 35.45 ms</strong></td><td><strong>Feasible</strong></td></tr></tbody></table>
+<p>When no option fits, code looks for the next step that helps and shows its calculated effect, as in the rows without the gateway.</p>
+<p>Five failure tests change one assumption each. The N+1 check repeats the first one for every tier that has instances to lose. Costs stay the same, because lost instances are still billed.</p>
+<table><colgroup><col style="width:22%"><col style="width:42%"><col style="width:36%"></colgroup><thead><tr><th>Test</th><th>What changes</th><th>Checkout sample at 1×</th></tr></thead><tbody><tr><td>Lose an instance</td><td>One copy stops serving</td><td>App from 50% to 67%, 42.31 ms: carries the load</td></tr><tr><td>Cold cache</td><td>Hit ratio is at most 20%</td><td>Database at 168%: overloaded</td></tr><tr><td>Primary database fails</td><td>A standby takes over; without one, writes stop</td><td>No standby, so writes stop</td></tr><tr><td>Slow dependency</td><td>The component answers in 5 × its unloaded time</td><td>60.45 ms: still inside 200 ms</td></tr><tr><td>Lose a zone</td><td>Instances are assumed to be spread evenly; the fullest zone is lost</td><td>App at 100% and the only database is gone</td></tr></tbody></table>
+<h2 id="6-sizing-and-search">6. Sizing and search</h2>
+<figure><svg viewBox="0 0 780 462" role="img" aria-label="Sizing a design and searching for the cheapest one"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="356" height="420" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">SIZE ONE DESIGN</text>
+<text x="133.8936" y="21" font-size="10" fill="#64748b" >sizeAll()</text>
+<rect x="376" y="4" width="400" height="420" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="388" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">SEARCH FOR THE CHEAPEST</text>
+<text x="564.78336" y="21" font-size="10" fill="#64748b" >enumerate(), certify()</text>
+<rect x="16" y="30" width="216" height="52" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="47" font-size="11.5" fill="#152238" font-weight="650" >List the legal sizes</text>
+<text x="25" y="62" font-size="10.2" fill="#4b5b70" >Tiers and counts, without locked parts</text>
+<rect x="16" y="102" width="216" height="52" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="119" font-size="11.5" fill="#152238" font-weight="650" >Smallest that holds the load</text>
+<text x="25" y="134" font-size="10.2" fill="#4b5b70" >For each component on its own</text>
+<rect x="16" y="174" width="216" height="40" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="25" y="191" font-size="11.5" fill="#152238" font-weight="650" >Run the whole design</text>
+<path d="M124 230.0L199.0 258L124 286.0L49.0 258Z" fill="#fff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="124" y="262.0" font-size="10.5" fill="#152238" font-weight="650" text-anchor="middle" >Latency met?</text>
+<rect x="248" y="230" width="100" height="82" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="257" y="247" font-size="11.5" fill="#152238" font-weight="650" >Buy speed</text>
+<text x="257" y="262" font-size="10.2" fill="#4b5b70" >Best gain per</text>
+<text x="257" y="275" font-size="10.2" fill="#4b5b70" >dollar first</text>
+<rect x="16" y="322" width="216" height="90" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="339" font-size="11.5" fill="#152238" font-weight="650" >Result</text>
+<text x="25" y="354" font-size="10.2" fill="#4b5b70" >OPTIMAL: cheapest, proven</text>
+<text x="25" y="369" font-size="10.2" fill="#4b5b70" >FEASIBLE_CANDIDATE: not proven</text>
+<text x="25" y="384" font-size="10.2" fill="#4b5b70" >NO_SOLUTION: closest design, and why</text>
+<path d="M124 82L124 102" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M124 154L124 174" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M124 214L124 230" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M199 258L248 258" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="222" y="252" font-size="9.8" fill="#4b5b70" text-anchor="middle" >no</text>
+<path d="M298 230L298 194L232 194" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M124 286L124 322" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="131" y="308" font-size="9.8" fill="#4b5b70" >yes</text>
+<path d="M298 312L298 366L232 366" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)" stroke-dasharray="4 3"/>
+<text x="290" y="384" font-size="9.8" fill="#4b5b70" text-anchor="middle" >nothing helps</text>
+<rect x="388" y="30" width="240" height="66" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="397" y="47" font-size="11.5" fill="#152238" font-weight="650" >Declare the space</text>
+<text x="397" y="62" font-size="10.2" fill="#4b5b70" >At most 8 on/off changes, 4 tiers per</text>
+<text x="397" y="75" font-size="10.2" fill="#4b5b70" >component and 3 counts per tier</text>
+<rect x="388" y="116" width="240" height="52" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="397" y="133" font-size="11.5" fill="#152238" font-weight="650" >Order the branches</text>
+<text x="397" y="148" font-size="10.2" fill="#4b5b70" >Lowest possible cost first</text>
+<rect x="388" y="188" width="240" height="66" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="397" y="205" font-size="11.5" fill="#152238" font-weight="650" >Settle the next combination</text>
+<text x="397" y="220" font-size="10.2" fill="#4b5b70" >Run it, exclude it by a rule, or rule it out by a</text>
+<text x="397" y="233" font-size="10.2" fill="#4b5b70" >safe bound</text>
+<path d="M508 270.0L583.0 298L508 326.0L433.0 298Z" fill="#fff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="508" y="302.0" font-size="10.5" fill="#152238" font-weight="650" text-anchor="middle" >All settled?</text>
+<rect x="388" y="348" width="240" height="64" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="397" y="365" font-size="11.5" fill="#152238" font-weight="650" >Certificate G9</text>
+<text x="397" y="380" font-size="10.2" fill="#4b5b70" >A separate check: ranges have no gaps and</text>
+<text x="397" y="393" font-size="10.2" fill="#4b5b70" >the winner runs again</text>
+<rect x="656" y="188" width="108" height="66" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="665" y="205" font-size="11.5" fill="#152238" font-weight="650" >INCOMPLETE</text>
+<text x="665" y="220" font-size="10.2" fill="#4b5b70" >At the limit; the</text>
+<text x="665" y="233" font-size="10.2" fill="#4b5b70" >user can continue</text>
+<rect x="656" y="348" width="108" height="64" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="665" y="365" font-size="11.5" fill="#152238" font-weight="650" >OPTIMAL or</text>
+<text x="665" y="379" font-size="11.5" fill="#152238" font-weight="650" >INFEASIBLE</text>
+<path d="M508 96L508 116" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M508 168L508 188" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M508 254L508 270" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M433 298L382 298L382 221L388 221" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="408" y="292" font-size="9.8" fill="#4b5b70" text-anchor="middle" >no</text>
+<path d="M508 326L508 348" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="515" y="341" font-size="9.8" fill="#4b5b70" >yes</text>
+<path d="M628 221L656 221" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M628 380L656 380" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="6" y="440" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="29" y="450" font-size="10" fill="#4b5b70" >engine, no AI</text>
+<rect x="113.7" y="440" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="136.7" y="450" font-size="10" fill="#4b5b70" >result</text>
+</svg><figcaption>Figure 4. How a design is sized (left) and how the cheapest design is searched (right).</figcaption></figure>
+<ul><li><strong>Sizing limits:</strong> spaces of up to 64 sizes are tried completely; one call makes at most 400 runs.</li><li><strong>Search limits:</strong> 256 evaluations per slice. A combination is skipped only if a rule excludes it or a safe bound shows that it cannot win. Ties with the best design are always run.</li><li><strong>What “cheapest” covers:</strong> only the declared space. Changes outside it are not claimed.</li><li><strong>Rows are stored.</strong> Each settled combination or range is one row in <code>candidate_evals</code>, so the proof can be checked again.</li></ul>
+<p>The search switches these changes on and off; each one must also pass the project's requirements:</p>
+<table><colgroup><col style="width:33%"><col style="width:43%"><col style="width:24%"></colgroup><thead><tr><th>Change</th><th>When it is offered</th><th>Helps with</th></tr></thead><tbody><tr><td>API gateway to load balancer</td><td>The design has an API gateway</td><td>Cost, quota</td></tr><tr><td>REST gateway to HTTP</td><td>The gateway is a REST API</td><td>Cost</td></tr><tr><td>Instances to Lambda</td><td>A compute service</td><td>Cost, throughput, latency</td></tr><tr><td>Relational database to DynamoDB</td><td>A relational database</td><td>Cost, throughput, latency</td></tr><tr><td>Second database zone</td><td>A required availability or durability is missing</td><td>Availability</td></tr><tr><td>DynamoDB on demand to provisioned</td><td>The table is billed on demand</td><td>Cost</td></tr><tr><td>Add a cache</td><td>A database that is read directly, with no cache in front</td><td>Throughput, latency</td></tr><tr><td>Put a queue in between</td><td>A service writes to a database and waits for it</td><td>Throughput, latency</td></tr><tr><td>Other tier or number of copies</td><td>The component has sizes</td><td>Throughput, latency, cost</td></tr></tbody></table>
+<p>A change that would break a requirement or the design is excluded, with the reason. The model may also suggest a move to Graviton processors, which is outside the proof. A CDN is not searched, because the design does not say which share of its reads can be cached.</p>
+<h2 id="7-a-job-from-request-to-result">7. A job from request to result</h2>
+<figure><svg viewBox="0 0 780 470" role="img" aria-label="Life of a job: submit, outbox, claim, run, events and recovery"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="148" height="30" rx="7" fill="#eef3ff" stroke="#8ea9e8" stroke-width="1.2"/>
+<text x="13" y="21" font-size="11.5" fill="#152238" font-weight="650" >Browser</text>
+<path d="M78 34V400" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="160" y="4" width="148" height="30" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="169" y="21" font-size="11.5" fill="#152238" font-weight="650" >API</text>
+<path d="M234 34V400" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="316" y="4" width="148" height="30" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="325" y="21" font-size="11.5" fill="#152238" font-weight="650" >PostgreSQL</text>
+<path d="M390 34V400" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="472" y="4" width="148" height="30" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="481" y="21" font-size="11.5" fill="#152238" font-weight="650" >Job runner</text>
+<path d="M546 34V400" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="628" y="4" width="148" height="30" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="637" y="21" font-size="11.5" fill="#152238" font-weight="650" >Pipeline</text>
+<path d="M702 34V400" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<path d="M78 58L234 58" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="156.0" y="53" font-size="9.8" fill="#4b5b70" text-anchor="middle" >POST /api/jobs + key</text>
+<rect x="164.0" y="68" width="140" height="30" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="234" y="81" font-size="10" fill="#4b5b70" text-anchor="middle" >check role, limits;</text>
+<text x="234" y="93" font-size="10" fill="#4b5b70" text-anchor="middle" >pin all inputs</text>
+<path d="M234 122L390 122" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="312.0" y="117" font-size="9.8" fill="#4b5b70" text-anchor="middle" >one insert</text>
+<path d="M234 122L78 122" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="156.0" y="117" font-size="9.8" fill="#4b5b70" text-anchor="middle" >202, job ID</text>
+<path d="M546 148L390 148" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="468.0" y="143" font-size="9.8" fill="#4b5b70" text-anchor="middle" >find new jobs</text>
+<path d="M546 174L390 174" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="468.0" y="169" font-size="9.8" fill="#4b5b70" text-anchor="middle" >claim: lease 60 s</text>
+<path d="M546 200L702 200" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="624.0" y="195" font-size="9.8" fill="#4b5b70" text-anchor="middle" >context and tools</text>
+<rect x="632.0" y="212" width="140" height="30" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="702" y="225" font-size="10" fill="#4b5b70" text-anchor="middle" >model calls, engine</text>
+<text x="702" y="237" font-size="10" fill="#4b5b70" text-anchor="middle" >runs, checks</text>
+<path d="M702 268L390 268" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="546.0" y="263" font-size="9.8" fill="#4b5b70" text-anchor="middle" >each step: event, evidence</text>
+<path d="M234 268L78 268" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="156.0" y="263" font-size="9.8" fill="#4b5b70" text-anchor="middle" >live events (SSE)</text>
+<rect x="473.0" y="282" width="146" height="26" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="546" y="301" font-size="10" fill="#4b5b70" text-anchor="middle" >renew lease every 20 s</text>
+<path d="M702 334L390 334" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="546.0" y="329" font-size="9.8" fill="#4b5b70" text-anchor="middle" >proposal or answer, then done</text>
+<path d="M234 334L78 334" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="156.0" y="329" font-size="9.8" fill="#4b5b70" text-anchor="middle" >done</text>
+<path d="M78 366L234 366" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="156.0" y="361" font-size="9.8" fill="#4b5b70" text-anchor="middle" >POST …/apply</text>
+<path d="M234 384L390 384" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="312.0" y="379" font-size="9.8" fill="#4b5b70" text-anchor="middle" >new version</text>
+<text x="4" y="424" font-size="10.5" fill="#4b5b70" >If the server dies: the lease runs out, a sweep every 10 s finds it, and the job is queued again (two attempts in all).</text>
+<text x="4" y="440" font-size="10.5" fill="#4b5b70" >If an old attempt is still alive: each write first checks that it owns the lease, so a late write is refused.</text>
+<text x="4" y="456" font-size="10.5" fill="#4b5b70" >If the browser disconnects: it reconnects after 1, 2, 4, 8 and then every 10 s, and continues after the last event it saw.</text>
+</svg><figcaption>Figure 5. One AI job. The row in the jobs table is also the outbox, so a job cannot be lost between saving and sending.</figcaption></figure>
+<ul><li><strong>The same request twice</strong> returns the same job. The same key with other input gives <code>409 E_IDEMPOTENCY_CONFLICT</code>.</li><li><strong>Pinned inputs.</strong> The version, requirement, load, settings, effort and AI key are fixed when the job is created. Later changes do not reach a running job.</li><li><strong>Apply</strong> compares the pinned version with the current one. A draft asks for confirmation if the design has changed. An Architect result is refused, because its proof no longer holds.</li><li><strong>States:</strong> <code>queued</code>, <code>running</code>, then <code>succeeded</code>, <code>degraded</code> (usable, but part of the text was withheld or is missing), <code>blocked</code>, <code>failed</code> or <code>cancelled</code>.</li></ul>
+<table><colgroup><col style="width:28%"><col style="width:16%"><col style="width:14%"><col style="width:22%"><col style="width:20%"></colgroup><thead><tr><th>Job</th><th>Model calls</th><th>Repairs</th><th>Search evaluations</th><th>Time per attempt</th></tr></thead><tbody><tr><td>Draft</td><td>3</td><td>2</td><td></td><td>120 s</td></tr><tr><td>Advisor</td><td>2</td><td>2</td><td>64</td><td>30 s</td></tr><tr><td>Decision report</td><td>1</td><td>2</td><td></td><td>30 s</td></tr><tr><td>Architect</td><td>4</td><td>2</td><td>256</td><td>60 s</td></tr><tr><td>Review</td><td>1</td><td>2</td><td></td><td>45 s</td></tr><tr><td>Search without AI</td><td>0</td><td>0</td><td>256</td><td>10 s</td></tr></tbody></table>
+<p>At most two AI jobs and four search jobs run at once. After a draft, a search for a cheaper design and a review start by themselves; after an Architect result, a review does.</p>
+<h2 id="8-one-model-call">8. One model call</h2>
+<figure><svg viewBox="0 0 780 334" role="img" aria-label="Steps of one model call through the AI client"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="178" height="72" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="13" y="21" font-size="11.5" fill="#152238" font-weight="650" >Choose the model</text>
+<text x="13" y="36" font-size="10.2" fill="#4b5b70" >Task and effort give a route; a</text>
+<text x="13" y="49" font-size="10.2" fill="#4b5b70" >missing level steps down</text>
+<path d="M182 40L200 40" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="200" y="4" width="178" height="72" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="209" y="21" font-size="11.5" fill="#152238" font-weight="650" >Check the size</text>
+<text x="209" y="36" font-size="10.2" fill="#4b5b70" >At most 100,000 input tokens</text>
+<path d="M378 40L396 40" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="396" y="4" width="178" height="72" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="405" y="21" font-size="11.5" fill="#152238" font-weight="650" >Look in the cache</text>
+<text x="405" y="36" font-size="10.2" fill="#4b5b70" >Same project, model, prompt and</text>
+<text x="405" y="49" font-size="10.2" fill="#4b5b70" >context</text>
+<path d="M574 40L592 40" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="592" y="4" width="178" height="72" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="601" y="21" font-size="11.5" fill="#152238" font-weight="650" >Reserve the money</text>
+<text x="601" y="36" font-size="10.2" fill="#4b5b70" >Upper bound of the cost, before</text>
+<text x="601" y="49" font-size="10.2" fill="#4b5b70" >sending</text>
+<rect x="592" y="116" width="178" height="72" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="601" y="133" font-size="11.5" fill="#152238" font-weight="650" >Send</text>
+<text x="601" y="148" font-size="10.2" fill="#4b5b70" >OpenAI API format over HTTPS;</text>
+<text x="601" y="161" font-size="10.2" fill="#4b5b70" >60 s limit</text>
+<path d="M681 76L681 116" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="396" y="116" width="178" height="72" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="405" y="133" font-size="11.5" fill="#152238" font-weight="650" >Settle</text>
+<text x="405" y="148" font-size="10.2" fill="#4b5b70" >Real cost if known; else the</text>
+<text x="405" y="161" font-size="10.2" fill="#4b5b70" >reservation stays</text>
+<path d="M592 152L574 152" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="200" y="116" width="178" height="72" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="209" y="133" font-size="11.5" fill="#152238" font-weight="650" >Check the format</text>
+<text x="209" y="148" font-size="10.2" fill="#4b5b70" >The task&#x27;s Zod schema</text>
+<path d="M396 152L378 152" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="4" y="116" width="178" height="72" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="13" y="133" font-size="11.5" fill="#152238" font-weight="650" >Return</text>
+<text x="13" y="148" font-size="10.2" fill="#4b5b70" >Value, tokens and cost, or a</text>
+<text x="13" y="161" font-size="10.2" fill="#4b5b70" >reason</text>
+<path d="M200 152L182 152" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M485 188L485 222L722 222L722 188" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="603" y="238" font-size="9.8" fill="#4b5b70" text-anchor="middle" >429, 5xx or no connection: up to two retries, each with its own reservation</text>
+<rect x="4" y="258" width="374" height="50" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="13" y="275" font-size="11.5" fill="#152238" font-weight="650" >Wrong format</text>
+<text x="13" y="290" font-size="10.2" fill="#4b5b70" >Returned as invalid. The pipeline may ask for a repair.</text>
+<path d="M289 188L289 258" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="396" y="258" width="374" height="50" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="405" y="275" font-size="11.5" fill="#152238" font-weight="650" >Cut off</text>
+<text x="405" y="290" font-size="10.2" fill="#4b5b70" >Asked once more with up to twice the room, if time is left.</text>
+<rect x="6" y="318" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="29" y="328" font-size="10" fill="#4b5b70" >code</text>
+<rect x="71.8" y="318" width="17" height="12" rx="3" fill="#f3effc" stroke="#9a82d4"/>
+<text x="94.8" y="328" font-size="10" fill="#4b5b70" >database</text>
+<rect x="158.3" y="318" width="17" height="12" rx="3" fill="#fdf5e4" stroke="#d6a13d"/>
+<text x="181.3" y="328" font-size="10" fill="#4b5b70" >model</text>
+</svg><figcaption>Figure 6. One call of the AI client, ai/llm/src/call.ts.</figcaption></figure>
+<p>Every attempt opens a trace entry before it is sent, so a crash still leaves a record. The team budget is $10 in total and is checked under a database lock. Calls on a workspace's own key are recorded but do not count towards it.</p>
+<p>Users choose an effort level, never a model. The tasks fall into four groups, and each group has a route per level:</p>
+<table><colgroup><col style="width:11%"><col style="width:29%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>Group</th><th>Tasks</th><th>Crest: Low</th><th>Medium</th><th>High</th><th>Advanced</th></tr></thead><tbody><tr><td>Fast</td><td>extract, advisor plan</td><td>haiku-5-5</td><td>haiku-5-5</td><td>haiku-5-5</td><td>haiku-5-5</td></tr><tr><td>Design</td><td>topology, Architect moves</td><td>sonnet-5-5</td><td>sonnet-5-5</td><td>opus-5-5</td><td>fable-5-2</td></tr><tr><td>Explain</td><td>answers, report, explanations</td><td>haiku-5-5</td><td>sonnet-5-5</td><td>sonnet-5-5</td><td>opus-5-5</td></tr><tr><td>Critic</td><td>review</td><td>sonnet-5-5</td><td>opus-5-5</td><td>opus-5-5</td><td>fable-5-2</td></tr></tbody></table>
+<table><colgroup><col style="width:16%"><col style="width:21%"><col style="width:21%"><col style="width:21%"><col style="width:21%"></colgroup><thead><tr><th>Group</th><th>OpenAI: Low</th><th>Medium</th><th>High</th><th>Advanced</th></tr></thead><tbody><tr><td>Fast</td><td>gpt-6-luna</td><td>gpt-6-luna</td><td>gpt-6-luna</td><td>gpt-6.1-terra</td></tr><tr><td>Design</td><td>gpt-6.2-sol</td><td>gpt-6.2-sol</td><td>gpt-6.3-astra</td><td>gpt-6.3-astra</td></tr><tr><td>Explain</td><td>gpt-6-luna</td><td>gpt-6.2-sol</td><td>gpt-6.2-sol</td><td>gpt-6.3-astra</td></tr><tr><td>Critic</td><td>gpt-6.3-astra</td><td>gpt-6.3-astra</td><td>gpt-6.3-astra</td><td>gpt-6.3-astra</td></tr></tbody></table>
+<p>Crest model names carry the prefix <code>Hack-C-</code>. Where the same OpenAI model appears twice in a row, the levels can differ in reasoning effort. Without a key, the fixture transport returns prepared answers and the screen says “Simulated AI”.</p>
+<h2 id="9-the-five-pipelines">9. The five pipelines</h2>
+<figure><svg viewBox="0 0 780 420" role="img" aria-label="Draft pipeline with its checks, repairs and fallback"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="176" height="74" rx="7" fill="#eef3ff" stroke="#8ea9e8" stroke-width="1.2"/>
+<text x="13" y="21" font-size="11.5" fill="#152238" font-weight="650" >Requirement</text>
+<text x="13" y="36" font-size="10.2" fill="#4b5b70" >Your text and earlier answers</text>
+<rect x="202" y="4" width="176" height="74" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="211" y="21" font-size="11.5" fill="#152238" font-weight="650" >Read the figures</text>
+<text x="211" y="36" font-size="10.2" fill="#4b5b70" >Code finds each number, its unit</text>
+<text x="211" y="49" font-size="10.2" fill="#4b5b70" >and what it can mean</text>
+<rect x="400" y="4" width="176" height="74" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="409" y="21" font-size="11.5" fill="#152238" font-weight="650" >Extract</text>
+<text x="409" y="36" font-size="10.2" fill="#4b5b70" >The model links figures to inputs</text>
+<text x="409" y="49" font-size="10.2" fill="#4b5b70" >and names the needs</text>
+<rect x="598" y="4" width="176" height="74" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="607" y="21" font-size="11.5" fill="#152238" font-weight="650" >Check G0</text>
+<text x="607" y="36" font-size="10.2" fill="#4b5b70" >Every figure is used, rejected or</text>
+<text x="607" y="49" font-size="10.2" fill="#4b5b70" >asked about</text>
+<path d="M180 41L202 41" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M378 41L400 41" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M576 41L598 41" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="598" y="112" width="176" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="607" y="129" font-size="11.5" fill="#152238" font-weight="650" >Ask you</text>
+<text x="607" y="144" font-size="10.2" fill="#4b5b70" >One set of questions; the job</text>
+<text x="607" y="157" font-size="10.2" fill="#4b5b70" >ends here</text>
+<path d="M686 78L686 112" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="693" y="100" font-size="9.8" fill="#4b5b70" >unclear</text>
+<rect x="400" y="112" width="176" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="409" y="129" font-size="11.5" fill="#152238" font-weight="650" >Collect evidence</text>
+<text x="409" y="144" font-size="10.2" fill="#4b5b70" >Reviewed cards and rules for</text>
+<text x="409" y="157" font-size="10.2" fill="#4b5b70" >these needs</text>
+<path d="M640 78L640 95L488 95L488 112" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="560" y="90" font-size="9.8" fill="#4b5b70" text-anchor="middle" >clear</text>
+<rect x="202" y="112" width="176" height="62" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="211" y="129" font-size="11.5" fill="#152238" font-weight="650" >Compose</text>
+<text x="211" y="144" font-size="10.2" fill="#4b5b70" >Components, connections and</text>
+<text x="211" y="157" font-size="10.2" fill="#4b5b70" >reasons</text>
+<path d="M400 143L378 143" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="4" y="112" width="176" height="62" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="13" y="129" font-size="11.5" fill="#152238" font-weight="650" >Map and validate</text>
+<text x="13" y="144" font-size="10.2" fill="#4b5b70" >Catalog IDs, rules G1 and G2</text>
+<path d="M202 143L180 143" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="4" y="214" width="176" height="74" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="13" y="231" font-size="11.5" fill="#152238" font-weight="650" >Set traffic and size</text>
+<text x="13" y="246" font-size="10.2" fill="#4b5b70" >Code sets side-path shares; the</text>
+<text x="13" y="259" font-size="10.2" fill="#4b5b70" >sizer picks sizes</text>
+<path d="M92 174L92 214" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="202" y="214" width="176" height="74" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="211" y="231" font-size="11.5" fill="#152238" font-weight="650" >Run and check</text>
+<text x="211" y="246" font-size="10.2" fill="#4b5b70" >Engine G3, must-haves G4, good</text>
+<text x="211" y="259" font-size="10.2" fill="#4b5b70" >practice G5</text>
+<path d="M180 251L202 251" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M290 214L290 174" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="297" y="190" font-size="9.8" fill="#4b5b70" >gaps or errors:</text>
+<text x="297" y="202" font-size="9.8" fill="#4b5b70" >at most two repairs</text>
+<rect x="400" y="214" width="176" height="74" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="409" y="231" font-size="11.5" fill="#152238" font-weight="650" >Look for savings</text>
+<text x="409" y="246" font-size="10.2" fill="#4b5b70" >Only if over budget, and only</text>
+<text x="409" y="259" font-size="10.2" fill="#4b5b70" >changes that lose nothing</text>
+<path d="M378 251L400 251" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="598" y="214" width="176" height="74" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="607" y="231" font-size="11.5" fill="#152238" font-weight="650" >Save the proposal</text>
+<text x="607" y="246" font-size="10.2" fill="#4b5b70" >Design, run, policy and check</text>
+<text x="607" y="259" font-size="10.2" fill="#4b5b70" >results</text>
+<path d="M576 251L598 251" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="598" y="324" width="176" height="74" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2"/>
+<text x="607" y="341" font-size="11.5" fill="#152238" font-weight="650" >Explain</text>
+<text x="607" y="356" font-size="10.2" fill="#4b5b70" >From supplied figures and facts,</text>
+<text x="607" y="369" font-size="10.2" fill="#4b5b70" >checked by G6 and G7</text>
+<path d="M686 288L686 324" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="400" y="324" width="176" height="74" rx="7" fill="#eef3ff" stroke="#8ea9e8" stroke-width="1.2"/>
+<text x="409" y="341" font-size="11.5" fill="#152238" font-weight="650" >Apply or discard</text>
+<text x="409" y="356" font-size="10.2" fill="#4b5b70" >Apply creates a new version</text>
+<path d="M598 361L576 361" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="4" y="324" width="374" height="74" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="13" y="341" font-size="11.5" fill="#152238" font-weight="650" >Reference template</text>
+<text x="13" y="356" font-size="10.2" fill="#4b5b70" >If no usable design comes back and a reviewed system fits. It is then</text>
+<text x="13" y="369" font-size="10.2" fill="#4b5b70" >sized and checked like a draft.</text>
+<path d="M202 166L192 166L192 324" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)" stroke-dasharray="4 3"/>
+<rect x="6" y="404" width="17" height="12" rx="3" fill="#eef3ff" stroke="#8ea9e8"/>
+<text x="29" y="414" font-size="10" fill="#4b5b70" >you</text>
+<rect x="66.1" y="404" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="89.1" y="414" font-size="10" fill="#4b5b70" >code</text>
+<rect x="131.89999999999998" y="404" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="154.89999999999998" y="414" font-size="10" fill="#4b5b70" >engine and checks</text>
+<rect x="263.1" y="404" width="17" height="12" rx="3" fill="#fdf5e4" stroke="#d6a13d"/>
+<text x="286.1" y="414" font-size="10" fill="#4b5b70" >AI model</text>
+<rect x="351.0" y="404" width="17" height="12" rx="3" fill="#f3effc" stroke="#9a82d4"/>
+<text x="374.0" y="414" font-size="10" fill="#4b5b70" >stored</text>
+</svg><figcaption>Figure 7. The draft pipeline.</figcaption></figure>
+<table><colgroup><col style="width:16%"><col style="width:38%"><col style="width:46%"></colgroup><thead><tr><th>Pipeline</th><th>What the model does</th><th>What code does</th></tr></thead><tbody><tr><td>Draft</td><td>Names needs, composes a structure, explains it</td><td>Reads figures, sizes, runs, checks, stores a proposal</td></tr><tr><td>Advisor</td><td>Picks tools for the question; writes the answer</td><td>Refuses a plan with any invalid step, runs the tools, decides, renders figures</td></tr><tr><td>Decision report</td><td>Writes pros, cons and notes for each option</td><td>Takes the stored comparison and its decision; requires a supported pro and con for each option (G8)</td></tr><tr><td>Architect</td><td>Suggests changes from a legal list, at most 3 rounds, and explains the result</td><td>Searches the declared space, runs each idea, certifies the result (G9)</td></tr><tr><td>Reviewer</td><td>Judges eight topics, such as consistency, retries and tenant isolation</td><td>Drops findings that name unknown parts or lack evidence; stores the rest as advice</td></tr></tbody></table>
+<p>The Advisor's 11 tools only read. They look up cards, describe parts, read the design, explain a figure, review the design, run a surge, compare scaling, size a part, swap a part, look for a cheaper design and suggest scenarios. Failure tests are left to the user.</p>
+<h2 id="10-checks-on-designs-and-ai-text">10. Checks on designs and AI text</h2>
+<table><colgroup><col style="width:18%"><col style="width:47%"><col style="width:35%"></colgroup><thead><tr><th>Check</th><th>What it verifies</th><th>If it fails</th></tr></thead><tbody><tr><td>G0 Requirement</td><td>Each figure in the text is bound to an input, rejected with a reason, or asked about</td><td>The user is asked; usual values are marked “Assumed”</td></tr><tr><td>G1 Format</td><td>Only known fields, IDs, components and ranges</td><td>Repair; a draft may use a template</td></tr><tr><td>G2 Structure</td><td>Engine rules V1 to V11</td><td>As G1; on the canvas, a message at the component</td></tr><tr><td>G3 Engine</td><td>A stored run exists for the design</td><td>No conclusion is shown</td></tr><tr><td>G4 Must-haves</td><td>Each confirmed requirement is met by the graph</td><td>Shown as a gap; blocks a recommendation</td></tr><tr><td>G5 Good practice</td><td>31 rules on reliability, scaling, performance, cost, security, data and tenancy</td><td>A finding with a severity; never blocks</td></tr><tr><td>G6 Claims</td><td>No figures, number words, comparisons of metrics or verdicts in AI prose</td><td>Repair, then the item is withheld</td></tr><tr><td>G7 Sources</td><td>A cited fact was supplied for that option and topic</td><td>Repair, then the item is withheld</td></tr><tr><td>G8 Trade-offs</td><td>Each option has a supported pro and con</td><td>Repair, then the report is marked as degraded</td></tr><tr><td>G9 Certificate</td><td>The search settled every combination, checked again from its rows</td><td>No claim that the design is the cheapest</td></tr><tr><td>G10 Cheaper design</td><td>A search without AI looks for a verified cheaper design</td><td>Shown as an offer only</td></tr></tbody></table>
+<p><strong>How a figure gets into AI text.</strong> Code issues a numbered list of claims, each tied to an address in a stored run. The model chooses claims by ID. The renderer then inserts the stored value, its unit and its link. If the model writes “twice as fast” itself, G6 withholds that sentence, because no run supports it.</p>
+<p><strong>Knowledge.</strong> 96 cards (20 on components, 76 on patterns) hold short facts with sources. Lookup goes by component, topic and trait, not by text similarity, so the same question finds the same facts.</p>
+<h2 id="11-server">11. Server</h2>
+<figure><svg viewBox="0 0 780 292" role="img" aria-label="Checks for every API request and where the work runs"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="772" height="112" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="21" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">EVERY API REQUEST</text>
+<text x="149.66544" y="21" font-size="10" fill="#64748b" >in this order; red is the answer when a check fails</text>
+<rect x="16" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="47" font-size="11.5" fill="#152238" font-weight="650" >Same site?</text>
+<text x="25" y="62" font-size="10.2" fill="#4b5b70" >Origin, for</text>
+<text x="25" y="75" font-size="10.2" fill="#4b5b70" >changes</text>
+<text x="66" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >400</text>
+<path d="M116 61L124 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="124" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="133" y="47" font-size="11.5" fill="#152238" font-weight="650" >Signed in?</text>
+<text x="133" y="62" font-size="10.2" fill="#4b5b70" >Session row is</text>
+<text x="133" y="75" font-size="10.2" fill="#4b5b70" >read</text>
+<text x="174" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >401</text>
+<path d="M224 61L232 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="232" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="241" y="47" font-size="11.5" fill="#152238" font-weight="650" >Too many?</text>
+<text x="241" y="62" font-size="10.2" fill="#4b5b70" >300 a minute per</text>
+<text x="241" y="75" font-size="10.2" fill="#4b5b70" >user</text>
+<text x="282" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >429</text>
+<path d="M332 61L340 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="340" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="349" y="47" font-size="11.5" fill="#152238" font-weight="650" >Readable?</text>
+<text x="349" y="62" font-size="10.2" fill="#4b5b70" >JSON, at most 1</text>
+<text x="349" y="75" font-size="10.2" fill="#4b5b70" >MB</text>
+<text x="390" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >400, 413</text>
+<path d="M440 61L448 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="448" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="457" y="47" font-size="11.5" fill="#152238" font-weight="650" >Valid?</text>
+<text x="457" y="62" font-size="10.2" fill="#4b5b70" >Zod schema of</text>
+<text x="457" y="75" font-size="10.2" fill="#4b5b70" >the route</text>
+<text x="498" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >422</text>
+<path d="M548 61L556 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="556" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="565" y="47" font-size="11.5" fill="#152238" font-weight="650" >In your</text>
+<text x="565" y="61" font-size="11.5" fill="#152238" font-weight="650" >workspace?</text>
+<text x="565" y="76" font-size="10.2" fill="#4b5b70" >Project lookup</text>
+<text x="606" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >404</text>
+<path d="M656 61L664 61" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="664" y="30" width="100" height="62" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="673" y="47" font-size="11.5" fill="#152238" font-weight="650" >Allowed?</text>
+<text x="673" y="62" font-size="10.2" fill="#4b5b70" >Role table</text>
+<text x="714" y="108" font-size="10" fill="#b23b3b" font-weight="650" text-anchor="middle" >403</text>
+<rect x="4" y="134" width="246" height="130" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="16" y="151" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">MAIN THREAD</text>
+<rect x="16" y="160" width="222" height="92" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="25" y="177" font-size="11.5" fill="#152238" font-weight="650" >API, events and job control</text>
+<text x="25" y="192" font-size="10.2" fill="#4b5b70" >Short work only: database queries, live</text>
+<text x="25" y="205" font-size="10.2" fill="#4b5b70" >progress, waiting for a model</text>
+<text x="25" y="220" font-size="10.2" fill="#4b5b70" >Database access inside withTenant()</text>
+<rect x="266" y="134" width="260" height="130" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="278" y="151" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">WORKER THREADS</text>
+<text x="394.0942" y="151" font-size="10" fill="#64748b" >CPU count − 1, at least 2</text>
+<rect x="278" y="160" width="236" height="92" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="287" y="177" font-size="11.5" fill="#152238" font-weight="650" >Engine, scenarios, search, proof</text>
+<text x="287" y="192" font-size="10.2" fill="#4b5b70" >Own time limit for each task: 2 s for a run, 5 s</text>
+<text x="287" y="205" font-size="10.2" fill="#4b5b70" >for a scenario set</text>
+<text x="287" y="220" font-size="10.2" fill="#4b5b70" >Threads load their data before the clock</text>
+<text x="287" y="233" font-size="10.2" fill="#4b5b70" >starts</text>
+<rect x="542" y="134" width="234" height="130" rx="10" fill="#f5f7fb" stroke="#d3dae5"/>
+<text x="554" y="151" font-size="9" fill="#5a6b82" font-weight="650" letter-spacing=".7">OUTSIDE</text>
+<rect x="554" y="160" width="104" height="92" rx="7" fill="#f3effc" stroke="#9a82d4" stroke-width="1.2"/>
+<text x="563" y="177" font-size="11.5" fill="#152238" font-weight="650" >PostgreSQL</text>
+<text x="563" y="192" font-size="10.2" fill="#4b5b70" >State, queue and</text>
+<text x="563" y="205" font-size="10.2" fill="#4b5b70" >settings signals</text>
+<rect x="664" y="160" width="100" height="92" rx="7" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="673" y="177" font-size="11.5" fill="#152238" font-weight="650" >AI provider</text>
+<text x="673" y="192" font-size="10.2" fill="#4b5b70" >Reached only by</text>
+<text x="673" y="205" font-size="10.2" fill="#4b5b70" >the AI client</text>
+<path d="M250 206L266 206" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#b)"/>
+<path d="M526 206L542 206" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#b)"/>
+<rect x="6" y="274" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="29" y="284" font-size="10" fill="#4b5b70" >application</text>
+<rect x="100.9" y="274" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="123.9" y="284" font-size="10" fill="#4b5b70" >engine</text>
+<rect x="175.2" y="274" width="17" height="12" rx="3" fill="#f3effc" stroke="#9a82d4"/>
+<text x="198.2" y="284" font-size="10" fill="#4b5b70" >database</text>
+<rect x="261.7" y="274" width="17" height="12" rx="3" fill="#fdf5e4" stroke="#d6a13d"/>
+<text x="284.7" y="284" font-size="10" fill="#4b5b70" >AI</text>
+</svg><figcaption>Figure 8. The checks for an API request, and what runs where.</figcaption></figure>
+<p>All errors have one format: a code, a message, details and a request ID. The API has 78 operations on 66 paths, and the server generates their description from the same schemas that check them.</p>
+<table><colgroup><col style="width:28%"><col style="width:72%"></colgroup><thead><tr><th>Limit</th><th>Value</th></tr></thead><tbody><tr><td>One design</td><td>100 components, 300 connections</td></tr><tr><td>API requests</td><td>300 per minute and user</td></tr><tr><td>AI jobs</td><td>10 per user and 30 per workspace in ten minutes</td></tr><tr><td>Failed sign-ins</td><td>5 per IP address and per email in ten minutes</td></tr><tr><td>Shutdown</td><td>10 s to finish: live streams, requests, jobs, threads, then the database</td></tr></tbody></table>
+<p><strong>Start.</strong> The server checks its environment variables and all data digests before it listens, and names every wrong variable without its value. <code>/healthz</code> says that the process lives; <code>/readyz</code> says that the database, migrations, data and job runner are ready.</p>
+<h2 id="12-workspaces-and-keys">12. Workspaces and keys</h2>
+<table><colgroup><col style="width:40%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup><thead><tr><th>Action</th><th>Owner</th><th>Admin</th><th>Editor</th><th>Viewer</th></tr></thead><tbody><tr><td>Read projects and results</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Edit, run jobs, apply results</td><td>yes</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>Change members, settings and AI key; read the audit log</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Delete a project</td><td>yes</td><td>yes</td><td>own only</td><td>no</td></tr><tr><td>Delete a workspace</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr></tbody></table>
+<ul><li><strong>Isolation in the database.</strong> <code>withTenant()</code> sets <code>app.workspace_id</code> for one transaction. A policy on 20 tables compares it with the row's workspace. Without it, a query returns no rows.</li><li><strong>System access.</strong> <code>withSystem()</code> is reserved for the job dispatcher, the claim, the sweep and the restart check.</li><li><strong>Sessions.</strong> The cookie holds only a sealed session ID. The row is read on each request, so sign-out and role changes work at once.</li><li><strong>Passwords</strong> use scrypt with N = 2¹⁵, r = 8, p = 3. The parameters are stored with each hash, so they can be raised later.</li><li><strong>AI keys</strong> are sealed with AES-256-GCM. The workspace, key ID, provider and endpoint are part of the seal, so a copied row does not open elsewhere. A job never switches from one key to another.</li></ul>
+<h2 id="13-state-in-the-browser">13. State in the browser</h2>
+<figure><svg viewBox="0 0 780 300" role="img" aria-label="Saving and verifying a design, including a conflicting save"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker><marker id="b" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M8 0.8L0 4L8 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="4" width="154" height="30" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="13" y="21" font-size="11.5" fill="#152238" font-weight="650" >Preview worker</text>
+<path d="M81 34V270" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="210" y="4" width="154" height="30" rx="7" fill="#eef3ff" stroke="#8ea9e8" stroke-width="1.2"/>
+<text x="219" y="21" font-size="11.5" fill="#152238" font-weight="650" >Editor, Ana</text>
+<path d="M287 34V270" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="416" y="4" width="154" height="30" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="425" y="21" font-size="11.5" fill="#152238" font-weight="650" >Server</text>
+<path d="M493 34V270" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<rect x="622" y="4" width="154" height="30" rx="7" fill="#eef3ff" stroke="#8ea9e8" stroke-width="1.2"/>
+<text x="631" y="21" font-size="11.5" fill="#152238" font-weight="650" >Editor, Ben</text>
+<path d="M699 34V270" stroke="#c3ccd9" stroke-dasharray="3 3"/>
+<path d="M287 58L81 58" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="184.0" y="53" font-size="9.8" fill="#4b5b70" text-anchor="middle" >edit</text>
+<path d="M81 82L287 82" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="184.0" y="77" font-size="9.8" fill="#4b5b70" text-anchor="middle" >result and hash</text>
+<path d="M287 112L493 112" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="390.0" y="107" font-size="9.8" fill="#4b5b70" text-anchor="middle" >save, based on version 7</text>
+<path d="M493 136L287 136" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="390.0" y="131" font-size="9.8" fill="#4b5b70" text-anchor="middle" >version 8 + server hash</text>
+<rect x="222" y="146" width="130" height="26" rx="7" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/>
+<text x="287" y="163" font-size="10" fill="#4b5b70" text-anchor="middle" >hashes equal: Verified</text>
+<path d="M699 160L493 160" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="596.0" y="155" font-size="9.8" fill="#4b5b70" text-anchor="middle" >save, based on 7</text>
+<path d="M493 184L699 184" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="596.0" y="179" font-size="9.8" fill="#4b5b70" text-anchor="middle" >409, head is 8</text>
+<rect x="606" y="194" width="170" height="42" rx="7" fill="#ffffff" stroke="#b9c4d4" stroke-width="1.2"/>
+<text x="691" y="211" font-size="10" fill="#4b5b70" text-anchor="middle" >three-way merge of 7, 8</text>
+<text x="691" y="225" font-size="10" fill="#4b5b70" text-anchor="middle" >and Ben&#x27;s edits</text>
+<path d="M699 254L493 254" fill="none" stroke="#3b4a60" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="596.0" y="249" font-size="9.8" fill="#4b5b70" text-anchor="middle" >save, based on 8</text>
+<rect x="6" y="280" width="17" height="12" rx="3" fill="#e6f6ef" stroke="#2b9d76"/>
+<text x="29" y="290" font-size="10" fill="#4b5b70" >engine</text>
+<rect x="80.3" y="280" width="17" height="12" rx="3" fill="#eef3ff" stroke="#8ea9e8"/>
+<text x="103.3" y="290" font-size="10" fill="#4b5b70" >browser</text>
+<rect x="161.89999999999998" y="280" width="17" height="12" rx="3" fill="#ffffff" stroke="#b9c4d4"/>
+<text x="184.89999999999998" y="290" font-size="10" fill="#4b5b70" >server</text>
+</svg><figcaption>Figure 9. Two people save the same project. The second save is merged, not lost.</figcaption></figure>
+<ul><li><strong>One store</strong> holds the design. Undo keeps 200 steps and records only the design, not selection or view.</li><li><strong>Preview.</strong> Typing waits 50 ms. One run is in progress and one waits; older answers are dropped.</li><li><strong>Autosave</strong> runs 2 s after the last edit. Failed saves are retried with growing pauses of up to 30 s.</li><li><strong>Merging</strong> works per component and per field; your edit wins on the same field. You are asked only when you changed a part that the other person deleted. Undo history is cleared after a merge.</li><li><strong>A changed release.</strong> The worker compares its data digests with the server's and asks for a reload if they differ.</li><li><strong>Files.</strong> Diagram as PNG or SVG, report as PDF, design as JSON. An imported file must match the server's versions and becomes a new project.</li></ul>
+<h2 id="14-speed">14. Speed</h2>
+<p>The first two rows were measured on an Apple M5 with Node.js 26: 300 runs after 200 warm-up runs. The AI times are medians from the small evaluation of 25 December with OpenAI models at Medium effort.</p>
+<table><colgroup><col style="width:55%"><col style="width:45%"></colgroup><thead><tr><th>Step</th><th>Time</th></tr></thead><tbody><tr><td>One run, checkout sample (6 components)</td><td>0.38 ms median, 0.49 ms at the 95th percentile</td></tr><tr><td>One run, the four larger samples (13 to 22 components)</td><td>1.0 to 1.9 ms median, at most 2.1 ms at the 95th percentile</td></tr><tr><td>Draft</td><td>55 s (2 cases)</td></tr><tr><td>Advisor answer</td><td>7 s (6 cases)</td></tr><tr><td>Architect</td><td>8 s (1 case)</td></tr><tr><td>Review</td><td>4 s (1 case)</td></tr></tbody></table>
+<h2 id="15-adding-a-component">15. Adding a component</h2>
+<p>Most components are data. The engine knows 23 kinds of behaviour, such as a pool of instances, a queue or a store with replicas. A new component names one of them.</p>
+<table><colgroup><col style="width:42%"><col style="width:58%"></colgroup><thead><tr><th>File</th><th>What to add</th></tr></thead><tbody><tr><td><code>core/catalog/data/variants.json</code></td><td>Name, family, behaviour, settings and defaults</td></tr><tr><td><code>tiers.json</code>, <code>capacity.json</code>, <code>latency.json</code></td><td>Sizes, limits and base latency, each with its type and source</td></tr><tr><td><code>price-map.json</code> and the price snapshot</td><td>What is billed, and the prices</td></tr><tr><td><code>edge-rules.json</code>, <code>swap-matrix.json</code></td><td>What it may connect to and what may replace it, if the general rules do not fit</td></tr><tr><td><code>core/knowledge/data/cards/</code></td><td>A card with sources, reviewed by a second person</td></tr><tr><td><code>bundles.manifest.json</code></td><td>Regenerated with <code>pnpm bundles:manifest</code></td></tr></tbody></table>
+<p>The data check fails when a price or a source is missing. Code is needed only for a new kind of behaviour or a new billing formula.</p>
+<h2 id="16-tests">16. Tests</h2>
+<p><code>pnpm ci:checks</code> ran 2,299 tests in 161 files on commit <code>6eab2a9</code>, and all passed. They need no internet and no AI key.</p>
+<table><colgroup><col style="width:23%"><col style="width:77%"></colgroup><thead><tr><th>Part</th><th>What the tests check</th></tr></thead><tbody><tr><td>Engine and catalog</td><td>Worked examples for load, queues, latency and cost; limits at their boundaries; properties on random designs; price sources</td></tr><tr><td>Optimiser and scenarios</td><td>20 cost searches and 6 impossible cases compared with trying every option; proofs that must be refused; surge, swap and failure results</td></tr><tr><td>AI</td><td>Prepared answers for all nine tasks; repairs; withheld text; budget and retry rules</td></tr><tr><td>Server</td><td>Sign-in, roles, saving, jobs with lost leases, live events, and access to another workspace's data</td></tr><tr><td>Web app</td><td>Store, autosave, merging, results, panels and exports</td></tr><tr><td>End to end</td><td>Playwright runs of the main journeys in Chromium. They are not part of the 2,299 and were not run for this document</td></tr></tbody></table>
+<p><strong>Not covered yet:</strong> measurements of a real system, large random suites, and an automatic comparison of result hashes between Node.js and Chromium. The search tests use the same engine as the search, so they check the optimiser and not the formulas.</p>
+</body>
+</html>

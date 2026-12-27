@@ -3387,7 +3387,7 @@ Use the ALB win only if the release snapshot and engine confirm every check, G4 
 
 ### 15.4 One-page architecture note
 
-The [HTML print view](./index.html#note) reuses the actual system flow and I1 table. Change those elements in `index.html`, not a second drawing. Keep the version, design status, assumptions, five failure tests, N+1 and the limits of search and AI visible.
+The [HTML print view](./index.html#note) reuses the system architecture diagram (`#blueprint`) and the I1 table. Change those elements in `index.html`, not a second drawing. Keep the version, design status, assumptions, five failure tests, N+1 and the limits of search and AI visible.
 
 In Chrome, open `index.html#note` locally, print at 100% on A4 with backgrounds on and headers/footers off, and save as [systemcraft-architecture-note.pdf](./systemcraft-architecture-note.pdf). Check exactly one page, no clipped text or local file paths, working official price links, the “Simulated AI” preview label, I1 figures against §8.12.1 and the revision against §0. For submission, verify against the release build before replacing a design claim with a measured one.
 
