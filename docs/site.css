@@ -550,6 +550,8 @@ footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 26px 0 40
   #note:target :is(.note-steps p, #optimisation p, .note-only p, li):not(.sources) { font-size: 9.2pt; }
   #note:target #product { margin-top: 3.5mm; }
   #note:target .sources { padding-top: 6px; margin-top: 3mm; }
+  #note:target .eyebrow .note-only { margin-left: 0; }
+  #note:target .note-meta { margin: 5px 0 0; font-size: 7.5pt; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #93c5fd; }
 }
 
 /* Platform section (screen only): layered architecture with expandable components */

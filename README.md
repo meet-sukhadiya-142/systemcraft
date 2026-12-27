@@ -11,7 +11,7 @@ An architecture decision platform. Draw or import a backend design, set traffic,
 
 ## Links
 - Platform URL: [http://10.50.9.152:8080/](http://10.50.9.152:8080/)
-- Demo video:
+- Demo video and submission documents: [Google Drive folder](https://drive.google.com/drive/folders/156a60mrOsS0u8xgi8iiCXARA2YowTV1M?usp=sharing)
 
 ## Architecture
 Full version: [one-page architecture note](./docs/systemcraft-architecture-note.pdf). Detailed design: [ARCHITECTURE.md](./docs/ARCHITECTURE.md).
