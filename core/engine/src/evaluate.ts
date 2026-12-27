@@ -19,8 +19,10 @@ import {
   type RegimeResult,
   type ScenarioSpec,
   sha256Hex,
+  type Timeline,
   toPointer,
   type ValidResult,
+  withoutRdsDeployment,
 } from '@systemcraft/domain';
 import {
   addDims,
@@ -33,7 +35,7 @@ import {
 } from './capacity.js';
 import { type CostPeriod, computeCost, usd } from './cost.js';
 import { Derivations } from './derive.js';
-import { isClient, type Model, type Propagation } from './model.js';
+import { type BatchSpec, isClient, type Model, type Propagation } from './model.js';
 import {
   classify,
   type Frac,
@@ -57,7 +59,7 @@ import { drainRates, type QueueSim, queueMetrics, simulateQueues } from './queue
 import { planRegimes, secondsByRegime } from './regimes.js';
 import { validateAndResolve } from './validate.js';
 
-export const ENGINE_VERSION = '0.12.0';
+export const ENGINE_VERSION = '0.13.0';
 
 /**
  * The canonical engine input (A§8.2): nodes sorted by ID with the resolved tier and defaults merged into
@@ -73,7 +75,8 @@ export function canonicalise(
   const byId = <T extends { id: string }>(list: readonly T[]): T[] =>
     [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return {
-    nodes: byId(doc.nodes).map((node) => {
+    nodes: byId(doc.nodes).map((saved) => {
+      const node = withoutRdsDeployment(saved);
       const variant = bundles.catalog.variants.find((v) => v.id === node.variant);
       const tier = node.tier ?? variant?.defaultTier;
       return {
@@ -268,6 +271,39 @@ function queueDims(
     });
   }
   return dims;
+}
+
+/**
+ * The batch behind a buffer against its window (A§8.6, errata 2026-12-27). Workers are handed no more than they can take,
+ * so their own load never shows a batch that ends too late: everything that arrives within the window has to be worked
+ * off within it. Measured against the full rate of the consumers, so it is Critical exactly when the pace they keep for
+ * good (μ) is too slow. A stream counts its slowest reader.
+ */
+function batchWindowDim(
+  sim: QueueSim,
+  batch: BatchSpec,
+  /** Messages of the batch a second, spread over its window. */
+  batchMps: number,
+  entry: Timeline['entry'],
+  drainCap: number,
+): Dimension | undefined {
+  const mu = Math.min(sim.mu, ...(sim.readers ?? []).map((r) => r.sim.mu));
+  if (!(batchMps > 0) || !Number.isFinite(mu)) return undefined;
+  // The first peak and the batch both start at 0.
+  const others = entry.reduce((sum, { startSec, endSec, regime }) => {
+    const seconds = Math.max(0, Math.min(endSec, batch.windowSec) - startSec);
+    return sum + (sim.arrivals.get(regime) ?? 0) * seconds;
+  }, 0);
+  const required = batchMps + others / batch.windowSec;
+  const capacity = mu / drainCap;
+  return {
+    dim: 'batchWindow',
+    capacity,
+    util: frac(required, capacity),
+    formulaId: 'queue.batchWindow',
+    expression: `(batch + other arrivals in the window) ÷ W ÷ consumer rate = ${fmt(required)} ÷ ${fmt(capacity)}`,
+    inputs: { requiredMps: required, consumerMps: capacity, windowSec: batch.windowSec },
+  };
 }
 
 /** Evaluates one architecture deterministically (module 03): pure, total, never throws on user input. */
@@ -467,6 +503,12 @@ function run(
     });
   }
 
+  // What a batch puts on each buffer, however little its consumers can take.
+  const batchFlow =
+    model.batch && drains.size
+      ? propagate(model, 0, readShare, payloadKB, { requests: false, batch: true })
+      : undefined;
+
   const works: RegimeWork[] = regimeList.map(({ name, rps, prop }) => {
     const loads = new Map<string, NodeLoad>();
     const latency = new Map<string, NodeLatency>();
@@ -476,6 +518,13 @@ function run(
       const load = nodeLoad(model, node, prop);
       const sim = simById.get(id);
       if (sim) addDims(load, queueDims(sim, name, model.asyncTargetSec, recoveryWindowSec));
+      if (sim && model.batch && batchFlow && name === batchRegime) {
+        const flow = batchFlow.nodeIn.get(id);
+        const mps = (flow?.read ?? 0) + (flow?.write ?? 0);
+        const drainCap = model.assumption('queue.consumerDrainCap', 0.95);
+        const dim = batchWindowDim(sim, model.batch, mps, plan.timeline.entry, drainCap);
+        if (dim) addDims(load, [dim]);
+      }
       loads.set(id, load);
       if (!isClient(node)) latency.set(id, nodeLatency(model, node, load));
     }

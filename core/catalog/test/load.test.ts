@@ -31,7 +31,7 @@ describe('loadBundles', () => {
     expect(again.ok && again.bundles.catalog.digest).toBe(loaded.bundles.catalog.digest);
     expect(loaded.bundles.catalog.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(loaded.bundles.pricing.digest).toMatch(/^[0-9a-f]{64}$/);
-    expect(loaded.bundles.catalog.edgeRules).toHaveLength(31);
+    expect(loaded.bundles.catalog.edgeRules).toHaveLength(32);
   });
 
   it('makes every variant of the I1 design selectable', () => {

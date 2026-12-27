@@ -60,12 +60,14 @@ export async function drafted(
   scenario: Scenario,
   llmOf = (port: LlmPort) => port,
   change: Partial<JobContext> = {},
+  /** Added to the text of the scenario. */
+  more = '',
 ) {
   let answers: ClarificationAnswers | undefined;
   for (let round = 1; round <= 3; round += 1) {
     const { llm, requests } = fixtureLlm(scenario);
     const harness = draftHarness(llmOf(llm));
-    const job = draftJob(TEXT[scenario], { ...change, ...(answers ? { answers } : {}) });
+    const job = draftJob(TEXT[scenario] + more, { ...change, ...(answers ? { answers } : {}) });
     const done = await drive(pipeline, job, harness.deps);
     if (!questionOf(done.outcome)) return { ...done, ...harness, requests, round };
     if (harness.proposals.length > 0) throw new Error('a question came with a proposal');

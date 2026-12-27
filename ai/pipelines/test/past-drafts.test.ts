@@ -184,6 +184,17 @@ describe('what was fixed because of them', () => {
     expect(of('exam-results-1').doc.nodes.some((n) => n.policies?.autoscaling)).toBe(true);
   });
 
+  it('A6 a firewall and a limit that only the model wanted do not cost the budget', () => {
+    for (const name of ['url-shortener-2', 'url-shortener-5']) {
+      const { doc, summary, outcome } = of(name);
+      expect(doc.nodes.some((n) => n.type === 'waf')).toBe(false);
+      expect(outcome.missed).toEqual([]);
+      expect(summary).toContain('left out, because your text asks for none');
+    }
+    // Customers pay here, and the limit is a must-have.
+    expect(of('flash-sale-1').doc.nodes.some((n) => n.type === 'waf')).toBe(true);
+  });
+
   it('read replicas pay for their storage', () => {
     expect(lines(of('ride-hailing-1')).map((l) => l.item)).toContain('Read replica storage');
   });

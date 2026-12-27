@@ -137,7 +137,7 @@ describe('G0 quantity parser (AIA-01)', () => {
     ['5 MB images', '5 MB', 5120, 'KB', ['filePayloadKB']],
     ['photos of 80 KB each', '80 KB', 80, 'KB', ['filePayloadKB']],
     ['512 MB memory', '512 MB', 524288, 'KB', []],
-    ['the payment provider answers in 800 ms', '800 ms', 800, 'ms', []],
+    ['the payment provider answers in 800 ms', '800 ms', 800, 'ms', ['providerLatencyMs']],
     ['10x more reads than writes', '10x', 10, 'x', []],
   ];
   it.each(phrases)('AIA-FR-01 %j', (text, words, value, unit, candidateFields) => {

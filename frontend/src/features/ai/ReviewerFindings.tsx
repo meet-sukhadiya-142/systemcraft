@@ -8,7 +8,13 @@ import { Badge, Button, cn, Skeleton, Spinner } from '@/shared/ui';
 import { patchFinding, type ReviewTarget, useFindings } from './api';
 import { Rendered } from './Rendered';
 import { RuleFindings, RuleSummary } from './RuleFindings';
-import { type AssistantPort, requestSearch, suggestQuestion, useAssistant } from './store';
+import {
+  type AssistantPort,
+  jobEffort,
+  requestSearch,
+  suggestQuestion,
+  useAssistant,
+} from './store';
 import { randomUuid } from '@/shared/browser';
 
 // AID-FR-20 to 25 (A§10.9): the reviewer's advice on one design. It changes nothing by itself: "Fix" starts an
@@ -127,13 +133,14 @@ export function ReviewerFindings({
         of = { versionId };
         await client.invalidateQueries({ queryKey: keys.project(port.projectId), exact: true });
       }
+      const level = jobEffort(useAssistant.getState());
       const created = await submit.mutateAsync({
         kind: 'review',
         projectId: port.projectId,
         idempotencyKey: randomUuid(),
         ...('versionId' in of
-          ? { versionId: of.versionId, input: { kind: 'review', effort } }
-          : { input: { kind: 'review', proposalId: of.proposalId, effort } }),
+          ? { versionId: of.versionId, input: { kind: 'review', ...level } }
+          : { input: { kind: 'review', proposalId: of.proposalId, ...level } }),
       });
       setLast(
         review?.status === 'succeeded' || earlier

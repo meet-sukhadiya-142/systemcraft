@@ -42,6 +42,9 @@ export const OUTPUT_CAPS: Record<Task, number> = {
   review: 1500,
 };
 
+/** The most output one attempt may ask for, however often it was cut off: about what fits the request timeout. */
+export const MAX_OUTPUT_TOKENS = 16_000;
+
 /**
  * How a route asks for JSON (LLM-FR-16): `json_schema` (strict structured output, where the route supports it),
  * `json_object` (JSON-only mode, the default) or `text` (no response format, for a route the probe found to refuse

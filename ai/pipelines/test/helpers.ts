@@ -20,6 +20,9 @@ import {
   type ProposalRecord,
   type BasisRequest,
   type EngineInput,
+  type EnumerateControl,
+  type SearchResult,
+  type SearchScope,
   hashCanonical,
   type OptionInput,
   type ScenarioComputation,
@@ -31,7 +34,14 @@ import {
 } from '@systemcraft/domain';
 import { evaluate, validate } from '@systemcraft/engine';
 import { loadDefaultKnowledge, retrieve } from '@systemcraft/knowledge';
-import { sizeAll } from '@systemcraft/optimizer';
+import {
+  applyMove,
+  cheapestWithoutBudget,
+  declareSpace,
+  enumerate,
+  inputAt,
+  sizeAll,
+} from '@systemcraft/optimizer';
 import { compare, createBasis, scaling, surge, swap } from '@systemcraft/scenarios';
 import { loadPrompts } from '../src/prompts.js';
 
@@ -305,4 +315,85 @@ export async function drive(pipeline: Pipeline, job: JobContext, deps: PipelineD
     if (next.done) return { outcome: next.value, events };
     events.push(next.value);
   }
+}
+
+/** The certified search behind its port, on the real enumerator: what it proves is what the server's would. */
+export function searchHarness(
+  deps: PipelineDeps,
+  runs: ReturnType<typeof scenarioHarness>,
+  doc: ArchitectureDoc,
+  policy: PolicyContext = noPolicy,
+  options: { stopAfter?: number | undefined; before?: () => Promise<void> } = {},
+) {
+  let scope: SearchScope | undefined;
+  deps.optimizer.applyMove = applyMove;
+  deps.optimizer.declareScope = async (baseline, request) =>
+    (scope = {
+      scopeId: 'scp_aaaaaaaaaaaaaaaa',
+      basisId: null,
+      baselineRunId: baseline.runId,
+      requirementRev: null,
+      space: {
+        scopeId: 'scp_aaaaaaaaaaaaaaaa',
+        ...declareSpace({ doc }, request, bundles, policy),
+      },
+      spaceDigest: '0'.repeat(64),
+      policyDigest: '0'.repeat(64),
+      versions: {
+        engine: 'e',
+        catalog: 'c',
+        pricingSnapshot: 'p',
+        assumptions: 'a',
+        knowledge: 'k',
+      },
+      createdAt: '2026-12-26T00:00:00.000Z',
+      policy,
+      proposalId: null,
+      buildSha: 'test',
+    });
+  deps.optimizer.search = (declared) => {
+    const finish = async () => {
+      await options.before?.();
+      const search = enumerate({ doc }, declared.space, bundles, policy);
+      let stored = 0;
+      let control: EnumerateControl | undefined;
+      for (;;) {
+        const next = search.next(control);
+        if (next.done) {
+          const summary = next.value;
+          if (summary.status === 'INFEASIBLE') {
+            const priced = cheapestWithoutBudget({ doc }, declared.space, bundles, policy);
+            if (priced) summary.withoutBudget = priced;
+          }
+          const position = summary.winner?.position ?? summary.continuation?.incumbent?.position;
+          const input = position && inputAt({ doc }, declared.space, position, policy, bundles);
+          const best = input && evaluate(input, bundles);
+          const runId = input && best?.valid ? runs.store(input, best) : undefined;
+          const refs = {
+            scopeId: declared.scopeId,
+            coverageId: 'cov_aaaaaaaaaaaaaaaa',
+            certificateId: 'crt_aaaaaaaaaaaaaaaa',
+          };
+          const result = (
+            summary.status === 'OPTIMAL'
+              ? { ...refs, status: 'OPTIMAL', winnerRunId: runId! }
+              : summary.status === 'INFEASIBLE'
+                ? { ...refs, status: 'INFEASIBLE', limiting: summary.limiting ?? [] }
+                : {
+                    scopeId: refs.scopeId,
+                    coverageId: refs.coverageId,
+                    status: 'INCOMPLETE',
+                    reason: 'The search was cancelled.',
+                    ...(runId ? { bestVerifiedRunId: runId } : {}),
+                  }
+          ) as SearchResult;
+          return { result, summary };
+        }
+        if (next.value.kind !== 'candidate') stored += 1;
+        control = stored === options.stopAfter ? { stop: 'cancelled' } : undefined;
+      }
+    };
+    return { candidates: (async function* () {})(), done: finish() };
+  };
+  return { scope: () => scope };
 }

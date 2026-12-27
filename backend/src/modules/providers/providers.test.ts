@@ -20,7 +20,7 @@ import { existsSync } from 'node:fs';
 import { paths } from '#core/config/paths.js';
 import type { ModuleContext } from '#core/http/context.js';
 import { simulatedAiStatus } from '#core/llm/discovery.js';
-import { createProviderKeys } from './credentials.js';
+import { createProviderKeys, routesOf } from './credentials.js';
 import { openKey, sealKey } from './seal.js';
 
 // Module 09 KEY-02/KEY-03 (D-44 as built under D-50) against a real PostgreSQL, with row-level security on.
@@ -42,6 +42,28 @@ const OPENAI_MODELS = [
     ),
   ),
 ];
+
+describe('the routes of a saved key', () => {
+  it('keep the models its check found, and take everything else from the code', () => {
+    // As a key saved before the Claude caps were raised has them.
+    const old = Object.fromEntries(
+      AI_EFFORTS.map((effort) => [
+        effort,
+        {
+          fast: { primary: 'Hack-C-haiku-5-5', fallback: null },
+          design: { primary: null, fallback: null },
+        },
+      ]),
+    );
+    const { low } = routesOf({ provider: 'crest', routes: old });
+    expect(low.fast).toEqual(PRESETS.crest.efforts.low.fast);
+    expect(low.fast.outputCapFactor).toBeGreaterThan(1);
+    expect(low.design.primary).toBeNull();
+    expect(low.critic).toEqual(PRESETS.crest.efforts.low.critic);
+    for (const routes of [null, 'broken'])
+      expect(routesOf({ provider: 'openai', routes })).toEqual(PRESETS.openai.efforts);
+  });
+});
 
 interface Seen {
   url: string;

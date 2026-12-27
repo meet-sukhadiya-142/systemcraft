@@ -12,6 +12,7 @@ import { usePreviewBundle } from '@/shared/api/queries';
 import { Button, cn, Input, Select, Spinner } from '@/shared/ui';
 import { ArchitectTimeline } from './ArchitectTimeline';
 import {
+  jobEffort,
   type ArchitectInput,
   type AssistantPort,
   rememberSearch,
@@ -46,7 +47,6 @@ export function OptimisePanel({
   requirement: ConfirmedRequirement | null;
 }) {
   const { jobId, request } = useAssistant((s) => s.optimise);
-  const effort = useAssistant((s) => s.effort);
   const submit = useSubmitJob();
   const client = useQueryClient();
   const [sending, setSending] = useState(false);
@@ -65,7 +65,8 @@ export function OptimisePanel({
         projectId: port.projectId,
         idempotencyKey: randomUuid(),
         // 'continue' and 'alternatives' keep the search's admitted effort; every new search sends one.
-        input: input.mode === 'continue' ? input : { ...input, effort },
+        input:
+          input.mode === 'continue' ? input : { ...input, ...jobEffort(useAssistant.getState()) },
       });
       rememberSearch(created);
     } catch (error) {

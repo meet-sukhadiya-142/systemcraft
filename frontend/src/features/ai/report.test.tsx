@@ -136,6 +136,8 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource);
   FakeEventSource.reset();
   useInspector.getState().close();
+  // The workspace's settings are here, with its default effort.
+  useAssistant.setState({ effort: 'medium', effortWorkspace: 'wsp_a', effortChosen: false });
 });
 afterEach(() => {
   cleanup();

@@ -9,6 +9,7 @@ import {
   createMemoryRecorder,
   type EffortRoutes,
   liveTransport,
+  MAX_OUTPUT_TOKENS,
   INPUT_TOKEN_LIMIT,
   OVERHEAD_TOKENS,
   parseRoutesOverride,
@@ -74,13 +75,18 @@ describe('routes and presets', () => {
     });
   });
 
-  it('medium routes of both presets are exactly the pre-effort route set', () => {
+  it('medium routes of both presets name the pre-effort models', () => {
     expect(presetDefaults('crest').efforts.medium).toEqual({
-      fast: { primary: 'Hack-C-haiku-5-5', fallback: null },
-      design: { primary: 'Hack-C-sonnet-5-5', fallback: null },
-      explain: { primary: 'Hack-C-sonnet-5-5', fallback: null },
-      critic: { primary: 'Hack-C-opus-5-5', fallback: null },
+      fast: { primary: 'Hack-C-haiku-5-5', fallback: null, outputCapFactor: 4 },
+      design: { primary: 'Hack-C-sonnet-5-5', fallback: null, outputCapFactor: 3 },
+      explain: { primary: 'Hack-C-sonnet-5-5', fallback: null, outputCapFactor: 3 },
+      critic: { primary: 'Hack-C-opus-5-5', fallback: null, outputCapFactor: 3 },
     });
+    expect(presetDefaults('crest').efforts.low.critic.primary).toBe('Hack-C-sonnet-5-5');
+    // Claude thinks inside the output cap, so every one of its routes needs more than the answer itself.
+    for (const routes of Object.values(presetDefaults('crest').efforts))
+      for (const { outputCapFactor } of Object.values(routes))
+        expect(outputCapFactor).toBeGreaterThanOrEqual(3);
     expect(presetDefaults('openai').efforts.medium).toEqual({
       fast: { primary: 'gpt-6-luna', fallback: null },
       design: { primary: 'gpt-6.2-sol', fallback: null },
@@ -371,6 +377,61 @@ describe.skipIf(!hasOpenssl())('against an HTTPS endpoint double', () => {
     });
     double.reply = { body: completion({ content: null, refusal: 'no' }) };
     expect(await client().complete(ask)).toMatchObject({ status: 'refused', code: 'E_REFUSED' });
+  });
+
+  it('more room doubles the cap that is sent and reserved, up to the ceiling', async () => {
+    const transport = liveTransport({ provider: provider(), appEnv: 'local', rates });
+    const request = {
+      task: 'extract' as const,
+      effort: 'medium' as const,
+      messages: ask.messages,
+      promptVersion: 'extract@v1',
+      route: 'primary' as const,
+      callNo: 1,
+      scenarioId: null,
+    };
+    const [usual, more] = [transport.plan(request), transport.plan({ ...request, moreRoom: true })];
+    if (!usual.ok || !more.ok) throw new Error('no plan');
+    expect([usual.maxOutputTokens, more.maxOutputTokens]).toEqual([1600, 3200]);
+    expect(more.reservationMicroUsd).toBeGreaterThan(usual.reservationMicroUsd);
+    const long = provider({
+      efforts: everyEffort({
+        ...routes,
+        design: { primary: 'm-design', fallback: null, outputCapFactor: 3 },
+      }),
+    });
+    const design = liveTransport({ provider: long, appEnv: 'local', rates }).plan({
+      ...request,
+      task: 'topology',
+      moreRoom: true,
+    });
+    expect(design).toMatchObject({ maxOutputTokens: MAX_OUTPUT_TOKENS });
+  });
+
+  it('reports how much of the answer was thinking, when the provider says so', async () => {
+    const body = completion({ finish: 'length' }) as { usage: Record<string, unknown> };
+    body.usage['completion_tokens_details'] = { reasoning_tokens: 1200 };
+    double.reply = { body };
+    const transport = liveTransport({ provider: provider(), appEnv: 'local', rates });
+    const reply = await transport.direct.chat(
+      {
+        model: 'm-fast',
+        messages: ask.messages,
+        maxOutputTokens: 10,
+      },
+      { timeoutMs: 5000 },
+    );
+    expect(reply.reasoningTokens).toBe(1200);
+    double.reply = { body: completion({ finish: 'stop' }) };
+    const plain = await transport.direct.chat(
+      {
+        model: 'm-fast',
+        messages: ask.messages,
+        maxOutputTokens: 10,
+      },
+      { timeoutMs: 5000 },
+    );
+    expect(plain.reasoningTokens).toBeNull();
   });
 
   it('blocks before any request: context limit, budget, unrated model, unrouted profile', async () => {

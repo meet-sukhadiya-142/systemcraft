@@ -6,6 +6,17 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const short = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
+/** Seconds in the unit people would use. */
+function duration(seconds: number): string {
+  for (const [unit, size] of [
+    ['days', 86_400],
+    ['hours', 3600],
+    ['minutes', 60],
+  ] as const)
+    if (seconds >= 2 * size) return `${short.format(seconds / size)} ${unit}`;
+  return `${short.format(seconds)} s`;
+}
+
 /** One stored value as it is shown. Words the engine uses for no number (`unstable`) pass through. */
 export function display(value: number | string, unit: string): string {
   if (typeof value === 'string') return value;
@@ -16,6 +27,10 @@ export function display(value: number | string, unit: string): string {
       return `${(value >= 100 ? whole : short).format(value)} RPS`;
     case 'ms':
       return `${short.format(value)} ms`;
+    case 'messages':
+      return `${whole.format(value)} messages`;
+    case 's':
+      return duration(value);
     case 'ratio':
       return `${short.format(value * 100)}%`;
     default:
@@ -33,6 +48,8 @@ const NAMES: Readonly<Record<string, string>> = {
   throughput: 'highest utilisation',
   utilisation: 'utilisation',
   rho: 'utilisation',
+  backlog: 'backlog',
+  longestWait: 'longest wait',
 };
 export const metricName = (metric: string): string => NAMES[metric] ?? metric;
 

@@ -25,6 +25,8 @@ export interface AttemptRequest {
   /** `llm:try` only: a lower output cap than the task's, and plain text instead of the route's JSON mode. */
   maxOutputTokens?: number;
   output?: OutputMode;
+  /** The last answer was cut off: this attempt gets twice the output cap, up to `MAX_OUTPUT_TOKENS`. */
+  moreRoom?: boolean;
 }
 
 export type PlanCode = 'E_ROUTE_UNAVAILABLE' | 'E_CONTEXT_LIMIT' | 'E_RATES_UNCONFIRMED';
@@ -59,6 +61,8 @@ export interface TransportAnswer {
   costMicroUsd: number | null;
   costSource: 'proxy' | 'usage_rates' | null;
   latencyMs: number;
+  /** Output tokens spent on thinking, when the provider reports them. They count towards the output cap. */
+  reasoningTokens?: number | null;
   /** A `429`, `5xx` or transport failure that a client retry may fix; never a schema failure or a budget refusal. */
   retryable: boolean;
   retryAfterMs: number | null;

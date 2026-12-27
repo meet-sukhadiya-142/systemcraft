@@ -1,4 +1,4 @@
-import type { NodeSpec } from '@systemcraft/domain';
+import { isAurora, type NodeSpec, withoutRdsDeployment } from '@systemcraft/domain';
 import { nodeOf, refuse, replaceNode, type Rewrite } from './edit.js';
 
 // Moves that keep the topology: sizes, the processor family and the cheaper API gateway.
@@ -97,6 +97,12 @@ export const dynamoCapacityMode: Rewrite = (doc, move) => {
 export const enableMultiAz: Rewrite = (doc, move) => {
   const node = nodeOf(doc, move.targetIds[0]);
   if (node?.type !== 'rdbms') return refuse(move, 'The target is not a relational database');
+  if (isAurora(node)) {
+    const { config } = withoutRdsDeployment(node);
+    if (Number(config['readReplicas'] ?? 1) > 0)
+      return refuse(move, 'The database already runs in several zones');
+    return replaceNode(doc, { ...node, config: { ...config, readReplicas: 1 } });
+  }
   if ((node.config['deployment'] ?? 'singleAz') !== 'singleAz')
     return refuse(move, 'The database already runs in several zones');
   return replaceNode(doc, { ...node, config: { ...node.config, deployment: 'multiAzInstance' } });

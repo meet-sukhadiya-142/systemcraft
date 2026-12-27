@@ -9,8 +9,24 @@ export {
   namedCompanies,
 } from './g0/companies.js';
 export { decidesPayments } from './g0/payments.js';
-export { type StatedShare, statedShares } from './g0/shares.js';
-export { parseQuantities, PEAK_RPS, type Quantity } from './g0/parse.js';
+export { asksForAdmission, asksForFirewall, asksForGatewayFeatures } from './g0/security.js';
+export {
+  filesOpened,
+  messagesAreTheWork,
+  peopleShares,
+  type StatedShare,
+  statedShares,
+} from './g0/shares.js';
+export {
+  type OutsideCalls,
+  otherFields,
+  outsideCalls,
+  wordsNear,
+  parseQuantities,
+  PEAK_RPS,
+  type Quantity,
+  unreadFigures,
+} from './g0/parse.js';
 export {
   checkAnswers,
   crossCheckExtraction,

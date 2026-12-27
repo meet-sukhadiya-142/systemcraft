@@ -32,7 +32,16 @@ import {
   decidesPayments,
   missingCompanies,
   namedCompanies,
-  NO_INPUT,
+  asksForAdmission,
+  asksForFirewall,
+  asksForGatewayFeatures,
+  filesOpened,
+  wordsNear,
+  messagesAreTheWork,
+  peopleShares,
+  type OutsideCalls,
+  outsideCalls,
+  parseQuantities,
   type StatedShare,
   statedShares,
 } from '@systemcraft/quality';
@@ -46,17 +55,25 @@ import { draftExplainData } from '../context/explain.js';
 import { extractData } from '../context/extract.js';
 import { withComponentFacts } from '../context/topology.js';
 import type { PromptLibrary } from '../prompts.js';
+import {
+  assignCalls,
+  type Figures,
+  loadEnters,
+  notWaitedFor,
+  waitedInVain,
+  outsideWords,
+  unusedFigures,
+} from '../proposal/figures.js';
 import { draftInputs } from '../proposal/inputs.js';
-import type { RequiredInput } from '../proposal/map.js';
+import { neededLimits, type RequiredInput } from '../proposal/map.js';
 import { nameOf } from '../proposal/palette.js';
 import { draftSummary, propose } from '../proposal/propose.js';
 import { type IdleProvider, idleProviders } from '../proposal/traffic.js';
 import { cheaperDesign, savedDesign, tooDear, worthARound } from './cheaper.js';
-import { askGrounded } from './grounded.js';
+import { groundedInTime } from './grounded.js';
 import { failed, gate, unavailable } from './outcomes.js';
 import { ask, RepairBudget } from './repair.js';
 import { draftTopology, type Judged, type TopologyInputs } from './topology.js';
-import { beforeWrapUp } from './wrap-up.js';
 
 // AIA-07 (module 11 §2.9, A§10.5 stages A–K): one requirement becomes one checked proposal, or one question. The model
 // chooses words and structure; G0, the mapper, the sizer and the engine decide every number and every verdict.
@@ -85,6 +102,10 @@ function costNote(before: ValidResult, after: ValidResult | null, changes: strin
     ? '. Cheaper variants were tried, and none kept everything this one provides.'
     : `. It was made cheaper with every must-have still covered: ${usd(after)} a month instead of ${usd(before)}${changes.length > 0 ? ` (${changes.join('; ')})` : ''}.`;
 }
+
+/** Capabilities that count or limit each customer, which API keys and usage plans are for. */
+const NEEDS_A_GATEWAY = new Set(['tenancy.rate_limiting', 'billing.usage_metering']);
+const ADMISSION = 'edge.admission_control';
 
 /** How many overloaded components are named; the checks list the rest. */
 const MAX_NAMED = 3;
@@ -161,6 +182,50 @@ const inventedProvider = ({ nodes }: TopologyProposal): Issue[] =>
       hint: `Leave ${n.id} out: ${OWN_PAYMENTS}. Its service answers from its own data. Keep the rest of the design`,
     }));
 
+/** What the design leaves out of a figure it was given, for a repair and for the note on the draft. */
+function misplaced(
+  doc: ArchitectureDoc,
+  outside: OutsideCalls,
+): { nodeId?: string; note: string; needs: string; code: string }[] {
+  const owners = assignCalls(doc, outside);
+  const homeless = [
+    ...new Set(outside.calls.flatMap((c, i) => (owners[i] || c.words === '' ? [] : [c.words]))),
+  ];
+  return [
+    ...(loadEnters(doc)
+      ? []
+      : [
+          {
+            code: 'missing_load',
+            note: 'Your text has a load that comes in one go, but nothing in the design receives it, so its load and cost are too low.',
+            needs:
+              'a source.batch component that sends the files or records of the load to what processes them. Keep the rest of the design',
+          },
+        ]),
+    ...(homeless.length === 0
+      ? []
+      : [
+          {
+            code: 'missing_service',
+            note: `The design has no component for ${quoted(homeless)}, so its response time is not counted.`,
+            needs: `a component of its own for each of these outside services, labelled with the same words: ${quoted(homeless)}. Keep the rest of the design`,
+          },
+        ]),
+    ...notWaitedFor(doc, outside).map((n) => ({
+      code: 'not_waited_for',
+      nodeId: n.id,
+      note: `Your text says somebody waits for the answer, but the design asks ${n.label} where nobody does, so its time is not in the latency.`,
+      needs: `the service that answers the user calls ${n.id} itself with a sync connection, not behind a queue. Keep the rest of the design`,
+    })),
+    ...waitedInVain(doc, outside).map((n) => ({
+      code: 'waited_in_vain',
+      nodeId: n.id,
+      note: `Your text says nobody waits for ${n.label}, but the design calls it while users wait, so its time is in the latency.`,
+      needs: `a queue that takes this work, and a worker behind it that calls ${n.id}. Nothing that answers a user calls ${n.id}. Keep the rest of the design`,
+    })),
+  ];
+}
+
 type Short = ReturnType<typeof missingCompanies>[number];
 const quoted = (words: readonly string[]): string => words.map((w) => `“${w}”`).join(' and ');
 /** Said on the draft itself: every company that is not drawn is a call nobody pays for in the figures. */
@@ -179,16 +244,18 @@ const ASSUMED: readonly [pointer: string, say: (value: string | number | boolean
   ['/workload/peak/multiplier', (v) => `${v}× peaks`],
   ['/workload/peak/durationSec', (v) => `peaks of ${tidy(Number(v) / 60)} minutes`],
   ['/workload/peak/perMonth', (v) => `${v} peaks a month`],
+  ['/workload/batch/runsPerMonth', (v) => `${v} loads a month`],
 ];
 const tidy = (value: number): number => Math.round(value * 100) / 100;
 
+const NOT_USED = ' Not used from your text:';
 /** What the text did not say and the draft filled in, and which of its figures the draft could not use. */
 function readingNote(
-  { assumed, spans }: G0Report,
-  text: string,
+  { assumed }: G0Report,
   shares: readonly StatedShare[],
   doc: ArchitectureDoc,
   origins: InputOrigins,
+  unused: readonly string[],
 ): string {
   const filled = ASSUMED.flatMap(([pointer, say]) => {
     const given = assumed.find((a) => a.pointer === pointer);
@@ -205,17 +272,14 @@ function readingNote(
         );
       }),
     );
-  const unused = spans.flatMap(({ span, binding }) => {
-    if (!binding || !('rejected' in binding) || binding.rejected !== NO_INPUT) return [];
-    const words = text.slice(...span);
+  const left = unused.flatMap((words) => {
     const share = shares.find((s) => s.words.startsWith(words));
     return share && applied(share) ? [] : [`“${share?.words ?? words}”`];
   });
   return (
     (filled.length > 0
       ? ` Your text does not say these, so they are assumed: ${filled.join(', ')}.`
-      : '') +
-    (unused.length > 0 ? ` Not used from your text: ${[...new Set(unused)].join(', ')}.` : '')
+      : '') + (left.length > 0 ? `${NOT_USED} ${[...new Set(left)].join(', ')}.` : '')
   );
 }
 
@@ -325,10 +389,46 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
         purchaseOption: 'onDemand',
       },
     };
-    let report = reconcile([]);
+    // Whose time a number is was decided with the rest of them, without the questions still open.
+    const outside = outsideCalls(requirement, reconcile([]).spans);
+    const people = peopleShares(requirement);
+    const plainGateway =
+      !asksForGatewayFeatures(requirement) &&
+      spec.capabilities.every((c) => !NEEDS_A_GATEWAY.has(c.id));
+    const figuresOf = ({ resolved, spans }: G0Report): Figures => {
+      const valueOf = (name: string) => resolved.find((r) => r.name === name)?.value;
+      const work = spans.find(
+        (s) => s.binding && 'field' in s.binding && s.binding.field === 'itemWorkMs',
+      );
+      const [itemWorkMs, hotKeyShare] = [valueOf('itemWorkMs'), valueOf('hotKeyShare')];
+      return {
+        outside,
+        people,
+        plainGateway,
+        messagesAreTheWork: messagesAreTheWork(requirement),
+        filesOpened: filesOpened(requirement, spans, valueOf('readShare') ?? 1),
+        ...(itemWorkMs === undefined ? {} : { itemWorkMs }),
+        ...(work ? { itemWorkWords: wordsNear(requirement, work.span) } : {}),
+        ...(hotKeyShare === undefined ? {} : { hotKeyShare }),
+      };
+    };
+    // What the design is going to need is asked for now, with everything else: a question after the design is composed
+    // costs the user a second wait and a design that is thrown away.
+    const loaded =
+      spec.stated.some((s) => s.name === 'batchRecords') ||
+      parseQuantities(requirement).some((q) => q.candidateFields.includes('batchRecords'));
+    const foreseen: RequiredInput[] = [
+      ...neededLimits(
+        spec.capabilities,
+        outside.calls.some((c) => !/\bpay|\bcard/i.test(c.words)) ||
+          namedCompanies(requirement).some((c) => c.kind === 'third_party'),
+      ),
+      ...(loaded && /\bfiles?\b/i.test(requirement) ? [{ name: 'recordsPerFile' as const }] : []),
+    ];
+    let report = reconcile(foreseen);
     const inputsOf = (from: G0Report): TopologyInputs | null => {
       const inputs = draftInputs(from);
-      return inputs && { ...inputs, base, resolved: from.resolved };
+      return inputs && { ...inputs, base, resolved: from.resolved, figures: figuresOf(from) };
     };
     const inputs = inputsOf(report);
     if (!inputs) {
@@ -367,7 +467,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
     const assess = (graph: ArchitectureDoc): Promise<Assessment> => {
       const known = assessed.get(graph);
       if (known) return known;
-      const fresh = assessment(graph, deps, requirement, spec, policy, subset);
+      const fresh = assessment(graph, deps, requirement, spec, policy, subset, outside);
       assessed.set(graph, fresh);
       return fresh;
     };
@@ -380,6 +480,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
         ...spec.unmapped,
         ...namedCompanies(requirement).flatMap((c) => c.words),
         ...shares.map((s) => s.words),
+        ...outsideWords(outside),
         ...(ownPayments ? [OWN_PAYMENTS] : []),
       ],
     };
@@ -402,7 +503,9 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
           : { gaps: [], overloaded: [], overload: 0 };
       },
       (requiredInputs) => {
-        report = reconcile(requiredInputs);
+        const same = (a: RequiredInput) => (b: RequiredInput) =>
+          a.name === b.name && a.subject === b.subject;
+        report = reconcile([...foreseen, ...requiredInputs.filter((r) => !foreseen.some(same(r)))]);
         return inputsOf(report);
       },
       shares,
@@ -441,20 +544,49 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
     const drawn = cheaper?.graph ?? graph;
     const redrawn = cheaper?.checked ?? first;
     // Code's own changes need no model call. A reference template is a reviewed whole, so it stays as it is.
+    // Where customers pay, the card rules expect a firewall whether or not the text says so.
+    const unasked = new Set(
+      asksForFirewall(requirement) || policy.capabilities.some((c) => c.id === 'payments.checkout')
+        ? []
+        : ['waf'],
+    );
+    // The model likes to add a limit at the entrance as a sensible extra. That is no reason to miss a stated budget; the
+    // checks still list what is missing.
+    if (
+      unasked.has('waf') &&
+      !asksForAdmission(requirement) &&
+      policy.capabilities.every((c) => c.id !== ADMISSION || c.level !== 'must')
+    )
+      unasked.add(ADMISSION);
     const dear = graph.status === 'drafted' && tooDear(redrawn);
     const saved = dear
-      ? await savedDesign(redrawn, job, deps, policy, (doc) =>
-          assess(doc).then((a) => (a.ok ? a : null)),
+      ? await savedDesign(
+          redrawn,
+          job,
+          deps,
+          policy,
+          (doc) => assess(doc).then((a) => (a.ok ? a : null)),
+          unasked,
         )
       : null;
     const checked = saved?.checked ?? redrawn;
     yield gate('G2', 'pass');
     const { doc, run, covered, idle, results } = checked;
     for (const g of results) yield gate(g.gate, g.status, g.details);
+    // No verdict covers a figure the design does not stand for, so the draft must not look as if one did.
+    const unused = unusedFigures(requirement, report, doc, figuresOf(report), bundles.catalog);
+    const note = readingNote(report, shares, drawn.doc, drawn.inputOrigins, unused);
+    const partial = note.includes(NOT_USED) || misplaced(doc, outside).length > 0;
+    if (partial) {
+      yield gate('G0', 'warn', [
+        { code: 'unused_figures', message: 'The checks do not cover every figure of the text' },
+      ]);
+    }
 
     // I · One stored proposal. From here on, nothing can take it back.
     const origin = graph.status === 'template' ? undefined : graph.origin;
     const checks: ProposalRecord['checks'] = [
+      ...(partial ? [{ gate: 'G0', status: 'warn' } as const] : []),
       { gate: 'G1', status: graph.status === 'template' ? 'warn' : 'pass' },
       { gate: 'G2', status: 'pass' },
       ...results.map((g) => ({ gate: g.gate, status: g.status })),
@@ -472,7 +604,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
             : '.') +
         checked.unfit +
         checked.note +
-        readingNote(report, requirement, shares, drawn.doc, drawn.inputOrigins),
+        note,
       checks,
       checkRunId: run.runId,
       policy,
@@ -491,6 +623,7 @@ export const createDraftPipeline = (prompts: PromptLibrary): Pipeline =>
       run,
       retrieved,
       origin: origin ?? extraction.origin,
+      partial,
     });
     yield gate('G7', explained.complete ? 'pass' : 'degraded', explained.details);
     yield { type: 'partial_result', data: { kind: 'claims', ref: explained.reportId } };
@@ -571,6 +704,7 @@ async function assessment(
   spec: RequirementSpec,
   policy: PolicyContext,
   subset: ReturnType<typeof knowledgeSubset>,
+  outside: OutsideCalls,
 ): Promise<Assessment> {
   const { bundles } = deps;
   const sizing = await deps.optimizer.sizeAll(
@@ -613,6 +747,7 @@ async function assessment(
   const invented = decidesPayments(requirement)
     ? doc.nodes.filter((n) => n.standsFor === 'payment')
     : [];
+  const left = misplaced(doc, outside);
   const violated = (covered.rules ?? []).filter((r) => r.status === 'violated');
   const gaps = [
     ...missing.map((c): Detail => ({ code: c.id, message: c.reason ?? 'Not covered' })),
@@ -622,6 +757,7 @@ async function assessment(
       code: 'invented_provider',
       message: inventedNote([n]).trim(),
     })),
+    ...left.map((m): Detail => ({ code: m.code, message: m.note })),
   ];
   const found = checklist(doc, run.result, policy, subset, bundles);
   const findings = found.map((f): Detail => ({
@@ -665,6 +801,7 @@ async function assessment(
         `a component of its own for each of these companies, all called by the same service in the same way. Keep the rest of the design`,
       ),
     ),
+    ...left.map((m) => shortfall(m.code, m.note, m.needs)),
     ...idle.map((i) =>
       shortfall(
         'low_traffic',
@@ -680,7 +817,11 @@ async function assessment(
   ].map((g) => ({ ...g, status: g.details.length > 0 ? ('warn' as const) : ('pass' as const) }));
   const serious = found.filter((f) => f.severity === 'error').length;
   const unfit = unfitNote(doc, sizing.limiting);
-  const note = slowNote(doc, run.result) + shortNote(short) + inventedNote(invented);
+  const note =
+    slowNote(doc, run.result) +
+    shortNote(short) +
+    inventedNote(invented) +
+    left.map((m) => ` ${m.note}`).join('');
   const beyond = beyondSizes(doc, run.result);
   return { ok: true, doc, run, covered, idle, shortfalls, beyond, unfit, note, serious, results };
 }
@@ -716,6 +857,8 @@ async function explain(
     run: RunRef;
     retrieved: ReturnType<typeof withComponentFacts>;
     origin: RenderedAnswer['origin'];
+    /** The verdict does not cover every figure of the text. */
+    partial: boolean;
   },
 ): Promise<{
   complete: boolean;
@@ -761,16 +904,13 @@ async function explain(
     claimCatalog(open, spec.summary, doc.nodes, run.result),
     facts,
   );
-  const answer = await beforeWrapUp(
-    askGrounded(deps.llm, prompts, budget, {
-      task: 'draft_explain',
-      projectId: job.projectId,
-      data,
-      manifest: retrieved.manifest,
-      context,
-    }).catch(() => null),
-    job.signal,
-  );
+  const answer = await groundedInTime(job.signal, deps.llm, prompts, budget, {
+    task: 'draft_explain',
+    projectId: job.projectId,
+    data,
+    manifest: retrieved.manifest,
+    context,
+  }).catch(() => null);
   const grounded = answer?.grounded ?? null;
   const origin = answer?.origin ?? draft.origin;
   const verdict = renderVerdict(
@@ -778,6 +918,7 @@ async function explain(
     input,
     'draft',
     idle.map((i) => i.nodeId),
+    draft.partial,
   );
   // A check and a measurement can be the same figure, and the verdict may state it already: each is shown once.
   const figures = renderAnswer(

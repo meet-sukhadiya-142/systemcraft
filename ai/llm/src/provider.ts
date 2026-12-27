@@ -27,6 +27,12 @@ const route = (
   options: Pick<Route, 'reasoningEffort' | 'output' | 'outputCapFactor'> = {},
 ): Route => ({ primary, fallback: null, ...options });
 
+/**
+ * Claude 5.5 models think before they answer, and their thinking counts towards `max_tokens`. The task caps are for the
+ * answer itself, so every Claude route gets several times that (errata 2026-12-27). Only what is used is paid for.
+ */
+const claude = (primary: string, outputCapFactor = 3): Route => route(primary, { outputCapFactor });
+
 const efforts = (low: Routes, medium: Routes, high: Routes, advanced: Routes): EffortRoutes => ({
   low,
   medium,
@@ -41,28 +47,29 @@ export const PRESETS: Record<PresetName, Preset> = {
     tokenParam: 'max_tokens',
     efforts: efforts(
       {
-        fast: route('Hack-C-haiku-5-5'),
-        design: route('Hack-C-sonnet-5-5'),
-        explain: route('Hack-C-haiku-5-5'),
-        critic: route('Hack-C-opus-5-5'),
+        fast: claude('Hack-C-haiku-5-5', 4),
+        design: claude('Hack-C-sonnet-5-5'),
+        explain: claude('Hack-C-haiku-5-5'),
+        // A low review costs a fraction of one on opus. It shares its model with the generator (errata 2026-12-27).
+        critic: claude('Hack-C-sonnet-5-5'),
       },
       {
-        fast: route('Hack-C-haiku-5-5'),
-        design: route('Hack-C-sonnet-5-5'),
-        explain: route('Hack-C-sonnet-5-5'),
-        critic: route('Hack-C-opus-5-5'),
+        fast: claude('Hack-C-haiku-5-5', 4),
+        design: claude('Hack-C-sonnet-5-5'),
+        explain: claude('Hack-C-sonnet-5-5'),
+        critic: claude('Hack-C-opus-5-5'),
       },
       {
-        fast: route('Hack-C-haiku-5-5'),
-        design: route('Hack-C-opus-5-5'),
-        explain: route('Hack-C-sonnet-5-5'),
-        critic: route('Hack-C-opus-5-5'),
+        fast: claude('Hack-C-haiku-5-5', 4),
+        design: claude('Hack-C-opus-5-5'),
+        explain: claude('Hack-C-sonnet-5-5'),
+        critic: claude('Hack-C-opus-5-5'),
       },
       {
-        fast: route('Hack-C-haiku-5-5'),
-        design: route('Hack-C-fable-5-2'),
-        explain: route('Hack-C-opus-5-5'),
-        critic: route('Hack-C-fable-5-2'),
+        fast: claude('Hack-C-haiku-5-5', 4),
+        design: claude('Hack-C-fable-5-2'),
+        explain: claude('Hack-C-opus-5-5'),
+        critic: claude('Hack-C-fable-5-2'),
       },
     ),
   },

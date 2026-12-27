@@ -10,7 +10,7 @@ import { i1 } from '@/workers/testing';
 import { DraftPanel } from './DraftPanel';
 import { EffortSelect, useWorkspaceEffort } from './EffortSelect';
 import { effortBlockedReason } from './effort';
-import { type AssistantPort, enterProject, useAssistant } from './store';
+import { type AssistantPort, describeProject, enterProject, useAssistant } from './store';
 
 // AIA-09 · the "AI effort" selector: its workspace default, the platform cap and what jobs it sends.
 
@@ -51,7 +51,12 @@ beforeEach(() => {
   FakeEventSource.reset();
   localStorage.clear();
   sessionStorage.clear();
-  useAssistant.setState({ projectId: null, effort: 'medium', effortWorkspace: null });
+  useAssistant.setState({
+    projectId: null,
+    effort: 'medium',
+    effortWorkspace: null,
+    effortChosen: false,
+  });
   enterProject(PROJECT);
 });
 afterEach(() => {
@@ -118,6 +123,68 @@ describe('the AI effort selector', () => {
     await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
     expect(api.calls('POST', '/api/jobs')[0]!.body).toMatchObject({
       input: { kind: 'draft', effort: 'medium' },
+    });
+  });
+
+  describe('A5 the workspace default counts from the first job on', () => {
+    const port: AssistantPort = {
+      projectId: PROJECT,
+      canEdit: true,
+      save: () => Promise.resolve('ver_aaaaaaaaaaaaaaaa'),
+      basis: (versionId) => ({ versionId }),
+      revision: () => 1,
+      adopt: vi.fn(() => Promise.resolve()),
+      restore: vi.fn(() => Promise.resolve()),
+      runScenario: vi.fn(),
+      openFailures: vi.fn(),
+      edit: vi.fn(() => Promise.resolve()),
+      focusNode: vi.fn(),
+      trafficShares: () => null,
+    };
+    const sent = async (api: ReturnType<typeof serve>) => {
+      await waitFor(() => expect(api.calls('POST', '/api/jobs')).toHaveLength(1));
+      return (api.calls('POST', '/api/jobs')[0]!.body as { input: Record<string, unknown> }).input;
+    };
+
+    it('"Describe it" leaves the level to the server while the settings are still loading', async () => {
+      const api = serve(settingsWith({ 'ai.effort': 'low' }));
+      describeProject(PROJECT, 'A small shop for $900 a month');
+      // The panel alone: nothing has read the workspace's settings yet.
+      renderWithClient(<DraftPanel port={port} doc={i1()} requirementRev={null} />);
+      expect(await sent(api)).not.toHaveProperty('effort');
+    });
+
+    it('"Describe it" does not send a level left over from an earlier default', async () => {
+      const api = serve(settingsWith({ 'ai.effort': 'low' }));
+      useAssistant.setState({ effort: 'medium', effortWorkspace: WORKSPACE, effortChosen: false });
+      describeProject(PROJECT, 'A small shop for $900 a month');
+      renderWithClient(<DraftPanel port={port} doc={i1()} requirementRev={null} />);
+      expect(await sent(api)).not.toHaveProperty('effort');
+    });
+
+    it('a level somebody picked is kept, also for "Describe it"', async () => {
+      const api = serve(settingsWith({ 'ai.effort': 'low' }));
+      renderWithClient(<Panel />);
+      await userEvent.click(await screen.findByRole('combobox', { name: 'AI effort' }));
+      await userEvent.click(screen.getByRole('option', { name: /^High/ }));
+      describeProject(PROJECT, 'A small shop for $900 a month');
+      renderWithClient(<DraftPanel port={port} doc={i1()} requirementRev={null} />);
+      expect(await sent(api)).toMatchObject({ effort: 'high' });
+    });
+
+    it('follows a default that changes while the app is open, unless somebody picked a level', async () => {
+      const client = testClient();
+      serve(settingsWith({ 'ai.effort': 'medium' }));
+      renderWithClient(<Panel />, client);
+      const select = await screen.findByRole('combobox', { name: 'AI effort' });
+      await waitFor(() => expect(useAssistant.getState().effortWorkspace).toBe(WORKSPACE));
+      client.setQueryData(keys.settings(WORKSPACE), settingsWith({ 'ai.effort': 'low' }));
+      await waitFor(() => expect(select).toHaveTextContent('Low'));
+      await userEvent.click(select);
+      await userEvent.click(screen.getByRole('option', { name: /^High/ }));
+      client.setQueryData(keys.settings(WORKSPACE), settingsWith({ 'ai.effort': 'medium' }));
+      await waitFor(() => expect(select).toHaveTextContent('High'));
+      expect(useAssistant.getState().effort).toBe('high');
     });
   });
 

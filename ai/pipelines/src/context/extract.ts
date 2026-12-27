@@ -1,5 +1,5 @@
 import { type Capability, domainIdSchema, STATED_INPUTS } from '@systemcraft/domain';
-import { parseQuantities } from '@systemcraft/quality';
+import { otherFields, parseQuantities } from '@systemcraft/quality';
 
 /**
  * What the `extract` prompt sees, and nothing else (§2.4): the requirement, its quantities by input ID, the
@@ -10,15 +10,19 @@ export const extractData = (
   capabilities: readonly Pick<Capability, 'id' | 'description'>[],
 ) => ({
   requirement: text,
-  quantities: parseQuantities(text).map(({ inputId, span, candidateFields, percentile }) => ({
-    id: inputId,
-    words: text.slice(...span),
-    // Only inputs the answer may name; a percentile target is code's question to the user.
-    fields:
-      percentile === undefined
-        ? STATED_INPUTS.filter((name) => candidateFields.includes(name))
-        : [],
-  })),
+  quantities: parseQuantities(text).map((quantity) => {
+    const { inputId, span, candidateFields, percentile } = quantity;
+    const known = (fields: readonly string[]) => STATED_INPUTS.filter((n) => fields.includes(n));
+    return {
+      id: inputId,
+      words: text.slice(...span),
+      // Only inputs the answer may name, what the words suggest first; a percentile target is code's question.
+      fields:
+        percentile === undefined
+          ? [...known(candidateFields), ...known(otherFields(quantity))]
+          : [],
+    };
+  }),
   capabilities: capabilities.map(({ id, description }) => ({ id, description })),
   domains: domainIdSchema.options,
 });

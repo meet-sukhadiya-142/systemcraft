@@ -66,6 +66,9 @@ const list = (title: string, items: readonly RenderedSegment[][]): RenderedSegme
     ? []
     : [text(`${title}:`), ...items.flatMap((item) => [text('\n• '), ...item])];
 
+/** The title of the failed checks an answer would otherwise leave out. */
+export const MISSED = 'Targets this design misses';
+
 /** Sections one under the other, with an empty line between them. */
 export const sections = (parts: readonly (readonly RenderedSegment[])[]): RenderedSegment[] =>
   parts.filter((p) => p.length > 0).flatMap((p, i) => (i === 0 ? [...p] : [text('\n\n'), ...p]));
@@ -103,6 +106,8 @@ export function layOut(parts: {
   decided: readonly RenderedSegment[];
   context: readonly RenderedSegment[];
   figures: readonly RenderedSegment[];
+  /** Failed checks the rest does not state. They come before anything the model adds. */
+  missed?: readonly RenderedSegment[];
   notes: Notes;
   facts: readonly Fact[];
 }): Pick<RenderedAnswer, 'segments'> & { dropped: number } {
@@ -130,6 +135,7 @@ export function layOut(parts: {
           ...sentencesOf(parts.figures),
         ]),
       ),
+      listOf(MISSED, parts.missed ?? []),
       rest.segments,
     ]),
     dropped: rest.dropped + (first && !opening ? 1 : 0),

@@ -402,6 +402,57 @@ describe('LLMClient.call<T>: the call chain (LLM-FR-01, LLM-FR-11, LLM-FR-15)', 
     expect(long.sent).toHaveLength(1);
   });
 
+  describe('an answer that is cut off', () => {
+    const cut = () =>
+      answer('incomplete', 'E_INCOMPLETE_RESPONSE', {
+        costMicroUsd: 60,
+        costSource: 'usage_rates',
+        latencyMs: 8_000,
+      });
+
+    it('is asked for once more with more room, as an attempt of its own that costs no second call', async () => {
+      const { caller, recorder, sent, waits, budget } = setup([cut(), ok({ summary: 'Fine.' })], {
+        allowance: 1,
+      });
+      expect(await caller.call(call)).toMatchObject({ status: 'ok', value: { summary: 'Fine.' } });
+      expect(sent.map((r) => [r.route, r.moreRoom ?? false])).toEqual([
+        ['primary', false],
+        ['primary', true],
+      ]);
+      expect(waits).toEqual([]);
+      // Both were billed, and the one that was cut off is never cached.
+      expect(budget.summary().committedMicroUsd).toBe(60 + 40);
+      expect(recorder.events.map((e) => [e.retry, e.status])).toEqual([
+        [0, 'incomplete'],
+        [1, 'ok'],
+      ]);
+      expect(recorder.cache.size).toBe(1);
+    });
+
+    it('a second time is the end of it, whatever retries are left', async () => {
+      const { caller, sent } = setup([cut(), cut(), ok({ summary: 'never' })], { fallback: 'fb' });
+      expect(await caller.call(call)).toMatchObject({
+        status: 'incomplete',
+        code: 'E_INCOMPLETE_RESPONSE',
+      });
+      expect(sent).toHaveLength(2);
+    });
+
+    it('keeps its room when the gateway then fails for a moment', async () => {
+      const { caller, sent } = setup([cut(), transient(), ok({ summary: 'Fine.' })]);
+      expect(await caller.call(call)).toMatchObject({ status: 'ok' });
+      expect(sent.map((r) => r.moreRoom ?? false)).toEqual([false, true, true]);
+    });
+
+    it('is not asked for again when a longer answer would not be there in time', async () => {
+      const late = setup([cut(), ok({ summary: 'x' })], { deadline: 1_000_000 + 15_000 });
+      expect(await late.caller.call(call)).toMatchObject({ status: 'incomplete' });
+      expect(late.sent).toHaveLength(1);
+      const intime = setup([cut(), ok({ summary: 'x' })], { deadline: 1_000_000 + 17_000 });
+      expect(await intime.caller.call(call)).toMatchObject({ status: 'ok' });
+    });
+  });
+
   it('a plan refusal or an exhausted allowance is blocked before any reservation or call', async () => {
     const unrouted = setup([ok({ summary: 'x' })], {
       refuse: { ok: false, code: 'E_RATES_UNCONFIRMED', model: 'm' },

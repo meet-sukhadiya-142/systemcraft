@@ -53,8 +53,8 @@ export const llmRouteSchema = z
     fallback: modelNameSchema,
     reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
     output: z.enum(LLM_OUTPUT_MODES).optional(),
-    /** Multiplies the task's output cap (1–2); advanced routes may answer longer. */
-    outputCapFactor: z.number().min(1).max(2).optional(),
+    /** Multiplies the task's output cap (1–4): longer answers, or room for a model that thinks inside the cap. */
+    outputCapFactor: z.number().min(1).max(4).optional(),
   })
   .meta({ id: 'LlmRoute' });
 export type LlmRoute = z.infer<typeof llmRouteSchema>;

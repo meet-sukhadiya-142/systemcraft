@@ -344,7 +344,7 @@ Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
 
 - **Pool size.** Piscina with `maxThreads = COMPUTE_THREADS`, default `max(2, os.availableParallelism() − 1)`.
 - **Loading.** Each thread loads the bundles once from the committed data built into the server (`@systemcraft/catalog/data` is imported statically), and verifies them against the manifest passed in `workerData`. Tasks receive only inputs, never bundles.
-- **Tasks and time limits.** `evaluate` 2 s, `sizeAll` 5 s, `scenarioSet` 5 s, `enumerate` bounded by the job deadline (candidate events stream over a transferred `MessagePort`).
+- **Tasks and time limits.** Each limit starts when the task begins on its thread, with the bundles loaded; waiting for a thread is limited to 15 s on its own, and one thread stays ready (errata 2026-12-27). `evaluate` 2 s, `sizeAll` 5 s, `scenarioSet` 5 s, `enumerate` bounded by the job deadline (candidate events stream over a transferred `MessagePort`).
 - **Timeouts** use an `AbortSignal` passed to `pool.run`; an aborted task's thread is replaced.
 - **Development.** Workers load through the same `tsx` loader (`execArgv: ['--import', <tsx resolved from backend>]`, so any working directory works); the image uses compiled `dist/core/compute/worker.js`.
 - **Startup.** `backend/src/core/config/bundles.ts` reads `bundles.manifest.json`, recomputes each digest with the catalog's `loadBundles`, and exits with code 1 on any mismatch or missing bundle (`E_BUNDLE_MISSING`). It takes `palettePrices` from `loadBundles` (CONTRACTS §3.2, §5.3 `PalettePrice`) and exposes versions and digests at `/api/meta`.

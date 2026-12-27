@@ -374,6 +374,7 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
     it('saves as pending with E_UNAVAILABLE when the engine fails for any other reason', async () => {
       const broken: ComputePool = {
         run: () => Promise.reject(new Error('worker crashed')),
+        warm: () => Promise.resolve(),
         destroy: async () => {},
       };
       const { app: brokenApp } = await testApp({ db, compute: broken });
@@ -397,6 +398,7 @@ describe.skipIf(!testDatabaseUrl())('projects, versions, head and engine runs', 
     it('saves as pending when the engine times out, and verifies once a run exists for that input', async () => {
       const slow: ComputePool = {
         run: () => Promise.reject(new AppError('E_ENGINE_TIMEOUT', 'The engine took too long.')),
+        warm: () => Promise.resolve(),
         destroy: async () => {},
       };
       const { app: slowApp } = await testApp({ db, compute: slow });

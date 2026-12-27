@@ -647,7 +647,14 @@
                     "recordsPerFile",
                     "rateLimitRps",
                     "sendRatePerSec",
-                    "asyncTargetSec"
+                    "asyncTargetSec",
+                    "batchRecords",
+                    "batchWindowSec",
+                    "batchRunsPerMonth",
+                    "providerLatencyMs",
+                    "itemWorkMs",
+                    "maxUtilisation",
+                    "hotKeyShare"
                   ]
                 },
                 "inputId": {
@@ -1079,7 +1086,14 @@
                     "recordsPerFile",
                     "rateLimitRps",
                     "sendRatePerSec",
-                    "asyncTargetSec"
+                    "asyncTargetSec",
+                    "batchRecords",
+                    "batchWindowSec",
+                    "batchRunsPerMonth",
+                    "providerLatencyMs",
+                    "itemWorkMs",
+                    "maxUtilisation",
+                    "hotKeyShare"
                   ]
                 },
                 "value": {
@@ -1854,7 +1868,7 @@
           "outputCapFactor": {
             "type": "number",
             "minimum": 1,
-            "maximum": 2
+            "maximum": 4
           }
         },
         "required": [
@@ -21288,7 +21302,14 @@
                     "recordsPerFile",
                     "rateLimitRps",
                     "sendRatePerSec",
-                    "asyncTargetSec"
+                    "asyncTargetSec",
+                    "batchRecords",
+                    "batchWindowSec",
+                    "batchRunsPerMonth",
+                    "providerLatencyMs",
+                    "itemWorkMs",
+                    "maxUtilisation",
+                    "hotKeyShare"
                   ]
                 },
                 "inputId": {
@@ -21720,7 +21741,14 @@
                     "recordsPerFile",
                     "rateLimitRps",
                     "sendRatePerSec",
-                    "asyncTargetSec"
+                    "asyncTargetSec",
+                    "batchRecords",
+                    "batchWindowSec",
+                    "batchRunsPerMonth",
+                    "providerLatencyMs",
+                    "itemWorkMs",
+                    "maxUtilisation",
+                    "hotKeyShare"
                   ]
                 },
                 "value": {
@@ -22495,7 +22523,7 @@
           "outputCapFactor": {
             "type": "number",
             "minimum": 1,
-            "maximum": 2
+            "maximum": 4
           }
         },
         "required": [

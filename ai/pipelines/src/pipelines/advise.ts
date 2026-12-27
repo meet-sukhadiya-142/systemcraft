@@ -21,26 +21,31 @@ import { designGraph, FACT_DIMENSIONS, knowledgeSubset } from '@systemcraft/know
 import { allowList, checklist } from '@systemcraft/quality';
 import { describeComponents, describeDesign, technologyOf } from '../claims/describe.js';
 import { type Posture, postureOf, TOPIC_DIMENSIONS, TOPIC_LABEL } from '../claims/posture.js';
-import { layOut, noteLists, sections } from '../claims/layout.js';
+import { layOut, MISSED, noteLists, sections } from '../claims/layout.js';
 import { bindConceptFacts, bindFacts, changedVariants } from '../claims/bindings.js';
 import { claimCatalog } from '../claims/catalog.js';
 import {
   EXPLANATION_UNAVAILABLE,
   renderDecision,
   renderFirstLimit,
+  renderBusyKeys,
   renderLargestCost,
+  renderMissed,
+  renderOverloaded,
   renderVerdict,
 } from '../claims/decision.js';
+import { changesInFull, smallestPart } from '../claims/changes.js';
 import { type ClaimRun, issueClaims } from '../claims/issue.js';
+import { behindOf, slowCause, stateOf } from '../claims/state.js';
 import { renderAnswer, renderCited, type RenderInput, unstated } from '../claims/render.js';
 import { answerData, planData } from '../context/advise.js';
 import { reviewFacts } from '../context/review.js';
 import type { PromptLibrary } from '../prompts.js';
-import { askGrounded } from './grounded.js';
+import { groundedInTime } from './grounded.js';
 import { checkPlan, type Operations, planInputs, type PlanInputs } from './plan.js';
 import { ask, RepairBudget } from './repair.js';
 import { explainSet } from './report.js';
-import { beforeWrapUp } from './wrap-up.js';
+import { unavailable } from './outcomes.js';
 import { namesOf } from '../proposal/palette.js';
 
 // AIA-08 (module 11 §2.10, A§10.6): a question becomes a checked, read-only plan, the plan becomes stored evidence, and
@@ -73,6 +78,20 @@ const TRY_INSTEAD = [
 const ABOUT_A_DESIGN =
   /\b(?:architect\w*|design\w*|system|components?|databases?|dbs?|caches?|queues?|servers?|services?|apis?|gateways?|load ?balancers?|storage|tech(?:nology|nologies| ?stack)?|secur\w*|insecure|vulnerab\w*|encrypt\w*|reliab\w*|availab\w*|resilien\w*|fail\w*|crash\w*|outage|tenants?|isolat\w*|backups?|data ?loss|lose data|monitor\w*|observab\w*|bottlenecks?|scal\w+|traffic|latency|costs?|expensive|cheaper|budget|weak\w*|wrong|risks?|improve\w*)\b/i;
 
+/** A question about the targets themselves: its answer starts with the verdict, whichever figures the plan picked. */
+const ABOUT_TARGETS =
+  /\b(?:targets?|goals?|requirements?|feasib\w*|verdict|rules?|meets?|meeting|good enough|fit for)\b/i;
+
+/** A question about a change is answered by the change, also when it says what the change has to meet. */
+const ABOUT_A_CHANGE =
+  /\b(?:changes?|would|if|fix(?:es)?|cheaper|cheapest|smallest|how (?:do|can|could|should))\b/i;
+const asksTargets = (question: string): boolean =>
+  ABOUT_TARGETS.test(question) && !ABOUT_A_CHANGE.test(question);
+
+/** "Why is it too slow?" is answered with what takes the time. */
+const ASKS_WHY_SLOW =
+  /\bwhy\b[^?]*\b(?:slow\w*|latency|long|late|respon\w+)\b|\bwhat\b[^?]*\b(?:slows?|slowing|takes? (?:so |the |most )*(?:long|time))\b/i;
+
 const stage = (name: string, label: string, index: number): PipelineEvent => ({
   type: 'stage',
   data: { stage: name, label, index, total: STEPS },
@@ -90,6 +109,15 @@ interface Evidence {
   /** What code says about these results before anything the model adds. */
   lead: RenderedSegment[];
 }
+
+/** The verdict on a design, with every check it fails and the parts behind them. */
+const targetsVerdict = (result: ClaimRun['result'], input: RenderInput): RenderedSegment[] => {
+  const overloaded = renderOverloaded(result, input);
+  return [
+    ...renderVerdict(result, input, 'design'),
+    ...(overloaded.length > 0 ? [...say(' '), ...overloaded] : []),
+  ];
+};
 
 const labels = (doc: ArchitectureDoc) => Object.fromEntries(doc.nodes.map((n) => [n.id, n.label]));
 
@@ -166,28 +194,58 @@ const setEvidence = (
     (input) => (decision ? [...renderDecision(set, input), ...blockers(set)] : []),
   );
 
-const BANDS = {
-  idle: 'has no traffic',
-  healthy: 'is in the Healthy band, shown in green',
-  warning: 'is in the Warning band, shown in amber: it still copes, with little room to spare',
-  critical: 'is in the Critical band, shown in red: it has no safe room left',
-  elastic: 'scales with its load, so it has no band',
-} as const;
-
 /** The state behind each figure the question asks about, in the words and colours of the canvas. */
 function bandsOf(
-  { regimes }: ClaimRun['result'],
+  doc: ArchitectureDoc,
+  result: ClaimRun['result'],
   asked: readonly IssuedClaim[],
   names: Readonly<Record<string, string>>,
 ): RenderedSegment[] {
   const seen = new Set<string>();
   const parts = asked.flatMap(({ subject, regime }) => {
-    const node = regimes[regime ?? 'baseline']?.nodes[subject];
-    if (!node || seen.has(subject)) return [];
-    seen.add(subject);
-    return [`${names[subject] ?? subject} ${BANDS[node.health]}.`];
+    const at = regime === 'peak' ? 'peak' : 'baseline';
+    // A question about what waits in a queue or stream is about whoever does not take it fast enough.
+    const workers = doc.edges
+      .filter((e) => e.source === subject && behindOf(doc, result, e.target)?.bufferId === subject)
+      .map((e) => e.target);
+    return [subject, ...workers].flatMap((id) => {
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return stateOf(doc, result, id, at, names) || [];
+    });
   });
   return parts.length > 0 ? say(parts.join(' ')) : [];
+}
+
+/** The figures that say how far the asked parts are behind: what waits for them, and for how long. */
+const backlogClaims = (
+  doc: ArchitectureDoc,
+  result: ClaimRun['result'],
+  issued: readonly IssuedClaim[],
+  asked: readonly string[],
+): string[] => {
+  const buffers = new Set(
+    issued
+      .filter((c) => asked.includes(c.claimId))
+      .flatMap((c) => behindOf(doc, result, c.subject)?.bufferId ?? [c.subject]),
+  );
+  return issued
+    .filter((c) => buffers.has(c.subject) && (c.metric === 'backlog' || c.metric === 'longestWait'))
+    .map((c) => c.claimId);
+};
+
+/** The verdict, then the state of the parts the plan asked about, and their bill where the verdict has not stated it. */
+function targetsLead(
+  doc: ArchitectureDoc,
+  result: ClaimRun['result'],
+  input: RenderInput,
+  asked: readonly string[],
+  names: Readonly<Record<string, string>>,
+): RenderedSegment[] {
+  const verdict = targetsVerdict(result, input);
+  const claims = input.issued.filter((c) => asked.includes(c.claimId));
+  const bands = bandsOf(doc, result, claims, names);
+  return [...verdict, ...(bands.length > 0 ? [...say(' '), ...bands] : [])];
 }
 
 /** Requests a scenario service may refuse for this design; anything else ends the job. */
@@ -305,7 +363,7 @@ async function cheaper(
   // The port stores each candidate itself; the stream only has to be read to its end.
   const candidates = stream.candidates[Symbol.asyncIterator]();
   while (!(await candidates.next()).done);
-  const { result } = await stream.done;
+  const { result, summary } = await stream.done;
   refs.push({ tool: 'findCheaper', ref: scope.scopeId });
   const found =
     result.status === 'OPTIMAL'
@@ -319,13 +377,26 @@ async function cheaper(
   };
   const [now, then] = [await costOf(baseline.runId), found && (await costOf(found))];
   const less = now !== null && typeof then === 'number' && then < now;
+  // Without what to change, a cheaper figure is of no use to anybody.
+  const { branchId } = summary.winner?.position ??
+    summary.continuation?.incumbent?.position ?? { branchId: null };
+  const to =
+    found && found !== baseline.runId && branchId !== null
+      ? { branchId, doc: (await deps.engine.getRun(found)).input.doc }
+      : null;
+  const changes = to ? changesInFull(deps, baseline.doc, scope, to.branchId, to.doc) : '';
+  const part = to && (await smallestPart(deps, baseline.doc, scope, to.branchId, to.doc));
+  const enough = part
+    ? ` The smallest part of it that is enough: ${part.changes}, and keep every size.`
+    : '';
+  const would = changes === '' ? '' : ` It would ${changes}.`;
   const conclusion = {
     OPTIMAL: less
-      ? 'The search found a design that meets every target and costs less than this one. It is the cheapest one among the changes it covers.'
+      ? `The search found a design that meets every target and costs less than this one.${would}${enough} It is the cheapest one among the changes it covers.`
       : 'No covered change gives a design that meets every target and costs less than this one.',
     INFEASIBLE: 'No design among the changes the search covers meets every target.',
     INCOMPLETE: found
-      ? 'The search stopped early. The best design it had checked by then meets every target, but it may not be the cheapest.'
+      ? `The search stopped early. The best design it had checked by then meets every target, but it may not be the cheapest.${would}${enough}`
       : 'The search stopped early and had not found a design that meets every target.',
   }[result.status];
   return evidenceOf(
@@ -337,6 +408,9 @@ async function cheaper(
       ...(found && found !== baseline.runId
         ? [{ optionId: 'cheaper', label: 'Design found by the search', runId: found }]
         : []),
+      ...(part
+        ? [{ optionId: 'smallest', label: 'Only the smallest part', runId: part.runId }]
+        : []),
     ],
     undefined,
     (input) => {
@@ -344,8 +418,10 @@ async function cheaper(
         (c) => c.subject === 'design' && c.metric === 'monthlyCost',
       );
       const accepted = { claimIds: costs.map((c) => c.claimId), prosCons: [], notes: [] };
+      const busy = renderBusyKeys(baseResult, { ...input, names: baseline.names });
       return [
         ...say(`${conclusion} `),
+        ...(busy.length > 0 ? [...busy, ...say(' ')] : []),
         ...renderAnswer({ accepted, withheld: [] }, input, 'fixture').segments,
       ];
     },
@@ -476,19 +552,21 @@ async function reviewAnswer(
     checklist(doc, run.result, policy, subset, bundles),
     reviewed ?? [],
   );
+  const onTargets = asksTargets(question);
   const lead = [
     // A review of everything is long enough without a description of its parts.
     ...(operations.describe.length > 0 && topics.length < WHOLE_REVIEW
       ? say(`${describeComponents(doc, operations.describe, bundles)}\n\n`)
       : []),
     // "What is wrong with this design?" is about its targets too.
-    ...(topics.length >= WHOLE_REVIEW
+    ...(topics.length >= WHOLE_REVIEW || onTargets
       ? [
-          ...renderVerdict(
-            run.result,
-            { issued: issueClaims([run]), runs: [run], facts: [], names: labels(doc) },
-            'design',
-          ),
+          ...targetsVerdict(run.result, {
+            issued: issueClaims([run]),
+            runs: [run],
+            facts: [],
+            names: labels(doc),
+          }),
           ...say('\n\n'),
         ]
       : []),
@@ -521,45 +599,43 @@ async function reviewAnswer(
   const answer =
     facts.length === 0
       ? null
-      : await beforeWrapUp(
-          askGrounded(deps.llm, prompts, budget, {
-            task: 'advisor_answer',
-            projectId: job.projectId,
-            data: answerData(
-              question,
-              [
-                {
-                  about: 'What the design shows',
-                  stated: lead
-                    .map((s) =>
-                      s.kind === 'text' ? s.text : s.kind === 'citation' ? '' : '[figure]',
-                    )
-                    .join(''),
-                  options: [],
-                  claims: [],
-                },
-              ],
-              componentsOf(doc, bundles),
-              facts,
+      : await groundedInTime(job.signal, deps.llm, prompts, budget, {
+          task: 'advisor_answer',
+          projectId: job.projectId,
+          data: answerData(
+            question,
+            [
+              {
+                about: 'What the design shows',
+                stated: lead
+                  .map((s) =>
+                    s.kind === 'text' ? s.text : s.kind === 'citation' ? '' : '[figure]',
+                  )
+                  .join(''),
+                options: [],
+                claims: [],
+              },
+            ],
+            componentsOf(doc, bundles),
+            facts,
+          ),
+          manifest: retrieved.manifest,
+          context: {
+            issuedClaims: [],
+            bindings,
+            requiredDimensions: [],
+            allowList: allowList(
+              bundles.catalog,
+              doc.nodes.map((n) => n.id),
             ),
-            manifest: retrieved.manifest,
-            context: {
-              issuedClaims: [],
-              bindings,
-              requiredDimensions: [],
-              allowList: allowList(
-                bundles.catalog,
-                doc.nodes.map((n) => n.id),
-              ),
-            },
-          }),
-          job.signal,
-        );
+          },
+        });
   const grounded = answer?.grounded ?? null;
   const from = answer?.origin ?? origin;
   // About the design as a whole there is no single result to open with, so the direct answer of the notes comes first.
   const all = grounded?.accepted.notes ?? [];
-  const opening = topics.length >= WHOLE_REVIEW && all[0] ? (renderCited(all[0], facts) ?? []) : [];
+  const opening =
+    topics.length >= WHOLE_REVIEW && !onTargets && all[0] ? (renderCited(all[0], facts) ?? []) : [];
   const notes = noteLists(opening.length > 0 ? all.slice(1) : all, facts, {
     explain: 'What this means',
     consider: 'Worth considering',
@@ -706,11 +782,7 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
     // The second look failed or gave nothing usable: the first answer stands.
     if (planned.status !== 'ok' && refused !== null) return refuse(refused);
     if (planned.status === 'stopped') {
-      return {
-        status: planned.reason === 'blocked' ? 'blocked' : 'failed',
-        result: null,
-        error: { code: planned.code, message: 'The question could not be read by the AI service.' },
-      };
+      return unavailable(planned, 'Understanding the question');
     }
     if (planned.status === 'exhausted') {
       yield {
@@ -756,6 +828,16 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
         },
         origin,
       );
+      // "Does it meet its targets?" is answered with the verdict, also when the plan only wanted to describe the design.
+      if (asksTargets(question)) {
+        const verdict = targetsVerdict(base.result, {
+          issued,
+          runs: [{ runId: base.runId, result: base.result }],
+          facts: [],
+          names: labels(doc),
+        });
+        return finish({ segments: verdict, withheldClaims: 0, origin }, true, { plan });
+      }
       const text = [
         ...(operations.whole ? [describeDesign(doc, deps.bundles)] : []),
         ...(operations.describe.length > 0
@@ -795,6 +877,7 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       });
     }
     const evidence: Evidence[] = [];
+    const onTargets = asksTargets(question);
     let executed: Executed | null = null;
     if (needsDesign && base && doc && job.baseVersionId !== null) {
       const names = labels(doc);
@@ -812,7 +895,22 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
         const told = await explainSet(job, deps, prompts, budget, comparison, question);
         yield told.event;
         const reportId = await deps.store.saveReport(told.report);
-        return finish(told.narrative, told.complete, {
+        // The comparison is about the options; whether the design itself meets its targets is said before it.
+        const narrative = onTargets
+          ? {
+              ...told.narrative,
+              segments: sections([
+                targetsVerdict(base.result, {
+                  issued,
+                  runs: [{ runId: base.runId, result: base.result }],
+                  facts: [],
+                  names,
+                }),
+                told.narrative.segments,
+              ]),
+            }
+          : told.narrative;
+        return finish(narrative, told.complete, {
           plan,
           toolResults: [...executed.refs, { tool: 'report', ref: reportId }],
         });
@@ -823,6 +921,7 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
         facts: [],
         names,
       };
+      const slow = ASKS_WHY_SLOW.test(question) ? slowCause(doc, base.result) : '';
       const onlyDesign = !executed.surge && executed.sets.length === 0 && !executed.cheaper;
       evidence.push({
         about: 'This design',
@@ -831,41 +930,45 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
         names,
         options: [],
         docs: [{ optionId: 'design', doc }],
-        lead:
-          operations.claimIds.length > 0
-            ? [
-                ...bandsOf(
-                  base.result,
-                  issued.filter((c) => operations.claimIds.includes(c.claimId)),
-                  names,
-                ),
-                // The bill comes with what makes it up: its total first, then its largest part.
-                ...(costClaims.length > 0
-                  ? [
-                      ...renderAnswer(
-                        {
-                          accepted: {
-                            claimIds: costClaims.map((c) => c.claimId),
-                            prosCons: [],
-                            notes: [],
+        lead: slow
+          ? say(slow)
+          : onTargets
+            ? targetsLead(doc, base.result, input, operations.claimIds, names)
+            : operations.claimIds.length > 0
+              ? [
+                  ...bandsOf(
+                    doc,
+                    base.result,
+                    issued.filter((c) => operations.claimIds.includes(c.claimId)),
+                    names,
+                  ),
+                  // The bill comes with what makes it up: its total first, then its largest part.
+                  ...(costClaims.length > 0
+                    ? [
+                        ...renderAnswer(
+                          {
+                            accepted: {
+                              claimIds: costClaims.map((c) => c.claimId),
+                              prosCons: [],
+                              notes: [],
+                            },
+                            withheld: [],
                           },
-                          withheld: [],
-                        },
-                        input,
-                        origin,
-                      ).segments,
-                      ...say(' '),
-                      ...renderLargestCost(base.result, input),
-                    ]
-                  : []),
-              ]
-            : onlyDesign
-              ? renderVerdict(base.result, input, 'design')
-              : executed.cheaper
-                ? renderLargestCost(base.result, input)
-                : executed.surge
-                  ? renderFirstLimit(base.result, input)
-                  : [],
+                          input,
+                          origin,
+                        ).segments,
+                        ...say(' '),
+                        ...renderLargestCost(base.result, input),
+                      ]
+                    : []),
+                ]
+              : onlyDesign
+                ? renderVerdict(base.result, input, 'design')
+                : executed.cheaper
+                  ? renderLargestCost(base.result, input)
+                  : executed.surge
+                    ? renderFirstLimit(base.result, input)
+                    : [],
       });
       if (executed.surge) {
         // Alternatives are judged at the same load, so their decisions already say what the surge does.
@@ -950,12 +1053,33 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       return finish(plain(TEXT.noEvidence), true, { plan });
     }
     let room = MAX_CLAIMS;
-    const groups = evidence.map((e) => {
+    /** The failed checks of the design as it is that `before` does not state. */
+    const missedAfter = (before: readonly RenderedSegment[]) =>
+      base && doc && evidence.length > 0
+        ? renderMissed(
+            base.result,
+            {
+              issued,
+              runs: [{ runId: base.runId, result: base.result }],
+              facts: [],
+              names: labels(doc),
+            },
+            before,
+          )
+        : [];
+    // Counts of the design are left out: the model may not write a number, and repeats the ones it reads.
+    const told = (segments: readonly RenderedSegment[]) =>
+      segments
+        .map((s) => (s.kind === 'text' ? s.text.replace(/\b\d+ × /g, '') : '[figure]'))
+        .join('');
+    // The model is told what the answer lists by itself, so it cannot say the opposite.
+    const unsaid = told(missedAfter(evidence.flatMap((e) => e.lead)));
+    const groups = evidence.map((e, i) => {
       const offered = relevant(e.issued, named).slice(0, Math.max(room, 0));
       room -= offered.length;
       return {
         about: e.about,
-        stated: e.lead.map((s) => (s.kind === 'text' ? s.text : '[figure]')).join(''),
+        stated: `${told(e.lead)}${i === 0 && unsaid !== '' ? ` ${MISSED}: ${unsaid}` : ''}`.trim(),
         options: e.options,
         claims: offered,
       };
@@ -969,16 +1093,13 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
         docs.flatMap((d) => d.doc.nodes.map((n) => n.id)),
       ),
     };
-    const answer = await beforeWrapUp(
-      askGrounded(deps.llm, prompts, budget, {
-        task: 'advisor_answer',
-        projectId: job.projectId,
-        data: answerData(question, groups, doc ? componentsOf(doc, deps.bundles) : [], facts),
-        manifest: (design ?? concept)?.manifest ?? null,
-        context,
-      }),
-      job.signal,
-    );
+    const answer = await groundedInTime(job.signal, deps.llm, prompts, budget, {
+      task: 'advisor_answer',
+      projectId: job.projectId,
+      data: answerData(question, groups, doc ? componentsOf(doc, deps.bundles) : [], facts),
+      manifest: (design ?? concept)?.manifest ?? null,
+      context,
+    });
     const grounded = answer?.grounded ?? null;
     const complete = grounded !== null;
     yield {
@@ -997,16 +1118,18 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       },
     };
     const from = answer?.origin ?? origin;
-    const chosen = [...new Set([...claimed, ...(grounded?.accepted.claimIds ?? [])])];
+    const waiting = base && doc ? backlogClaims(doc, base.result, issued, [...claimed]) : [];
+    const chosen = [...new Set([...claimed, ...waiting, ...(grounded?.accepted.claimIds ?? [])])];
     let withheld = grounded?.withheld.length ?? 0;
     // A verdict nobody asked for is context, not the answer; everything else code says is what it decided.
     const general =
+      !onTargets &&
       operations.claimIds.length === 0 &&
       !executed?.surge &&
       !executed?.cheaper &&
       (executed?.sets.length ?? 0) === 0;
     // A search answers with what it found; the design it started from comes after it.
-    const ordered = executed?.cheaper ? [...evidence].reverse() : evidence;
+    const ordered = executed?.cheaper && !onTargets ? [...evidence].reverse() : evidence;
     const spaced = (parts: readonly RenderedSegment[][]) =>
       parts.filter((p) => p.length > 0).flatMap((p, i) => (i === 0 ? p : [...say(' '), ...p]));
     const leads = spaced(ordered.map((e) => e.lead));
@@ -1028,6 +1151,7 @@ export const createAdvisorPipeline = (prompts: PromptLibrary): Pipeline =>
       figures.push(shown.segments);
     }
     const laidOut = layOut({
+      missed: missedAfter([...leads, ...figures.flat()]),
       decided: general ? [] : leads,
       context: general ? leads : [],
       figures: spaced(figures),

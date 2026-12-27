@@ -69,6 +69,16 @@ function runClaims({ runId, result, optionId }: ClaimRun): Draft[] {
       add(nodeId, 'monthlyCost', 'microUSD', ['cost', 'byNode', nodeId]);
     }
   }
+  // What waits in a queue or stream, and for how long: the workers behind it never show it.
+  const busiest = result.regimes.peak ? 'peak' : 'baseline';
+  const queues = result.regimes[busiest]?.queues ?? {};
+  for (const nodeId of Object.keys(queues).sort(byText)) {
+    if (!((queues[nodeId]?.peakBacklog ?? 0) > 0)) continue;
+    const at = ['regimes', busiest] as const;
+    const regime = { regime: busiest } as const;
+    add(nodeId, 'backlog', 'messages', [...at, 'queues', nodeId, 'peakBacklog'], regime);
+    add(nodeId, 'longestWait', 's', [...at, 'latency', 'asyncCompletionSec', nodeId], regime);
+  }
   return drafts;
 }
 

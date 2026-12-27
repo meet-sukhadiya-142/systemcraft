@@ -1,4 +1,4 @@
-import type { Health } from '@systemcraft/domain';
+import { type Health, isAurora } from '@systemcraft/domain';
 import { surviving } from './failure.js';
 import {
   type Flow,
@@ -290,7 +290,10 @@ export function drainRate(model: Model, node: RNode): number | undefined {
     return [...readerRates(model, node).values()].reduce((a, b) => Math.min(a, b));
   return paced(
     model,
-    out.map((e) => consumerRate(model, e)).reduce((a, b) => a + b, 0),
+    // A message that is several items of work, such as a file of records, is drained that much slower.
+    out
+      .map((e) => (e.calls > 0 ? consumerRate(model, e) / e.calls : consumerRate(model, e)))
+      .reduce((a, b) => a + b, 0),
   );
 }
 
@@ -298,7 +301,7 @@ export interface StoreShape {
   vcpu: number;
   muRead: number;
   muWrite: number;
-  /** Readable standbys of a Multi-AZ DB cluster: the primary's instance class. */
+  /** Readers of the primary's instance class: a Multi-AZ DB cluster's standbys, or an Aurora cluster's readers. */
   standbys: number;
   /** Read replicas: always one `sql.replica` each, whatever the primary's tier (A§5.15). */
   replicas: number;
@@ -319,8 +322,13 @@ export function storeShape(node: RNode, model: Model): StoreShape {
   const muWrite = chart ?? vcpu * model.assumption('rdbms.writesPerVcpu', 150);
   // A promoted reader stops reading (A§9.4).
   const promoted = node.fault?.primary === 'promoted' ? 1 : 0;
-  const standbys = Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1 - promoted);
-  const replicas = surviving(node, num(node, 'readReplicas', 0));
+  const chosen = num(node, 'readReplicas', 0);
+  // Aurora's readers have the writer's class, and any of them can take over. After a zone loss one of the servers that
+  // are left writes, and the others read.
+  const standbys = isAurora(node.spec)
+    ? Math.max(0, node.fault?.loss ? surviving(node, 1 + chosen) - 1 : chosen - promoted)
+    : Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1 - promoted);
+  const replicas = isAurora(node.spec) ? 0 : surviving(node, chosen);
   return {
     vcpu,
     muRead,

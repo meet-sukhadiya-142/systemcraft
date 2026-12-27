@@ -29,6 +29,7 @@ import {
   noPolicy,
   prompts,
   scenarioHarness,
+  searchHarness,
   seed,
 } from './helpers.js';
 
@@ -91,6 +92,8 @@ async function advise(
     doc?: ArchitectureDoc | null;
     job?: Partial<JobContext>;
     deps?: (deps: PipelineDeps) => void;
+    /** Runs the real search for `findCheaper`, stopped after this many steps when given. */
+    search?: { stopAfter?: number };
   } = {},
 ) {
   const doc = options.doc === undefined ? i1 : options.doc;
@@ -113,6 +116,16 @@ async function advise(
     return 'rpt_aaaaaaaaaaaaaaaa';
   };
   deps.checkpoint.save = async (id, value) => void (steps[id] = value);
+  if (doc && options.search) {
+    searchHarness(deps, scenarios, doc, noPolicy, options.search);
+    deps.engine.run = async (input) => {
+      const run = evaluate(input, bundles);
+      if (!run.valid) return { ok: false, issues: run.issues };
+      const { inputHash, resultHash } = run;
+      const runId = scenarios.store(input, run);
+      return { ok: true, run: { runId, inputHash, resultHash, result: run } };
+    };
+  }
   options.deps?.(deps);
   const result = doc && evaluate({ doc }, bundles);
   const job = draftJob('', {
@@ -544,6 +557,380 @@ describe('AIA-08 answers', () => {
   });
 });
 
+describe('A3 a failed check is never left out', () => {
+  // B.5 at its peak: the stream takes 416.67% of what it can, and the bill is over budget. Latency is fine.
+  const b5 = seed('b5');
+  const MISSED = 'Targets this design misses:';
+  const claimOf = (data: Data, subject: string, metric: string) =>
+    data['claims'].find((c: Data) => c['subject'] === subject && c['metric'] === metric).claimId;
+  const explaining = (subject: string, metric: string) => ({
+    plan: (data: Data) => ({
+      intent: 'explain_metric',
+      steps: [{ tool: 'explainMetric', claimId: claimOf(data, subject, metric) }],
+    }),
+  });
+  const silent = {
+    answer: () => ({
+      notes: [{ kind: 'explain' as const, text: 'It is 5.', factIds: ['x'] as [string] }],
+    }),
+  };
+  const works = { answer: (data: Data) => ({ notes: [note(data)] }) };
+
+  it.each([
+    ['with the AI text', works, 'succeeded'],
+    ['without it', silent, 'degraded'],
+  ] as const)(
+    'a question about the targets starts with the verdict, %s',
+    async (_, answer, status) => {
+      const { outcome, reply, requests } = await advise(
+        'Does this design meet its targets?',
+        // The planner picks a figure that passes.
+        { ...explaining('design', 'e2eMs'), ...answer },
+        { doc: b5 },
+      );
+      expect(outcome.status).toBe(status);
+      const text = flowing(reply?.answer);
+      expect(text).toMatch(/^This design does not meet every target\./);
+      expect(text).toMatch(/at the peak is 416\.67%, which violates the target of 95%/);
+      expect(text).toMatch(
+        /Monthly cost is \$17,837\.01, which violates the target of \$5,000\.00/,
+      );
+      expect(text).toContain('The overloaded part is Event stream.');
+      expect(text).not.toContain(MISSED);
+      // The model is told as well, so it cannot say the opposite.
+      expect(dataOf(requests[1]!)['evidence'][0].stated).toContain('does not meet every target');
+    },
+  );
+
+  it('a design that meets them all is said to', async () => {
+    const doc = { ...i1, constraints: { ...i1.constraints, monthlyBudgetUsd: 5000 } };
+    const { reply } = await advise(
+      'Does it meet its targets?',
+      { ...explaining('design', 'monthlyCost'), ...works },
+      { doc },
+    );
+    expect(plain(reply?.answer)).toMatch(/^This design meets every target the engine checks\./);
+    expect(plain(reply?.answer)).not.toContain(MISSED);
+  });
+
+  it.each([
+    ['with the AI text', works],
+    ['without it', silent],
+  ] as const)('any other answer comes first and lists what it left out, %s', async (_, answer) => {
+    const { reply, requests } = await advise(
+      'How busy is the enricher?',
+      { ...explaining('enrich', 'utilisation'), ...answer },
+      { doc: b5 },
+    );
+    const text = plain(reply?.answer);
+    expect(text).toMatch(/^Enricher /);
+    const listed = text.slice(text.indexOf(MISSED));
+    expect(text).toContain(MISSED);
+    expect(listed).toContain('416.67%');
+    expect(listed).toContain('$17,837.01');
+    expect(listed).toContain('The overloaded part is Event stream.');
+    // Before what the model adds, so it is not read as advice.
+    const why = text.indexOf('Why:');
+    if (why >= 0) expect(text.indexOf(MISSED)).toBeLessThan(why);
+    expect(dataOf(requests[1]!)['evidence'][0].stated).toContain('Targets this design misses');
+  });
+
+  it('a miss the answer is about is not listed again', async () => {
+    const { reply } = await advise('Why is it over budget?', {
+      ...explaining('design', 'budget'),
+      ...works,
+    });
+    expect(plain(reply?.answer)).not.toContain(MISSED);
+  });
+
+  it('a what-if says what the design misses before the change, too', async () => {
+    const { reply } = await advise(
+      'What if traffic grows 3×?',
+      { plan: () => ({ intent: 'what_if', steps: [surge] }), ...silent },
+      { doc: b5 },
+    );
+    expect(plain(reply?.answer)).toContain(MISSED);
+    expect(plain(reply?.answer)).toContain('416.67%');
+  });
+
+  it('nothing is listed for a design that misses nothing', async () => {
+    const doc = { ...i1, constraints: { ...i1.constraints, monthlyBudgetUsd: 5000 } };
+    const { reply } = await advise(
+      'Why is the database amber?',
+      { ...explaining('db', 'utilisation'), ...works },
+      { doc },
+    );
+    expect(plain(reply?.answer)).not.toContain(MISSED);
+  });
+
+  it('a review asked about the targets opens with them, not with a note', async () => {
+    const { reply } = await advise(
+      'Does it meet its targets and is it reliable?',
+      {
+        plan: () => ({
+          intent: 'review_design',
+          steps: [{ tool: 'reviewDesign', topics: ['reliability'] }],
+        }),
+        ...works,
+      },
+      { doc: b5 },
+    );
+    expect(plain(reply?.answer)).toMatch(/^This design does not meet every target\./);
+  });
+});
+
+describe('A4 the state of a part is judged by the rule of the design', () => {
+  const asking = (nodeId: string) => ({
+    plan: (data: Data) => ({
+      intent: 'explain_metric',
+      steps: [
+        {
+          tool: 'explainMetric',
+          claimId: data['claims'].find(
+            (c: Data) => c['subject'] === nodeId && c['metric'] === 'utilisation',
+          ).claimId,
+        },
+      ],
+    }),
+    answer: (data: Data) => ({ notes: [note(data)] }),
+  });
+  const healthy = {
+    ...i1,
+    constraints: { ...i1.constraints, monthlyBudgetUsd: 5000, feasibilityMode: 'healthy_only' },
+  } as ArchitectureDoc;
+
+  it('amber copes where only Critical is a miss', async () => {
+    const { reply } = await advise('Why is the database amber?', asking('db'));
+    expect(plain(reply?.answer)).toMatch(/^PostgreSQL is in the Warning band.*it still copes/);
+  });
+
+  it('amber breaks the rule where every part has to be healthy', async () => {
+    const { reply, requests } = await advise('Why is the database amber?', asking('db'), {
+      doc: healthy,
+    });
+    const text = plain(reply?.answer);
+    expect(text).toMatch(/^PostgreSQL is in the Warning band, shown in amber/);
+    expect(text).not.toContain('still copes');
+    expect(text).toContain('this design asks every part to stay healthy');
+    // The model hears the same.
+    expect(dataOf(requests[1]!)['evidence'][0].stated).toContain('asks every part to stay healthy');
+  });
+
+  it.each(['What breaks the healthy rule?', 'Does it meet its targets?'])(
+    '%s names every part that is not healthy, and calls none of them overloaded',
+    async (question) => {
+      const { reply } = await advise(question, asking('app'), { doc: healthy });
+      const text = flowing(reply?.answer);
+      expect(text).toMatch(/^This design does not meet every target\./);
+      expect(text).toContain(
+        'Not healthy, although this design asks every part to be: PostgreSQL.',
+      );
+      expect(text).not.toContain('overloaded');
+    },
+  );
+
+  describe('a worker that falls behind', () => {
+    // B.5 with one small function on a stream that can take the load: its own load never shows more than 95%.
+    const slow = (change: (doc: ArchitectureDoc) => void = () => undefined) => {
+      const doc = structuredClone(seed('b5'));
+      Object.assign(doc.nodes.find((n) => n.id === 'stream')!.config, { shards: 60 });
+      Object.assign(doc.nodes.find((n) => n.id === 'enrich')!.config, { durationMs: 60_000 });
+      change(doc);
+      return doc;
+    };
+
+    it('does not cope, however full its band looks', async () => {
+      const { reply } = await advise(
+        'Which consumer is falling behind, and how far?',
+        asking('enrich'),
+        {
+          doc: slow(),
+        },
+      );
+      const text = plain(reply?.answer);
+      expect(text).not.toContain('still copes');
+      expect(text).toMatch(/^Enricher cannot keep up with Event stream/);
+      expect(text).toMatch(/Event stream: backlog at the peak is [\d,]+ messages\./);
+    });
+
+    it('is named when the question lands on the stream it reads', async () => {
+      const { reply, requests } = await advise(
+        'Which consumer is falling behind, and how far?',
+        {
+          plan: (data) => ({
+            intent: 'explain_metric',
+            steps: [
+              {
+                tool: 'explainMetric',
+                claimId: data['claims'].find(
+                  (c: Data) => c['subject'] === 'stream' && c['metric'] === 'backlog',
+                ).claimId,
+              },
+            ],
+          }),
+          answer: (data) => ({ notes: [note(data)] }),
+        },
+        { doc: slow() },
+      );
+      const text = plain(reply?.answer);
+      expect(text).toContain('Enricher cannot keep up with Event stream');
+      expect(text.split('cannot keep up')).toHaveLength(2);
+      expect(text).toMatch(/longest wait at the peak is/);
+      expect(dataOf(requests[1]!)['evidence'][0].stated).toContain('Enricher cannot keep up');
+    });
+
+    it('one that keeps up is described by its band', async () => {
+      const { reply } = await advise('How busy is the enricher?', asking('enrich'), {
+        doc: slow((doc) =>
+          Object.assign(doc.nodes.find((n) => n.id === 'enrich')!.config, { durationMs: 100 }),
+        ),
+      });
+      expect(plain(reply?.answer)).not.toContain('keep up');
+    });
+  });
+});
+
+describe('A7 a cheaper design says what to change', { timeout: 60_000 }, () => {
+  const cheaper = {
+    plan: () => ({ intent: 'recommend_fix', steps: [{ tool: 'findCheaper' }] }),
+    answer: (data: Data) => ({ notes: [note(data)] }),
+  };
+  const QUESTION = 'What is the smallest change that would meet the budget?';
+
+  it('in the first sentences: the parts it replaces, and each size before and after', async () => {
+    const { reply, requests } = await advise(QUESTION, cheaper, { search: {} });
+    const text = plain(reply?.answer);
+    const [lead = ''] = text.split('\n\n');
+    expect(lead).toMatch(/^The search found a design that meets every target and costs less/);
+    expect(lead).toContain('It would replace API Gateway with an Application Load Balancer');
+    // Sizes are settings of the two designs, read from them.
+    expect(lead).toMatch(/run App service on \d+ × compute\.\w+ instead of \d+ × compute\.\w+/);
+    expect(flowing(reply?.answer)).toContain('It is the cheapest one among the changes it covers.');
+    // The model builds on it instead of guessing which change was meant.
+    const { stated } = dataOf(requests[1]!)['evidence'].find((e: Data) =>
+      e['about'].startsWith('Search'),
+    );
+    expect(stated).toContain('replace API Gateway');
+  });
+
+  it('and which part of it is enough on its own, checked by the engine', async () => {
+    const { reply } = await advise(QUESTION, cheaper, { search: {} });
+    const text = flowing(reply?.answer);
+    // The reference value: I1 behind an ALB only.
+    expect(text).toContain(
+      'The smallest part of it that is enough: replace API Gateway with an Application Load Balancer, and keep every size.',
+    );
+    expect(text).toMatch(/Only the smallest part: monthly cost is \$946\.14/);
+  });
+
+  it('claims no smaller part when it takes the whole change', async () => {
+    // $900 is met with the smaller sizes ($729.40), not by the gateway alone ($946.14).
+    const doc = { ...i1, constraints: { ...i1.constraints, monthlyBudgetUsd: 900 } };
+    const { reply } = await advise(QUESTION, cheaper, { doc, search: {} });
+    expect(plain(reply?.answer)).toContain('It would replace API Gateway');
+    expect(plain(reply?.answer)).not.toContain('smallest part');
+  });
+
+  it('the model hears the change without its counts, which it may not repeat', async () => {
+    const { requests } = await advise(QUESTION, cheaper, { search: {} });
+    const { stated } = dataOf(requests[1]!)['evidence'].find((e: Data) =>
+      e['about'].startsWith('Search'),
+    );
+    expect(stated).toContain('run App service on compute.');
+    expect(stated).not.toMatch(/\d+ ×/);
+  });
+
+  it('a usable answer is kept when its correction runs out of time', async () => {
+    let stop = () => {};
+    const { outcome, reply } = await advise(
+      QUESTION,
+      {
+        ...cheaper,
+        answer: (data, round) => {
+          // The second round is the correction: the job has to wrap up while it is under way.
+          if (round > 1) stop();
+          return { notes: [note(data), { ...note(data), text: 'It saves 5 dollars.' }] };
+        },
+      },
+      {
+        search: {},
+        job: {
+          signal: {
+            aborted: false,
+            addEventListener: (_: string, run: () => void) => void (stop = run),
+            removeEventListener: () => {},
+          } as unknown as JobContext['signal'],
+        },
+      },
+    );
+    expect(plain(reply?.answer)).toContain('The database keeps the order data.');
+    expect(plain(reply?.answer)).not.toContain('5 dollars');
+    expect(outcome.status).toBe('succeeded');
+  });
+
+  it('also without the AI text', async () => {
+    const { outcome, reply } = await advise(
+      QUESTION,
+      { ...cheaper, answer: () => ({ notes: [] }) },
+      { search: {} },
+    );
+    expect(outcome.status).toBe('degraded');
+    expect(plain(reply?.answer)).toContain('It would replace API Gateway');
+  });
+
+  it('a search that stopped early says what its best design changes', async () => {
+    const { reply } = await advise(QUESTION, cheaper, { search: { stopAfter: 1 } });
+    const text = flowing(reply?.answer);
+    expect(text).toMatch(/^The search stopped early/);
+    if (text.includes('The best design it had checked')) expect(text).toContain('It would ');
+  });
+
+  it('says nothing about changes when there are none', async () => {
+    const doc = { ...i1, constraints: { ...i1.constraints, monthlyBudgetUsd: 1 } };
+    const { reply } = await advise(QUESTION, cheaper, { doc, search: {} });
+    const text = plain(reply?.answer);
+    expect(text).toContain('No design among the changes the search covers meets every target.');
+    expect(text).not.toContain('It would ');
+  });
+
+  describe('a busy key', () => {
+    // B.3's stock table: one famous item takes most of the traffic, more than one partition serves.
+    const busy = (() => {
+      const doc = structuredClone(seed('b3'));
+      doc.nodes.find((n) => n.id === 'stock')!.config['hotKeyShare'] = 0.9;
+      return doc;
+    })();
+    const CURE = /Stock table has one key that takes more than a single partition can serve/;
+
+    it('is named as what no size fixes, with its cure, when a cheaper design is asked for', async () => {
+      const { reply } = await advise(QUESTION, cheaper, { doc: busy, search: { stopAfter: 1 } });
+      const text = plain(reply?.answer);
+      expect(text).toMatch(CURE);
+      expect(text).toContain('split that key over several partition keys');
+      expect(text.match(new RegExp(CURE, 'g'))).toHaveLength(1);
+    });
+
+    it('and when the question is about the targets', async () => {
+      const { reply } = await advise(
+        'Does it meet its targets?',
+        {
+          plan: () => ({ intent: 'explain_metric', steps: [{ tool: 'getArchitecture' }] }),
+          answer: (data) => ({ notes: [note(data)] }),
+        },
+        { doc: busy },
+      );
+      expect(plain(reply?.answer)).toMatch(CURE);
+    });
+
+    it('is not mentioned while the partition copes', async () => {
+      const doc = structuredClone(busy);
+      doc.nodes.find((n) => n.id === 'stock')!.config['hotKeyShare'] = 0.0001;
+      const { reply } = await advise(QUESTION, cheaper, { doc, search: { stopAfter: 1 } });
+      expect(plain(reply?.answer)).not.toMatch(/partition can serve/);
+    });
+  });
+});
+
 describe('AIA-12 describing the design', () => {
   const describeIt = (nodeIds: string[], question = 'what db is used in this?') =>
     advise(question, {
@@ -560,6 +947,62 @@ describe('AIA-12 describing the design', () => {
     expect(scenarios.requests).toEqual([]);
     expect(plain(reply?.answer)).toBe(
       'PostgreSQL: RDS (PostgreSQL), size sql.small, in one availability zone, 100 GB of storage. It receives reads from Redis cache and writes from App service.',
+    );
+  });
+
+  it.each(['Does it meet its targets?', 'Is it feasible?'])(
+    'A3 · %s gets the verdict, not a list of parts, also when the plan only describes',
+    async (question) => {
+      const { reply, requests } = await describeIt(['db'], question);
+      expect(tasks(requests)).toEqual(['advisor_plan']);
+      const text = plain(reply?.answer);
+      expect(text).toMatch(/does not meet every target/);
+      expect(text).toMatch(/monthly cost is .+ which violates the target/i);
+      expect(text).not.toContain('RDS');
+    },
+  );
+
+  it('why it is too slow names the outside services, and that they are asked in turn', async () => {
+    const doc = seed('i1');
+    doc.constraints.maxLatencyMs = 300;
+    const app = doc.nodes.find((n) => n.id === 'app')!;
+    app.policies = { ...app.policies, syncCalls: 'sequential' };
+    for (const [id, label, ms] of [
+      ['credit', 'Credit bureau', 450],
+      ['fraud', 'Fraud check', 350],
+    ] as const) {
+      doc.nodes.push({ ...structuredClone(app), id, label, standsFor: 'third_party' });
+      const added = doc.nodes.at(-1)!;
+      delete added.policies;
+      added.config['ioOverheadMs'] = ms;
+      doc.edges.push({
+        id: `app__${id}`,
+        source: 'app',
+        target: id,
+        mode: 'sync',
+        carries: 'both',
+        share: { read: 1, write: 1 },
+      });
+    }
+    const { reply } = await advise(
+      'Why is it too slow?',
+      {
+        plan: (data) => ({
+          intent: 'explain_metric',
+          steps: [
+            {
+              tool: 'explainMetric',
+              claimId: data['claims'].find(
+                (c: Data) => c['metric'] === 'e2eLatency' || /atency/.test(c['metric']),
+              ).claimId,
+            },
+          ],
+        }),
+      },
+      { doc },
+    );
+    expect(plain(reply?.answer)).toMatch(
+      /^Most of the time is spent waiting for Credit bureau and Fraud check, which are run by other companies and asked one after another\. More servers do not make them faster\./,
     );
   });
 

@@ -10,7 +10,7 @@ import type {
   SpaceRequest,
   ValidResult,
 } from '@systemcraft/domain';
-import { isMoveError } from '@systemcraft/domain';
+import { isAurora, isMoveError, withoutRdsDeployment } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
 import { eligibility } from '@systemcraft/knowledge';
 import { applyMove } from '../moves/apply-move.js';
@@ -148,8 +148,10 @@ function moveCandidates(
           ...(strong ? { readConsistency: 'strong' } : {}),
         }),
       );
-      if (needsZones && (node.config['deployment'] ?? 'singleAz') === 'singleAz')
-        add(node.id, asMove('enable_multi_az', node.id));
+      const oneZone = isAurora(node)
+        ? withoutRdsDeployment(node).config['readReplicas'] === 0
+        : (node.config['deployment'] ?? 'singleAz') === 'singleAz';
+      if (needsZones && oneZone) add(node.id, asMove('enable_multi_az', node.id));
     }
     if (
       node.variant === 'nosql.dynamodb' &&

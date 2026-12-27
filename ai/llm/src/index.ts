@@ -51,6 +51,7 @@ export {
   type EffortRoutes,
   type EffortRoutesOverride,
   effortRoutesOverrideSchema,
+  MAX_OUTPUT_TOKENS,
   OUTPUT_CAPS,
   OUTPUT_MODES,
   parseRoutesOverride,

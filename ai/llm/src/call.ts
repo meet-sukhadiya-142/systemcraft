@@ -18,12 +18,16 @@ import type { ChatMessage } from './transports/direct.js';
 // local validation with the task's schema → LLMResult<T>. The client is the one retry owner (the SDK has
 // `maxRetries: 0`): at most two transport retries on `429`, `5xx` and transport failures, honouring `Retry-After` and
 // the attempt deadline, the second on the task's fallback route; each retry is a new reserved attempt. A schema
-// failure is returned as `invalid` for the pipeline to repair; it is never rerouted. Where spans, ledger rows, prompt
+// failure is returned as `invalid` for the pipeline to repair; it is never rerouted. An answer cut off at its output cap
+// is asked for once more with twice the room (errata 2026-12-27): thinking counts towards the cap, so the same request
+// can need more than the answer itself. Where spans, ledger rows, prompt
 // records and cache entries are stored is the recorder's business (module 08 implements it with PostgreSQL).
 
 export const MAX_TRANSPORT_RETRIES = 2;
 /** A longer `Retry-After` than this ends the call as an error rather than holding the job. */
 export const MAX_RETRY_WAIT_MS = 30_000;
+/** A longer answer takes longer: another one is only asked for when this many times the last one still fit. */
+export const MORE_ROOM_TIME = 2;
 /** Waits before retries 1 and 2 when the provider gives no `Retry-After`. */
 export const RETRY_BACKOFF_MS = [1_000, 4_000] as const;
 
@@ -33,7 +37,7 @@ export interface AttemptInfo {
   effort: AiEffort;
   /** The nth call of this task in the job (the fixture `<attempt>.json`). */
   callNo: number;
-  /** 0 for the first attempt of the call, then 1 and 2 for transport retries. */
+  /** 0 for the first attempt of the call, then counting its transport retries and the one with more room. */
   retry: number;
   route: 'primary' | 'fallback';
   model: string;
@@ -43,6 +47,8 @@ export interface AttemptInfo {
   /** The pipeline's digest of its pinned inputs (kept with a cache entry for diagnosis). */
   contextHash: string;
   repair: boolean;
+  /** The output cap of the attempt; null for fixtures and calls that were never planned. */
+  maxOutputTokens?: number | null;
   startedAt: Date;
 }
 
@@ -172,6 +178,8 @@ export function createCaller(options: CallerOptions): LlmPort {
 
       if (!isTask(req.task)) return blocked(info(0, 'primary', 'unrouted'), 'E_ROUTE_UNAVAILABLE');
       const task = req.task;
+      /** Set once an answer was cut off, and kept for the rest of the call. */
+      let moreRoom = false;
       const attemptRequest = (route: 'primary' | 'fallback'): AttemptRequest => ({
         task,
         effort: requestedEffort,
@@ -181,6 +189,7 @@ export function createCaller(options: CallerOptions): LlmPort {
         callNo,
         scenarioId: options.scenarioId,
         jsonSchema: () => jsonSchemaOf(task),
+        ...(moreRoom ? { moreRoom } : {}),
       });
 
       const first = transport.plan(attemptRequest('primary'));
@@ -211,17 +220,22 @@ export function createCaller(options: CallerOptions): LlmPort {
 
       let plan: Extract<Plan, { ok: true }> = first;
       let route: 'primary' | 'fallback' = 'primary';
+      /** Attempts that failed on the way, not on their length. */
+      let failures = 0;
       for (let retry = 0; ; retry++) {
         if (retry > 0) {
           // The second retry moves to the fallback route when the task has one (A§10.2).
           const fallback =
-            retry === MAX_TRANSPORT_RETRIES ? transport.plan(attemptRequest('fallback')) : null;
+            failures === MAX_TRANSPORT_RETRIES ? transport.plan(attemptRequest('fallback')) : null;
           const next = fallback?.ok ? fallback : transport.plan(attemptRequest('primary'));
           route = fallback?.ok ? 'fallback' : 'primary';
           if (!next.ok) return blocked(info(retry, route, next.model ?? 'unrouted'), next.code);
           plan = next;
         }
-        const at = info(retry, route, plan.model, plan.effort);
+        const at = {
+          ...info(retry, route, plan.model, plan.effort),
+          maxOutputTokens: plan.maxOutputTokens,
+        };
         const admitted = await recorder.admit(at, {
           reservationMicroUsd: plan.reservationMicroUsd,
           messages: req.messages,
@@ -276,15 +290,26 @@ export function createCaller(options: CallerOptions): LlmPort {
         const outcome = { ...base, usage: answer.usage, costMicroUsd: answer.costMicroUsd };
         if (status === 'ok' && value !== undefined) return { ...outcome, status: 'ok', value };
 
-        const wait = answer.retryAfterMs ?? RETRY_BACKOFF_MS[retry] ?? 0;
-        const deadline = options.deadline?.() ?? null;
+        const until = options.deadline?.() ?? null;
+        if (
+          status === 'incomplete' &&
+          !moreRoom &&
+          transport.origin === 'live' &&
+          !options.signal?.aborted &&
+          (until === null || now() + answer.latencyMs * MORE_ROOM_TIME < until)
+        ) {
+          moreRoom = true;
+          continue;
+        }
+
+        const wait = answer.retryAfterMs ?? RETRY_BACKOFF_MS[failures] ?? 0;
         const retryable =
           status === 'error' &&
           answer.retryable &&
-          retry < MAX_TRANSPORT_RETRIES &&
+          failures < MAX_TRANSPORT_RETRIES &&
           !options.signal?.aborted &&
           wait <= MAX_RETRY_WAIT_MS &&
-          (deadline === null || now() + wait < deadline);
+          (until === null || now() + wait < until);
         if (!retryable) {
           const failure = status === 'ok' ? 'invalid' : status;
           return {
@@ -293,6 +318,7 @@ export function createCaller(options: CallerOptions): LlmPort {
             code: code ?? (failure === 'invalid' ? 'E_SCHEMA_INVALID' : 'E_GATEWAY_UNAVAILABLE'),
           };
         }
+        failures += 1;
         await sleep(wait, options.signal);
       }
     },

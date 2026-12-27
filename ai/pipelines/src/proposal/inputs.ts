@@ -32,10 +32,16 @@ export function draftInputs(report: G0Report): DraftInputs | null {
     root.set(section, at);
     inputOrigins[pointer] = origin;
   };
+  // How long and how often a load runs says nothing without the load itself.
+  const loads = report.resolved.some((r) => r.name === 'batchRecords');
   for (const { pointer, value, origin } of report.assumed) set(pointer, value, origin);
   for (const { name, value, origin } of report.resolved) {
     const { pointer } = G0_FIELDS[name];
-    if (pointer !== undefined) set(pointer, value, origin);
+    // The engine knows two limits for every part, as a mode rather than a number.
+    if (name === 'maxUtilisation' && pointer !== undefined)
+      set(pointer, value <= 0.7 ? 'healthy_only' : 'no_critical', origin);
+    else if (pointer !== undefined && (loads || !pointer.startsWith('/workload/batch/')))
+      set(pointer, value, origin);
   }
   const workload = workloadSchema.safeParse(root.get('workload'));
   const constraints = constraintsSchema.safeParse(root.get('constraints'));

@@ -23,13 +23,14 @@ import { allowList } from '@systemcraft/quality';
 import { deltasBetween } from '@systemcraft/scenarios';
 import { bindFacts, changedVariants } from '../claims/bindings.js';
 import {
-  changesText,
   EXPLANATION_UNAVAILABLE,
   renderBudgetObstacle,
+  renderBusyKeys,
   renderOutside,
   renderSearch,
   type SearchFinding,
 } from '../claims/decision.js';
+import { changesAt, movesInFull } from '../claims/changes.js';
 import { type ClaimRun, issueClaims } from '../claims/issue.js';
 import { listOf, noteLists, sections } from '../claims/layout.js';
 import { renderAnswer, type RenderInput, unstated } from '../claims/render.js';
@@ -37,10 +38,9 @@ import { answerData } from '../context/advise.js';
 import { moveKey } from '../context/architect.js';
 import type { PromptLibrary } from '../prompts.js';
 import { ArchitectRounds, type Baseline, type Idea } from './architect-rounds.js';
-import { askGrounded } from './grounded.js';
+import { groundedInTime } from './grounded.js';
 import { failed } from './outcomes.js';
 import { RepairBudget } from './repair.js';
-import { beforeWrapUp } from './wrap-up.js';
 import { nameOf, namesOf } from '../proposal/palette.js';
 
 // AID-02 (module 13 §2.4, A§10.8): the enumerator searches a declared space while the model proposes changes. The search
@@ -287,7 +287,12 @@ async function explain(
     facts: [],
     names,
   };
-  const obstacle = improved ? [] : renderBudgetObstacle(baseline.result, legal, input);
+  const obstacle = improved
+    ? []
+    : spaced([
+        renderBudgetObstacle(baseline.result, legal, input),
+        renderBusyKeys(baseline.result, input),
+      ]);
   const said = renderSearch(findingOf(deps, found, issued, cheapest), input);
   const figures = spaced([said.figures, obstacle]);
   const lead = spaced([said.lead, figures]);
@@ -306,7 +311,7 @@ async function explain(
     const moves = legal.filter((m) => outside.moveKeys.includes(moveKey(m)));
     extra.push(
       ...renderOutside(
-        changesText(moves, [], baseline.input.doc),
+        movesInFull(deps, baseline.input.doc, moves, run.input.doc),
         own
           .filter((c) => c.subject === 'design' && c.metric === 'monthlyCost')
           .map((c) => c.claimId),
@@ -351,35 +356,32 @@ async function explain(
     segments.map((s) => (s.kind === 'text' ? s.text : '[figure]')).join('');
   const answer = job.signal.aborted
     ? null
-    : await beforeWrapUp(
-        askGrounded(deps.llm, prompts, budget, {
-          task: 'architect_explain',
-          projectId: job.projectId,
-          data: answerData(
-            'Why is this the result, and what has to be considered?',
-            [
-              {
-                about: improved ? 'This design and the proposed one' : 'This design',
-                stated: stated(lead),
-                options: docs.map(({ optionId }) => ({
-                  optionId,
-                  label: names[optionId] ?? optionId,
-                  findings: [],
-                })),
-                claims,
-              },
-            ],
-            // With its variant, so a note is about the gateway that is there and not about gateways in general.
-            [...new Map(docs.flatMap((d) => d.doc.nodes.map((n) => [n.id, n])))].map(
-              ([id, node]) => ({ id, label: node.label, variant: nameOf(node) }),
-            ),
-            facts,
+    : await groundedInTime(job.signal, deps.llm, prompts, budget, {
+        task: 'architect_explain',
+        projectId: job.projectId,
+        data: answerData(
+          'Why is this the result, and what has to be considered?',
+          [
+            {
+              about: improved ? 'This design and the proposed one' : 'This design',
+              stated: stated(lead),
+              options: docs.map(({ optionId }) => ({
+                optionId,
+                label: names[optionId] ?? optionId,
+                findings: [],
+              })),
+              claims,
+            },
+          ],
+          // With its variant, so a note is about the gateway that is there and not about gateways in general.
+          [...new Map(docs.flatMap((d) => d.doc.nodes.map((n) => [n.id, n])))].map(
+            ([id, node]) => ({ id, label: node.label, variant: nameOf(node) }),
           ),
-          manifest: retrieved.manifest,
-          context,
-        }).catch(() => null),
-        job.signal,
-      );
+          facts,
+        ),
+        manifest: retrieved.manifest,
+        context,
+      }).catch(() => null);
   const grounded = answer?.grounded ?? null;
   const origin: RenderedAnswer['origin'] =
     answer?.origin ?? (job.tags.some((t) => t.startsWith('fixture:')) ? 'fixture' : 'live');
@@ -457,26 +459,8 @@ async function cheapestOf(
     issued: issueClaims([run])
       .filter((c) => c.subject === 'design' && c.comparator === 'violates' && c.metric === 'budget')
       .map((c) => ({ ...c, claimId: `b${c.claimId}` })),
-    changes: changesAt(deps, baseline, scope, position.branchId, input.doc),
+    changes: changesAt(deps, baseline.input.doc, scope, position.branchId, input.doc),
   };
-}
-
-/** What a design of the space changes, by component name. */
-function changesAt(
-  deps: PipelineDeps,
-  baseline: Baseline,
-  scope: SearchScope,
-  branchId: string,
-  doc: ArchitectureDoc,
-): string {
-  const moves = scope.space.switches.filter((_, i) => branchId[i + 1] === '1').map((s) => s.move);
-  let moved = baseline.input.doc;
-  for (const move of moves) {
-    const next = deps.optimizer.applyMove(moved, move);
-    if ('nodes' in next) moved = next;
-  }
-  const resized = sizingDiff(moved, doc, deps.bundles).map((s) => s.nodeId);
-  return changesText(moves, resized, merged(baseline.input.doc, doc));
 }
 
 /** What the design and its changed parts say comes first. */
@@ -519,19 +503,10 @@ function findingOf(
     const { branchId } = summary.winner.position;
     return {
       status: 'improved',
-      changes: changesAt(deps, baseline, scope, branchId, winner.input.doc),
+      changes: changesAt(deps, baseline.input.doc, scope, branchId, winner.input.doc),
       ...figures,
     };
   }
   if (baseline.result.cost.status !== 'AVAILABLE') return { status: 'unpriced' };
   return { status: 'unchanged', met: baseline.result.verdict.overall === 'FEASIBLE' };
 }
-
-/** Both designs' components and connections, so a removed gateway and an added queue both have a name. */
-const merged = (
-  a: ArchitectureDoc,
-  b: ArchitectureDoc,
-): Pick<ArchitectureDoc, 'nodes' | 'edges'> => ({
-  nodes: [...a.nodes, ...b.nodes.filter((n) => !a.nodes.some((x) => x.id === n.id))],
-  edges: [...a.edges, ...b.edges.filter((e) => !a.edges.some((x) => x.id === e.id))],
-});

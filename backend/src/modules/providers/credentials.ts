@@ -21,12 +21,14 @@ import {
   liveTransport,
   PRESETS,
   presetDefaults,
+  PROFILES,
   type ProviderConfig,
   RATES_CARD,
   type RatesCard,
 } from '@systemcraft/llm';
 import { existsSync } from 'node:fs';
 import { and, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { paths } from '#core/config/paths.js';
 import type { ModuleContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
@@ -107,15 +109,36 @@ function summaryOf(row: CredentialRow): ProviderKeySummary {
   };
 }
 
-/** Effort routes stored by a check: the preset's shape with model names; anything else falls back. */
-function routesOf(row: CredentialRow): EffortRoutes {
+/**
+ * The preset's routes with the models the last check found. Everything else a route says (its output cap, its reasoning
+ * effort) is the code's, so a key that was saved before a change of those does not keep the old ones.
+ */
+export function routesOf(row: Pick<CredentialRow, 'provider' | 'routes'>): EffortRoutes {
   const preset = PRESETS[row.provider as AiProviderId].efforts;
-  const stored = row.routes as Partial<EffortRoutes> | null;
-  if (!stored || typeof stored !== 'object') return preset;
+  const stored = effortModels.safeParse(row.routes);
+  if (!stored.success) return preset;
   return Object.fromEntries(
-    AI_EFFORTS.map((e) => [e, stored[e] && typeof stored[e] === 'object' ? stored[e] : preset[e]]),
+    AI_EFFORTS.map((effort) => [
+      effort,
+      Object.fromEntries(
+        PROFILES.map((profile) => {
+          const models = stored.data[effort]?.[profile];
+          const route = preset[effort][profile];
+          return [profile, models ? { ...route, ...models } : route];
+        }),
+      ),
+    ]),
   ) as EffortRoutes;
 }
+const effortModels = z.record(
+  z.string(),
+  z
+    .record(
+      z.string(),
+      z.object({ primary: z.string().nullable(), fallback: z.string().nullable() }).optional(),
+    )
+    .optional(),
+);
 
 export function createProviderKeys(ctx: ModuleContext, options: ProviderKeysOptions = {}) {
   const env = ctx.env;

@@ -42,6 +42,18 @@ export const STATED_INPUTS = [
   'sendRatePerSec',
   /** How late work may finish that nobody waits for: `graded within 5 minutes`. */
   'asyncTargetSec',
+  /** Work that comes in one go: `40 million records every night, loaded within 3 hours`. */
+  'batchRecords',
+  'batchWindowSec',
+  'batchRunsPerMonth',
+  /** How long somebody else's system takes to answer. The only input a requirement may give several of. */
+  'providerLatencyMs',
+  /** The work one record or message takes. */
+  'itemWorkMs',
+  /** How busy every part may be: `every part must stay below 70% load`. Only the two modes of the engine exist. */
+  'maxUtilisation',
+  /** How much of the work goes to one item: `one famous lot takes 20% of all bids`. */
+  'hotKeyShare',
 ] as const;
 
 const summarySchema = z.string().refine((value) => codePointLength(value) <= REQUIREMENT_MAX, {

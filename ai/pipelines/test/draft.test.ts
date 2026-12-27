@@ -48,6 +48,56 @@ describe('AIA-07 draft pipeline', () => {
     expect([harness.proposals, harness.reports]).toEqual([[], []]);
   });
 
+  describe('A8 what a design will need is asked for before it is paid for', () => {
+    const asked = async (scenario: Scenario, text: string = TEXT[scenario]) => {
+      const { llm, requests } = fixtureLlm(scenario);
+      const harness = draftHarness(llm);
+      const { outcome } = await drive(pipeline, draftJob(text), harness.deps);
+      return {
+        items: questionOf(outcome)?.items.map((i) => i.itemId) ?? [],
+        tasks: requests.map((r) => r.task),
+      };
+    };
+
+    it('the limit of a provider that the requirement needs', async () => {
+      const { items, tasks } = await asked('flash-sale');
+      expect(items).toEqual(['missing_required:rateLimitRps:payments.checkout']);
+      expect(tasks).toEqual(['extract']);
+    });
+
+    it('all of them at once, with whatever else is missing', async () => {
+      const { items, tasks } = await asked('b4-booking');
+      expect(items).toEqual(
+        expect.arrayContaining([
+          'missing_required:rps',
+          'missing_required:rateLimitRps:payments.checkout',
+        ]),
+      );
+      // The third party may be the payment provider, so its limit is not asked for before a design has one.
+      expect(items).not.toContain('missing_required:rateLimitRps:integration.third_party');
+      expect(tasks).toEqual(['extract']);
+      const named = `${TEXT['b4-booking']}. It asks two outside hotel suppliers for rooms`;
+      expect((await asked('b4-booking', named)).items).toEqual(
+        expect.arrayContaining(['missing_required:rateLimitRps:integration.third_party']),
+      );
+    });
+
+    it('how many records a file has, when the load comes in files', async () => {
+      const load = `${TEXT.i1}. Every night 40 million records arrive in files and must be loaded within 3 hours`;
+      expect((await asked('i1', load)).items).toEqual(['missing_required:recordsPerFile']);
+      expect((await asked('i1', load.replace('in files', 'in one stream'))).items).toEqual([]);
+      const said = load.replace('in files', 'in files of 2,000 records');
+      expect((await asked('i1', said)).items).toEqual([]);
+    });
+
+    it('nothing is asked twice, and nothing the design does not need is asked at all', async () => {
+      const { round, requests } = await drafted('flash-sale');
+      expect(round).toBe(2);
+      expect(requests.filter((r) => r.task === 'topology')).toHaveLength(1);
+      expect((await asked('i1')).items).toEqual([]);
+    });
+  });
+
   it('B.3 lands an INFEASIBLE as-built proposal without the gateway that limited it', async () => {
     const { outcome, events, proposals, reports } = await drafted('flash-sale');
     expect(outcome.status).toBe('succeeded');
@@ -644,7 +694,8 @@ describe('AIA-07 draft pipeline', () => {
   it('repairs are shared by the stages: one for the extraction leaves one for the graph', async () => {
     const { llm, requests } = fixtureLlm('edge-repair');
     const harness = draftHarness(answering('draft_explain', status('refused', 'E_REFUSED'))(llm));
-    const text = 'Booking site with payments at 300 RPS for $900 a month';
+    const text =
+      'Booking site with payments at 300 RPS for $900 a month. The payment provider is limited to 500 RPS';
     await drive(pipeline, draftJob(text), harness.deps);
     expect(requests.map((r) => `${r.task}${r.repair ? ' repair' : ''}`)).toEqual([
       'extract',
@@ -678,7 +729,8 @@ describe('AIA-07 draft pipeline', () => {
   it('a repair of a malformed answer says where it was wrong, not what it said', async () => {
     const { llm, requests } = fixtureLlm('edge-repair');
     const harness = draftHarness(answering('draft_explain', status('refused', 'E_REFUSED'))(llm));
-    const text = 'Booking site with payments at 300 RPS for $900 a month';
+    const text =
+      'Booking site with payments at 300 RPS for $900 a month. The payment provider is limited to 500 RPS';
     await drive(pipeline, draftJob(text), harness.deps);
     expect(requests[1]?.messages[1]?.content).toContain('"field":"/domain"');
   });

@@ -1,10 +1,10 @@
-import { decisionReportDetailSchema } from '@systemcraft/domain';
+import { type AiEffort, decisionReportDetailSchema } from '@systemcraft/domain';
 import { useEffect, useRef, useState } from 'react';
 import { JobStateChip, useJobState, useSubmitJob } from '@/features/jobs';
 import { isApiError } from '@/shared/api/client';
 import { Button, Dialog, Skeleton } from '@/shared/ui';
 import { useReport } from './api';
-import { useAssistant } from './store';
+import { jobEffort, useAssistant } from './store';
 import { Rendered } from './Rendered';
 import {
   closeReport,
@@ -64,9 +64,12 @@ function Written({
   // The effort a report was asked with is fixed for the attempt: changing the level while the
   // dialog is open must not spend again on the same comparison. "Try again" is a new attempt, so it
   // takes the level chosen by then.
-  const asked = useRef({ attempt, effort: useAssistant.getState().effort });
+  const asked = useRef<{ attempt: number; effort?: AiEffort }>({
+    attempt,
+    ...jobEffort(useAssistant.getState()),
+  });
   if (asked.current.attempt !== attempt)
-    asked.current = { attempt, effort: useAssistant.getState().effort };
+    asked.current = { attempt, ...jobEffort(useAssistant.getState()) };
   const effort = asked.current.effort;
   const [jobId, setJobId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -79,9 +82,9 @@ function Written({
         kind: 'report',
         projectId,
         idempotencyKey,
-        input: { kind: 'report', scenarioSetId, effort },
+        input: { kind: 'report', scenarioSetId, ...(effort ? { effort } : {}) },
       });
-    const base = `report:${scenarioSetId}:${effort}`;
+    const base = `report:${scenarioSetId}:${effort ?? 'default'}`;
     const askNew = () => {
       const key = `${base}:${nonce}`;
       rememberReport(base, key);

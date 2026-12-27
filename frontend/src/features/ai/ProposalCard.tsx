@@ -14,6 +14,7 @@ import type { AssistantPort } from './store';
 
 type ProposalCheck = Proposal['checks'][number];
 const CHECK_LABEL: Partial<Record<ProposalCheck['gate'], string>> = {
+  G0: 'Figures of your text',
   G1: 'Design structure',
   G2: 'Design rules',
   G3: 'Targets',
@@ -109,6 +110,8 @@ export function ProposalCard({
   const result = checked.data?.valid ? checked.data : null;
   const runId = state?.engineRuns.find((r) => r.inputHash === result?.inputHash)?.runId;
   const feasible = result?.verdict.overall === 'FEASIBLE';
+  // A verdict only covers the figures the design uses; the summary names the others.
+  const partial = proposal.checks.some((c) => c.gate === 'G0' && c.status !== 'pass');
   const applied = proposal.state === 'applied';
 
   const apply = async (confirmed: boolean) => {
@@ -142,7 +145,11 @@ export function ProposalCard({
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-text">Proposed design</h3>
         {result &&
-          (feasible ? (
+          (feasible && partial ? (
+            <Badge tone="warning">
+              <TriangleAlert className="size-3" aria-hidden /> Not checked against every figure
+            </Badge>
+          ) : feasible ? (
             <Badge tone="healthy">
               <CircleCheck className="size-3" aria-hidden /> Valid and engine-verified
             </Badge>

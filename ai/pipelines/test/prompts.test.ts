@@ -37,7 +37,7 @@ describe('prompt files (AIA-FR-22)', () => {
     expect(messages[0]!.content).toContain('"inputId"');
     expect(messages[0]!.content).not.toContain('{{');
     expect(data.quantities).toEqual([
-      { id: 'in-1', words: '2,000 RPS', fields: ['rps'] },
+      { id: 'in-1', words: '2,000 RPS', fields: ['rps', 'rateLimitRps'] },
       { id: 'in-2', words: '10×', fields: ['peakMultiplier'] },
       { id: 'in-3', words: '$3,000/month', fields: ['budgetUsd'] },
     ]);

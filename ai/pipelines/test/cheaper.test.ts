@@ -52,16 +52,24 @@ const without = (p: TopologyProposal, ...ids: string[]) => {
 const setting = (p: TopologyProposal, id: string, qualitative: Record<string, string | boolean>) =>
   void (p.nodes.find((n) => n.id === id)!.qualitative = qualitative);
 
+const WITH_KEYS = '. Partners sign their calls with API keys';
 const original = drafted('b4-booking').then((d) => d.proposals[0]!);
 
 describe('AIA-11 the second look at a draft over its budget', () => {
   it('uses a cheaper design that provides everything the first one did', async () => {
-    const { outcome, proposals, requests, events } = await drafted('b4-booking', undefined, FOUR);
+    // Only a person or another design can give up what the text asks a gateway for.
+    const { outcome, proposals, requests, events } = await drafted(
+      'b4-booking',
+      undefined,
+      FOUR,
+      WITH_KEYS,
+    );
     expect(outcome.status).toBe('succeeded');
     expect(requests.filter(isSecondLook)).toHaveLength(1);
     expect(proposals).toHaveLength(1);
     const [now] = proposals;
-    const before = (await original).proposedVersionDoc;
+    const once = await drafted('b4-booking', undefined, {}, WITH_KEYS);
+    const before = once.proposals[0]!.proposedVersionDoc;
     const doc = now!.proposedVersionDoc;
     expect(costOf(doc)).toBeLessThan(costOf(before) * 0.95);
     const names = (d: ArchitectureDoc) => new Set(d.nodes.map(nameOf));
@@ -166,7 +174,8 @@ describe('AIA-11 the second look at a draft over its budget', () => {
     const data = JSON.parse(
       text.slice(text.indexOf('<data>\n') + 7, text.lastIndexOf('\n</data>')),
     );
-    expect(data.cheaper.costliest[0]).toMatchObject({ id: 'gw' });
+    // Nearly all requests are those of the customers, who come through the CDN; partners do not.
+    expect(data.cheaper.costliest.slice(0, 2)).toMatchObject([{ id: 'cdn' }, { id: 'gw' }]);
     expect(data.cheaper.keep).toEqual(
       expect.arrayContaining(['external.payment', 'external.api', 'email.ses', 'waf.webAcl']),
     );
@@ -175,6 +184,16 @@ describe('AIA-11 the second look at a draft over its budget', () => {
 });
 
 describe('AIA-11 what code changes by itself', () => {
+  it('a gateway with features nobody asked for goes without a second call to the model', async () => {
+    const doc = (await original).proposedVersionDoc;
+    expect(doc.nodes.some((n) => n.type === 'apiGateway')).toBe(false);
+    expect(doc.nodes.find((n) => n.type === 'loadBalancer')!.config['scheme']).toBe(
+      'internetFacing',
+    );
+    const kept = (await drafted('b4-booking', undefined, {}, WITH_KEYS)).proposals[0]!;
+    expect(kept.proposedVersionDoc.nodes.some((n) => n.type === 'apiGateway')).toBe(true);
+  });
+
   const offers = (doc: ArchitectureDoc) => savings(doc, noPolicy, bundles).map((s) => s.change);
   /** I1 with a DynamoDB table in place of its database. */
   const keyValue = (change: (doc: ArchitectureDoc) => void = () => undefined) => {

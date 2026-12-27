@@ -10,7 +10,7 @@ import type {
   ValidResult,
 } from '@systemcraft/domain';
 import { reasonsFor } from './reasons.js';
-import { renderAnswer, type RenderInput } from './render.js';
+import { renderAnswer, type RenderInput, unstated } from './render.js';
 
 // AID-FR-02 (A§9.7, §10.7): the decision is the stored comparison's, put into words here. No model output reaches it.
 
@@ -106,6 +106,8 @@ export function renderVerdict(
   subject: 'draft' | 'design' = 'draft',
   /** Needed components that get almost no traffic, so no figure includes them. */
   idle: readonly string[] = [],
+  /** Figures of the requirement that the design does not stand for: no check covers them. */
+  partial = false,
 ): RenderedSegment[] {
   const failed = input.issued.filter((c) => c.comparator === 'violates').map((c) => c.claimId);
   const say = (text: string): RenderedSegment[] => [{ kind: 'text', text }];
@@ -129,10 +131,104 @@ export function renderVerdict(
   }
   return [
     ...(result.verdict.overall === 'FEASIBLE'
-      ? say(`This ${subject} meets every target the engine checks.`)
+      ? say(
+          partial
+            ? `This ${subject} meets the targets for the figures it uses, but not every figure of your text is among them. The note on the proposal names the others: check them before you rely on this result.`
+            : `This ${subject} meets every target the engine checks.`,
+        )
       : say('A price is missing, so the budget could not be checked.')),
     ...spaced(renderFirstLimit(result, input)),
     ...caution,
+  ];
+}
+
+/**
+ * A key that one partition cannot serve (A§8.7): no size and no cheaper part changes that. The cure is in how the
+ * application writes the key, so it is named and not calculated: splitting a key makes reading all of it cost more.
+ */
+export function renderBusyKeys(
+  result: ValidResult,
+  input: RenderInput,
+  before: readonly RenderedSegment[] = [],
+): RenderedSegment[] {
+  const over = (share: number | 'unbounded' | undefined) =>
+    share === 'unbounded' || (share !== undefined && share > 0.95);
+  const ids = Object.values(result.regimes).flatMap(({ nodes }) =>
+    Object.entries(nodes).flatMap(([id, { utilisation }]) =>
+      over(utilisation['hotPartitionReads']) || over(utilisation['hotPartitionWrites']) ? [id] : [],
+    ),
+  );
+  const said = before.map((s) => (s.kind === 'text' ? s.text : '')).join('');
+  const names = [...new Set(ids)]
+    .map((id) => input.names?.[id] ?? id)
+    .filter((name) => !said.includes(`${name} has one key`));
+  return names.map((name, i) => ({
+    kind: 'text',
+    text: `${i === 0 ? '' : ' '}${name} has one key that takes more than a single partition can serve, which no size fixes: split that key over several partition keys (write sharding), or cache its reads.`,
+  }));
+}
+
+/** The parts whose load is why a design misses its throughput target, by name. */
+export function renderOverloaded(
+  result: ValidResult,
+  input: RenderInput,
+  before: readonly RenderedSegment[] = [],
+): RenderedSegment[] {
+  // Where every part has to be healthy, each one that is not breaks the rule, however much room it has left.
+  if (result.inputs.constraints.feasibilityMode === 'healthy_only') {
+    const failed = result.verdict.checks.some(
+      (c) => c.check === 'throughput' && c.status === 'FAIL',
+    );
+    const ids = Object.values(result.regimes).flatMap(({ nodes }) =>
+      Object.entries(nodes).flatMap(([id, { health }]) =>
+        health === 'warning' || health === 'critical' ? [id] : [],
+      ),
+    );
+    const names = [...new Set(ids)].map((id) => input.names?.[id] ?? id);
+    return failed && names.length > 0
+      ? [
+          {
+            kind: 'text',
+            text: `Not healthy, although this design asks every part to be: ${names.join(', ')}.`,
+          },
+        ]
+      : [];
+  }
+  const parts = [
+    ...new Set(
+      result.verdict.checks.flatMap((c) =>
+        c.check === 'throughput' && c.status === 'FAIL' && c.limiting ? [c.limiting.nodeId] : [],
+      ),
+    ),
+  ].map((id) => input.names?.[id] ?? id);
+  if (parts.length === 0) return [];
+  const text =
+    parts.length === 1
+      ? `The overloaded part is ${parts[0]}.`
+      : `The overloaded parts are ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+  return [{ kind: 'text', text }, ...spaced(renderBusyKeys(result, input, before))];
+}
+
+/** The checks a design fails that `before` does not state yet, with the parts behind them; empty when it says them all. */
+export function renderMissed(
+  result: ValidResult,
+  input: RenderInput,
+  before: readonly RenderedSegment[],
+): RenderedSegment[] {
+  const said = new Set(before.flatMap((s) => (s.kind === 'metric' ? [s.claimId] : [])));
+  const missed = input.issued.filter((c) => c.comparator === 'violates' && !said.has(c.claimId));
+  // The bill alone already answers a question about the budget.
+  const left = missed.filter(
+    (c) => c.unit !== 'microUSD' || unstated([c.claimId], input, before).length > 0,
+  );
+  if (left.length === 0) return [];
+  const load = left.some((c) => c.unit === 'ratio') ? renderOverloaded(result, input, before) : [];
+  return [
+    ...figuresOf(
+      left.map((c) => c.claimId),
+      input,
+    ).slice(1),
+    ...spaced(load),
   ];
 }
 

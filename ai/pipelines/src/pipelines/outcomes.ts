@@ -34,7 +34,8 @@ export function unavailable(
   const status = answer.reason === 'blocked' ? ('blocked' as const) : ('failed' as const);
   const why = {
     refused: 'the model declined to answer',
-    incomplete: 'the answer was cut off',
+    incomplete:
+      'the AI’s answer was too long and was cut off, also with more room. Your text is fine: try again, or shorten it',
     blocked: 'the call was not allowed',
     error: 'the AI service did not answer',
   }[answer.reason];

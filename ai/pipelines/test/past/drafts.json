@@ -346,8 +346,8 @@
       }
     ],
     "expected": {
-      "costUsd": 49176.5,
-      "latencyMs": 90.6,
+      "costUsd": 48191.73,
+      "latencyMs": 94.4,
       "worstLoad": 0.95,
       "missed": ["budget"],
       "parts": [
@@ -1023,7 +1023,7 @@
     ],
     "expected": {
       "costUsd": 1286.94,
-      "latencyMs": 58,
+      "latencyMs": 63,
       "worstLoad": 0.889,
       "missed": [],
       "parts": [
@@ -1236,7 +1236,7 @@
     ],
     "expected": {
       "costUsd": 1044.78,
-      "latencyMs": 50.6,
+      "latencyMs": 55,
       "worstLoad": 0.947,
       "missed": [],
       "parts": [
@@ -1941,7 +1941,7 @@
     ],
     "expected": {
       "costUsd": 2805.14,
-      "latencyMs": 37,
+      "latencyMs": 47,
       "worstLoad": 0.8,
       "missed": ["budget"],
       "parts": [
@@ -2136,7 +2136,7 @@
     ],
     "expected": {
       "costUsd": 156.48,
-      "latencyMs": 26.3,
+      "latencyMs": 31.3,
       "worstLoad": 0.08,
       "missed": [],
       "parts": [
@@ -2822,8 +2822,8 @@
       }
     ],
     "expected": {
-      "costUsd": 8982.46,
-      "latencyMs": 380.5,
+      "costUsd": 7641.69,
+      "latencyMs": 379.5,
       "worstLoad": 0.8,
       "missed": ["latency", "budget"],
       "parts": [
@@ -2839,7 +2839,6 @@
         "queue.sqs",
         "rdbms.aurora aurora.t4g.medium",
         "stream.kinesis",
-        "waf.webAcl",
         "worker.fargate worker x2",
         "worker.lambda",
         "worker.lambda"
@@ -3064,10 +3063,10 @@
       }
     ],
     "expected": {
-      "costUsd": 4452.13,
-      "latencyMs": 60.2,
+      "costUsd": 1288.53,
+      "latencyMs": 63,
       "worstLoad": 0.889,
-      "missed": ["budget"],
+      "missed": [],
       "parts": [
         "cache.redis cache.small",
         "client.web",
@@ -3075,7 +3074,6 @@
         "loadBalancer.alb lb.medium",
         "queue.sqs",
         "rdbms.postgres sql.small",
-        "waf.webAcl",
         "worker.lambda"
       ],
       "traffic": {}
@@ -3281,7 +3279,7 @@
     ],
     "expected": {
       "costUsd": 1286.94,
-      "latencyMs": 58,
+      "latencyMs": 63,
       "worstLoad": 0.889,
       "missed": [],
       "parts": [
@@ -3492,7 +3490,7 @@
     ],
     "expected": {
       "costUsd": 1286.94,
-      "latencyMs": 58,
+      "latencyMs": 63,
       "worstLoad": 0.889,
       "missed": [],
       "parts": [
@@ -3716,10 +3714,10 @@
       }
     ],
     "expected": {
-      "costUsd": 4301.08,
-      "latencyMs": 60,
+      "costUsd": 1284.2,
+      "latencyMs": 63,
       "worstLoad": 0.889,
-      "missed": ["budget"],
+      "missed": [],
       "parts": [
         "cache.redis cache.small",
         "client.web",
@@ -3727,7 +3725,6 @@
         "loadBalancer.alb lb.medium",
         "nosql.dynamodb",
         "queue.sqs",
-        "waf.webAcl",
         "worker.lambda"
       ],
       "traffic": {}
@@ -6096,7 +6093,7 @@
     ],
     "expected": {
       "costUsd": 7453.42,
-      "latencyMs": 41.6,
+      "latencyMs": 43.1,
       "worstLoad": 0.8,
       "missed": ["budget"],
       "parts": [
@@ -6343,7 +6340,7 @@
     ],
     "expected": {
       "costUsd": 1116.86,
-      "latencyMs": 50.6,
+      "latencyMs": 55,
       "worstLoad": 0.947,
       "missed": [],
       "parts": [
@@ -6738,7 +6735,7 @@
     ],
     "expected": {
       "costUsd": 719.47,
-      "latencyMs": 37,
+      "latencyMs": 47,
       "worstLoad": 0.8,
       "missed": ["budget"],
       "parts": [
@@ -7082,7 +7079,7 @@
     ],
     "expected": {
       "costUsd": 256.53,
-      "latencyMs": 26.4,
+      "latencyMs": 31.3,
       "worstLoad": 0.08,
       "missed": ["budget"],
       "parts": [
@@ -7576,7 +7573,7 @@
     ],
     "expected": {
       "costUsd": 7621.17,
-      "latencyMs": 43.7,
+      "latencyMs": 44.1,
       "worstLoad": 0.8,
       "missed": ["budget"],
       "parts": [
@@ -8069,7 +8066,7 @@
     ],
     "expected": {
       "costUsd": 653.17,
-      "latencyMs": 36.6,
+      "latencyMs": 38.1,
       "worstLoad": 0.806,
       "missed": [],
       "parts": [
@@ -8709,7 +8706,7 @@
     ],
     "expected": {
       "costUsd": 4289.28,
-      "latencyMs": 44,
+      "latencyMs": 54,
       "worstLoad": 0.933,
       "missed": ["budget"],
       "parts": [
@@ -9000,7 +8997,7 @@
     ],
     "expected": {
       "costUsd": 3682.76,
-      "latencyMs": 58,
+      "latencyMs": 63,
       "worstLoad": 0.943,
       "missed": ["budget"],
       "parts": [

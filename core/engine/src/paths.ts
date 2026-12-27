@@ -13,8 +13,15 @@ type Mode = 'miss' | 'hit' | 'mean';
 interface Step {
   ms: number;
   /** The child that decides `ms` (for the witness), if any. */
-  next?: { edge: REdge; cls: TrafficClass };
+  next?: { edge: REdge; cls: TrafficClass; handOff?: true };
 }
+
+/** What a caller waits for on an asynchronous connection: a queue, stream or topic that has to accept the message. */
+const accepts = (model: Model, edge: REdge): boolean => {
+  const [source, target] = [model.nodes.get(edge.source), model.nodes.get(edge.target)];
+  // A store sends its changes on by itself: whoever wrote to it has its answer already.
+  return source?.role !== 'store' && (target?.role === 'buffer' || target?.role === 'fanout');
+};
 
 export interface PathLatency {
   e2eMs: number | 'unstable';
@@ -54,9 +61,23 @@ export function pathLatency(
     return best;
   }
 
+  /** The slowest class a message arrives as, and how long the target takes to accept it: nothing behind it counts. */
+  function accepted(edge: REdge, cls: TrafficClass): { ms: number; cls: TrafficClass } {
+    let best: { ms: number; cls: TrafficClass } | undefined;
+    for (const [to, k] of Object.entries(edge.classMap[cls]) as [TrafficClass, number][]) {
+      if (!(k > 0)) continue;
+      const ms = nodeL(edge.target, to);
+      if (!best || ms > best.ms) best = { ms, cls: to };
+    }
+    return best ?? { ms: 0, cls };
+  }
+
   function delay(edge: REdge, cls: TrafficClass, mode: Mode): { ms: number; cls: TrafficClass } {
     const factor = edge.attempts * edge.calls;
-    if (edge.mode === 'async') return { ms: factor * edge.hopMs, cls };
+    if (edge.mode === 'async') {
+      const own = accepts(model, edge) ? accepted(edge, cls).ms : 0;
+      return { ms: factor * (edge.hopMs + own), cls };
+    }
     const child = mapped(edge, cls, mode);
     return { ms: factor * (edge.hopMs + child.ms), cls: child.cls };
   }
@@ -95,7 +116,12 @@ export function pathLatency(
         const d = delay(e, cls, mode);
         const candidate: Step = {
           ms: d.ms,
-          next: e.mode === 'sync' ? { edge: e, cls } : undefined,
+          next:
+            e.mode === 'sync'
+              ? { edge: e, cls }
+              : accepts(model, e)
+                ? { edge: e, cls, handOff: true }
+                : undefined,
         };
         if (!maxAll || d.ms > maxAll.ms) maxAll = candidate;
         if (e.routing[cls] === 'split') {
@@ -139,11 +165,10 @@ export function pathLatency(
     let currentCls = cls;
     let multiplier = 1;
     while (current?.next) {
-      const { edge } = current.next;
+      const { edge, handOff } = current.next;
       if ((unit.edges.get(edge.id)?.source[currentCls] ?? 0) <= 0) active = false;
       multiplier *= edge.attempts * edge.calls;
-      const next = mapped(edge, currentCls, mode);
-      currentCls = next.cls;
+      currentCls = (handOff ? accepted(edge, currentCls) : mapped(edge, currentCls, mode)).cls;
       const targetNode = model.nodes.get(edge.target);
       if (!edge.implied) edgeIds.push(edge.id);
       nodeIds.push(edge.target);
@@ -153,6 +178,7 @@ export function pathLatency(
         ms: finiteOr(multiplier * (edge.hopMs + nodeL(edge.target, currentCls))),
         pointer: `/regimes/${regime}/nodes/${edge.target}/latencyMs/${currentCls}`,
       });
+      if (handOff) break;
       if (
         mode === 'hit' &&
         targetNode?.archetype === 'cache.distributed' &&

@@ -752,7 +752,7 @@ LLM output schemas contain no numeric metric, verdict, ranking or URL fields. ID
 type LlmRoute = { primary: string | null; fallback: string | null;       // model names, 1–200 chars or null
                   reasoningEffort?: 'low' | 'medium' | 'high';           // OpenAI routes only
                   output?: 'json_schema' | 'json_object' | 'text';
-                  outputCapFactor?: number };                            // 1–2, multiplies the task's output cap
+                  outputCapFactor?: number };                            // 1–4 (errata 2026-12-27), multiplies the task's output cap
 // LLM_MODEL_ROUTES and the ai.routes setting: flat profile keys override the MEDIUM effort (the pre-effort shape,
 // still accepted); an effort key overrides that effort's routes per profile; medium wins a profile named by both.
 type EffortRoutesOverride = { fast?: LlmRoute; design?: LlmRoute; explain?: LlmRoute; critic?: LlmRoute;
@@ -769,7 +769,12 @@ type RequirementSpec = { domain: DomainId; summary: string;
                  | 'filePayloadKB'                        // size of the files users open (errata 2026-12-26)
                  | 'callPayloadKB'                        // size of each call to an outside service (errata 2026-12-26)
                  | 'recordsPerFile' | 'rateLimitRps' | 'sendRatePerSec'    // pattern inputs (PatternInput, §3.6)
-                 | 'asyncTargetSec';                       // deadline of background work (errata 2026-12-26)
+                 | 'asyncTargetSec'                        // deadline of background work (errata 2026-12-26)
+                 | 'batchRecords' | 'batchWindowSec' | 'batchRunsPerMonth'   // work that comes in one go (errata 2026-12-27)
+                 | 'providerLatencyMs'                     // an outside service's response time; the only input with several values
+                 | 'itemWorkMs'                            // work of one record or message (errata 2026-12-27)
+                 | 'maxUtilisation'                        // 0.7 or 0.95 for every part: feasibilityMode (errata 2026-12-27)
+                 | 'hotKeyShare';                          // the part of the work on one item (errata 2026-12-27)
             inputId: string;                              // G0 resolves the typed source span
             subject?: CapabilityId }[];                   // required for per-sink inputs: whose provider limit it is
   unmapped: string[]; assumptions: string[] };

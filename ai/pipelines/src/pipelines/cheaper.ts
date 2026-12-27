@@ -17,6 +17,8 @@ import type { coverage } from '@systemcraft/quality';
 import { topologyData } from '../context/topology.js';
 import { printDsl } from '../context/dsl.js';
 import type { PromptLibrary } from '../prompts.js';
+import { withClientShares } from '../proposal/clients.js';
+import { withFigures } from '../proposal/figures.js';
 import { mapProposal } from '../proposal/map.js';
 import { asNamed, nameOf } from '../proposal/palette.js';
 import { ask, RepairBudget } from './repair.js';
@@ -85,10 +87,19 @@ function workOf({ doc, run }: Pick<Checked, 'doc' | 'run'>): Map<string, number>
 }
 
 /** What the second design gives up, or null when it provides everything the first one does. */
-export function lost(before: Checked, after: Checked): string | null {
+export function lost(
+  before: Checked,
+  after: Checked,
+  /** Kinds and features nobody asked for: a design may do without them. */
+  unasked: ReadonlySet<string> = new Set(),
+): string | null {
   if (after.shortfalls.length > 0) return 'a must-have is missing';
   const provided = (c: Checked) =>
-    new Set(c.covered.capabilities.filter((x) => x.status !== 'gap').map((x) => x.id));
+    new Set(
+      c.covered.capabilities
+        .filter((x) => x.status !== 'gap' && !unasked.has(x.id))
+        .map((x) => x.id),
+    );
   const still = provided(after);
   if ([...provided(before)].some((id) => !still.has(id))) return 'a feature is missing';
   const broken = (c: Checked) =>
@@ -98,7 +109,7 @@ export function lost(before: Checked, after: Checked): string | null {
 
   const kinds = new Set(after.doc.nodes.map(kindOf));
   for (const kind of new Set(before.doc.nodes.map(kindOf)))
-    if (!OPTIONAL.has(kind) && !kinds.has(kind)) return `the ${kind} is gone`;
+    if (!OPTIONAL.has(kind) && !unasked.has(kind) && !kinds.has(kind)) return `the ${kind} is gone`;
   const standIns = ({ doc }: Checked, name: string) =>
     doc.nodes.filter((n) => n.standsFor !== undefined && nameOf(n) === name).length;
   for (const name of new Set(before.doc.nodes.map(nameOf)))
@@ -193,10 +204,17 @@ export async function cheaperDesign<C extends Checked>(
   if (answer?.status !== 'ok') return null;
   const mapped = mapProposal(answer.value, { ...inputs, capabilities, catalog, retrieved });
   if (mapped.status !== 'ok') return null;
-  const { doc, inputOrigins } = withTrafficShares(
-    mapped,
-    { domain: requirement.domain, capabilities },
-    mapped.uses,
+  const { doc, inputOrigins } = withFigures(
+    withClientShares(
+      withTrafficShares(mapped, { domain: requirement.domain, capabilities }, mapped.uses, {
+        shares: [],
+        purposes: {},
+        messagesAreTheWork: inputs.figures?.messagesAreTheWork === true,
+      }),
+      inputs.figures?.people,
+    ),
+    inputs.figures,
+    catalog,
   );
   if ((await deps.engine.validate(doc)).some((i) => i.severity === 'error')) return null;
   const checked = await assess(doc);
@@ -222,6 +240,8 @@ export async function savedDesign<C extends Checked>(
   deps: Pick<PipelineDeps, 'optimizer' | 'bundles'>,
   policy: PolicyContext,
   assess: (doc: ArchitectureDoc) => Promise<C | null>,
+  /** Kinds and features the requirement gives no reason for. */
+  unasked: ReadonlySet<string> = new Set(),
 ): Promise<{ checked: C; changes: string[] } | null> {
   const { bundles } = deps;
   let current = first;
@@ -229,7 +249,7 @@ export async function savedDesign<C extends Checked>(
   while (changes.length < MAX_STEPS && overBudget(current.run.result) && timeFor(job, STEP_MS)) {
     const { doc } = current;
     const sized = await Promise.all(
-      savings(doc, policy, bundles).map(async ({ change, doc: next }) => {
+      savings(doc, policy, bundles, unasked).map(async ({ change, doc: next }) => {
         const { asBuilt } = await deps.optimizer.sizeAll(
           { doc: next },
           {
@@ -252,7 +272,7 @@ export async function savedDesign<C extends Checked>(
     for (const { change, doc: next } of best) {
       const checked = await assess(next);
       // What an earlier step repaired must stay repaired, so a step is held against both designs.
-      const keeps = (than: C) => checked !== null && lost(than, checked) === null;
+      const keeps = (than: C) => checked !== null && lost(than, checked, unasked) === null;
       if (checked && keeps(first) && keeps(current) && saves(current, checked, MIN_STEP)) {
         kept = { checked, change };
         break;

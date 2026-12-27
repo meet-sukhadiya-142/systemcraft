@@ -9,20 +9,24 @@ import { useAssistant } from './store';
 // The workspace's own default seeds it once; levels above the platform cap or not live on this
 // deployment are listed but disabled.
 
-/** Seeds the chosen effort from the workspace default, once per workspace. */
+/** The workspace default is the effort until somebody picks another one; a new workspace starts from its own. */
 export function useWorkspaceEffort(workspaceId: string | undefined) {
-  const { effortWorkspace, set } = useAssistant();
+  const { effort, effortWorkspace, effortChosen, set } = useAssistant();
   const settings = useWorkspaceSettings(workspaceId ?? '', Boolean(workspaceId));
   useEffect(() => {
-    if (!workspaceId || effortWorkspace === workspaceId || !settings.data) return;
-    set({
-      effort: clampEffort(
-        effortOf(settings.data.values['ai.effort']),
-        effortOf(settings.data.values['ai.maxEffort'], 'advanced'),
-      ),
-      effortWorkspace: workspaceId,
-    });
-  }, [workspaceId, effortWorkspace, settings.data, set]);
+    if (!workspaceId || !settings.data) return;
+    const known = effortWorkspace === workspaceId;
+    if (effortChosen && (known || effortWorkspace === null)) {
+      if (!known) set({ effortWorkspace: workspaceId });
+      return;
+    }
+    const usual = clampEffort(
+      effortOf(settings.data.values['ai.effort']),
+      effortOf(settings.data.values['ai.maxEffort'], 'advanced'),
+    );
+    if (!known || effort !== usual)
+      set({ effort: usual, effortWorkspace: workspaceId, effortChosen: false });
+  }, [workspaceId, effort, effortWorkspace, effortChosen, settings.data, set]);
   return settings;
 }
 
@@ -59,7 +63,7 @@ export function EffortSelect({ workspaceId }: { workspaceId: string }) {
         aria-label="AI effort"
         size="sm"
         value={effort}
-        onValueChange={(value) => set({ effort: value })}
+        onValueChange={(value) => set({ effort: value, effortChosen: true })}
         options={options}
         className="w-full"
       />

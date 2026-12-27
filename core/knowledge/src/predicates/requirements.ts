@@ -1,4 +1,4 @@
-import type { PredicateOutcome, ValidResult } from '@systemcraft/domain';
+import { isAurora, type PredicateOutcome, type ValidResult } from '@systemcraft/domain';
 import {
   type DesignGraph,
   edgePointer,
@@ -53,6 +53,16 @@ import { all, Evidence, fail, notApplicable, pass } from './outcome.js';
 type Check = (ctx: PredicateContext) => PredicateOutcome;
 
 const HEALTHY_LIMIT = 0.95;
+/** The setting that puts a stateful tier in more than one zone. */
+const zoneSetting = (n: GNode): string =>
+  isAurora(n.spec)
+    ? 'readReplicas'
+    : isRelational(n)
+      ? 'deployment'
+      : // A search cluster survives a zone by its number of nodes, which the sizer chooses.
+        n.archetype === 'pool.instances'
+        ? 'replicas'
+        : 'replicasPerShard';
 
 // ── Shared building blocks ─────────────────────────────────────────────────────────────────────
 
@@ -432,7 +442,7 @@ export const noDataLoss: Check = ({ g, result }) => {
   for (const s of g.list().filter((n) => isStore(n) && isSystemOfRecord(n))) {
     if (!isMultiAz(s)) {
       problems.push(`${s.id} is a system of record in a single availability zone`);
-      evidence.node(s).pointer(nodePointer(s, 'config', 'deployment'));
+      evidence.node(s).pointer(nodePointer(s, 'config', zoneSetting(s)));
     }
   }
   if (buffers.length === 0 && problems.length === 0) {
@@ -518,9 +528,7 @@ export const highAvailability: Check = ({ g, doc }) => {
       evidence.node(n);
       if (!isMultiAz(n)) {
         problems.push(`${n.id} is a single-AZ stateful tier`);
-        evidence.pointer(
-          nodePointer(n, 'config', isRelational(n) ? 'deployment' : 'replicasPerShard'),
-        );
+        evidence.pointer(nodePointer(n, 'config', zoneSetting(n)));
       }
     } else if (isStatelessInstanceTier(n)) {
       evidence.node(n);
@@ -740,18 +748,21 @@ export const thirdPartyAsync: Check = ({ g }) => {
     : pass(id, evidence);
 };
 
-/** TR-10: the batch window check passes in every regime. */
+/** TR-10: the batch window check passes in every regime, for the warehouse and for whatever a queue or stream feeds. */
 export const batchWindow: Check = ({ doc, g, result }) => {
   const id = 'batch_window';
   if (!doc.workload.batch) return notApplicable(id, 'no batch workload');
   if (!result) return fail(id, new Evidence(), 'needs a verified engine result');
   const evidence = new Evidence().pointer('/workload/batch');
-  const windows = g.list().filter((n) => n.archetype === 'batch.window');
+  const windows = g
+    .list()
+    .filter((n) => n.archetype === 'batch.window' || n.archetype?.startsWith('buffer.'));
   let checked = 0;
   const late: string[] = [];
   for (const n of windows) {
     const worst = worstOverRegimes(result, (r) => {
-      const u = r.nodes[n.id]?.utilisation['records'];
+      const u =
+        r.nodes[n.id]?.utilisation[n.archetype === 'batch.window' ? 'records' : 'batchWindow'];
       return typeof u === 'number' || u === 'unbounded' ? u : undefined;
     });
     if (worst === undefined) continue;

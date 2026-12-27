@@ -61,6 +61,8 @@ const BY_DOMAIN: Readonly<Record<DomainId, Shares>> = {
   saas: { order: 0.01, search: 0.1, upload: 0.01 },
   data_pipeline: {},
 };
+/** Messages about some of the changes, in every kind of system. Proposed, marked as assumed (row 11). */
+const NOTICE = 0.05;
 /** Work that failed for good, and a side path the model calls "some of the changes" that the table does not know. */
 const FAILED = 0.001;
 const SOME = 0.05;
@@ -86,6 +88,8 @@ const NEEDS: Readonly<Partial<Record<SidePathKind, CapabilityId>>> = {
 export interface SaidShares {
   shares: readonly { value: number; of: 'requests' | 'writes'; words: string }[];
   purposes: Readonly<Record<string, string>>;
+  /** Messages are what the system is for, or go out for everything: their path keeps all its work. */
+  messagesAreTheWork?: boolean;
 }
 const COMMON = new Set(
   'about that this than then them they from with their every each request requests transaction transactions traffic user users visitor visitors visit visits customer customers percent service services queue queues worker workers database store system event events data send sends sent need needs goes gets into'.split(
@@ -333,14 +337,32 @@ export function withTrafficShares<T extends { doc: ArchitectureDoc; inputOrigins
   const behindStated = (edge: EdgeSpec): boolean =>
     doc.edges.some((e) => stated.has(e.id) && behind(doc, e, route).has(edge.source));
 
+  /** Where the messages of a system that is for sending them leave it: no part of the work, whatever the model says. */
+  const delivers = (edge: EdgeSpec): boolean =>
+    said.messagesAreTheWork === true &&
+    [...behind(doc, edge, route)].some(
+      (id) => family(id) === 'email' || nodes.get(id)?.standsFor === 'third_party',
+    ) &&
+    !reachesPayment(edge);
+  const paid = doc.nodes.some((n) => n.standsFor === 'payment');
   /** The table's share, for a path the requirement asks for or the model names. */
   const known = (edge: EdgeSpec): number | undefined => {
     const own = stated.get(edge.id);
     if (own !== undefined) return own;
     if (behindStated(edge)) return undefined;
     const kind = found.get(edge.id);
-    if (kind === undefined || kind === 'usage') return undefined;
+    if (kind === undefined || kind === 'usage' || delivers(edge)) return undefined;
     const named = uses[edge.id] === 'some';
+    // Without a checkout, an email that follows no payment is a message about the work, not an order.
+    if (
+      kind === 'order' &&
+      !paid &&
+      system.domain !== 'saas' &&
+      !system.capabilities.includes('payments.checkout')
+    ) {
+      const all = said.messagesAreTheWork === true || uses[edge.id] === 'every_request';
+      return all ? undefined : NOTICE;
+    }
     if (!named && !isNeeded(kind, system)) return undefined;
     // In a SaaS only a payment is a subscription change; its emails are not.
     if (system.domain === 'saas' && kind === 'order' && !reachesPayment(edge)) return undefined;
@@ -350,6 +372,7 @@ export function withTrafficShares<T extends { doc: ArchitectureDoc; inputOrigins
   const named = doc.edges.filter(
     (e) =>
       uses[e.id] === 'some' &&
+      !delivers(e) &&
       !reduced.has(e.id) &&
       carriesWrites(e) &&
       hasMainWay(e) &&

@@ -202,6 +202,11 @@ export function createJobLlm(d: JobLlmDeps): LlmPort {
             ...(info.retry > 0 ? { retry: info.retry, route: info.route } : {}),
             status: outcome.status,
             code: outcome.code,
+            // What a cut-off answer ran into, and how much of it was thinking.
+            ...(info.maxOutputTokens ? { maxOutputTokens: info.maxOutputTokens } : {}),
+            ...(outcome.answer.reasoningTokens
+              ? { reasoningTokens: outcome.answer.reasoningTokens }
+              : {}),
           },
           {
             tokensIn: outcome.answer.usage?.inputTokens ?? null,

@@ -66,7 +66,19 @@ describe('SCN-05 apigw_to_alb', () => {
     expect(run(next).cost).toMatchObject({ status: 'AVAILABLE', totalMicroUsd: 946_140_879 });
   });
 
-  it('refuses usage plans, an internal ALB and a hop that changes the traffic', () => {
+  it('makes an internal load balancer the entrance, and otherwise keeps it', () => {
+    const internal = i1();
+    const lb = internal.nodes.find((n) => n.id === 'lb')!;
+    lb.config = { ...lb.config, scheme: 'internal', publicIPv4Count: 0 };
+    const next = applied(internal, move('apigw_to_alb', 'gw'));
+    expect(next.nodes.some((n) => n.type === 'apiGateway')).toBe(false);
+    expect(next.nodes.find((n) => n.id === 'lb')!.config).toMatchObject({
+      scheme: 'internetFacing',
+      publicIPv4Count: 2,
+    });
+  });
+
+  it('refuses usage plans and a hop that changes the traffic', () => {
     for (const [json, id] of [
       [b4Json, 'apiGateway'],
       [b6Json, 'apiGateway'],
@@ -78,11 +90,6 @@ describe('SCN-05 apigw_to_alb', () => {
         ruleId: 'apigw_to_alb',
       });
     }
-    const internal = i1();
-    internal.nodes.find((n) => n.id === 'lb')!.config['scheme'] = 'internal';
-    expect(applyMove(internal, move('apigw_to_alb', 'gw'))).toMatchObject({
-      code: 'E_MOVE_PRECONDITION',
-    });
     const reshaped = i1();
     reshaped.edges.find((e) => e.source === 'gw')!.callsPerRequest = 2;
     expect(applyMove(reshaped, move('apigw_to_alb', 'gw'))).toMatchObject({

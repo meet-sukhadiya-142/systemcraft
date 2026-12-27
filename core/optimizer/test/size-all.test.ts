@@ -345,6 +345,29 @@ describe('workers behind a buffer (A§8.6)', () => {
     expect(run(built).regimes.baseline.nodes['buffer']?.health).not.toBe('critical');
   });
 
+  it('a batch gets the workers that finish it within its window', () => {
+    const batch = { records: 40e6, windowSec: 10_800, runsPerMonth: 30 };
+    const loaded = (variant: 'stream.kinesis' | 'queue.sqs', readers: string[]) => {
+      const doc = buffered(variant, 120, readers);
+      const like = doc.nodes.find((n) => n.id === 'web')!;
+      const files = { ...like, id: 'files', type: 'source', variant: 'source.batch', config: {} };
+      doc.nodes.push(files as ArchitectureDoc['nodes'][number]);
+      const load = { source: 'files', target: 'buffer', mode: 'async', carries: 'writes' } as const;
+      doc.edges.push({ id: 'files__buffer', ...load });
+      return { ...doc, workload: { ...doc.workload, batch } };
+    };
+    // 3,703.7 records a second and 120 requests: 8 workers keep up with 3,800 for good, 9 with 4,275.
+    const queue = sizeAll({ doc: loaded('queue.sqs', ['bills']) }, target(), bundles, noPolicy);
+    const built = queue.asBuilt.input.doc;
+    expect(copies(built, 'bills')).toBe(9);
+    expect(run(built).regimes.baseline.nodes['buffer']?.health).not.toBe('critical');
+    // A reader that takes a tenth of the stream needs a tenth of them.
+    const stream = loaded('stream.kinesis', ['bills', 'audit']);
+    stream.edges.find((e) => e.target === 'audit')!.share = { write: 0.1 };
+    const both = sizeAll({ doc: stream }, target(), bundles, noPolicy).asBuilt.input.doc;
+    expect([copies(both, 'bills'), copies(both, 'audit')]).toEqual([9, 1]);
+  });
+
   it('one reader that needs a few does not make another one larger', () => {
     const doc = buffered('stream.kinesis', 2000, ['bills', 'audit']);
     doc.edges.find((e) => e.target === 'audit')!.share = { write: 0.1 };

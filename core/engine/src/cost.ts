@@ -225,6 +225,23 @@ const kbOf = (p: Propagation, id: string, fallback: number): number => {
   return n > 0 && f && f.bytes > 0 ? f.bytes / n / 1024 : fallback;
 };
 
+/**
+ * The part of the reads into a node that no CDN answers. Route 53 and a firewall are only on the way to what does, so a
+ * CDN behind them still sends the answers (A§8.9, errata 2026-12-27).
+ */
+function pastCdn(model: Model, prop: Propagation, id: string): number {
+  const archetype = model.nodes.get(id)?.archetype;
+  if (archetype === 'cache.edge') return 0;
+  if (archetype !== 'router.dns' && archetype !== 'filter') return 1;
+  const onward = (model.out.get(id) ?? []).map((e) => ({
+    reads: prop.edges.get(e.id)?.source.read ?? 0,
+    target: e.target,
+  }));
+  const total = onward.reduce((sum, { reads }) => sum + reads, 0);
+  if (!(total > 0)) return 1;
+  return onward.reduce((sum, e) => sum + e.reads * pastCdn(model, prop, e.target), 0) / total;
+}
+
 /** KB a second that a node sends back to its callers: each connection's reads at its own size (A§8.9). */
 const servedKB = (model: Model, p: Propagation, id: string): number =>
   (model.in.get(id) ?? []).reduce(
@@ -525,11 +542,13 @@ function meterUsage(
       const share = model.assumption('egress.share', 1);
       // Reads answered through a CDN are billed as CDN data transfer, not as origin egress. Every other answer has the
       // size of its connection, and the client pays for it once, however often it had to be asked for.
-      const outs = (model.out.get(id) ?? []).filter(
-        (e) => model.nodes.get(e.target)?.archetype !== 'cache.edge',
-      );
+      const outs = model.out.get(id) ?? [];
       const answersKB = (p: Propagation) =>
-        outs.reduce((sum, e) => sum + (p.edges.get(e.id)?.source.read ?? 0) * e.payloadKB, 0);
+        outs.reduce(
+          (sum, e) =>
+            sum + (p.edges.get(e.id)?.source.read ?? 0) * e.payloadKB * pastCdn(model, p, e.target),
+          0,
+        );
       return {
         item: 'Internet egress',
         quantity: (integrate(answersKB) * share) / GIB_KB,

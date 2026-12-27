@@ -20,6 +20,9 @@ One value per side path and type of system. **By definition**: follows from how 
 | 8 | Subscription change (writes) | n/a | n/a | n/a | 0.1% | Estimate | |
 | 9 | Media upload (writes) | 1% | n/a | 5% | 1% | Guess | |
 | 10 | Dead-letter queue (messages) | 0.1% | 0.1% | 0.1% | 0.1% | Guess (also the data pipeline) | |
+| 11 | Emails and notices without a payment (writes) | 5% | 5% | 5% | n/a | Guess | |
+| 12 | Staff beside the users of a system (requests) | 5% | 5% | 5% | 5% | Guess | |
+| 13 | Files opened, when the text says "most" (reads) | 80% | 80% | 80% | 80% | Guess | |
 
 **Set a share once, on the first connection of the side path.** An email or payment behind the order queue already gets only the orders.
 

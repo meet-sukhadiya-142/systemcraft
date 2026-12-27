@@ -16,7 +16,13 @@ import { Outdated, useOutdated } from './Outdated';
 import { Rendered } from './Rendered';
 import { RequirementBox, sendable } from './RequirementBox';
 import { openStoredReport } from './reportStore';
-import { type AssistantPort, openAssistant, rememberThread, useAssistant } from './store';
+import {
+  type AssistantPort,
+  jobEffort,
+  openAssistant,
+  rememberThread,
+  useAssistant,
+} from './store';
 import { randomUuid } from '@/shared/browser';
 
 // AIA-FR-21: questions and answers about the saved design. A figure opens its run, a suggestion runs in one click.
@@ -163,7 +169,7 @@ function Answer({
 }
 
 export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: ArchitectureDoc }) {
-  const { threadId, asked, set, effort, suggestedQuestion } = useAssistant();
+  const { threadId, asked, set, suggestedQuestion } = useAssistant();
   const client = useQueryClient();
   const submit = useSubmitJob();
   const [text, setText] = useState('');
@@ -219,7 +225,7 @@ export function AdvisorChat({ port, doc }: { port: AssistantPort; doc: Architect
         input: {
           kind: 'advise',
           question,
-          effort,
+          ...jobEffort(useAssistant.getState()),
           basis: port.basis(versionId),
           ...(threadId ? { threadId } : {}),
         },

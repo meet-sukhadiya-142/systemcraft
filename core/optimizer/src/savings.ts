@@ -118,10 +118,21 @@ function toServers(
 }
 
 /** The design without a part that only speeds requests up. Whether it is needed after all is for the checks to say. */
-function leftOut(doc: ArchitectureDoc, node: NodeSpec, policy: PolicyContext): Saving | null {
+function leftOut(
+  doc: ArchitectureDoc,
+  node: NodeSpec,
+  policy: PolicyContext,
+  unasked: boolean,
+): Saving | null {
   if (policy.locks.some((l) => l.nodeId === node.id)) return null;
-  const next = applyMove(doc, { moveId: 'remove_optional', targetIds: [node.id], params: {} });
-  return isMoveError(next) ? null : { change: `${node.label} left out`, doc: next };
+  const next = applyMove(doc, {
+    moveId: 'remove_optional',
+    targetIds: [node.id],
+    params: unasked ? { unasked } : {},
+  });
+  if (isMoveError(next)) return null;
+  const why = node.type === 'waf' ? ', because your text asks for none' : '';
+  return { change: `${node.label} left out${why}`, doc: next };
 }
 
 /** One zone may fail, so a pool never scales below two copies. */
@@ -154,7 +165,13 @@ function autoscaled(doc: ArchitectureDoc, policy: PolicyContext, bundles: Bundle
 }
 
 /** Every such change to this design, each on its own and not sized again yet. */
-export function savings(doc: ArchitectureDoc, policy: PolicyContext, bundles: Bundles): Saving[] {
+export function savings(
+  doc: ArchitectureDoc,
+  policy: PolicyContext,
+  bundles: Bundles,
+  /** Types of component the requirement gives no reason for, such as a firewall. */
+  unasked: ReadonlySet<string> = new Set(),
+): Saving[] {
   const moved = legalMoves({ doc }, [], bundles, policy)
     .filter((move) => isSafe(doc, move))
     .flatMap((move): Saving[] => {
@@ -165,7 +182,7 @@ export function savings(doc: ArchitectureDoc, policy: PolicyContext, bundles: Bu
     .filter((n) => !standInOf(n))
     .flatMap((n) => toRelational(doc, n, bundles) ?? []);
   const servers = doc.nodes.flatMap((n) => toServers(doc, n, policy, bundles) ?? []);
-  const without = doc.nodes.flatMap((n) => leftOut(doc, n, policy) ?? []);
+  const without = doc.nodes.flatMap((n) => leftOut(doc, n, policy, unasked.has(n.type)) ?? []);
   return [...moved, ...relational, ...servers, ...without, ...autoscaled(doc, policy, bundles)];
 }
 

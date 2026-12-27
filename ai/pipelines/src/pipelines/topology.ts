@@ -23,6 +23,8 @@ import {
   type MapResult,
   type RequiredInput,
 } from '../proposal/map.js';
+import { withClientShares } from '../proposal/clients.js';
+import { withFigures } from '../proposal/figures.js';
 import { templateFor } from '../templates/reference.js';
 import { ask, type AskResult, type Checked, type RepairBudget } from './repair.js';
 import { beforeWrapUp } from './wrap-up.js';
@@ -152,10 +154,15 @@ export async function draftTopology(
       const mapped = await supplied((c) => mapProposal(proposal, c));
       if (mapped.status === 'invalid') return { ok: false, issues: mapped.issues };
       if (mapped.status === 'ok') {
-        const result = withTrafficShares(mapped, system, mapped.uses, {
-          shares,
-          purposes: mapped.purposes,
-        });
+        const shared = withClientShares(
+          withTrafficShares(mapped, system, mapped.uses, {
+            shares,
+            purposes: mapped.purposes,
+            messagesAreTheWork: inputs.figures?.messagesAreTheWork === true,
+          }),
+          inputs.figures?.people,
+        );
+        const result = withFigures(shared, inputs.figures, catalog);
         const errors = (await validate(result.doc)).filter((i) => i.severity === 'error');
         if (errors.length > 0) return { ok: false, issues: errors };
         const judged = await judge(result.doc);
@@ -220,7 +227,11 @@ export async function draftTopology(
   );
   if (template.status === 'none') return { status: 'invalid', issues, repairs };
   if (template.status === 'missing_inputs') return template;
-  const { referenceId, title, doc, inputOrigins } = withTrafficShares(template, system);
+  const { referenceId, title, doc, inputOrigins } = withFigures(
+    withTrafficShares(template, system),
+    inputs.figures,
+    catalog,
+  );
   return {
     status: 'template',
     versionOrigin: 'reference_template',

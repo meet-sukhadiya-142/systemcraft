@@ -71,6 +71,8 @@ interface AssistantState {
   effort: AiEffort;
   /** The workspace whose default already seeded `effort`; null before the settings reply arrives. */
   effortWorkspace: string | null;
+  /** Somebody picked `effort` in the selector; otherwise it follows the workspace default. */
+  effortChosen: boolean;
   set: (patch: Partial<Omit<AssistantState, 'set' | 'draft'>>) => void;
   setDraft: (patch: Partial<Draft>) => void;
 }
@@ -97,9 +99,21 @@ export const useAssistant = create<AssistantState>((set) => ({
   optimise: NO_SEARCH,
   effort: 'medium',
   effortWorkspace: null,
+  effortChosen: false,
   set: (patch) => set(patch),
   setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
 }));
+
+/**
+ * The level a job asks for. Until somebody picked one or the workspace's settings are here, it asks for none and the
+ * server uses the workspace default: a job must not run at a level nobody chose.
+ */
+export const jobEffort = ({
+  effort,
+  effortChosen,
+  effortWorkspace,
+}: Pick<AssistantState, 'effort' | 'effortChosen' | 'effortWorkspace'>): { effort?: AiEffort } =>
+  effortChosen || effortWorkspace !== null ? { effort } : {};
 
 const threadKey = (projectId: string) => `systemcraft.advisor.${projectId}`;
 
@@ -225,6 +239,8 @@ export function enterProject(projectId: string) {
 export function describeProject(projectId: string, text: string) {
   useAssistant.setState({
     projectId,
+    // The default may have changed since it was last read, and this draft is sent before it is read again.
+    ...(useAssistant.getState().effortChosen ? {} : { effortWorkspace: null }),
     open: true,
     tab: 'draft',
     draft: { ...NO_DRAFT, text, autoSend: true },

@@ -11,6 +11,7 @@ import {
 } from '../rates.js';
 import {
   type EffortRoutes,
+  MAX_OUTPUT_TOKENS,
   OUTPUT_CAPS,
   type OutputMode,
   routeFor,
@@ -64,7 +65,8 @@ export function liveTransport(options: LiveOptions): LlmTransport & {
   /** The task cap times the route's `outputCapFactor`; `request.maxOutputTokens` may only lower it. */
   const capOf = (request: AttemptRequest, route: { outputCapFactor?: number }) => {
     const cap = Math.round(OUTPUT_CAPS[request.task] * (route.outputCapFactor ?? 1));
-    return Math.min(request.maxOutputTokens ?? cap, cap);
+    const room = request.moreRoom ? Math.max(cap, Math.min(cap * 2, MAX_OUTPUT_TOKENS)) : cap;
+    return Math.min(request.maxOutputTokens ?? room, room);
   };
 
   const outputOf = (request: AttemptRequest, route: { output?: OutputMode }) =>
@@ -178,6 +180,7 @@ export function liveTransport(options: LiveOptions): LlmTransport & {
         costMicroUsd: cost,
         costSource,
         latencyMs: latency(),
+        reasoningTokens: response.reasoningTokens,
         text: response.text,
       };
       if (refused) return answer('refused', 'E_REFUSED', base);

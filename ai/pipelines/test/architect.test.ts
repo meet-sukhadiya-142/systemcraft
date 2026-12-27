@@ -2,24 +2,14 @@ import {
   type ArchitectureDoc,
   type CandidateEvent,
   type ClaimSet,
-  type EnumerateControl,
   type JobContext,
   type LlmCallRequest,
   type LlmPort,
   type PolicyContext,
   type RenderedSegment,
-  type SearchResult,
-  type SearchScope,
 } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
-import {
-  applyMove,
-  cheapestWithoutBudget,
-  declareSpace,
-  enumerate,
-  inputAt,
-  legalMoves,
-} from '@systemcraft/optimizer';
+import { legalMoves } from '@systemcraft/optimizer';
 import { describe, expect, it, vi } from 'vitest';
 import { createArchitectPipeline } from '../src/index.js';
 import {
@@ -30,6 +20,7 @@ import {
   noPolicy,
   prompts,
   scenarioHarness,
+  searchHarness,
   seed,
 } from './helpers.js';
 
@@ -129,76 +120,12 @@ async function architect(
   };
   deps.store.saveCandidate = async (event) => void candidates.push(event);
   deps.checkpoint.save = async (id, value) => void (steps[id] = structuredClone(value));
-  deps.optimizer.applyMove = applyMove;
-  let scope: SearchScope | undefined;
-  deps.optimizer.declareScope = async (baseline, request) =>
-    (scope = {
-      scopeId: 'scp_aaaaaaaaaaaaaaaa',
-      basisId: null,
-      baselineRunId: baseline.runId,
-      requirementRev: null,
-      space: {
-        scopeId: 'scp_aaaaaaaaaaaaaaaa',
-        ...declareSpace({ doc }, request, bundles, policy),
-      },
-      spaceDigest: '0'.repeat(64),
-      policyDigest: '0'.repeat(64),
-      versions: {
-        engine: 'e',
-        catalog: 'c',
-        pricingSnapshot: 'p',
-        assumptions: 'a',
-        knowledge: 'k',
-      },
-      createdAt: '2026-12-26T00:00:00.000Z',
-      policy,
-      proposalId: null,
-      buildSha: 'test',
-    });
-  deps.optimizer.search = (declared) => {
-    const finish = async () => {
+  const searching = searchHarness(deps, runs, doc, policy, {
+    stopAfter: options.stopAfter,
+    before: async () => {
       if (options.slow) await Promise.race([held, new Promise((r) => setTimeout(r, 400))]);
-      const search = enumerate({ doc }, declared.space, bundles, policy);
-      let stored = 0;
-      let control: EnumerateControl | undefined;
-      for (;;) {
-        const next = search.next(control);
-        if (next.done) {
-          const summary = next.value;
-          if (summary.status === 'INFEASIBLE') {
-            const priced = cheapestWithoutBudget({ doc }, declared.space, bundles, policy);
-            if (priced) summary.withoutBudget = priced;
-          }
-          const position = summary.winner?.position ?? summary.continuation?.incumbent?.position;
-          const input = position && inputAt({ doc }, declared.space, position, policy, bundles);
-          const best = input && evaluate(input, bundles);
-          const runId = input && best?.valid ? runs.store(input, best) : undefined;
-          const refs = {
-            scopeId: declared.scopeId,
-            coverageId: 'cov_aaaaaaaaaaaaaaaa',
-            certificateId: 'crt_aaaaaaaaaaaaaaaa',
-          };
-          const result = (
-            summary.status === 'OPTIMAL'
-              ? { ...refs, status: 'OPTIMAL', winnerRunId: runId! }
-              : summary.status === 'INFEASIBLE'
-                ? { ...refs, status: 'INFEASIBLE', limiting: summary.limiting ?? [] }
-                : {
-                    scopeId: refs.scopeId,
-                    coverageId: refs.coverageId,
-                    status: 'INCOMPLETE',
-                    reason: 'The search was cancelled.',
-                    ...(runId ? { bestVerifiedRunId: runId } : {}),
-                  }
-          ) as SearchResult;
-          return { result, summary };
-        }
-        if (next.value.kind !== 'candidate') stored += 1;
-        control = stored === options.stopAfter ? { stop: 'cancelled' } : undefined;
-      }
-    };
-    return { candidates: (async function* () {})(), done: finish() };
-  };
+    },
+  });
   const baselineRunId = runs.store({ doc }, evaluated);
   const job = draftJob('', {
     kind: 'architect',
@@ -227,7 +154,18 @@ async function architect(
     )
     .join('');
   const rounds = requests.filter((r) => r.task === 'architect_moves');
-  return { ...done, requests, rounds, proposals, reports, candidates, steps, text, scope, job };
+  return {
+    ...done,
+    requests,
+    rounds,
+    proposals,
+    reports,
+    candidates,
+    steps,
+    text,
+    scope: searching.scope(),
+    job,
+  };
 }
 
 /** I1 with its sizes as they are: the gateway is the only thing to change (A§8.12.1). */
@@ -453,6 +391,8 @@ describe('AID-02 model rounds', () => {
     expect(text).toMatch(
       /Outside the searched space, the AI also suggested to replace API Gateway/,
     );
+    // The design it checked was resized too, so the sizes belong to the suggestion.
+    expect(text).toMatch(/run App service on [^;]+ instead of 4 × compute\.medium/);
     expect(text).toContain('no proof covers it');
     expect(proposals).toHaveLength(1);
     expect(
@@ -478,4 +418,12 @@ describe('AID-02 model rounds', () => {
       }),
     );
   });
+});
+
+it('A7 · a key no partition can serve is named with its cure, because no change of the space helps', async () => {
+  const doc = structuredClone(seed('b3'));
+  doc.nodes.find((n) => n.id === 'stock')!.config['hotKeyShare'] = 0.9;
+  const { text } = await architect({ doc, stopAfter: 1 });
+  expect(text).toMatch(/Stock table has one key that takes more than a single partition can serve/);
+  expect(text).toContain('split that key over several partition keys');
 });

@@ -13,7 +13,7 @@ export function backlogRho(
 ): number {
   const feeds = edges.filter((e) => e.target === nodeId && e.mode === 'async');
   let worst = 0;
-  for (const [regime, { queues }] of Object.entries(regimes)) {
+  for (const [regime, { queues, nodes }] of Object.entries(regimes)) {
     if (!counts(regime)) continue;
     for (const { source } of feeds) {
       const queue = queues[source];
@@ -22,6 +22,14 @@ export function backlogRho(
       const burst = regime === 'peak' || regime === 'surge';
       const share = burst ? own.ageUtilisation : own.steadyUtilisation;
       worst = Math.max(worst, share === 'unbounded' ? Number.POSITIVE_INFINITY : share);
+      // A batch that has to end within its window. The buffer reports its slowest reader; the others are ahead by pace.
+      const batch = nodes[source]?.utilisation['batchWindow'];
+      if (batch === undefined) continue;
+      const slowest = Math.min(
+        ...Object.values(queue.readers ?? { [nodeId]: queue }).map((r) => r.drainRateMps),
+      );
+      const pace = own.drainRateMps > 0 ? slowest / own.drainRateMps : 1;
+      worst = Math.max(worst, batch === 'unbounded' ? Number.POSITIVE_INFINITY : batch * pace);
     }
   }
   return worst;

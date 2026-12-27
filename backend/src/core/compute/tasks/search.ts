@@ -1,6 +1,5 @@
 import type { MessagePort } from 'node:worker_threads';
 import type {
-  Bundles,
   ComputedCandidate,
   ContinuationRecord,
   EngineInput,
@@ -19,7 +18,7 @@ import {
   inputAt,
   type SearchClaim,
 } from '@systemcraft/optimizer';
-import { loadCatalog } from '../../config/bundles.js';
+import { threadBundles } from './bundles.js';
 
 // Module 12 §2.8: a whole search on one worker thread (CONTRACTS §8 "Search port"). Rows leave in chunks over a message
 // port, and the next chunk starts only after the server has stored the last one. One enumerator serves every chunk,
@@ -50,8 +49,6 @@ export interface SearchChunk {
 /** What the server answers once a chunk is stored. */
 export type ChunkReply = { stop: EnumerateControl['stop'] | null };
 
-let loaded: Bundles | undefined;
-
 /** The next message, or a stop when the server has gone. */
 const reply = (port: MessagePort): Promise<ChunkReply> =>
   new Promise((resolve) => {
@@ -64,7 +61,7 @@ const reply = (port: MessagePort): Promise<ChunkReply> =>
   });
 
 export async function search(call: SearchCall): Promise<SearchSummary> {
-  loaded ??= loadCatalog().bundles;
+  const loaded = threadBundles();
   const bundles = loaded;
   const { input, space, policy, port } = call;
   const run = enumerate(input, space, bundles, policy, call.record);
@@ -112,6 +109,6 @@ export interface CertifyCall {
 }
 
 export function certify({ input, space, policy, claim }: CertifyCall): Certification {
-  loaded ??= loadCatalog().bundles;
+  const loaded = threadBundles();
   return certifySearch(input, space, loaded, policy, claim);
 }

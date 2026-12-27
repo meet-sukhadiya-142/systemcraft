@@ -89,6 +89,12 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 
 try {
   await app.listen({ port: env.port, host: env.host });
+  // The first calculation should not wait for a thread. A failure here shows up again when one is needed.
+  compute
+    .warm()
+    .catch((error: unknown) =>
+      app.log.warn({ error: loggableError(error) }, 'compute pool not warmed'),
+    );
 } catch (error) {
   app.log.error({ error: loggableError(error) }, 'failed to start');
   process.exit(1);

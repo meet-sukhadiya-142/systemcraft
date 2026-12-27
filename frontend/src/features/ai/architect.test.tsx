@@ -190,7 +190,8 @@ beforeEach(() => {
   FakeEventSource.reset();
   localStorage.clear();
   sessionStorage.clear();
-  useAssistant.setState({ projectId: null });
+  // The workspace's settings are here, with its default effort.
+  useAssistant.setState({ projectId: null, effort: 'medium', effortWorkspace: 'wsp_a' });
   enterProject(PROJECT);
   useInspector.getState().close();
 });

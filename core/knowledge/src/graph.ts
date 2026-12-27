@@ -1,5 +1,5 @@
 import type { ArchitectureDoc, Bundles, EdgeSpec, NodeSpec, VariantDef } from '@systemcraft/domain';
-import { aliasNode, sendsEmail, standInOf, toPointer } from '@systemcraft/domain';
+import { aliasNode, isAurora, sendsEmail, standInOf, toPointer } from '@systemcraft/domain';
 
 // A structural view of a design for the predicates (A§10.4.4): every check reads catalog roles, archetypes and
 // durability classes, edges and policies — never a node's name or label. Pure and cached per document.
@@ -181,6 +181,7 @@ export function replicasOf(n: GNode): number | undefined {
 export function isMultiAz(n: GNode): boolean {
   switch (n.archetype) {
     case 'store.primaryReplica':
+      if (isAurora(n.spec)) return (num(n.config['readReplicas']) ?? 0) >= 1;
       return (
         n.config['deployment'] === 'multiAzInstance' || n.config['deployment'] === 'multiAzCluster'
       );

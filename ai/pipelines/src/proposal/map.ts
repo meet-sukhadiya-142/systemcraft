@@ -9,6 +9,7 @@ import {
   type EdgeSpec,
   type G0Report,
   type InputOrigins,
+  isAurora,
   type Issue,
   type KnowledgeContext,
   type NodeSpec,
@@ -22,6 +23,8 @@ import {
   type Workload,
 } from '@systemcraft/domain';
 import { ITEMS_PER_FILE } from '@systemcraft/knowledge';
+import { joinedClients } from './clients.js';
+import type { Figures } from './figures.js';
 import { type Fragment, fragmentOf, matchEdge, matchNode } from './match.js';
 import {
   limitSettings,
@@ -43,6 +46,8 @@ export interface MapContext {
   constraints: Constraints;
   inputOrigins: InputOrigins;
   resolved: G0Report['resolved'];
+  /** Figures that belong to single components; `withFigures` places them. */
+  figures?: Figures;
   /** Confirmed capabilities, which name whose provider limit a value is. */
   capabilities: readonly string[];
   catalog: Pick<CatalogBundle, 'variants'>;
@@ -105,6 +110,26 @@ export function allowedValues(
 }
 const SETTING_NAME = /^[A-Za-z][\w-]{0,39}$/;
 
+/** Whose limit a design for these capabilities will need: known from the requirement, before a design is paid for. */
+export function neededLimits(
+  capabilities: readonly { id: string; level: 'must' | 'should' }[],
+  /** The text names an outside service that is not about payments. */
+  othersNamed: boolean,
+): RequiredInput[] {
+  const pays = capabilities.some((c) => PROVIDER_OF['external.payment']!.includes(c.id));
+  const ids = capabilities.map((c) => c.id);
+  return (['external.payment', 'external.api'] as const).flatMap((variantId) => {
+    const needs = PROVIDER_OF[variantId]!.some((id) =>
+      capabilities.some((c) => c.id === id && c.level === 'must'),
+    );
+    // Beside payments, the third party of the requirement may be the payment provider itself: better to ask later than
+    // about a limit that no part of the design has.
+    if (variantId === 'external.api' && pays && !othersNamed) return [];
+    const subject = subjectOf(variantId, ids);
+    return needs && subject !== undefined ? [{ name: 'rateLimitRps' as const, subject }] : [];
+  });
+}
+
 export const subjectOf = (
   variantId: string,
   capabilities: readonly string[],
@@ -164,7 +189,9 @@ function slugFor(raw: string, taken: ReadonlySet<string>): string {
   return id;
 }
 
-export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapResult {
+export function mapProposal(drawn: TopologyProposal, ctx: MapContext): MapResult {
+  const { readShare } = ctx.workload;
+  const proposal = joinedClients(drawn, { read: readShare > 0, write: readShare < 1 });
   const issues: Issue[] = [];
   const bad = (path: (string | number)[], message: string, extra: Partial<Issue> = {}) =>
     issues.push({
@@ -224,6 +251,8 @@ export function mapProposal(proposal: TopologyProposal, ctx: MapContext): MapRes
     }
     const config: Record<string, unknown> = { ...variant.defaults };
     for (const [setting, value] of Object.entries(raw.qualitative ?? {})) {
+      // Aurora was offered with the deployments of RDS once. Naming one says nothing about a cluster, so it is dropped.
+      if (setting === 'deployment' && isAurora(raw)) continue;
       const allowed = allowedValues(variant, setting);
       if (allowed === null) {
         const names = Object.keys(settingsOf(variant)).filter((s) => allowedValues(variant, s));
