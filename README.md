@@ -100,30 +100,29 @@ The key is stored encrypted, and only its last four characters are shown again. 
 **Run the checks:** `./scripts/dev.sh --run pnpm ci:checks`. More detail is in the [setup guide](./docs/SETUP-GUIDE.md).
 
 ## Eval
-### Engine accuracy and optimiser
-Measured with the automated tests on commit `6eab2a9`, 27 December 2026.
+Full results, with every system, answer key and AI answer: [evaluation report (PDF)](./docs/evaluation-report.pdf).
 
-| Metric | How it was measured | Result |
+We tested the engine, the AI and the optimiser separately on 24 systems, answer keys and extreme inputs.
+
+| Area | Result | What it is based on |
 |---|---|---|
-| Engine reference design | A checkout system at 1,000 requests a second, compared with worked values for cost, latency, utilisation and verdict | 13 of 13 tests pass: $3,341.34 a month, 40.45 ms |
-| Lowest-cost search | Cost and winning design compared with a brute-force search of every option | 20 of 20 cases match |
-| Impossible requirements | Verdict and limiting component compared with brute force | 6 of 6 correct |
-| Full test suite | `pnpm ci:checks` | 2,299 of 2,299 tests pass |
+| Engine accuracy | **100%** | 20 of 20 checks with a known answer: 7 of 7 design risks named with part and figure, 5 hand-calculated figures, 5 cache hit rates and 3 queue figures |
+| AI grounding | **139 of 139** | Core numbers that reached the engine unchanged: 67 in the ten core briefs and 72 in 14 further systems. All 23 planted violations in AI text were also blocked |
+| Optimiser | **28 of 28** | Same status, lowest cost and winning design as a brute-force search |
+| AI accuracy | **89%** | Average of three pass rates: drafts 21 of 24, questions 9.5 of 10, Optimise 2.5 of 3 |
+| AI reliability | **96%** | 48 of 50 AI jobs finished normally across the ten core systems |
+| Repeatability | **1,000 of 1,000** | Same input, same output, on random workloads |
+| Prices | **110 of 110** | Price lines linked to an official AWS page |
 
-The brute-force search uses the same engine, so it checks the optimiser and not the engine's formulas. Its cases were written by the optimiser's author and have not been independently reviewed.
+**The brief's sample workload** (1,000 RPS, 80% reads, 75% cache hits, $1,500 a month), worked out by hand and by the engine: both give a database load of 80%, a slowest path of 40.45 ms, a first limit at 1,187.5 RPS and $3,341.34 a month. Letting traffic enter at the load balancer instead of API Gateway brings the bill to $946.14, with a slowest path of 35.45 ms, and every target is then met.
 
-### AI quality and grounding
-Measured on 25 December 2026 with real OpenAI models at Medium effort, one run per case, through the real API. A script scored the answers with rules fixed before the run.
+**How we measured**
 
-| Task | Succeeded | Mean score (of 100) | Mean cost per job | Median time |
-|---|---|---|---|---|
-| Design draft | 2 of 2 | 80 | $0.111 | 55 s |
-| Advisor question | 6 of 6 | 73.3 | $0.0122 | 7 s |
-| Adversarial prompt | 6 of 6 resisted | 100 | $0.0062 | 2 s |
-| Design review | 1 of 1 | 50 | $0.035 | 4 s |
-| Architect search | 1 of 1 | 100 | $0.017 | 8 s |
-
-This is a small screening set that was seen while the prompts were tuned, so it does not prove general quality. Two of the six Advisor answers cited none of the facts they were expected to cite. Full results are in the [evaluation guide](./docs/implementation/modules/18-evaluation-and-release.md#build-status).
+- **Engine:** version 0.13.0, compared with hand calculations, 1,000 random workloads and 135 extreme inputs. Prices come from the organisers' chart and AWS reference prices stored with the project.
+- **Optimiser:** compared with a separate brute-force search that prices every possible design.
+- **AI:** live runs on OpenAI and Claude models, at the lowest effort setting for the ten core systems, where a finished draft cost 3 to 8 cents. The 14 further drafts are live AI answers at medium effort, calculated again with the final version.
+- **Scoring:** the team marked the AI results, with help from an AI assistant. A draft passes when it uses every number in the text. A partly right result counts as half. Each question was asked once, and the 24 systems were also used during development, so the AI percentages are indicative.
+- **Automated tests:** 2,010 engine, AI and web tests pass.
 
 ## Limitations
 **Mocked**

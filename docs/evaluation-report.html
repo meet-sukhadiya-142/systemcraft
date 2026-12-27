@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SystemCraft: evaluation report</title>
+<style>
+:root{--ink:#14213a;--navy:#0b1733;--accent:#2563eb;--sky:#60a5fa;--tint:#eef4ff;--line:#dfe6f1;--muted:#5f6f88}
+@page{size:A4;margin:15mm 16mm 18mm;
+  @bottom-left{content:"SystemCraft  ·  Evaluation report";font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}
+  @bottom-right{content:counter(page) " / " counter(pages);font:7.5pt "Geist Variable",Geist,system-ui,sans-serif;color:#8090a8}}
+@page:first{@bottom-left{content:none}}
+*{box-sizing:border-box}
+body{font:10pt/1.5 "Geist Variable",Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:0 auto;max-width:178mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media screen{html{background:#eef1f6}body{background:#fff;padding:28px 30px 40px;margin:24px auto;border-radius:14px;box-shadow:0 10px 40px rgba(11,23,51,.12);max-width:200mm}}
+.cover{position:relative;overflow:hidden;background:linear-gradient(130deg,#0b1733 0%,#132a5e 55%,#1d4ed8 100%);color:#fff;border-radius:14px;padding:16px 22px 15px;margin:0 0 12px}
+.cover::after{content:"";position:absolute;right:-60px;top:-70px;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(96,165,250,.45),rgba(96,165,250,0) 70%)}
+.cover .brand{display:flex;align-items:center;gap:9px;margin-bottom:10px;position:relative;z-index:1}
+.cover .brand svg{width:26px;height:26px}
+.cover .brand span{font-weight:650;font-size:11pt;letter-spacing:.01em}
+.cover .eyebrow{font-size:7.8pt;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:#93c5fd;margin:0 0 4px;position:relative;z-index:1}
+.cover h1{font-size:23pt;line-height:1.12;letter-spacing:-.025em;font-weight:700;color:#fff;margin:0 0 5px;position:relative;z-index:1}
+.cover .by{color:#c9d6ee;margin:0;font-size:9.2pt;position:relative;z-index:1}
+h2{font-size:14pt;letter-spacing:-.012em;font-weight:680;color:var(--navy);padding:4px 10px 4px 12px;margin:16px 0 7px;border-left:4px solid var(--accent);background:linear-gradient(90deg,var(--tint),rgba(238,244,255,0) 85%);border-radius:0 6px 6px 0;break-after:avoid}
+h2.brk{break-before:page;margin-top:0}
+h3{font-size:11pt;font-weight:660;color:#1e40af;margin:14px 0 4px;break-after:avoid}
+p{margin:0 0 8px;orphans:3;widows:3}ul{margin:0 0 9px;padding-left:18px}li{margin:2px 0}li::marker{color:var(--accent)}
+strong{color:var(--navy)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(37,99,235,.3)}
+.rule{background:var(--tint);border:1px solid #c9d8fb;border-left:4px solid var(--accent);border-radius:8px;padding:7px 12px;font-size:10.4pt}
+code,.m{font-family:"Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace}
+code{font-size:.85em;background:var(--tint);color:#1e3a8a;border-radius:4px;padding:.5px 4px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:9pt;line-height:1.38}
+th{text-align:left;font-weight:650;color:var(--navy);background:#e6eeff;border-bottom:2px solid var(--accent);padding:5px 9px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:4px 9px;vertical-align:top}
+tbody tr:nth-child(even) td{background:#f7f9fd}
+td:first-child{font-weight:600;color:var(--navy)}
+tr{break-inside:avoid}thead{display:table-header-group}
+figure{margin:8px 0 12px;break-inside:avoid;border:1px solid var(--line);border-radius:10px;padding:10px 10px 8px;background:#fff}
+svg{width:100%;height:auto;display:block;font-family:"Geist Variable",Geist,system-ui,sans-serif}
+figcaption{font-size:8.6pt;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-style:italic}
+p:has(+pre),p:has(+table),p:has(+figure){break-after:avoid}
+pre{font:7.7pt/1.5 "Geist Mono Variable","Geist Mono",ui-monospace,Menlo,monospace;background:#0f1b33;color:#dbe6ff;border-radius:8px;padding:9px 11px;margin:5px 0 10px;white-space:pre-wrap;break-inside:avoid}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:14px;position:relative;z-index:1}
+.stat{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 11px 9px}
+.stat b{display:block;font-size:19pt;line-height:1.15;font-weight:700;letter-spacing:-.02em;color:#fff}
+.stat span{display:block;font-size:8.2pt;line-height:1.35;color:#c9d6ee}
+.pill{display:inline-block;padding:0 6px;border-radius:5px;font-weight:650;white-space:nowrap}
+.ok{background:#e3f5ec;color:#0f7a4d}.warn{background:#fdf1d8;color:#8a5a00}.bad{background:#fde7e7;color:#b42318}.info{background:#e6eeff;color:#1d4ed8}
+th.n,td.n{text-align:right}
+.small{font-size:8.8pt;color:var(--muted)}
+.bars{margin:4px 0 12px;display:flex;flex-direction:column;gap:7px}
+.bar{display:grid;grid-template-columns:26% 1fr 9%;align-items:center;gap:10px;font-size:9.4pt}
+.bar span{font-weight:600;color:var(--navy)}.bar b{text-align:right;color:var(--navy)}
+.bar i{display:block;height:10px;border-radius:6px;background:#e6eeff}.bar em{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#1d4ed8,#60a5fa)}
+.panel{background:#f5f8ff;border:1px solid #d6e2fb;border-radius:10px;padding:10px 14px 4px;margin:6px 0 12px;break-inside:avoid}
+.panel .q{font-weight:680;color:var(--navy);margin-bottom:3px}
+table:not(.long){break-inside:avoid}
+.v{background:#e6eeff;color:#1d4ed8;font-weight:650;border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<header class="cover"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="1"/><path d="M10 11 L16 22 L22 11" fill="none" stroke="#a1a1aa" stroke-width="1.6"/><circle cx="10" cy="11" r="3.2" fill="#fafafa"/><circle cx="22" cy="11" r="3.2" fill="#60a5fa"/><circle cx="16" cy="22" r="3.2" fill="#fafafa"/></svg><span>SystemCraft</span></div><p class="eyebrow">Team AI Alchemist · Evaluation report</p><h1>Evaluation report</h1><p class="by">The engine calculates, the AI explains, and the optimiser proves. We tested them on 24 systems, answer keys and extreme inputs.</p>
+<div class="stats"><div class="stat"><b>100%</b><span>engine accuracy on 20 checks with a known answer</span></div><div class="stat"><b>89%</b><span>AI accuracy across drafts, questions and Optimise</span></div><div class="stat"><b>28 of 28</b><span>optimiser results equal to brute force</span></div><div class="stat"><b>110 of 110</b><span>price lines linked to an official AWS page</span></div></div></header>
+<h2 id="1-result">1. Result</h2>
+<p>SystemCraft keeps calculation and AI apart. A deterministic engine produces every number, the AI explains and proposes, and an optimiser proves the lowest cost. We measured each part separately.</p>
+<table><colgroup><col style="width:21%"><col style="width:17%"><col style="width:62%"></colgroup><thead><tr><th>Area</th><th>Result</th><th>What it is based on</th></tr></thead><tbody>
+<tr><td>Engine accuracy</td><td><span class="pill ok">100%</span></td><td>20 of 20 checks with a known answer: 7 of 7 design risks named with part and figure, 5 hand-calculated figures, 5 cache hit rates and 3 queue figures.</td></tr>
+<tr><td>AI grounding</td><td><span class="pill ok">139 of 139</span></td><td>Core numbers that reached the engine unchanged: 67 in the ten core briefs and 72 in 14 further systems. All 23 planted violations in AI text were also blocked.</td></tr>
+<tr><td>Optimiser</td><td><span class="pill ok">28 of 28</span></td><td>Same status, lowest cost and winning design as a brute-force search</td></tr>
+<tr><td>AI accuracy</td><td><span class="pill ok">89%</span></td><td>Average of three pass rates: drafts 21 of 24, questions 9.5 of 10, Optimise 2.5 of 3</td></tr>
+<tr><td>AI reliability</td><td><span class="pill ok">96%</span></td><td>48 of 50 AI jobs finished normally across the ten core systems</td></tr>
+<tr><td>Repeatability</td><td><span class="pill ok">1,000 of 1,000</span></td><td>Same input, same output, on random workloads</td></tr></tbody></table>
+<div class="bars" role="img" aria-label="AI pass rates: design questions 95%, drafts 88%, Optimise 83%"><div class="bar"><span>Design questions</span><i><em style="width:95%"></em></i><b>95%</b></div><div class="bar"><span>Drafts</span><i><em style="width:88%"></em></i><b>88%</b></div><div class="bar"><span>Optimise</span><i><em style="width:83%"></em></i><b>83%</b></div></div>
+<h2 id="2-how-we-measured">2. How we measured</h2>
+<ul><li><strong>Engine:</strong> version 0.13.0, compared with hand calculations, 1,000 random workloads and 135 extreme inputs. Prices come from the organisers’ chart and AWS reference prices stored with the project.</li><li><strong>Optimiser:</strong> compared with a separate brute-force search that prices every possible design.</li><li><strong>AI:</strong> live runs on OpenAI and Claude models, at the lowest effort setting for the ten core systems, where a finished draft cost 3 to 8 cents. The 14 further drafts are live AI answers at medium effort, calculated again with the final version.</li><li><strong>Scoring:</strong> the team marked the AI results, with help from an AI assistant. A draft passes when it uses every number in the text. A partly right result counts as half. Each question was asked once, and the 24 systems were also used during development, so the AI percentages are indicative.</li><li><strong>Automated tests:</strong> 2,010 engine, AI and web tests pass.</li></ul>
+<h2 id="3-the-ten-core-systems" class="brk">3. The ten core systems</h2>
+<p>Each one is described in plain language, as a user would type it. Seven contain a risk or a limit that a correct tool must find. The other three should pass or come close to their budget.</p>
+<table class="long"><colgroup><col style="width:5%"><col style="width:20%"><col style="width:19%"><col style="width:24%"><col style="width:32%"></colgroup><thead><tr><th>#</th><th>System</th><th>Traffic</th><th>What it tests</th><th>What the engine found</th></tr></thead><tbody>
+<tr><td>1</td><td>CityPark, parking</td><td>300/s, 4× peak</td><td>A healthy design</td><td><span class="pill ok">Meets every target</span></td></tr>
+<tr><td>2</td><td>GavelRush, auctions</td><td>2,000/s, 5× peak</td><td>One famous lot takes 20% of bids</td><td>One key at 159% of a partition</td></tr>
+<tr><td>3</td><td>ParcelTrail, tracking</td><td>3,000/s, 2× peak</td><td>One slow consumer among three</td><td>Fraud scorer falls behind; the others stay healthy</td></tr>
+<tr><td>4</td><td>CourseCast, video</td><td>200/s, 3× peak</td><td>Data transfer drives the bill</td><td>Video delivery breaks the $12,000 budget</td></tr>
+<tr><td>5</td><td>LoanDesk, credit</td><td>40/s, 3× peak</td><td>Three outside checks in a row</td><td>1,204 ms against a 900 ms target</td></tr>
+<tr><td>6</td><td>PulseAlert, alerts</td><td>40/s, 50× burst</td><td>A text provider with a hard limit</td><td>Provider at 333% of its limit</td></tr>
+<tr><td>7</td><td>ShelfSync, stock</td><td>120/s and 40M records a night</td><td>A batch with a 3-hour window</td><td>Loader queue at 185%: too late</td></tr>
+<tr><td>8</td><td>ArenaRank, games</td><td>6,000/s, 2× peak</td><td>Every part must stay below 70%</td><td>Three parts named as breaking the rule</td></tr>
+<tr><td>9</td><td>TripWeaver, travel</td><td>250/s, 6× peak</td><td>Scaling and parallel suppliers</td><td><span class="pill ok">Meets every target</span></td></tr>
+<tr><td>10</td><td>LedgerLoop, accounting</td><td>500/s, 3× peak</td><td>A tight budget</td><td><span class="pill ok">Meets every target</span></td></tr></tbody></table>
+<p class="small">For systems 2 to 8, the finding comes from a version of the design with the risk in place.</p>
+<h2 id="4-engine-accuracy">4. Engine accuracy</h2>
+<p>We took the brief’s sample workload (1,000 RPS, 80% reads, 75% cache hits, $1,500 a month) and worked it out by hand from the price chart and the published formulas. The engine agrees on every figure.</p>
+<figure><svg viewBox="0 0 780 236" role="img" aria-label="The sample design: clients at 1,000 RPS through API Gateway, load balancer and app service; 800 reads a second go to the Redis cache, 200 missed reads and 200 writes a second reach PostgreSQL at 80%"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0.8L8 4L0 7.2Z" fill="#3b4a60"/></marker></defs>
+<rect x="4" y="95" width="100" height="52" rx="8" fill="#eef4ff" stroke="#93b4f0" stroke-width="1.2"/><text x="54" y="116" font-size="11.5" fill="#152238" font-weight="650" text-anchor="middle">Clients</text><text x="54" y="133" font-size="10.2" fill="#4b5b70" text-anchor="middle">1,000 RPS</text>
+<rect x="130" y="95" width="124" height="52" rx="8" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/><text x="192" y="116" font-size="11.5" fill="#152238" font-weight="650" text-anchor="middle">API Gateway</text><text x="192" y="133" font-size="10.2" fill="#4b5b70" text-anchor="middle">10% used</text>
+<rect x="280" y="95" width="124" height="52" rx="8" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/><text x="342" y="116" font-size="11.5" fill="#152238" font-weight="650" text-anchor="middle">Load balancer</text><text x="342" y="133" font-size="10.2" fill="#4b5b70" text-anchor="middle">20% used</text>
+<rect x="430" y="95" width="124" height="52" rx="8" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/><text x="492" y="116" font-size="11.5" fill="#152238" font-weight="650" text-anchor="middle">App service</text><text x="492" y="133" font-size="10.2" fill="#4b5b70" text-anchor="middle">50% used</text>
+<rect x="620" y="18" width="150" height="52" rx="8" fill="#e6f6ef" stroke="#2b9d76" stroke-width="1.2"/><text x="695" y="39" font-size="11.5" fill="#152238" font-weight="650" text-anchor="middle">Redis cache</text><text x="695" y="56" font-size="10.2" fill="#4b5b70" text-anchor="middle">4% used</text>
+<rect x="620" y="170" width="150" height="52" rx="8" fill="#fdf5e4" stroke="#d6a13d" stroke-width="1.6"/><text x="695" y="191" font-size="11.5" fill="#152238" font-weight="650" text-anchor="middle">PostgreSQL</text><text x="695" y="208" font-size="10.2" fill="#8a5a00" font-weight="650" text-anchor="middle">80%, Warning</text>
+<path d="M104 121L128 121" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/><path d="M254 121L278 121" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/><path d="M404 121L428 121" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M554 108C588 108 584 44 618 44" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/><text x="570" y="34" font-size="9.5" fill="#4b5b70" text-anchor="middle">800 reads/s</text>
+<path d="M695 70L695 168" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/><text x="688" y="124" font-size="9.5" fill="#4b5b70" text-anchor="end">200 reads/s missed</text>
+<path d="M554 134C588 134 584 196 618 196" fill="none" stroke="#3b4a60" stroke-width="1.3" marker-end="url(#a)"/><text x="570" y="222" font-size="9.5" fill="#4b5b70" text-anchor="middle">200 writes/s</text>
+</svg><figcaption>Figure 1. The brief’s sample workload: where the requests go and how busy each part is.</figcaption></figure>
+<table><colgroup><col style="width:25%"><col style="width:14%"><col style="width:14%"><col style="width:47%"></colgroup><thead><tr><th>Figure</th><th class="n">By hand</th><th class="n">Engine</th><th>How</th></tr></thead><tbody>
+<tr><td>Reads reaching the database</td><td class="n">200/s</td><td class="n">200/s</td><td>800 reads × 25% missed</td></tr>
+<tr><td>Database load</td><td class="n">80%</td><td class="n">80%</td><td>200 ÷ 500 reads + 200 ÷ 500 writes</td></tr>
+<tr><td>Slowest path</td><td class="n">40.45 ms</td><td class="n">40.45 ms</td><td>5 + 1 + 21.33 + 1.00 + 12.11 ms, waiting time included</td></tr>
+<tr><td>First limit reached</td><td class="n">1,187.5 RPS</td><td class="n">1,187.5 RPS</td><td>1,000 × 95% ÷ 80%, at the database</td></tr>
+<tr><td>Monthly cost</td><td class="n">$3,341.34</td><td class="n">$3,341.34</td><td>Eight lines, from published prices</td></tr></tbody></table>
+<p class="rule"><strong>From infeasible to feasible in one low-cost fix.</strong> The design misses its $1,500 budget because API Gateway alone costs $2,395 a month. Letting traffic enter at the load balancer brings the bill to $946.14, with a slowest path of 35.45 ms. Every target is then met.</p>
+<h3>Cache maths</h3>
+<p>An 80% hit rate must cut the reads that reach the database by 80%. It does, exactly.</p>
+<table><colgroup><col style="width:30%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:14%"></colgroup><thead><tr><th>Cache hit rate</th><th class="n">0%</th><th class="n">60%</th><th class="n">75%</th><th class="n">80%</th><th class="n">90%</th></tr></thead><tbody>
+<tr><td>Reads reaching the database</td><td class="n">800/s</td><td class="n">320/s</td><td class="n">200/s</td><td class="n">160/s</td><td class="n">80/s</td></tr>
+<tr><td>Database load and health</td><td class="n"><span class="pill bad">200% Critical</span></td><td class="n"><span class="pill bad">104% Critical</span></td><td class="n"><span class="pill warn">80% Warning</span></td><td class="n"><span class="pill warn">72% Warning</span></td><td class="n"><span class="pill ok">56% Healthy</span></td></tr></tbody></table>
+<h3>Queue maths</h3>
+<p>A queue receives 300 messages a second for 60 seconds, and its workers clear 200. By hand, 6,000 messages build up, the oldest waits 30 seconds, and the queue is empty 60 seconds after the burst. The engine gives the same three figures. It also checks every nightly load against its time window.</p>
+<h3>Repeatable, fast and safe with hidden inputs</h3>
+<table><colgroup><col style="width:27%"><col style="width:20%"><col style="width:53%"></colgroup><thead><tr><th>Check</th><th>Result</th><th>What we did</th></tr></thead><tbody>
+<tr><td>Same input, same output</td><td><span class="pill ok">1,000 of 1,000</span></td><td>Random traffic, read share, payload and cache hit rate, each run twice</td></tr>
+<tr><td>Drawing order does not matter</td><td><span class="pill ok">1,000 of 1,000</span></td><td>Same designs with parts and connections reversed</td></tr>
+<tr><td>Extreme inputs</td><td><span class="pill ok">135 of 135</span></td><td>0 to 1 million RPS, 0 to 100% reads, 0 to 1,024 KB: no crash and no invalid number</td></tr>
+<tr><td>Prices with an official link</td><td><span class="pill ok">110 of 110</span></td><td>Every cost line of five sample designs links to an AWS page</td></tr>
+<tr><td>Calculation time</td><td><span class="pill info">2.2 ms typical</span></td><td>95% finish within 4.3 ms, on designs of 6 to 22 parts</td></tr></tbody></table>
+<h3>Against figures AWS has published</h3>
+<table><colgroup><col style="width:30%"><col style="width:11%"><col style="width:13%"><col style="width:46%"></colgroup><thead><tr><th>What</th><th class="n">AWS</th><th class="n">SystemCraft</th><th>How</th></tr></thead><tbody>
+<tr><td>One small server for a month</td><td class="n">$36.04</td><td class="n">$36.04</td><td>1 vCPU and 2 GB for 730 hours, at the rates on the AWS Fargate pricing page</td></tr>
+<tr><td>Ad auction server, 500 requests/s, three outside bidders</td><td class="n">$6,111</td><td class="n">$6,463</td><td>6% apart. AWS lists $8,318 for its own design, of which $2,207 is a CDN and firewall that ours does not have</td></tr></tbody></table>
+<h2 id="5-scenario-simulation">5. Scenario simulation</h2>
+<p>One click shows what breaks in the sample design, and what it costs to survive.</p>
+<table><colgroup><col style="width:10%"><col style="width:13%"><col style="width:14%"><col style="width:15%"><col style="width:22%"><col style="width:26%"></colgroup><thead><tr><th>Traffic</th><th class="n">Database</th><th class="n">App service</th><th class="n">Load balancer</th><th class="n">Monthly cost to survive</th><th class="n">Same, without API Gateway</th></tr></thead><tbody>
+<tr><td>1×</td><td class="n"><span class="pill warn">80%</span></td><td class="n"><span class="pill ok">50%</span></td><td class="n"><span class="pill ok">20%</span></td><td class="n">$3,341</td><td class="n">$946</td></tr>
+<tr><td>3×</td><td class="n"><span class="pill bad">240%</span></td><td class="n"><span class="pill bad">150%</span></td><td class="n"><span class="pill ok">60%</span></td><td class="n">$8,931</td><td class="n">$1,806</td></tr>
+<tr><td>5×</td><td class="n"><span class="pill bad">400%</span></td><td class="n"><span class="pill bad">250%</span></td><td class="n"><span class="pill bad">100%</span></td><td class="n">$14,879</td><td class="n">$3,023</td></tr></tbody></table>
+<div class="panel"><p class="q">“Should we move the database to NoSQL for a 3× surge?”</p><p><strong>No.</strong> The next PostgreSQL size up survives 3× for <strong>$1,806</strong> a month. DynamoDB survives it too, for <strong>$3,894</strong>. Both prices include the app resizing and the gateway fix. Adding a read replica cannot help, because writes alone take 120% of the primary. At 3× all month, both options are above the $1,500 budget, and SystemCraft says so.</p></div>
+<h3>The brief’s own samples</h3>
+<p>We drew the three sample systems and the flash-sale example. The engine names what limits each one.</p>
+<table><colgroup><col style="width:32%"><col style="width:8%"><col style="width:14%"><col style="width:46%"></colgroup><thead><tr><th>System</th><th class="n">Parts</th><th>Verdict</th><th>Limiting part and figure</th></tr></thead><tbody>
+<tr><td>Flash-sale checkout, 10× peak</td><td class="n">15</td><td><span class="pill bad">Infeasible</span></td><td>One popular item: 360% of a stock-table partition</td></tr>
+<tr><td>Experience booking marketplace</td><td class="n">22</td><td><span class="pill bad">Infeasible</span></td><td>Hotel provider: 150% of its limit, 450% at peak</td></tr>
+<tr><td>Data pipelines</td><td class="n">13</td><td><span class="pill bad">Infeasible</span></td><td>Event stream: 417% at the peak</td></tr>
+<tr><td>SaaS multitenancy</td><td class="n">18</td><td><span class="pill bad">Infeasible</span></td><td>Budget: every part copes, but it costs $30,014 against $8,000</td></tr></tbody></table>
+<h2 id="6-ai-first-draft">6. AI first draft</h2>
+<p>All ten core descriptions produce a design. Every one of the 67 core numbers (traffic, reads, payload, peak, latency and budget) reached the engine unchanged. Eight drafts used every number in the text. The other two flag one number for the user to review.</p>
+<table class="long"><colgroup><col style="width:5%"><col style="width:15%"><col style="width:13%"><col style="width:11%"><col style="width:31%"><col style="width:25%"></colgroup><thead><tr><th>#</th><th>System</th><th class="n">Monthly cost</th><th class="n">Budget</th><th>Engine verdict on the draft</th><th>Numbers used</th></tr></thead><tbody>
+<tr><td>1</td><td>CityPark</td><td class="n">$1,470</td><td class="n">$2,500</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>2</td><td>GavelRush</td><td class="n">$6,703</td><td class="n">$10,500</td><td><span class="pill bad">Infeasible</span> 105% load at the peak</td><td>All but one, flagged: “20%”</td></tr>
+<tr><td>3</td><td>ParcelTrail</td><td class="n">$12,911</td><td class="n">$10,500</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>4</td><td>CourseCast</td><td class="n">$19,146</td><td class="n">$12,000</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>5</td><td>LoanDesk</td><td class="n">$497</td><td class="n">$1,500</td><td><span class="pill bad">Infeasible</span> 1,102 ms, target 900 ms</td><td>All</td></tr>
+<tr><td>6</td><td>PulseAlert</td><td class="n">$1,431</td><td class="n">$1,500</td><td><span class="pill bad">Infeasible</span> text provider at 337%</td><td>All</td></tr>
+<tr><td>7</td><td>ShelfSync</td><td class="n">$3,909</td><td class="n">$4,500</td><td><span class="pill ok">Feasible</span> 40M records on time</td><td>All</td></tr>
+<tr><td>8</td><td>ArenaRank</td><td class="n">$7,070</td><td class="n">$7,500</td><td><span class="pill bad">Infeasible</span> database 80%, rule 70%</td><td>All</td></tr>
+<tr><td>9</td><td>TripWeaver</td><td class="n">$3,383</td><td class="n">$5,600</td><td><span class="pill ok">Feasible</span></td><td>All but one, flagged: “2 times”</td></tr>
+<tr><td>10</td><td>LedgerLoop</td><td class="n">$7,114</td><td class="n">$8,000</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr></tbody></table>
+<p class="rule">“Infeasible” is often the right answer here. LoanDesk’s three outside checks take 1,000 ms by themselves, so no design can answer within 900 ms while they run one after another.</p>
+<h3>Fourteen further systems</h3>
+<p>We drafted 14 more everyday systems from short descriptions. All 72 core numbers reached the engine unchanged, and 13 drafts used every number in the text. The other gives a number of users instead of traffic: SystemCraft flags it and asks for the traffic.</p>
+<table class="long"><colgroup><col style="width:5%"><col style="width:17%"><col style="width:20%"><col style="width:12%"><col style="width:10%"><col style="width:22%"><col style="width:14%"></colgroup><thead><tr><th>#</th><th>System</th><th>Traffic</th><th class="n">Monthly cost</th><th class="n">Budget</th><th>Engine verdict on the draft</th><th>Numbers used</th></tr></thead><tbody>
+<tr><td>11</td><td>URL shortener</td><td>2,000/s, 95% reads</td><td class="n">$1,287</td><td class="n">$1,500</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>12</td><td>Exam results</td><td>300/s, 10× peak</td><td class="n">$997</td><td class="n">$1,000</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>13</td><td>Ride-hailing</td><td>1,500/s, 40% reads</td><td class="n">$1,117</td><td class="n">$2,500</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>14</td><td>Click tracking</td><td>1,000/s, all writes</td><td class="n">$719</td><td class="n">$600</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>15</td><td>Card payments</td><td>400/s, 3× peak</td><td class="n">$653</td><td class="n">$5,000</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>16</td><td>Flight booking</td><td>200/s, five airlines</td><td class="n">$2,007</td><td class="n">$5,000</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>17</td><td>Ad auctions</td><td>500/s, three bidders</td><td class="n">$6,463</td><td class="n">$8,500</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>18</td><td>Image gallery</td><td>48/s, 45 KB images</td><td class="n">$642</td><td class="n">$900</td><td><span class="pill ok">Feasible</span></td><td>All</td></tr>
+<tr><td>19</td><td>Company login</td><td>40/s, 80% reads</td><td class="n">$257</td><td class="n">$250</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>20</td><td>Smart meters</td><td>3,000/s, 2× peak</td><td class="n">$4,289</td><td class="n">$4,000</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>21</td><td>Parcel hub</td><td>2,000/s, two readers</td><td class="n">$3,683</td><td class="n">$3,000</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>22</td><td>SaaS platform</td><td>800/s, 70% reads</td><td class="n">$7,621</td><td class="n">$5,000</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>23</td><td>Flash sale</td><td>2,000/s, 10× peak</td><td class="n">$48,192</td><td class="n">$3,000</td><td><span class="pill bad">Infeasible</span> over budget</td><td>All</td></tr>
+<tr><td>24</td><td>E-commerce</td><td>“1000 users”</td><td class="n">$1,984</td><td class="n">$500</td><td><span class="pill bad">Infeasible</span> provider at 113%</td><td>Flagged: “1000 users”</td></tr></tbody></table>
+<p class="small">Costs can differ slightly between drafts, because the AI may choose other parts. The verdict always comes from the engine.</p>
+<h3>Everyday wording</h3>
+<p>People rarely write “22 peaks a month”. SystemCraft reads the usual ways of saying it, and asks when the text leaves room for doubt.</p>
+<table><colgroup><col style="width:24%"><col style="width:52%"><col style="width:24%"></colgroup><thead><tr><th>System</th><th>The text says</th><th class="n">Peaks a month</th></tr></thead><tbody>
+<tr><td>PodNest</td><td>“twice every weekday”</td><td class="n">44</td></tr>
+<tr><td>RideShareHub</td><td>“Friday afternoons”</td><td class="n">4</td></tr>
+<tr><td>GymPass</td><td>“every Monday, Tuesday and Thursday evening”</td><td class="n">12</td></tr>
+<tr><td>ParkTicket</td><td>“on school holidays”</td><td class="n"><span class="pill info">Asks the user</span></td></tr></tbody></table>
+<p class="rule"><strong>Asking comes first by design:</strong> when a needed number is unclear, SystemCraft asks before it pays for a design.</p>
+<h2 id="7-ai-grounding">7. AI grounding</h2>
+<p>The AI never writes a number. It picks from facts the engine has already calculated, and code fills in the value and its link. Any AI sentence that contains a figure, a comparison or a verdict of its own is withheld.</p>
+<table><colgroup><col style="width:27%"><col style="width:15%"><col style="width:58%"></colgroup><thead><tr><th>Check</th><th>Result</th><th>Example</th></tr></thead><tbody>
+<tr><td>Planted violations blocked</td><td><span class="pill ok">23 of 23</span></td><td>“It would cost about $900/month”, “This is twice as fast”, “The design is feasible”</td></tr>
+<tr><td>Sound sentences accepted</td><td><span class="pill ok">7 of 7</span></td><td>“Writes still go to the primary, so replicas help reads only.”</td></tr>
+<tr><td>Core numbers carried into the design</td><td><span class="pill ok">139 of 139</span></td><td>“4 times that for 2 hours every weekday morning” becomes a 4× peak, 2 hours, 22 times a month</td></tr></tbody></table>
+<h3>A real answer, with its numbers traced</h3>
+<p>PulseAlert must deliver every alert within 2 minutes. We asked whether it will. The highlighted values come from the engine; the AI wrote only the plain words around them.</p>
+<div class="panel answer"><p>The design does not support a dependable arrival-time promise; the SMS provider is overloaded at peak.</p>
+<p class="q">What the numbers show</p><p>Slowest-path latency at the peak is <span class="v">unstable</span>.<br>SMS provider: utilisation at the peak is <span class="v">333.33%</span>.</p>
+<p class="q">Targets this design misses</p><p>Highest utilisation at the peak is <span class="v">333.33%</span>, which violates the target of <span class="v">95%</span>.<br>Slowest-path latency at the peak is <span class="v">unstable</span>, which violates the target of <span class="v">500 ms</span>.<br>The overloaded part is SMS provider.</p>
+<p class="q">Worth considering</p><p>Keep retries bounded and confined to a single layer to avoid building backlogs or triggering retry storms.</p></div>
+<h2 id="8-ai-advisor">8. AI advisor</h2>
+<p>We asked one design question about each core system. Nine answers were right and one was partly right.</p>
+<table><colgroup><col style="width:5%"><col style="width:30%"><col style="width:53%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Question</th><th>What the AI said</th><th>Rating</th></tr></thead><tbody>
+<tr><td>1</td><td>Does it meet its targets?</td><td>Meets every target; the parking service is the first part to reach its limit</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>2</td><td>Does it meet its targets?</td><td>No: 159% at the peak. One key is too busy, so split it</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>3</td><td>Which consumer is behind?</td><td>The fraud scorer; the other two are healthy</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>4</td><td>What drives the cost?</td><td>CloudFront, from data sent to viewers</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>5</td><td>Why is it too slow?</td><td>Three outside checks, one after another; more servers will not help</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>6</td><td>Will alerts arrive in 2 minutes?</td><td>Not dependably: the text provider is at 333%</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>7</td><td>Will the files load in time?</td><td>No: the loader cannot keep up with the file queue</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>8</td><td>What breaks the healthy rule?</td><td>API gateway, leaderboard cache and score consumer</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>9</td><td>What fails first at 3×?</td><td>The search service</td><td><span class="pill ok">Right</span></td></tr>
+<tr><td>10</td><td>Smallest change to meet the budget?</td><td>Found that no allowed change works, but not the smallest budget change</td><td><span class="pill warn">Partly</span></td></tr></tbody></table>
+<h2 id="9-optimiser-and-ai-architect">9. Optimiser and AI Architect</h2>
+<p>“Lowest cost” should be proven, not claimed. We listed every possible design for 28 small problems, priced them all, and compared the best one with the optimiser’s answer.</p>
+<table><colgroup><col style="width:32%"><col style="width:13%"><col style="width:55%"></colgroup><thead><tr><th>Set</th><th>Result</th><th>What matched</th></tr></thead><tbody>
+<tr><td>20 search problems, 4,300 designs</td><td><span class="pill ok">20 of 20</span></td><td>11 with an answer: same lowest cost and same winning design. 9 without one: proven infeasible</td></tr>
+<tr><td>6 impossible problems</td><td><span class="pill ok">6 of 6</span></td><td>Infeasible, with the right limiting part and figure</td></tr>
+<tr><td>2 control cases</td><td><span class="pill ok">2 of 2</span></td><td>A tie is settled by a fixed rule. A missing price gives “incomplete”, never a false proof</td></tr></tbody></table>
+<h3>On the live systems</h3>
+<ul><li><strong>GavelRush:</strong> proved that no design in its search meets every target. It named the email bill and the overloaded key, with the cure: split the key.</li><li><strong>ShelfSync:</strong> found a design for $2,012 a month that meets every target. The starting design cost $2,439 and loaded the files too late.</li><li><strong>LedgerLoop:</strong> proved that no allowed change meets every target, and named the slow outside bank service.</li></ul>
+<p class="rule"><strong>Low-cost fixes happen in drafts too.</strong> For a link shortener with a $1,500 budget, the AI’s first design cost $9,175 a month. SystemCraft replaced the API gateway with a load balancer, left out a firewall nobody had asked for, and delivered $1,251 with every target met. It told the user both changes.</p>
+</body>
+</html>
