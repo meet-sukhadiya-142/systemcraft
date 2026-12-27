@@ -515,6 +515,41 @@ footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 26px 0 40
   #note:target .comparison thead { background: #e7eef3; }
   #note:target .sources { font-size: 8pt; padding-top: 9px; border-top: 1px solid #abc0cd; color: var(--muted); }
   #note:target .sources a { text-decoration: underline; }
+
+  /* Theme shared with the design documents: navy cover band, blue accents, Geist. */
+  #note:target {
+    --text: #14213a; --muted: #4b5b70; --subtle: #5f6f88; --accent: #1d4ed8;
+    font-family: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #note:target .intro {
+    position: relative; padding: 12px 18px 13px; margin-bottom: 1mm; border-radius: 12px; color: #fff;
+    background: url("./favicon.svg") no-repeat right 18px top 14px / 30px 30px,
+                radial-gradient(circle at 92% 0%, rgba(96,165,250,.45), rgba(96,165,250,0) 42%),
+                linear-gradient(130deg, #0b1733 0%, #132a5e 55%, #1d4ed8 100%);
+  }
+  #note:target .eyebrow { font-family: inherit; letter-spacing: .14em; color: #93c5fd; margin-bottom: 5px; padding-right: 44px; }
+  #note:target .eyebrow .note-only { color: #c9d6ee; }
+  #note:target .badge { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.25); }
+  #note:target h1 { color: #fff; letter-spacing: -.025em; }
+  #note:target .lead { color: #c9d6ee; font-size: 10.5pt; }
+  #note:target :is(h2, h3) { color: #0b1733; border-left: 3px solid var(--accent); padding-left: 6px; }
+  #note:target .note-steps h2 { font-size: 11pt; }
+  #note:target strong { color: #0b1733; }
+  #note:target .blueprint .band.blue { fill: #eef4ff; stroke: #93b4f0; }
+  #note:target .blueprint .key { stroke: #1d4ed8; stroke-width: 2; }
+  #note:target .comparison caption { font-family: inherit; letter-spacing: .1em; color: #1e40af; }
+  #note:target .comparison thead { background: #e6eeff; }
+  #note:target .comparison thead th { border-bottom: 2px solid var(--accent); color: #0b1733; }
+  #note:target .comparison tbody tr:nth-child(even) td, #note:target .comparison tbody tr:nth-child(even) th { background: #f7f9fd; }
+  #note:target li::marker { color: var(--accent); }
+  #note:target .sources { border-top-color: #c9d8fb; }
+  #note:target .sources a { color: #1d4ed8; }
+  #note:target { line-height: 1.36; }
+  #note:target .intro { padding: 10px 18px 11px; }
+  #note:target .blueprint { margin: 2.5mm 0 3.5mm; }
+  #note:target :is(.note-steps p, #optimisation p, .note-only p, li):not(.sources) { font-size: 9.2pt; }
+  #note:target #product { margin-top: 3.5mm; }
+  #note:target .sources { padding-top: 6px; margin-top: 3mm; }
 }
 
 /* Platform section (screen only): layered architecture with expandable components */
