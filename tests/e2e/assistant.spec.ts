@@ -189,7 +189,7 @@ test('AIA-09: every tab fits the narrowest Assistant, and none moves the page si
   await openCheckoutSample(page);
   await page.getByRole('button', { name: 'Assistant' }).click();
   const assistant = page.getByRole('dialog', { name: 'Assistant' });
-  for (const name of ['Requirements', 'Review', 'Ask']) {
+  for (const name of ['Requirements', 'Review', 'Advisor']) {
     await assistant.getByRole('tab', { name }).click();
     const seen = await assistant.evaluate((panel) => {
       const tabs = [...panel.querySelectorAll('[role=tablist] [role=tab]')];
