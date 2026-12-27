@@ -41,7 +41,7 @@
       <p class="callout print-hint">One-page layout selected. Print this page on A4 with backgrounds on and browser headers and footers off. <a href="#architecture">Return to normal printing</a></p>
       <div class="intro">
         <div>
-          <p class="eyebrow"><span class="badge">Design only</span> Blueprint v1.4 <span class="note-only">Architecture note · 20 December 2026</span></p>
+          <p class="eyebrow"><span class="badge">Developer build</span> Blueprint v1.4 <span class="note-only">Architecture note · 27 December 2026</span></p>
           <h1 id="page-title">How SystemCraft works</h1>
           <p class="lead">Design a backend, test it under load and compare changes against your latency and budget targets.</p>
         </div>
@@ -167,12 +167,61 @@
         </div>
       </div>
 
-      <div class="note-only">
-        <h2>One engine, two execution sites</h2>
-        <p>React Flow edits the graph. A Web Worker previews it. Fastify runs the same TypeScript engine with pinned inputs on the server. PostgreSQL stores versions, results and traces.</p>
-        <p>Track reads and writes separately. Check the slowest synchronous path and queue deadlines. Utilisation: Healthy below 70%, Warning at 70–95% inclusive, Critical above 95%.</p>
-        <h2>Test a failure without changing the design</h2>
-        <p>Model instance loss, cold cache, primary failure, dependency slowdown or zone loss. N+1 tests each eligible tier independently. Losing one of four tasks leaves three serving but four billed.</p>
+      <figure class="blueprint" id="blueprint">
+        <figcaption>System architecture</figcaption>
+        <svg viewBox="4 -1 988 592" role="img" aria-labelledby="blueprint-title blueprint-text">
+          <title id="blueprint-title">SystemCraft system architecture</title>
+          <desc id="blueprint-text">The web app sends requests to one Fastify server and receives job progress. The preview worker and the server’s compute pool run the same engine from the core packages. The job runner drives the AI pipelines, which reach the AI model only through the LLM client. The server keeps all data in PostgreSQL.</desc>
+          <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
+          <rect class="band blue" x="28" y="1" width="932" height="102" rx="9"/><text class="band-label blue" x="42" y="22">Browser<tspan class="band-note" dx="10">What the user sees</tspan></text>
+          <rect class="part " x="42" y="33" width="440" height="58" rx="6"/><text class="part-name" x="262" y="57">Web app</text><text class="part-text" x="262" y="77">Canvas, inspector, results and AI panels</text>
+          <rect class="part " x="616" y="33" width="330" height="58" rx="6"/><text class="part-name" x="781" y="57">Preview worker</text><text class="part-text" x="781" y="77">Runs the engine on every edit</text>
+          <path class="link" d="M486 62H612" marker-end="url(#tip)" marker-start="url(#tip)"/>
+          <text class="link-label" x="549" y="53" style="text-anchor:middle">design, result</text>
+          <path class="link" d="M145 103V146" marker-end="url(#tip)"/>
+          <text class="link-label" x="155" y="130" style="text-anchor:start">requests</text>
+          <path class="link" d="M394 150V107" marker-end="url(#tip)"/>
+          <text class="link-label" x="404" y="130" style="text-anchor:start">live job progress</text>
+          <rect class="band mint" x="28" y="150" width="704" height="180" rx="9"/><text class="band-label mint" x="42" y="171">Server<tspan class="band-note" dx="10">One Fastify process</tspan></text>
+          <rect class="part " x="42" y="182" width="206" height="58" rx="6"/><text class="part-name" x="145" y="206">API</text><text class="part-text" x="145" y="226">Sign-in, projects, runs</text>
+          <rect class="part " x="284" y="182" width="206" height="58" rx="6"/><text class="part-name" x="387" y="206">Job runner</text><text class="part-text" x="387" y="226">Queue, retries, progress</text>
+          <rect class="part " x="526" y="182" width="192" height="58" rx="6"/><text class="part-name" x="622" y="206">AI pipelines</text><text class="part-text" x="622" y="226">Draft, answer, review</text>
+          <rect class="part " x="42" y="262" width="448" height="58" rx="6"/><text class="part-name" x="266" y="286">Compute pool</text><text class="part-text" x="266" y="306">Engine runs, scenarios and searches in worker threads</text>
+          <rect class="part " x="526" y="262" width="192" height="58" rx="6"/><text class="part-name" x="622" y="286">LLM client</text><text class="part-text" x="622" y="306">Model choice, budget</text>
+          <path class="link" d="M248 211H280" marker-end="url(#tip)"/>
+          <path class="link" d="M490 211H522" marker-end="url(#tip)"/>
+          <path class="link" d="M145 240V258" marker-end="url(#tip)"/>
+          <path class="link" d="M387 240V258" marker-end="url(#tip)"/>
+          <path class="link" d="M622 240V258" marker-end="url(#tip)"/>
+          <rect class="part outside" x="776" y="262" width="184" height="58" rx="6"/><text class="part-name" x="868" y="286">AI model</text><text class="part-text" x="868" y="306">Crest or OpenAI</text>
+          <path class="link" d="M718 291H772" marker-end="url(#tip)" marker-start="url(#tip)"/>
+          <path class="link" d="M266 330V373" marker-end="url(#tip)"/>
+          <text class="link-label" x="276" y="357" style="text-anchor:start">calculate</text>
+          <path class="link" d="M622 330V373" marker-end="url(#tip)"/>
+          <text class="link-label" x="632" y="357" style="text-anchor:start">check AI output</text>
+          <rect class="band gold" x="28" y="377" width="932" height="102" rx="9"/><text class="band-label gold" x="42" y="398">Core packages<tspan class="band-note" dx="10">Pure TypeScript, the same code in browser and server</tspan></text>
+          <rect class="part " x="42" y="409" width="144" height="58" rx="6"/><text class="part-name" x="114" y="433">Catalog</text><text class="part-text" x="114" y="453">35 AWS components</text>
+          <rect class="part key" x="194" y="409" width="144" height="58" rx="6"/><text class="part-name" x="266" y="433">Engine</text><text class="part-text" x="266" y="453">Load, latency, cost</text>
+          <rect class="part " x="346" y="409" width="144" height="58" rx="6"/><text class="part-name" x="418" y="433">Scenarios</text><text class="part-text" x="418" y="453">Surges, failures</text>
+          <rect class="part " x="498" y="409" width="144" height="58" rx="6"/><text class="part-name" x="570" y="433">Optimiser</text><text class="part-text" x="570" y="453">Lowest-cost search</text>
+          <rect class="part " x="650" y="409" width="144" height="58" rx="6"/><text class="part-name" x="722" y="433">Knowledge</text><text class="part-text" x="722" y="453">96 reviewed cards</text>
+          <rect class="part " x="802" y="409" width="144" height="58" rx="6"/><text class="part-name" x="874" y="433">Quality</text><text class="part-text" x="874" y="453">AI text, policy</text>
+          <path class="link" d="M946 62H984V438H964" marker-end="url(#tip)"/>
+          <text class="link-label" x="976" y="232" style="text-anchor:end">same engine</text>
+          <rect class="band violet" x="28" y="507" width="932" height="82" rx="9"/><text class="band-label violet" x="42" y="528">PostgreSQL 16<tspan class="band-note" dx="10">All saved data, kept separate for each workspace</tspan></text>
+          <rect class="part " x="42" y="538" width="220" height="40" rx="6"/><text class="part-name" x="152" y="564">Projects and versions</text>
+          <rect class="part " x="270" y="538" width="220" height="40" rx="6"/><text class="part-name" x="380" y="564">Engine results</text>
+          <rect class="part " x="498" y="538" width="220" height="40" rx="6"/><text class="part-name" x="608" y="564">Jobs and AI proposals</text>
+          <rect class="part " x="726" y="538" width="220" height="40" rx="6"/><text class="part-name" x="836" y="564">AI traces and spend</text>
+          <path class="link" d="M42 211H12V558H38" marker-end="url(#tip)" marker-start="url(#tip)"/>
+          <text class="link-label" x="42" y="498" style="text-anchor:start">save and load</text>
+        </svg>
+      </figure>
+
+      <div class="note-only note-steps">
+        <div><h2>When you edit</h2><p>The preview worker recalculates at once. The server saves a version and runs the same engine. <strong>Verified</strong> means both results match. Load below 70% is Healthy, 70–95% is Warning and above 95% is Critical.</p></div>
+        <div><h2>When you ask AI</h2><p>The API saves a job and the job runner calls the model. Code checks the answer and runs the engine on it. The design changes only when you click <strong>Apply</strong>.</p></div>
+        <div><h2>When you test failures</h2><p>The engine runs on a copy with a lost instance, cold cache, failed primary, slow dependency or lost zone. An N+1 sweep removes one instance from each eligible tier in turn.</p></div>
       </div>
       <p class="reading">Technical architecture <a href="./ARCHITECTURE.md">Full blueprint ↗</a><a href="./ARCHITECTURE.md#delivery-scope">Six-day scope ↗</a><a href="#failures">Failure tests ↓</a></p>
       <div class="explorer" id="map">
@@ -418,7 +467,7 @@
           <a class="back-to-map" href="#map">↑ Back to map</a>
         </aside>
       </div>
-      <p class="map-note">This is the planned system, not a running deployment. The one-page note is printed from this HTML flow.</p>
+      <p class="map-note">This map shows the full design, including parts that are not built yet. The one-page note is printed from this page.</p>
     </section>
 
     <section id="product" class="chapter" aria-labelledby="product-heading">
@@ -428,9 +477,9 @@
       <div class="pair">
         <article class="feature" id="optimisation">
           <p class="tag">Existing architecture</p>
-          <h3>Improve, don’t redraw</h3>
+          <h3><span class="screen-only">Improve, don’t redraw</span><span class="note-only">Example: improve a checkout system</span></h3>
           <p class="screen-only">Open a saved canvas or a SystemCraft JSON export. Confirm required behaviour and locked components. Compare a verified proposal with the original before applying it.</p>
-          <p class="note-only">I1 has a $1,500 monthly budget and a 200 ms target. At 80% reads and 75% cache hits, PostgreSQL sees 200 reads and 200 writes per second. The gateway alone exceeds the budget.</p>
+          <p class="note-only">The budget is $1,500 a month and the latency target is 200 ms. The API gateway alone exceeds the budget. Using only the existing load balancer meets both targets and saves $2,395.20 a month, if no gateway-only feature such as API keys is needed.</p>
           <table class="comparison">
             <caption>I1 · Worked estimate at 1,000 RPS</caption>
             <thead><tr><th>Metric</th><th>Original</th><th>ALB only</th></tr></thead>
@@ -441,7 +490,7 @@
               <tr><th>Verdict</th><td>Infeasible</td><td>Feasible</td></tr>
             </tbody>
           </table>
-          <p class="muted">Reusing the existing load balancer saves $2,395.20 a month if no gateway-only feature is required. Keep the gateway for usage plans, API keys, authorisation, validation, response caching or per-client throttling. Removing it does not reduce database load.</p>
+          <p class="muted screen-only">Reusing the existing load balancer saves $2,395.20 a month if no gateway-only feature is required. Keep the gateway for usage plans, API keys, authorisation, validation, response caching or per-client throttling. Removing it does not reduce database load.</p>
           <a class="text-link" href="#flow-6">Trace optimisation <span>↑</span></a>
         </article>
         <article class="feature" id="sharing">
@@ -458,9 +507,17 @@
       </div>
 
       <div class="note-only">
-        <h2>What makes a recommendation defensible</h2>
-        <p>Policy checks separate mandatory requirements (G4) from checklist findings (G5). Missing prices block ranking. Only complete search proves a minimum within the declared space; interruption means INCOMPLETE. The user approves changes.</p>
-        <p>The AI decision report cites engine results. Share a PDF or editable JSON. Protected preview uses <strong>Simulated AI</strong>; live checks require an approved Crest host. Figures are estimates, not measurements.</p>
+        <h2>AI explains, code decides</h2>
+        <p>AI proposes components and writes explanations. Code calculates every figure and picks the recommendation. A number that matches no engine result is not shown. A missing price or unmet mandatory requirement blocks a recommendation.</p>
+        <h2>Status and limits</h2>
+        <ul>
+          <li><strong>Built:</strong> editor, engine, scenarios, five AI pipelines and workspaces. <strong>Not yet:</strong> live co-editing.</li>
+          <li>Figures are estimates from published prices and capacity assumptions, not load tests.</li>
+          <li>“Lowest cost” covers only the options searched. A search that stops early is marked INCOMPLETE.</li>
+          <li>Without an AI key, answers are prepared examples labelled <strong>Simulated AI</strong>.</li>
+        </ul>
+      </div>
+      <div class="note-only sources-row">
         <p class="sources"><strong>Cost basis:</strong> 730 hours, organiser chart, one <a href="https://aws.amazon.com/api-gateway/pricing/">HTTP API</a> in the original, one <a href="https://aws.amazon.com/elasticloadbalancing/pricing/">ALB</a>, four <a href="https://aws.amazon.com/fargate/pricing/">Fargate</a> tasks, two <a href="https://aws.amazon.com/elasticache/pricing/">Redis</a> nodes and <a href="https://aws.amazon.com/rds/postgresql/pricing/">PostgreSQL</a> with 100 GB. AWS us-east-1 references for gaps: <a href="https://aws.amazon.com/vpc/pricing/">two public IPv4 addresses</a> and <a href="https://aws.amazon.com/ec2/pricing/on-demand/">internet egress</a>.</p>
       </div>
 
