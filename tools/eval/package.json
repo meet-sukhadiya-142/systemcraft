@@ -10,14 +10,18 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/eval --passWithNoTests",
     "data:check": "tsx src/data-check.ts",
-    "oracle:gen": "tsx b10/generate.ts && prettier --write b4/oracle.json b10/oracle.json"
+    "oracle:gen": "tsx b10/generate.ts && prettier --write b4/oracle.json b10/oracle.json",
+    "eval": "tsx src/cli.ts"
   },
   "dependencies": {
     "@systemcraft/catalog": "workspace:*",
     "@systemcraft/domain": "workspace:*",
     "@systemcraft/engine": "workspace:*",
     "@systemcraft/knowledge": "workspace:*",
-    "@systemcraft/optimizer": "workspace:*"
+    "@systemcraft/optimizer": "workspace:*",
+    "@systemcraft/db": "workspace:*",
+    "@systemcraft/quality": "workspace:*",
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "tsx": "4.23.16",

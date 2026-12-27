@@ -10,8 +10,10 @@ import type {
   SpaceRequest,
   ValidResult,
 } from '@systemcraft/domain';
+import { isAurora, isMoveError, withoutRdsDeployment } from '@systemcraft/domain';
 import { evaluate } from '@systemcraft/engine';
 import { eligibility } from '@systemcraft/knowledge';
+import { applyMove } from '../moves/apply-move.js';
 import { inputHash, numeric } from '../sizer/assess.js';
 import { currentSizing, type NodeChoices, sizingChoices, variantOf } from '../sizer/choices.js';
 import { lockedPolicy, moveProblem } from './positions.js';
@@ -146,8 +148,10 @@ function moveCandidates(
           ...(strong ? { readConsistency: 'strong' } : {}),
         }),
       );
-      if (needsZones && (node.config['deployment'] ?? 'singleAz') === 'singleAz')
-        add(node.id, asMove('enable_multi_az', node.id));
+      const oneZone = isAurora(node)
+        ? withoutRdsDeployment(node).config['readReplicas'] === 0
+        : (node.config['deployment'] ?? 'singleAz') === 'singleAz';
+      if (needsZones && oneZone) add(node.id, asMove('enable_multi_az', node.id));
     }
     if (
       node.variant === 'nosql.dynamodb' &&
@@ -188,6 +192,34 @@ function moveCandidates(
         });
     }
   return { candidates, omitted };
+}
+
+/**
+ * Every change that applies to this design under the policy and the locks: what the Architect's model may choose from.
+ * It holds the searched switches, those past the limit of eight, and the ones only the model proposes.
+ */
+export function legalMoves(
+  baseline: EngineInput,
+  locks: readonly SearchLock[],
+  bundles: Bundles,
+  policy: PolicyContext,
+): Move[] {
+  const { doc } = baseline;
+  const effective = lockedPolicy(policy, { locks: [...locks] });
+  const { candidates } = moveCandidates(
+    doc,
+    asValid(evaluate(baseline, bundles)),
+    effective,
+    bundles,
+  );
+  const sizeLocked = new Set(effective.locks.filter((l) => l.what === 'tier').map((l) => l.nodeId));
+  return [
+    ...candidates.map((c) => c.move),
+    ...doc.nodes.filter((n) => !sizeLocked.has(n.id)).map((n) => asMove('to_graviton', n.id)),
+  ].filter(
+    (move) =>
+      moveProblem(doc, move, effective, bundles) === null && !isMoveError(applyMove(doc, move)),
+  );
 }
 
 interface Load {

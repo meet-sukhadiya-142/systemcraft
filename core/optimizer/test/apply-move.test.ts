@@ -66,7 +66,19 @@ describe('SCN-05 apigw_to_alb', () => {
     expect(run(next).cost).toMatchObject({ status: 'AVAILABLE', totalMicroUsd: 946_140_879 });
   });
 
-  it('refuses usage plans, an internal ALB and a hop that changes the traffic', () => {
+  it('makes an internal load balancer the entrance, and otherwise keeps it', () => {
+    const internal = i1();
+    const lb = internal.nodes.find((n) => n.id === 'lb')!;
+    lb.config = { ...lb.config, scheme: 'internal', publicIPv4Count: 0 };
+    const next = applied(internal, move('apigw_to_alb', 'gw'));
+    expect(next.nodes.some((n) => n.type === 'apiGateway')).toBe(false);
+    expect(next.nodes.find((n) => n.id === 'lb')!.config).toMatchObject({
+      scheme: 'internetFacing',
+      publicIPv4Count: 2,
+    });
+  });
+
+  it('refuses usage plans and a hop that changes the traffic', () => {
     for (const [json, id] of [
       [b4Json, 'apiGateway'],
       [b6Json, 'apiGateway'],
@@ -78,11 +90,6 @@ describe('SCN-05 apigw_to_alb', () => {
         ruleId: 'apigw_to_alb',
       });
     }
-    const internal = i1();
-    internal.nodes.find((n) => n.id === 'lb')!.config['scheme'] = 'internal';
-    expect(applyMove(internal, move('apigw_to_alb', 'gw'))).toMatchObject({
-      code: 'E_MOVE_PRECONDITION',
-    });
     const reshaped = i1();
     reshaped.edges.find((e) => e.source === 'gw')!.callsPerRequest = 2;
     expect(applyMove(reshaped, move('apigw_to_alb', 'gw'))).toMatchObject({
@@ -174,5 +181,105 @@ describe('SCN-05 component swaps', () => {
     ])
       expect(applyMove(i1(), m), m.moveId).toMatchObject({ code: 'E_MOVE_PRECONDITION' });
     expect(applyMove(i1(), move('add_cdn', 'app'))).toMatchObject({ code: 'E_MOVE_UNKNOWN' });
+  });
+});
+
+describe('AIA-11 remove_optional', () => {
+  /** I1 behind a CDN that reads and writes pass through, with an internal load balancer. */
+  const behindCdn = (): ArchitectureDoc => {
+    const doc = i1();
+    const gw = doc.nodes.findIndex((n) => n.id === 'gw');
+    doc.nodes[gw] = {
+      id: 'gw',
+      type: 'cdn',
+      variant: 'cdn.cloudfront',
+      label: 'Edge',
+      config: { edgeHitRatio: 0.9 },
+    };
+    const lb = doc.nodes.find((n) => n.id === 'lb')!;
+    lb.config = { ...lb.config, scheme: 'internal', publicIPv4Count: 0 };
+    return doc;
+  };
+  const problem = (doc: ArchitectureDoc, id: string) => {
+    const next = applyMove(doc, move('remove_optional', id));
+    return isMoveError(next) ? next.code : null;
+  };
+
+  it('takes a CDN off the route: callers reach what was behind it, which now faces the internet', () => {
+    const before = behindCdn();
+    const next = applied(before, move('remove_optional', 'gw'));
+    expect(before).toEqual(behindCdn());
+    expect(next.nodes.map((n) => n.id)).not.toContain('gw');
+    expect(next.edges.find((e) => e.id === 'client__lb')).toMatchObject({
+      mode: 'sync',
+      carries: 'both',
+    });
+    expect(next.nodes.find((n) => n.id === 'lb')?.config).toMatchObject({
+      scheme: 'internetFacing',
+      publicIPv4Count: 2,
+    });
+    // Every read now reaches the service: nothing is hidden by leaving the CDN out.
+    expect(run(next).regimes.baseline.nodes['app']?.offered.readRps).toBe(800);
+  });
+
+  it('the files a CDN sent out leave by the next connection as large as they were', () => {
+    const doc = behindCdn();
+    doc.edges.find((e) => e.target === 'gw')!.payloadKB = 80;
+    const next = applied(doc, move('remove_optional', 'gw'));
+    expect(next.edges.find((e) => e.id === 'client__lb')?.payloadKB).toBe(80);
+    const egress = (d: ArchitectureDoc) => {
+      const { cost } = run(d);
+      if (cost.status !== 'AVAILABLE') throw new Error('no cost');
+      return cost.lines.find((l) => /Data transfer out|Internet egress/.test(l.item))?.quantity;
+    };
+    expect(egress(next)).toBeCloseTo(egress(doc)!, 6);
+    // Pages already use the next connection, at their own size: one connection cannot have both.
+    doc.edges.push({
+      id: 'client__lb',
+      source: 'client',
+      target: 'lb',
+      mode: 'sync',
+      carries: 'both',
+    });
+    expect(problem(doc, 'gw')).toBe('E_MOVE_PRECONDITION');
+  });
+
+  it('keeps a CDN that serves files from a bucket, which must not face the internet itself', () => {
+    const doc = behindCdn();
+    doc.nodes.push({
+      id: 'media',
+      type: 'objectStorage',
+      variant: 'objectStorage.s3',
+      label: 'Media',
+      config: {},
+    });
+    doc.edges.push({
+      id: 'gw__media',
+      source: 'gw',
+      target: 'media',
+      mode: 'sync',
+      carries: 'reads',
+    });
+    expect(problem(doc, 'gw')).toBe('E_MOVE_PRECONDITION');
+  });
+
+  it('takes a cache away: its reads go to the database it stood in front of', () => {
+    const next = applied(i1(), move('remove_optional', 'cache'));
+    expect(next.nodes.map((n) => n.id)).not.toContain('cache');
+    const toDb = next.edges.filter((e) => e.target === 'db');
+    expect(toDb).toMatchObject([{ source: 'app', mode: 'sync', carries: 'both' }]);
+    expect(run(next).regimes.baseline.nodes['db']?.offered).toMatchObject({
+      readRps: 800,
+      writeRps: 200,
+    });
+  });
+
+  it('refuses a cache that is the only store, and every part whose worth the figures cannot show', () => {
+    const alone = i1();
+    alone.edges = alone.edges.filter((e) => e.source !== 'cache');
+    expect(problem(alone, 'cache')).toBe('E_MOVE_PRECONDITION');
+    for (const id of ['client', 'lb', 'app', 'db', 'gw'])
+      expect(problem(i1(), id)).toBe('E_MOVE_PRECONDITION');
+    expect(problem(copy<ArchitectureDoc>(b3Json), 'waf')).toBe('E_MOVE_PRECONDITION');
   });
 });

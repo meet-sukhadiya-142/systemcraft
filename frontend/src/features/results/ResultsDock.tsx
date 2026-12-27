@@ -37,27 +37,38 @@ export interface ResultsDockProps {
   savedFindings?: readonly Finding[];
   /** Fill the parent's height (inside the editor's resizable panel) instead of a fixed body height. */
   fill?: boolean;
+  /** The design has no components: show an empty state instead of the engine's refusal. */
+  empty?: boolean;
 }
 
 /** The results dock (RES-03): cost, latency, the peak timeline and messages, with the key metrics. */
 export function ResultsDock(props: ResultsDockProps) {
-  const { open, onOpenChange, tab, onTab, regime, labelOf, fill = false } = props;
+  const { open, onOpenChange, tab, onTab, regime, labelOf, fill = false, empty = false } = props;
   const result = usePreview((s) => s.result);
   const shown = usePreview((s) => s.lastValid);
   const doc = usePreview((s) => s.lastValidInput?.doc);
   const stale = usePreview((s) => s.stale);
-  const issues = result ? result.issues : [];
+  // An empty design has no client, so the engine refuses it; that is an empty state, not messages to fix.
+  const issues = result && !empty ? result.issues : [];
   const errorCount = issues.filter((i) => i.severity === 'error').length;
   const total = shown?.cost.status === 'AVAILABLE' ? shown.cost.totalMicroUsd : null;
 
   const notReady = (
     <EmptyState
-      title={result && !result.valid ? 'Fix the issues to see results' : 'Computing…'}
+      title={
+        empty
+          ? 'Nothing to compute yet'
+          : result && !result.valid
+            ? 'Fix the issues to see results'
+            : 'Computing…'
+      }
       className="py-6"
     >
-      {result && !result.valid
-        ? 'The engine prices and times a design only once it validates. Open Messages for the list.'
-        : undefined}
+      {empty
+        ? 'Add a component, or draft a design with AI, and cost, latency and health appear here.'
+        : result && !result.valid
+          ? 'The engine prices and times a design only once it validates. Open Messages for the list.'
+          : undefined}
     </EmptyState>
   );
 

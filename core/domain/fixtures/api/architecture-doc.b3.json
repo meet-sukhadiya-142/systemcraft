@@ -122,7 +122,8 @@
         "cpuMsPerRequest": 0.4,
         "ioOverheadMs": 300
       },
-      "tier": "compute.small"
+      "tier": "compute.small",
+      "standsFor": "payment"
     },
     {
       "id": "notifyq",

@@ -8,6 +8,8 @@ export interface ServiceNodeData extends Record<string, unknown> {
   variantLabel: string;
   tierLabel: string | null;
   replicas: { value: number; min: number; max: number } | null;
+  /** The range of an autoscaled pool, which has no fixed count. */
+  scaling: { min: number; max: number } | null;
   health: Health | null;
   ring: Ring;
   /** "80% cpu · Warning" (RES-02), or null before the first result. */
@@ -21,6 +23,8 @@ export interface ServiceNodeData extends Record<string, unknown> {
   /** Highlighted from the latency panel (focus mode). */
   onPath: boolean;
   dimmed: boolean;
+  /** The component an assumption under the pointer is about. */
+  spotlit: boolean;
   breaks: boolean;
   /** On the engine's critical-path or miss-path witness (RES-FR-11). */
   critical: boolean;
@@ -42,6 +46,7 @@ export interface FlowEdgeData extends Record<string, unknown> {
   label: { short: string; full: string } | null;
   onPath: boolean;
   dimmed: boolean;
+  spotlit: boolean;
   critical: boolean;
   miss: boolean;
   stale: boolean;

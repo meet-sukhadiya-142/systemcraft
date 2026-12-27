@@ -10,6 +10,7 @@ import type {
   SizingTarget,
   SizingValues,
 } from '@systemcraft/domain';
+import { backlogRho } from './backlog.js';
 import { eligibility } from '@systemcraft/knowledge';
 import { assess, type Assessed, byCloseness, byRank, counts, inputHash } from './assess.js';
 import {
@@ -103,6 +104,21 @@ function withinPolicy(
   });
 }
 
+/** The caches in front of a store: every write that reaches it also clears an entry there (A§8.5). */
+function cachesOf(doc: ArchitectureDoc, storeId: string): string[] {
+  const callers = new Set(doc.edges.filter((e) => e.target === storeId).map((e) => e.source));
+  return doc.nodes.flatMap(({ id, type }) => {
+    if (type !== 'cache') return [];
+    const backing = doc.edges.filter((e) => e.source === id);
+    // Without a connection of its own, a cache stands in front of what its caller also calls (R-CA, A§8.4).
+    const inFront =
+      backing.length > 0
+        ? backing.some((e) => e.target === storeId)
+        : doc.edges.some((e) => e.target === id && callers.has(e.source));
+    return inFront ? [id] : [];
+  });
+}
+
 /** Buffers whose drain a sizable node sets alone, and the nodes whose load that drain changes. */
 function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles: Bundles) {
   const sizable = new Set(nodes.map((n) => n.nodeId));
@@ -112,6 +128,8 @@ function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles:
       .map((n) => n.id),
   );
   const drainedBy = new Map<string, string>();
+  /** Readers of a stream that has several: each is behind, or not, by itself. */
+  const readers = new Set<string>();
   const coupled = new Set<string>();
   const queue: string[] = [];
   for (const id of isBuffer) {
@@ -120,16 +138,26 @@ function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles:
     if (own.length === 0) continue;
     if (consumers.length === 1 && own[0] !== undefined) drainedBy.set(id, own[0]);
     else for (const c of [id, ...own]) coupled.add(c);
+    const isStream =
+      variantOf(
+        doc.nodes.find((n) => n.id === id)!,
+        bundles,
+      )?.archetype === 'buffer.stream';
+    if (isStream && consumers.length > 1) for (const c of own) readers.add(c);
     queue.push(...own);
   }
+  const next = (id: string): string[] => [
+    ...doc.edges.filter((e) => e.source === id).map((e) => e.target),
+    ...cachesOf(doc, id),
+  ];
   const reach = (from: readonly string[]): Set<string> => {
     const found = new Set<string>();
     const open = [...from];
     for (let id = open.pop(); id !== undefined; id = open.pop()) {
-      for (const e of doc.edges) {
-        if (e.source !== id || found.has(e.target)) continue;
-        found.add(e.target);
-        open.push(e.target);
+      for (const target of next(id)) {
+        if (found.has(target)) continue;
+        found.add(target);
+        open.push(target);
       }
     }
     return found;
@@ -140,7 +168,7 @@ function couplings(doc: ArchitectureDoc, nodes: readonly NodeChoices[], bundles:
   for (const consumer of new Set(queue)) {
     for (const id of reach([consumer])) level.set(id, (level.get(id) ?? 0) + 1);
   }
-  return { drainedBy, coupled, level };
+  return { drainedBy, readers, coupled, level };
 }
 
 /** Highest utilisation a node answers for: its own and that of the buffers it drains alone. */
@@ -166,6 +194,8 @@ class Probe {
   private high: number;
   private tries = 0;
   private closest = { index: 0, rho: Number.POSITIVE_INFINITY };
+  /** Set once no count passes: the bounds of the smallest one that comes as close as the closest. */
+  private trim: { low: number; high: number } | null = null;
   index = 0;
   done = false;
 
@@ -178,18 +208,34 @@ class Probe {
   get found(): boolean {
     return this.high < this.ladder.length;
   }
+  /** The utilisation of the least overloaded count tried; 0 once one passes, because then only cost matters. */
+  get over(): number {
+    return this.found ? 0 : this.closest.rho;
+  }
   /** The smallest passing index, else the one with the least utilisation. */
   get best(): number {
     return this.found ? this.high : this.closest.index;
   }
   report(rho: number): void {
     if (this.done) return;
+    if (this.trim) {
+      if (rho <= this.closest.rho) this.trim.high = this.index;
+      else this.trim.low = this.index;
+      this.closest.index = this.trim.high;
+      this.halve(this.trim);
+      return;
+    }
     this.tries += 1;
     if (rho < this.closest.rho) this.closest = { index: this.index, rho };
     if (fits(rho, this.target)) this.high = this.index;
     else this.low = this.index;
     if (this.low + 1 >= this.high) {
-      this.done = true;
+      if (this.found) this.done = true;
+      else {
+        // More of the same helps only the part that can be shared out, such as reads, so the rest would be wasted.
+        this.trim = { low: -1, high: this.closest.index };
+        this.halve(this.trim);
+      }
       return;
     }
     const limit = this.target.feasibilityMode === 'healthy_only' ? 0.7 : 0.95;
@@ -204,6 +250,10 @@ class Probe {
     }
     this.index = Math.min(this.high - 1, Math.max(this.low + 1, next));
   }
+  private halve({ low, high }: { low: number; high: number }): void {
+    if (low + 1 >= high) this.done = true;
+    else this.index = Math.floor((low + high) / 2);
+  }
 }
 
 /**
@@ -215,6 +265,8 @@ function sufficient(
   answersFor: readonly (readonly string[])[],
   held: readonly (Position | undefined)[],
   probing: ReadonlySet<number>,
+  /** How far a node is behind in the streams it reads beside others. */
+  behind: (a: Assessed, i: number) => number,
 ): Probe[][] {
   const probes = work.nodes.map((n) => n.ladders.map((l) => new Probe(l.counts, work.target)));
   const rounds = Math.max(0, ...[...probing].map((i) => probes[i]?.length ?? 0));
@@ -230,7 +282,8 @@ function sufficient(
       const found = work.at(picks);
       if (!found) return probes;
       for (const i of probing) {
-        probes[i]?.[current[i] ?? 0]?.report(loadOf(found, answersFor[i] ?? [], work.target));
+        const load = loadOf(found, answersFor[i] ?? [], work.target);
+        probes[i]?.[current[i] ?? 0]?.report(Math.max(load, behind(found, i)));
       }
     }
   }
@@ -239,9 +292,14 @@ function sufficient(
 
 interface Priced extends Position {
   cost: number | null;
+  /** How overloaded this choice still is; 0 when it is sufficient. */
+  over: number;
 }
 
-/** Prices each node's sufficient choices; a node's cost never depends on another node's size. */
+/**
+ * Prices each node's sufficient choices, or all of its tiers when none is sufficient; a node's cost never depends on
+ * another node's size.
+ */
 function priced(
   work: Work,
   probes: readonly Probe[][],
@@ -249,13 +307,13 @@ function priced(
 ): Priced[][] {
   const options: Priced[][] = probes.map((node, i) => {
     const fixed = held[i];
-    if (fixed) return [{ ...fixed, cost: null }];
+    if (fixed) return [{ ...fixed, cost: null, over: 0 }];
     const passing = node.flatMap((p, ladder) =>
-      p.found ? [{ ladder, index: p.best, cost: null }] : [],
+      p.found ? [{ ladder, index: p.best, cost: null, over: 0 }] : [],
     );
     return passing.length > 0
       ? passing
-      : node.map((p, ladder) => ({ ladder, index: p.best, cost: null }));
+      : node.map((p, ladder) => ({ ladder, index: p.best, cost: null, over: p.over }));
   });
   const rounds = options.reduce((most, o) => Math.max(most, o.length), 0);
   for (let round = 0; round < rounds; round += 1) {
@@ -271,10 +329,12 @@ function priced(
   return options;
 }
 
-const cheapestOf = (options: readonly Priced[]): Position => {
+/** The cheapest sufficient choice; when none is sufficient, the least overloaded one, whatever it costs (A§9.8). */
+const closestOf = (options: readonly Priced[]): Position => {
   let best: Priced | undefined;
   for (const o of options) {
-    if (!best || (o.cost !== null && (best.cost === null || o.cost < best.cost))) best = o;
+    const cheaper = best && o.cost !== null && (best.cost === null || o.cost < best.cost);
+    if (!best || o.over < best.over || (o.over === best.over && cheaper)) best = o;
   }
   return { ladder: best?.ladder ?? 0, index: best?.index ?? 0 };
 };
@@ -370,6 +430,27 @@ function exhaustive(work: Work, policy: PolicyContext): SizingResult | null {
     : null;
 }
 
+/** Sizes this near the fastest that was found are as good as it, when even that one misses the target. */
+const AS_FAST = 1.05;
+
+const fails = (a: Assessed, check: FailedCheck['check']): boolean =>
+  a.failed.some((f) => f.check === check);
+
+/**
+ * When no step reached the latency target, the time is spent somewhere more capacity does not help, such as an outside
+ * provider. Of the sizes tried, the cheapest that is as good as the fastest is kept: speed that misses the target anyway
+ * is not worth its price. Only for sizes that carry the load; for the others the closest size is chosen as it is.
+ */
+function worthwhile<T extends { a: Assessed }>(tried: readonly T[], fastest: T): T {
+  if (!fails(fastest.a, 'latency') || fails(fastest.a, 'throughput')) return fastest;
+  const limit = fastest.a.latencyMs * AS_FAST;
+  if (!Number.isFinite(limit)) return fastest;
+  return tried.reduce((best, t) => {
+    if (t.a.latencyMs > limit || fails(t.a, 'throughput') || t.a.costMicroUsd === null) return best;
+    return best.a.costMicroUsd === null || t.a.costMicroUsd < best.a.costMicroUsd ? t : best;
+  }, fastest);
+}
+
 /** Starts from the cheapest sufficient sizes and buys latency at the best rate per micro-dollar (A§9.8 step 2). */
 function improve(
   work: Work,
@@ -381,12 +462,15 @@ function improve(
       const now = at.picks[i] ?? { ladder: 0, index: 0 };
       const last = (node.ladders[now.ladder]?.counts.length ?? 1) - 1;
       const larger = now.index < last ? [{ ladder: now.ladder, index: now.index + 1 }] : [];
-      const others = (options[i] ?? []).filter((o) => o.ladder !== now.ladder);
+      // A tier that overloads more is never a better choice, however cheap or fast it looks.
+      const held = options[i]?.find((o) => o.ladder === now.ladder)?.over ?? 0;
+      const others = (options[i] ?? []).filter((o) => o.ladder !== now.ladder && o.over <= held);
       return [...larger, ...others].map(({ ladder, index }) =>
         at.picks.map((p, j) => (j === i ? { ladder, index } : p)),
       );
     });
   let current = start;
+  const tried = [start];
   for (let round = 0; round < MAX_IMPROVEMENTS && !work.exhausted; round += 1) {
     const done = !current.a.failed.some((f) => f.check === 'latency');
     let next: { picks: Position[]; a: Assessed; rate: number } | undefined;
@@ -416,8 +500,9 @@ function improve(
     }
     if (!next) break;
     current = next;
+    tried.push(next);
   }
-  return current;
+  return worthwhile(tried, current);
 }
 
 /**
@@ -454,20 +539,25 @@ export function sizeAll(
   };
   if (size <= EXHAUSTIVE_MAX) return exhaustive(work, policy) ?? unsized();
 
-  const { drainedBy, coupled, level } = couplings(input.doc, nodes, bundles);
+  const { drainedBy, readers, coupled, level } = couplings(input.doc, nodes, bundles);
   const answersFor = nodes.map((n) => [
     n.nodeId,
     ...[...drainedBy].filter(([, consumer]) => consumer === n.nodeId).map(([buffer]) => buffer),
   ]);
+  const behind = (a: Assessed, i: number): number => {
+    const nodeId = nodes[i]?.nodeId ?? '';
+    if (!readers.has(nodeId)) return 0;
+    return backlogRho(input.doc, a.result, nodeId, (regime) => counts(target, regime));
+  };
   const levels = nodes.map((n) => level.get(n.nodeId) ?? 0);
   const options: Priced[][] = nodes.map(() => []);
   const held: (Position | undefined)[] = nodes.map(() => undefined);
   for (const at of [...new Set(levels)].sort((a, b) => a - b)) {
     const probing = new Set(levels.flatMap((l, i) => (l === at ? [i] : [])));
-    const found = priced(work, sufficient(work, answersFor, held, probing), held);
+    const found = priced(work, sufficient(work, answersFor, held, probing, behind), held);
     for (const i of probing) {
       options[i] = found[i] ?? [];
-      held[i] = cheapestOf(options[i] ?? []);
+      held[i] = closestOf(options[i] ?? []);
     }
   }
   const picks = held.map((p) => p ?? { ladder: 0, index: 0 });
@@ -475,12 +565,16 @@ export function sizeAll(
   if (!floor) return unsized();
   const proven =
     !work.exhausted && options.every((o) => o.every((c) => c.cost !== null)) && coupled.size === 0;
-  const overloaded = work.exhausted ? [] : unfixable(floor, coupled, target);
   if (floor.costMicroUsd === null && floor.failed.length === 0)
     return outcome(floor, work, 'UNPRICED', 'partial');
 
   const { a } = improve(work, { picks, a: floor }, options);
   const closest = byCloseness(a, floor) <= 0 ? a : floor;
+  // Only what the returned design still overloads is beyond every size.
+  const still = new Set(unfixable(closest, coupled, target).map((f) => f.limiting?.nodeId));
+  const overloaded = work.exhausted
+    ? []
+    : unfixable(floor, coupled, target).filter((f) => still.has(f.limiting?.nodeId));
   if (overloaded.length > 0)
     return outcome(closest, work, 'NO_SOLUTION', 'complete', { limiting: overloaded });
   const budget = floor.failed.filter((f) => f.check === 'budget');

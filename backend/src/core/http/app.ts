@@ -37,6 +37,8 @@ export const REDACT_PATHS = [
   '*.LLM_API_KEY_DEMO',
   '*.LLM_BASE_URL',
   '*.SESSION_SECRET',
+  '*.PROVIDER_KEYS_KEK',
+  '*.CREST_GATEWAY_URL',
   '*.DATABASE_URL',
   '*.password',
   '*.token',
@@ -123,7 +125,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     ai:
       deps.ai ??
       (env.llm.transport === 'direct'
-        ? { ...simulatedAiStatus, routesVerified: () => false }
+        ? {
+            ...simulatedAiStatus,
+            routesVerified: () => false,
+            check: async () => ({
+              ...(await simulatedAiStatus.check()),
+              mode: 'live' as const,
+              ok: false,
+              routesVerified: false,
+              efforts: [],
+              reason: 'config',
+              message: 'No AI provider is configured on this server.',
+            }),
+          }
         : simulatedAiStatus),
     readiness,
     limiters: { login: createLoginLimiter(env), aiJobs: createAiJobLimiter(env) },

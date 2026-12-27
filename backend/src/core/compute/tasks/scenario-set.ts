@@ -8,7 +8,7 @@ import type {
   SwapTarget,
 } from '@systemcraft/domain';
 import { compare, scaling, surge, swap } from '@systemcraft/scenarios';
-import { loadCatalog } from '../../config/bundles.js';
+import { threadBundles } from './bundles.js';
 
 // Module 12: one complete scenario (every option, its sizing and the comparison) on a worker thread.
 
@@ -18,8 +18,6 @@ export type ScenarioCall = { basis: ScenarioBasis; policy: PolicyContext } & (
   | { kind: 'swap'; target: SwapTarget }
   | { kind: 'compare'; options: OptionInput[] }
 );
-
-let loaded: Bundles | undefined;
 
 /** Null when the node to scale has no size or count that may change. */
 export function computeScenario(call: ScenarioCall, bundles: Bundles): ScenarioComputation | null {
@@ -40,7 +38,7 @@ export function scenarioSet(call: ScenarioCall): {
   computation: ScenarioComputation | null;
   durationMs: number;
 } {
-  loaded ??= loadCatalog().bundles;
+  const loaded = threadBundles();
   const started = performance.now();
   const computation = computeScenario(call, loaded);
   return { computation, durationMs: performance.now() - started };

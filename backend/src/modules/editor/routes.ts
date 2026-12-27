@@ -5,6 +5,7 @@ import {
   type ConfirmedRequirement,
   createProjectRequestSchema,
   createProjectResponseSchema,
+  deleteProjectResponseSchema,
   idSchema,
   importRequestSchema,
   importResponseSchema,
@@ -19,17 +20,19 @@ import {
   renameProjectRequestSchema,
   renameProjectResponseSchema,
   requirementSpecSchema,
+  restoreProjectResponseSchema,
   savedVersionSchema,
   saveVersionRequestSchema,
   versionDetailSchema,
   type VersionListItem,
 } from '@systemcraft/domain';
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ctxOf, type ModuleContext } from '#core/http/context.js';
 import {
   audit,
+  canDeleteProject,
   creatorColumns,
   type ProjectAccess,
   projectElsewhere,
@@ -220,6 +223,7 @@ export const editorRoutes: FastifyPluginAsyncZod<{
           .where(
             and(
               eq(projects.workspaceId, c.workspace.id),
+              isNull(projects.deletedAt),
               after
                 ? sql`(${projects.updatedAt}, ${projects.id}) < (${after.updatedAt.toISOString()}::timestamptz, ${after.id})`
                 : undefined,
@@ -316,6 +320,94 @@ export const editorRoutes: FastifyPluginAsyncZod<{
           .set({ name: request.body.name, updatedAt: new Date() })
           .where(eq(projects.id, request.params.id))
           .returning();
+        return { project: summary({ ...access, project: row! }) };
+      });
+    },
+  );
+
+  /** A deleted project can be restored for an hour, which is what the editor's Undo toast uses. */
+  const RESTORE_WINDOW_MS = 60 * 60 * 1000;
+
+  const requireDeletable = (access: ProjectAccess, c: ReturnType<typeof ctxOf>) => {
+    if (!canDeleteProject(access.role, access.project.createdBy, c.actor.userId)) {
+      throw new AppError(
+        'E_FORBIDDEN_ROLE',
+        'Only the person who created this project, or a workspace owner or admin, can delete it.',
+      );
+    }
+  };
+
+  app.delete(
+    '/api/projects/:id',
+    {
+      schema: {
+        tags,
+        params: projectParams,
+        response: { 200: deleteProjectResponseSchema },
+      },
+    },
+    async (request) => {
+      const c = ctxOf(request);
+      return tenantDb(
+        ctx,
+        c,
+      )(async (tx) => {
+        const access = await requireProject(tx, c, request.params.id, 'write');
+        requireDeletable(access, c);
+        const deletedAt = new Date();
+        await tx.update(projects).set({ deletedAt }).where(eq(projects.id, request.params.id));
+        await audit(tx, {
+          workspaceId: c.workspace.id,
+          actorUserId: c.actor.userId,
+          action: 'project.deleted',
+          targetType: 'project',
+          targetId: request.params.id,
+          details: { name: access.project.name },
+        });
+        return { projectId: request.params.id, deletedAt: deletedAt.toISOString() };
+      });
+    },
+  );
+
+  app.post(
+    '/api/projects/:id/restore',
+    {
+      schema: {
+        tags,
+        params: projectParams,
+        response: { 200: restoreProjectResponseSchema },
+      },
+    },
+    async (request) => {
+      const c = ctxOf(request);
+      return tenantDb(
+        ctx,
+        c,
+      )(async (tx) => {
+        const access = await requireProject(tx, c, request.params.id, 'write', {
+          includeDeleted: true,
+        });
+        const { deletedAt } = access.project;
+        // Not deleted, or deleted too long ago to undo: answer as for a project that is not there.
+        if (!deletedAt || Date.now() - deletedAt.getTime() > RESTORE_WINDOW_MS) {
+          throw new AppError('E_NOT_FOUND', 'No such project.', {
+            details: [{ field: 'projectId' }],
+          });
+        }
+        requireDeletable(access, c);
+        const [row] = await tx
+          .update(projects)
+          .set({ deletedAt: null, updatedAt: new Date() })
+          .where(eq(projects.id, request.params.id))
+          .returning();
+        await audit(tx, {
+          workspaceId: c.workspace.id,
+          actorUserId: c.actor.userId,
+          action: 'project.undeleted',
+          targetType: 'project',
+          targetId: request.params.id,
+          details: { name: access.project.name },
+        });
         return { project: summary({ ...access, project: row! }) };
       });
     },

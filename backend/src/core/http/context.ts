@@ -84,6 +84,11 @@ export interface JobsOptions {
   timings?: Partial<JobTimings>;
   /** Defaults to the files under ai/fixtures; tests inject their own. */
   fixtures?: FixtureSource;
+  /**
+   * D-50: the Crest gateway CA trusted for workspace Crest keys; defaults to the committed
+   * `infra/certs/crest-gateway-ca.pem`. Tests whose stand-in provider is a plain `fetch` pass null.
+   */
+  crestCa?: string | null;
 }
 
 /** Everything the kernel hands to module plugins (backend/src/modules/index.ts). */

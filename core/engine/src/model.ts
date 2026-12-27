@@ -69,6 +69,8 @@ export interface REdge {
   classMap: ClassMap;
   hopMs: number;
   payloadKB: number;
+  /** Items the caller collects into one file; 1 into anything but object storage. */
+  itemsPerFile: number;
   implied: boolean;
 }
 
@@ -95,6 +97,8 @@ export interface Flow {
   read: number;
   write: number;
   bytes: number;
+  /** The part of `bytes` that writes carry: a store may bill reads and writes by their own size. */
+  writeBytes: number;
 }
 
 export interface EdgeFlow {
@@ -129,7 +133,7 @@ export interface Propagation {
   limiters: Map<string, { offered: number; admitted: number }>;
 }
 
-export const zeroFlow = (): Flow => ({ read: 0, write: 0, bytes: 0 });
+export const zeroFlow = (): Flow => ({ read: 0, write: 0, bytes: 0, writeBytes: 0 });
 
 /** Any traffic origin: clients, schedules and batch sources. */
 export const isSource = (node: RNode): boolean => node.archetype.startsWith('source');

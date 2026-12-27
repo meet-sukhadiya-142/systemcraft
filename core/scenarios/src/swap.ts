@@ -11,6 +11,7 @@ import {
   type ScenarioSpec,
   type SearchLock,
   type SizingResult,
+  standInOf,
   type SwapTarget,
 } from '@systemcraft/domain';
 import { swapGuard } from '@systemcraft/knowledge';
@@ -43,6 +44,8 @@ export function swapProblem(doc: ArchitectureDoc, target: SwapTarget): string | 
   const site = siteOf(doc, target);
   const node = site && doc.nodes.find((n) => n.id === site.nodeId);
   if (!node) return 'The target is not in the design';
+  const standIn = 'nodeId' in target ? standInOf(node) : null;
+  if (standIn) return `${node.label} stands for: ${standIn.label}`;
   const to = 'nodeId' in target ? target.target : QUEUE;
   return MENU.some(([from, into]) => from === node.type && into === to)
     ? null

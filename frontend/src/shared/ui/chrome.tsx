@@ -1,11 +1,12 @@
 import type { TourId } from '@systemcraft/domain';
-import { Compass, LogOut, Moon, Sparkles, Sun } from 'lucide-react';
+import { Compass, LogOut, Moon, PlugZap, Settings, Sparkles, Sun } from 'lucide-react';
 import { DropdownMenu as M } from 'radix-ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
+import { useAiStatus, useMe, useMeta, useSignOut, useUpdateTour } from '@/shared/api/queries';
 import { useTheme } from '@/shared/theme';
+import { AiConnectionDialog } from './AiConnection';
 import { Button } from './button';
 import { cn } from './cn';
 import { Badge, Spinner } from './misc';
@@ -21,11 +22,21 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       aria-label="SystemCraft home"
     >
       <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden>
-        <rect width="32" height="32" rx="8" fill="var(--tile)" stroke="var(--line-strong)" />
+        {/* The same mark as frontend/public/favicon.svg and the docs site (there in dark-theme colours). */}
+        <rect
+          x="0.5"
+          y="0.5"
+          width="31"
+          height="31"
+          rx="8"
+          fill="var(--tile)"
+          stroke="var(--line-strong)"
+          strokeWidth="1"
+        />
+        <path d="M10 11 L16 22 L22 11" fill="none" stroke="var(--muted)" strokeWidth="1.6" />
         <circle cx="10" cy="11" r="3.2" fill="var(--accent)" />
         <circle cx="22" cy="11" r="3.2" fill="var(--info)" />
         <circle cx="16" cy="22" r="3.2" fill="var(--accent)" />
-        <path d="M10 11 L16 22 L22 11" fill="none" stroke="var(--muted)" strokeWidth="1.6" />
       </svg>
       {!compact && <span className="text-[15px] font-semibold tracking-tight">SystemCraft</span>}
     </Link>
@@ -67,8 +78,8 @@ export function EnvBadge() {
 
 /** EDT-NFR-08: a slim, persistent notice on every page while AI responses are simulated. */
 export function SimulatedAiBanner() {
-  const { data } = useMeta();
-  if (data?.aiMode !== 'simulated') return null;
+  // A workspace on its own key (D-50) is live even where the platform's AI is simulated.
+  if (useAiStatus().mode !== 'simulated') return null;
   return (
     <div
       role="note"
@@ -130,6 +141,7 @@ export function UserMenu({
   const updateTour = useUpdateTour();
   const navigate = useNavigate();
   const { theme, toggle } = useTheme();
+  const [aiOpen, setAiOpen] = useState(false);
   if (!me) return null;
   const { user } = me;
   const name = `${user.firstName} ${user.lastName}`;
@@ -190,6 +202,12 @@ export function UserMenu({
               Take the tour
             </MenuItem>
           )}
+          <MenuItem icon={<Settings />} onSelect={() => void navigate('/settings/account')}>
+            Account settings
+          </MenuItem>
+          <MenuItem icon={<PlugZap />} onSelect={() => setAiOpen(true)}>
+            AI connection
+          </MenuItem>
           <MenuItem icon={theme === 'dark' ? <Sun /> : <Moon />} onSelect={toggle}>
             {theme === 'dark' ? 'Light theme' : 'Dark theme'}
           </MenuItem>
@@ -199,6 +217,7 @@ export function UserMenu({
           </MenuItem>
         </M.Content>
       </M.Portal>
+      <AiConnectionDialog open={aiOpen} onOpenChange={setAiOpen} />
     </M.Root>
   );
 }

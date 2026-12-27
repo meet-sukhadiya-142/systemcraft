@@ -2,6 +2,7 @@ import type { ArchitectureDoc, Move, MoveError, MoveId } from '@systemcraft/doma
 import { addCache } from './add_cache.js';
 import { apigwToAlb } from './apigw_to_alb.js';
 import { refuse, type Rewrite } from './edit.js';
+import { removeOptional } from './remove_optional.js';
 import {
   addReadReplicas,
   dynamoCapacityMode,
@@ -23,6 +24,7 @@ const REWRITES: Readonly<Partial<Record<MoveId, Rewrite>>> = {
   add_cache: addCache,
   dynamo_capacity_mode: dynamoCapacityMode,
   enable_multi_az: enableMultiAz,
+  remove_optional: removeOptional,
   scale_vertical: scaleVertical,
   scale_horizontal: scaleHorizontal,
 };

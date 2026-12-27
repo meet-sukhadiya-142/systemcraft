@@ -5,6 +5,7 @@ import { workspaceRoutes } from './routes/workspaces.js';
 import { registerSignInCheck } from './sessions.js';
 
 export {
+  canDeleteProject,
   canOnProject,
   creatorColumns,
   type ProjectAccess,
@@ -20,6 +21,7 @@ export {
 } from './access.js';
 export { audit, type AuditInput } from './audit.js';
 export { membershipEvents } from './workspaces.js';
+export { DELETED_WORKSPACE_DAYS, workspaceEvents } from './delete-workspace.js';
 export { judgeAccessOpen, signupGate };
 
 /**

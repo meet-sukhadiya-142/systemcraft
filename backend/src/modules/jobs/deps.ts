@@ -1,13 +1,15 @@
-import { schema, withTenant } from '@systemcraft/db';
+import { schema, type Tx, withTenant } from '@systemcraft/db';
 import {
   advisorMessageSchema,
   AppError,
   type ArchitectureDoc,
   type Bundles,
   type ComputedFinding,
+  computedFindingSchema,
   type EngineInput,
   type EnginePort,
   type Finding,
+  findingSchema,
   hashCanonical,
   candidateEventSchema,
   type Knowledge,
@@ -17,7 +19,7 @@ import {
   type ScenarioPort,
   type SpanFactory,
 } from '@systemcraft/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { newId } from '#core/ids.js';
 import type { RunService } from '#modules/engine/index.js';
 import type { TenantDb } from '#modules/identity/index.js';
@@ -28,6 +30,7 @@ import {
   searchEvaluationsLeft,
   takeSearchEvaluations,
 } from './checkpoint.js';
+import { scheduleAlternatives } from './follow-ups.js';
 import { createJobLlm, type JobLlmDeps } from './llm-port.js';
 import { knowledgePort, storedPolicyDigest } from './policy.js';
 import type { Own } from './types.js';
@@ -57,6 +60,11 @@ export interface JobFacts {
   attempt: number;
   traceId: string;
   tags: readonly string[];
+  /** The job's settings snapshot (its `ai.effort` picks the routes it may use). */
+  config: Readonly<Record<string, unknown>>;
+  /** KEY-03: the key the job was pinned to at admission. */
+  keySource?: 'platform' | 'workspace';
+  credentialId?: string | null;
   versionId: string | null;
   requirementRev: number | null;
   basisId: string | null;
@@ -222,6 +230,34 @@ export function buildDeps(
     },
   };
 
+  /**
+   * What people decided about a finding of an earlier review: the same question about the same components stays
+   * dismissed or done, unless the new review finds it more serious. The newest decision counts.
+   */
+  async function earlierDecisions(tx: Tx) {
+    const rows = await tx
+      .select({
+        item: findings.item,
+        nodeIds: findings.nodeIds,
+        severity: findings.severity,
+        status: findings.status,
+      })
+      .from(findings)
+      .innerJoin(jobs, eq(jobs.id, findings.jobId))
+      .where(and(eq(findings.projectId, job.projectId), eq(findings.source, 'reviewer')))
+      .orderBy(desc(jobs.createdAt));
+    const keyOf = (f: { item: string; nodeIds: readonly string[] }) =>
+      `${f.item}:${[...f.nodeIds].sort().join()}`;
+    const latest = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) if (!latest.has(keyOf(row))) latest.set(keyOf(row), row);
+    const rank: Record<string, number> = { info: 0, warn: 1, error: 2 };
+    return (f: ComputedFinding): 'open' | 'dismissed' | 'fixed' => {
+      const before = latest.get(keyOf(f));
+      if (!before || (rank[f.severity] ?? 0) > (rank[before.severity] ?? 0)) return 'open';
+      return before.status === 'dismissed' || before.status === 'fixed' ? before.status : 'open';
+    };
+  }
+
   const store: PipelineStore = {
     async saveCandidate(event) {
       const parsed = candidateEventSchema.safeParse(event);
@@ -308,9 +344,26 @@ export function buildDeps(
             .where(eq(proposals.id, job.proposalId));
           appliedVersionId = p?.applied ?? null;
         }
+        // A retry after a crash finds its own earlier findings: one job never lists a finding twice.
+        const target: Finding['target'] = job.proposalId
+          ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
+          : { kind: 'version', versionId: job.versionId ?? '' };
+        const saved = await o.tx.select().from(findings).where(eq(findings.jobId, job.jobId));
+        if (saved.length > 0) {
+          return saved.map((row) =>
+            findingSchema.parse({
+              ...computedFindingSchema.parse(row.payload),
+              findingId: row.id,
+              status: row.status,
+              target,
+            }),
+          );
+        }
+        const kept = job.proposalId ? null : await earlierDecisions(o.tx);
         const out: Finding[] = [];
         for (const f of computed) {
           const findingId = newId('fnd');
+          const status = kept?.(f) ?? 'open';
           await o.tx.insert(findings).values({
             id: findingId,
             projectId: job.projectId,
@@ -322,18 +375,48 @@ export function buildDeps(
             severity: f.severity,
             nodeIds: f.nodeIds,
             payload: f,
-            status: 'open',
+            status,
           });
           out.push({
             ...f,
             findingId,
-            status: 'open',
-            target: job.proposalId
-              ? { kind: 'proposal', proposalId: job.proposalId, appliedVersionId }
-              : { kind: 'version', versionId: job.versionId ?? '' },
+            status,
+            target,
           });
         }
         return out;
+      });
+    },
+
+    async reviewOf(versionId) {
+      return read(async (tx) => {
+        // A review of a proposal counts for the version it became.
+        const became = tx
+          .select({ id: proposals.id })
+          .from(proposals)
+          .where(
+            and(eq(proposals.projectId, job.projectId), eq(proposals.appliedVersionId, versionId)),
+          );
+        const [latest] = await tx
+          .select({ id: jobs.id })
+          .from(jobs)
+          .where(
+            and(
+              eq(jobs.projectId, job.projectId),
+              eq(jobs.kind, 'review'),
+              eq(jobs.status, 'succeeded'),
+              or(eq(jobs.versionId, versionId), inArray(jobs.proposalId, became)),
+            ),
+          )
+          .orderBy(desc(jobs.finishedAt))
+          .limit(1);
+        if (!latest) return null;
+        const rows = await tx
+          .select()
+          .from(findings)
+          .where(and(eq(findings.jobId, latest.id), eq(findings.status, 'open')))
+          .orderBy(findings.id);
+        return rows.map((row) => computedFindingSchema.parse(row.payload));
       });
     },
 
@@ -348,7 +431,10 @@ export function buildDeps(
           .where(and(eq(proposals.jobId, job.jobId), eq(proposals.inputHash, inputHash)));
         if (saved) return saved.id;
         const [check] = await o.tx
-          .select({ id: engineRuns.id })
+          .select({
+            id: engineRuns.id,
+            cost: sql<string | null>`${engineRuns.result} -> 'cost' ->> 'status'`,
+          })
           .from(engineRuns)
           .where(
             and(
@@ -386,6 +472,15 @@ export function buildDeps(
           versionOrigin: record.versionOrigin,
           state: 'checked',
         });
+        // An unpriced design has no cost to beat.
+        if (job.kind === 'draft' && check.cost === 'AVAILABLE') {
+          await scheduleAlternatives(o.tx, job.jobId, {
+            id: proposalId,
+            docHash: hashCanonical(record.proposedVersionDoc),
+            inputHash,
+            runId: record.checkRunId,
+          });
+        }
         // A job that names a proposal keeps that pin; its own one is found by its job.
         if (!job.proposalId)
           await o.tx.update(jobs).set({ proposalId }).where(eq(jobs.id, job.jobId));
@@ -401,6 +496,8 @@ export function buildDeps(
     engine,
     optimizer: services.search.port({
       ...job,
+      // Only the Architect's own report names it.
+      leastBudget: job.kind === 'architect' && job.resumeOf === null,
       evaluations: () => own(({ tx }) => searchEvaluationsLeft(tx, job.jobId)),
       signal: signals.soft,
       hardSignal: signals.hard,

@@ -1,0 +1,35 @@
+{
+  "description": "B.6: tenants share the app and the cache, so isolation rests on code.",
+  "match": {
+    "task": "review",
+    "scenarioId": "b6-saas",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": [
+      {
+        "item": "J5",
+        "severity": "warn",
+        "nodeIds": ["app", "cache", "tenantdb"],
+        "rationale": "Tenants share the App service and the Tenant cache, while the Tenant DB separates them only when every query names the tenant. One query without it can show a tenant's data to another. Check that the tenant's identity reaches the data store on every request.",
+        "factIds": ["tenant-context-every-query", "tenant-isolation-models"],
+        "claimIds": [],
+        "confidence": "high"
+      },
+      {
+        "item": "J2",
+        "severity": "info",
+        "nodeIds": ["billjob", "biller"],
+        "rationale": "The Billing schedule can start the same run more than once. The Billing job is marked idempotent, so check that the Billing provider also recognises a repeated charge.",
+        "factIds": ["sched-worker-idempotent", "cb-retry-idempotent"],
+        "claimIds": [],
+        "confidence": "medium"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 180
+  }
+}

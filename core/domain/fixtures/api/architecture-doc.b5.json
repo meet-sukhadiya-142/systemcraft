@@ -72,6 +72,50 @@
       "config": {
         "role": "deadLetter"
       }
+    },
+    {
+      "id": "dw",
+      "type": "warehouse",
+      "variant": "warehouse.redshiftServerless",
+      "label": "Warehouse",
+      "config": {}
+    },
+    {
+      "id": "files",
+      "type": "source",
+      "variant": "source.batch",
+      "label": "Nightly files",
+      "config": {}
+    },
+    {
+      "id": "landing",
+      "type": "objectStorage",
+      "variant": "objectStorage.s3",
+      "label": "Landing bucket",
+      "config": {}
+    },
+    {
+      "id": "fileq",
+      "type": "queue",
+      "variant": "queue.sqs",
+      "label": "File-ready queue",
+      "config": {
+        "dlq": true
+      }
+    },
+    {
+      "id": "loader",
+      "type": "worker",
+      "variant": "worker.fargate",
+      "label": "File loader",
+      "config": {
+        "replicas": 4,
+        "cpuMsPerRequest": 2000
+      },
+      "tier": "worker",
+      "policies": {
+        "idempotent": true
+      }
     }
   ],
   "edges": [
@@ -135,6 +179,56 @@
         "write": 0.01
       },
       "payloadKB": 100
+    },
+    {
+      "id": "enrich__dw",
+      "source": "enrich",
+      "target": "dw",
+      "mode": "sync",
+      "carries": "writes"
+    },
+    {
+      "id": "files__landing",
+      "source": "files",
+      "target": "landing",
+      "mode": "sync",
+      "carries": "writes",
+      "batchUnit": "file"
+    },
+    {
+      "id": "files__fileq",
+      "source": "files",
+      "target": "fileq",
+      "mode": "async",
+      "carries": "writes",
+      "batchUnit": "file",
+      "payloadKB": 1
+    },
+    {
+      "id": "fileq__loader",
+      "source": "fileq",
+      "target": "loader",
+      "mode": "async",
+      "carries": "writes"
+    },
+    {
+      "id": "loader__landing",
+      "source": "loader",
+      "target": "landing",
+      "mode": "sync",
+      "carries": "writes",
+      "classMap": {
+        "write": {
+          "read": 1
+        }
+      }
+    },
+    {
+      "id": "loader__dw",
+      "source": "loader",
+      "target": "dw",
+      "mode": "sync",
+      "carries": "writes"
     }
   ],
   "workload": {
@@ -146,7 +240,13 @@
       "durationSec": 7200,
       "perMonth": 30
     },
-    "asyncTargetSec": 900
+    "asyncTargetSec": 900,
+    "batch": {
+      "records": 200000000,
+      "windowSec": 14400,
+      "runsPerMonth": 30,
+      "recordsPerFile": 10000
+    }
   },
   "constraints": {
     "feasibilityMode": "no_critical",
@@ -193,6 +293,26 @@
     "poison": {
       "x": 1040,
       "y": 300
+    },
+    "dw": {
+      "x": 1290,
+      "y": 430
+    },
+    "files": {
+      "x": 0,
+      "y": 560
+    },
+    "landing": {
+      "x": 260,
+      "y": 560
+    },
+    "fileq": {
+      "x": 520,
+      "y": 560
+    },
+    "loader": {
+      "x": 780,
+      "y": 560
     }
   }
 }

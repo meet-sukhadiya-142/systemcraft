@@ -1,11 +1,12 @@
-import type {
-  ArchitectureDoc,
-  Bundles,
-  NodeSpec,
-  SearchLock,
-  SizingChoice,
-  SizingValues,
-  VariantDef,
+import {
+  type ArchitectureDoc,
+  type Bundles,
+  isOutside,
+  type NodeSpec,
+  type SearchLock,
+  type SizingChoice,
+  type SizingValues,
+  type VariantDef,
 } from '@systemcraft/domain';
 
 // The finite sizing choices of a design (A§9.8 step 1): catalog tiers × counts within catalog ranges, under locks.
@@ -131,7 +132,8 @@ export function sizingChoices(
   const locked = new Set(locks.map((l) => `${l.nodeId}:${l.what}`));
   return doc.nodes.flatMap((node) => {
     const variant = variantOf(node, bundles);
-    if (!variant) return [];
+    // A provider's capacity is the provider's own limit: buying more of it is not an option.
+    if (!variant || isOutside(node)) return [];
     const now = currentSizing(node, bundles);
     const count = countKey(variant);
     const tiers = locked.has(`${node.id}:tier`)

@@ -132,8 +132,8 @@
       "rate": {
         "inputUsdPerMTok": 0.1,
         "outputUsdPerMTok": 0.5,
-        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
-        "confirmedAt": "2026-12-21"
+        "source": "https://developers.openai.com/api/docs/pricing (OpenAI API, Standard tier, read 2026-12-25)",
+        "confirmedAt": "2026-12-25"
       },
       "billingBound": null
     },
@@ -141,8 +141,8 @@
       "rate": {
         "inputUsdPerMTok": 1,
         "outputUsdPerMTok": 5,
-        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
-        "confirmedAt": "2026-12-21"
+        "source": "https://developers.openai.com/api/docs/pricing (OpenAI API, Standard tier, read 2026-12-25)",
+        "confirmedAt": "2026-12-25"
       },
       "billingBound": null
     },
@@ -150,8 +150,8 @@
       "rate": {
         "inputUsdPerMTok": 2,
         "outputUsdPerMTok": 10,
-        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
-        "confirmedAt": "2026-12-21"
+        "source": "https://developers.openai.com/api/docs/pricing (OpenAI API, Standard tier, read 2026-12-25)",
+        "confirmedAt": "2026-12-25"
       },
       "billingBound": null
     },
@@ -159,8 +159,8 @@
       "rate": {
         "inputUsdPerMTok": 8,
         "outputUsdPerMTok": 40,
-        "source": "Team comparison table of 2026-12-21 (ARCHITECTURE §2.2, errata 2026-12-21); still needs a named public OpenAI price source",
-        "confirmedAt": "2026-12-21"
+        "source": "https://developers.openai.com/api/docs/pricing (OpenAI API, Standard tier, read 2026-12-25)",
+        "confirmedAt": "2026-12-25"
       },
       "billingBound": null
     }

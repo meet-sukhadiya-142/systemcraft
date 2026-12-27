@@ -57,6 +57,13 @@ describe('resolveEdgeRule · COMPONENT-TAXONOMY §3 verification', () => {
     expect(verdict(from, to, 'async')).toBe(false);
   });
 
+  it('lets only DNS lead from the entrance back to the edge', () => {
+    expect(verdict('dns.route53', 'cdn.cloudfront', 'sync')).toBe(true);
+    expect(verdict('dns.route53', 'cdn.cloudfront', 'async')).toBe(false);
+    expect(verdict('loadBalancer.alb', 'cdn.cloudfront', 'sync')).toBe(false);
+    expect(verdict('apiGateway.http', 'cdn.cloudfront', 'sync')).toBe(false);
+  });
+
   it('rejects a sync enqueue but accepts the async one', () => {
     expect(verdict('compute.fargate', 'queue.sqs', 'sync')).toBe(false);
     expect(verdict('compute.fargate', 'queue.sqs', 'async')).toBe(true);

@@ -1,6 +1,5 @@
 import type { MessagePort } from 'node:worker_threads';
 import type {
-  Bundles,
   ComputedCandidate,
   ContinuationRecord,
   EngineInput,
@@ -14,11 +13,12 @@ import { evaluate } from '@systemcraft/engine';
 import {
   type Certification,
   certify as certifySearch,
+  cheapestWithoutBudget,
   enumerate,
   inputAt,
   type SearchClaim,
 } from '@systemcraft/optimizer';
-import { loadCatalog } from '../../config/bundles.js';
+import { threadBundles } from './bundles.js';
 
 // Module 12 §2.8: a whole search on one worker thread (CONTRACTS §8 "Search port"). Rows leave in chunks over a message
 // port, and the next chunk starts only after the server has stored the last one. One enumerator serves every chunk,
@@ -33,6 +33,8 @@ export interface SearchCall {
   space: SearchSpace;
   policy: PolicyContext;
   record: ContinuationRecord;
+  /** Whether a design over budget everywhere is worth a second search, for the least budget that works. */
+  leastBudget: boolean;
   port: MessagePort;
 }
 
@@ -47,8 +49,6 @@ export interface SearchChunk {
 /** What the server answers once a chunk is stored. */
 export type ChunkReply = { stop: EnumerateControl['stop'] | null };
 
-let loaded: Bundles | undefined;
-
 /** The next message, or a stop when the server has gone. */
 const reply = (port: MessagePort): Promise<ChunkReply> =>
   new Promise((resolve) => {
@@ -61,7 +61,7 @@ const reply = (port: MessagePort): Promise<ChunkReply> =>
   });
 
 export async function search(call: SearchCall): Promise<SearchSummary> {
-  loaded ??= loadCatalog().bundles;
+  const loaded = threadBundles();
   const bundles = loaded;
   const { input, space, policy, port } = call;
   const run = enumerate(input, space, bundles, policy, call.record);
@@ -94,8 +94,11 @@ export async function search(call: SearchCall): Promise<SearchSummary> {
     }
     next = run.next(stop ? { stop } : undefined);
   }
-  if (chunk.rows.length > 0) await send();
-  return next.value;
+  if (chunk.rows.length > 0 && (await send())) return next.value;
+  const summary = next.value;
+  if (!call.leastBudget || !summary.limiting?.some((c) => c.check === 'budget')) return summary;
+  const withoutBudget = cheapestWithoutBudget(input, space, bundles, policy);
+  return withoutBudget ? { ...summary, withoutBudget } : summary;
 }
 
 export interface CertifyCall {
@@ -106,6 +109,6 @@ export interface CertifyCall {
 }
 
 export function certify({ input, space, policy, claim }: CertifyCall): Certification {
-  loaded ??= loadCatalog().bundles;
+  const loaded = threadBundles();
   return certifySearch(input, space, loaded, policy, claim);
 }

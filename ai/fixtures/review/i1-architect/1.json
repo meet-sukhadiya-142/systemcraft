@@ -1,0 +1,26 @@
+{
+  "description": "I1 without its gateway: nothing identifies callers any more.",
+  "match": {
+    "task": "review",
+    "scenarioId": "i1-architect",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": [
+      {
+        "item": "J6",
+        "severity": "warn",
+        "nodeIds": ["lb"],
+        "rationale": "The Load balancer faces the internet and nothing in this design signs users in or checks a token. Check whether the App service does it. If not, the Load balancer can check callers before it forwards a request.",
+        "factIds": ["alb-oidc-auth", "alb-jwt-validation"],
+        "claimIds": [],
+        "confidence": "medium"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 90
+  }
+}

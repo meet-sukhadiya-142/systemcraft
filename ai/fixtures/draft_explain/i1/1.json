@@ -1,0 +1,29 @@
+{
+  "description": "Synthetic explanation of the i1 draft: claims by ID and cited notes, no figures.",
+  "match": {
+    "task": "draft_explain",
+    "scenarioId": "i1",
+    "promptVersion": "draft_explain@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": ["c1", "c2"],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The cache is checked before the database, which keeps repeated reads away from it.",
+        "factIds": ["cache-lazy-loading"]
+      },
+      {
+        "kind": "explain",
+        "text": "The load balancer routes each request by its content to the service.",
+        "factIds": ["alb-layer7-routing"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 260
+  }
+}

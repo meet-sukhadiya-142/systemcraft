@@ -247,7 +247,36 @@ importers:
         specifier: 4.23.16
         version: 4.23.16
 
-  ai/pipelines: {}
+  ai/pipelines:
+    dependencies:
+      '@systemcraft/catalog':
+        specifier: workspace:*
+        version: link:../../core/catalog
+      '@systemcraft/domain':
+        specifier: workspace:*
+        version: link:../../core/domain
+      '@systemcraft/knowledge':
+        specifier: workspace:*
+        version: link:../../core/knowledge
+      '@systemcraft/optimizer':
+        specifier: workspace:*
+        version: link:../../core/optimizer
+      '@systemcraft/quality':
+        specifier: workspace:*
+        version: link:../../core/quality
+      '@systemcraft/scenarios':
+        specifier: workspace:*
+        version: link:../../core/scenarios
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@systemcraft/engine':
+        specifier: workspace:*
+        version: link:../../core/engine
 
   backend:
     dependencies:
@@ -263,6 +292,9 @@ importers:
       '@fastify/swagger':
         specifier: 9.10.0
         version: 9.10.0(supports-color@7.2.0)
+      '@systemcraft/ai':
+        specifier: workspace:*
+        version: link:../ai/pipelines
       '@systemcraft/catalog':
         specifier: workspace:*
         version: link:../core/catalog
@@ -293,6 +325,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       fastify:
         specifier: 5.12.10
         version: 5.12.10
@@ -562,6 +597,9 @@ importers:
       '@systemcraft/catalog':
         specifier: workspace:*
         version: link:../../core/catalog
+      '@systemcraft/db':
+        specifier: workspace:*
+        version: link:../../database
       '@systemcraft/domain':
         specifier: workspace:*
         version: link:../../core/domain
@@ -574,6 +612,12 @@ importers:
       '@systemcraft/optimizer':
         specifier: workspace:*
         version: link:../../core/optimizer
+      '@systemcraft/quality':
+        specifier: workspace:*
+        version: link:../../core/quality
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
     devDependencies:
       tsx:
         specifier: 4.23.16

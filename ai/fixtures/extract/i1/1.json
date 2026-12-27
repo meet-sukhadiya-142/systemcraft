@@ -13,19 +13,19 @@
     "stated": [
       {
         "name": "rps",
-        "inputId": "q1"
+        "inputId": "in-1"
       },
       {
         "name": "readShare",
-        "inputId": "q2"
+        "inputId": "in-2"
       },
       {
         "name": "cacheHitRatio",
-        "inputId": "q3"
+        "inputId": "in-3"
       },
       {
         "name": "budgetUsd",
-        "inputId": "q4"
+        "inputId": "in-4"
       }
     ],
     "unmapped": [],

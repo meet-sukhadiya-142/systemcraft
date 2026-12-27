@@ -21,9 +21,12 @@ export interface PropagateOptions {
   unit?: boolean;
   /** Limiters admit min(λ, limit); the rest is shed or waits (regime and cost passes). */
   clampLimiters?: boolean;
-  /** Buffer drain rates μ: a buffer passes on min(arrivals, μ) (regime passes, A§8.6). */
+  /**
+   * Drain rates μ by queue, or by connection for the readers of a stream: each passes on min(arrivals, μ) (regime
+   * passes, A§8.6).
+   */
   drain?: ReadonlyMap<string, number>;
-  /** Buffers clearing a backlog: they pass on μ (the recovery regime). */
+  /** Queues and stream readers clearing a backlog: they pass on μ (the recovery regime). */
   forceDrain?: ReadonlySet<string>;
   /** Adds the workload batch flows (V ÷ W records/s, or files ÷ W per file edge). */
   batch?: boolean;
@@ -66,7 +69,10 @@ function outgoing(
   limiters: Propagation['limiters'],
 ): Record<TrafficClass, number> {
   const node = model.nodes.get(id);
-  if (!node || node.archetype.startsWith('store.')) return { read: 0, write: 0 };
+  if (!node) return { read: 0, write: 0 };
+  // A store ends every request, but each write it takes is one event on its change feeds (errata 2026-12-25).
+  if (node.role === 'store' && node.archetype !== 'batch.window')
+    return { read: 0, write: inflow.write };
   const lambda = inflow.read + inflow.write;
   const scaled = (out: number): Record<TrafficClass, number> =>
     lambda > 0
@@ -184,7 +190,12 @@ export function propagate(
   const limiters: Propagation['limiters'] = new Map();
   const batchActive = opts.batch === true && model.batch !== undefined;
   const seed = (id: string, read: number, write: number) => {
-    const flow = { read, write, bytes: (read + write) * payloadKB * KB };
+    const flow = {
+      read,
+      write,
+      bytes: (read + write) * payloadKB * KB,
+      writeBytes: write * payloadKB * KB,
+    };
     seeds.set(id, flow);
     nodeIn.set(id, { ...flow });
   };
@@ -211,8 +222,15 @@ export function propagate(
       batchActive && (archetype === 'source.batch' || archetype === 'batch.window')
         ? batchRoute(model, outEdges)
         : routeOut(outEdges, outgoing(model, id, inflow, opts, limiters));
+    const arrivals = inflow.read + inflow.write;
     for (const edge of outEdges) {
-      const source = routed.get(edge.id) ?? { read: 0, write: 0 };
+      const source = { ...(routed.get(edge.id) ?? { read: 0, write: 0 }) };
+      // A reader of a stream keeps its own pace; `outgoing` has already held back a queue.
+      const pace = archetype === 'buffer.stream' ? opts.drain?.get(edge.id) : undefined;
+      if (pace !== undefined && Number.isFinite(pace) && arrivals > 0) {
+        const taken = opts.forceDrain?.has(edge.id) ? pace : Math.min(arrivals, pace);
+        for (const cls of CLASSES) source[cls] = (source[cls] * taken) / arrivals;
+      }
       const factor = edge.calls * edge.attempts;
       const arriving = { read: 0, write: 0 };
       for (const cls of CLASSES) {
@@ -222,12 +240,16 @@ export function propagate(
         }
       }
       const bytes = (arriving.read + arriving.write) * edge.payloadKB * KB;
+      const writeBytes = arriving.write * edge.payloadKB * KB;
+      // Object storage counts files, not the records in them (A§8.9); the data stays the same.
+      arriving.write /= edge.itemsPerFile;
       edges.set(edge.id, { source, read: arriving.read, write: arriving.write, bytes });
       const target = nodeIn.get(edge.target);
       if (target) {
         target.read += arriving.read;
         target.write += arriving.write;
         target.bytes += bytes;
+        target.writeBytes += writeBytes;
       }
     }
   }

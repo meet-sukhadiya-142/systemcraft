@@ -4,6 +4,7 @@ import { editorRoutes } from './routes.js';
 import type { VersionService } from './service.js';
 
 export { requirementAt, requirementOf } from './routes.js';
+export { genericDesign } from './samples.js';
 export {
   createVersionService,
   type Evaluated,

@@ -1,4 +1,5 @@
 import { styleText } from 'node:util';
+import { AI_EFFORTS, aiEffortSchema, type AiEffort } from '@systemcraft/domain';
 import {
   checkConnection,
   createLlmClient,
@@ -18,7 +19,7 @@ import { ConfigError, providerConfig, readLlmEnv } from './config/env.js';
 // Never prints the key; prints the origin only when it is the preset's public one.
 
 const USAGE = `usage: llm check
-       llm try "<prompt>" [--task ${TASKS.join('|')}] [--max-tokens <n>] [--system "<text>"]`;
+       llm try "<prompt>" [--task ${TASKS.join('|')}] [--effort ${AI_EFFORTS.join('|')}] [--max-tokens <n>] [--system "<text>"]`;
 
 const out = (line = '') => process.stdout.write(`${line}\n`);
 const ok = (text: string) => styleText('green', `✓ ${text}`);
@@ -91,16 +92,28 @@ if (command === 'check') {
   }
   out(ok(`connected in ${result.latencyMs} ms · ${result.models.length} models listed`));
   const listed = new Set(result.models);
-  for (const profile of PROFILES) {
-    const { primary, fallback, reasoningEffort } = provider.routes[profile];
-    const mark = (m: string | null) =>
-      m === null ? dim('none') : listed.has(m) ? ok(m) : bad(`${m} (not listed)`);
-    const effort = reasoningEffort ? dim(` effort ${reasoningEffort}`) : '';
-    out(
-      `  ${profile.padEnd(8)} ${mark(primary)}${effort}${fallback ? `  fallback ${mark(fallback)}` : ''}`,
-    );
+  const mark = (m: string | null) =>
+    m === null ? dim('none') : listed.has(m) ? ok(m) : bad(`${m} (not listed)`);
+  for (const effort of AI_EFFORTS) {
+    out(styleText('bold', `  ${effort}`));
+    for (const profile of PROFILES) {
+      const { primary, fallback, reasoningEffort, outputCapFactor } =
+        provider.efforts[effort][profile];
+      const extras = [
+        reasoningEffort ? `effort ${reasoningEffort}` : '',
+        outputCapFactor && outputCapFactor !== 1 ? `cap ×${outputCapFactor}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      out(
+        `    ${profile.padEnd(8)} ${mark(primary)}${extras ? dim(` ${extras}`) : ''}${fallback ? `  fallback ${mark(fallback)}` : ''}`,
+      );
+    }
   }
   out();
+  out(
+    `  available efforts: ${result.available.length ? result.available.join(', ') : dim('none')}`,
+  );
   out(
     result.verified
       ? ok('routes verified')
@@ -117,6 +130,8 @@ if (maxOutputTokens !== undefined && !(Number.isInteger(maxOutputTokens) && maxO
   fail(['--max-tokens must be a positive integer'], 2);
 }
 const system = option(args, '--system');
+const effortArg = option(args, '--effort');
+const effort: AiEffort = effortArg === undefined ? 'medium' : aiEffortSchema.parse(effortArg);
 const prompt = args.join(' ').trim();
 if (!prompt) fail(['a prompt is required', USAGE], 2);
 
@@ -124,6 +139,7 @@ const budget = createMemoryBudget(llm.budgetUsd ?? 10);
 const client = createLlmClient({ provider, budget, appEnv: config.appEnv });
 const result = await client.complete({
   task,
+  effort,
   maxOutputTokens,
   messages: [
     ...(system ? [{ role: 'system' as const, content: system }] : []),

@@ -88,8 +88,8 @@ export interface CompareTableProps {
   /** The component being scaled, whose own maximum gets a row. */
   node?: { id: string; label: string } | undefined;
   /** What the user can do with an option that was evaluated. */
-  actions: (option: ScenarioOption) => ReactNode;
-  blockedAction: (option: ScenarioOption) => ReactNode;
+  actions?: (option: ScenarioOption) => ReactNode;
+  blockedAction?: (option: ScenarioOption) => ReactNode;
 }
 
 /** Options side by side (SCN-FR-15). The verified next step is not a column: it was never ranked. */
@@ -287,16 +287,18 @@ export function CompareTable({ set, node, actions, blockedAction }: CompareTable
                 ))}
               </ul>
             ))}
-          <tr className="border-t border-line">
-            <td />
-            {options.map((option) => (
-              <td key={option.optionId} className="px-3 pt-3 align-top">
-                {!option.blocked && (
-                  <div className="flex flex-col items-start gap-1.5">{actions(option)}</div>
-                )}
-              </td>
-            ))}
-          </tr>
+          {actions && (
+            <tr className="border-t border-line">
+              <td />
+              {options.map((option) => (
+                <td key={option.optionId} className="px-3 pt-3 align-top">
+                  {!option.blocked && (
+                    <div className="flex flex-col items-start gap-1.5">{actions(option)}</div>
+                  )}
+                </td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -331,7 +333,7 @@ function Verdict({
         </Badge>
         <p>{option.blocked.message}</p>
         <p className="text-[11px] text-subtle">Rule: {dimension(option.blocked.ruleId)}</p>
-        {blockedAction(option)}
+        {blockedAction?.(option)}
       </div>
     );
   const verdict = option.verdict && VERDICT[option.verdict];

@@ -1,0 +1,32 @@
+{
+  "issuedClaims": [
+    {
+      "claimId": "c1",
+      "subject": "db",
+      "metric": "utilisation",
+      "regime": "baseline",
+      "unit": "ratio",
+      "operand": {
+        "kind": "run",
+        "runId": "run_aaaaaaaaaaaaaaaa",
+        "pointer": "/regimes/baseline/nodes/db/rho"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "factId": "cloudfront-edge-cache",
+      "optionId": null,
+      "dimension": "performance",
+      "variants": "all",
+      "conditions": []
+    }
+  ],
+  "requiredDimensions": [
+    {
+      "optionId": "alb",
+      "dimension": "cost"
+    }
+  ],
+  "allowList": ["S3", "EC2", "HTTP/2", "L4", "L7"]
+}

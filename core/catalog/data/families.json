@@ -6,111 +6,123 @@
     "order": 1
   },
   {
+    "id": "source",
+    "label": "Batch files",
+    "group": "Source",
+    "order": 2
+  },
+  {
     "id": "cdn",
     "label": "CDN",
     "group": "Traffic",
-    "order": 2
+    "order": 3
   },
   {
     "id": "loadBalancer",
     "label": "Load balancer",
     "group": "Traffic",
-    "order": 3
+    "order": 4
   },
   {
     "id": "apiGateway",
     "label": "API gateway",
     "group": "Traffic",
-    "order": 4
+    "order": 5
   },
   {
     "id": "waf",
     "label": "WAF / DDoS",
     "group": "Traffic",
-    "order": 5
+    "order": 6
   },
   {
     "id": "dns",
     "label": "DNS / global traffic",
     "group": "Traffic",
-    "order": 6
+    "order": 7
   },
   {
     "id": "compute",
     "label": "Compute service",
     "group": "Compute",
-    "order": 7
+    "order": 8
   },
   {
     "id": "serverless",
     "label": "Serverless function",
     "group": "Compute",
-    "order": 8
+    "order": 9
   },
   {
     "id": "worker",
     "label": "Worker / consumer",
     "group": "Compute",
-    "order": 9
+    "order": 10
   },
   {
     "id": "realtime",
     "label": "WebSocket gateway",
     "group": "Compute",
-    "order": 10
+    "order": 11
   },
   {
     "id": "streamProcessor",
     "label": "Stream processor",
     "group": "Compute",
-    "order": 11
+    "order": 12
   },
   {
     "id": "cache",
     "label": "Cache",
     "group": "Storage",
-    "order": 12
+    "order": 13
   },
   {
     "id": "rdbms",
     "label": "Relational database",
     "group": "Storage",
-    "order": 13
+    "order": 14
   },
   {
     "id": "search",
     "label": "Search",
     "group": "Storage",
-    "order": 14
+    "order": 15
   },
   {
     "id": "nosql",
     "label": "NoSQL database",
     "group": "Storage",
-    "order": 15
+    "order": 16
   },
   {
     "id": "stream",
     "label": "Event stream",
     "group": "Storage",
-    "order": 16
+    "order": 17
   },
   {
     "id": "queue",
     "label": "Message queue",
     "group": "Storage",
-    "order": 17
+    "order": 18
   },
   {
     "id": "pubsub",
     "label": "Pub/sub",
     "group": "Storage",
-    "order": 18
+    "order": 19
   },
   {
     "id": "objectStorage",
     "label": "Object storage",
     "group": "Storage",
-    "order": 19
+    "order": 20
+  },
+  {
+    "id": "warehouse",
+    "label": "Data warehouse",
+    "group": "Storage",
+    "order": 21
   }
 ]

@@ -14,5 +14,9 @@
         "appliedVersionId": "ver_bcdefghijklmnopq"
       }
     }
-  ]
+  ],
+  "review": {
+    "jobId": "job_aaaaaaaaaaaaaaaa",
+    "status": "succeeded"
+  }
 }

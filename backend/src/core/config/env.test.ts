@@ -136,7 +136,9 @@ describe('readEnv', () => {
 
   it('defaults to the crest preset and switches to OpenAI with the preset and a key', () => {
     expect(readEnv(base).llm).toMatchObject({ preset: 'crest', tokenParam: 'max_tokens' });
-    expect(readEnv({ ...base, ...direct }).llm.routes.fast.primary).toBe('Hack-C-haiku-5-5');
+    expect(readEnv({ ...base, ...direct }).llm.efforts.medium.fast.primary).toBe(
+      'Hack-C-haiku-5-5',
+    );
 
     const openai = readEnv({
       ...base,
@@ -147,7 +149,9 @@ describe('readEnv', () => {
     expect(providerConfig(openai.llm)).toMatchObject({
       baseUrl: 'https://api.openai.com',
       tokenParam: 'max_completion_tokens',
-      routes: { fast: { primary: 'gpt-6-luna' }, critic: { reasoningEffort: 'medium' } },
+      efforts: {
+        medium: { fast: { primary: 'gpt-6-luna' }, critic: { reasoningEffort: 'medium' } },
+      },
     });
     const overridden = readEnv({
       ...base,
@@ -160,10 +164,10 @@ describe('readEnv', () => {
       baseUrl: 'https://api.example.com',
       tokenParam: 'max_tokens',
     });
-    expect([overridden.routes.fast.primary, overridden.routes.design.primary]).toEqual([
-      'gpt-4.1-mini',
-      'gpt-6.2-sol',
-    ]);
+    expect([
+      overridden.efforts.medium.fast.primary,
+      overridden.efforts.medium.design.primary,
+    ]).toEqual(['gpt-4.1-mini', 'gpt-6.2-sol']);
     expect(providerConfig(readEnv(base).llm)).toBeNull();
   });
 

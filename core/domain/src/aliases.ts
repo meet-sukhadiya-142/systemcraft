@@ -10,10 +10,28 @@ export interface AliasedNode {
   to: string;
 }
 
+/** An Aurora cluster: one writer, and readers of the same class on the same storage (A§5.6). */
+export const isAurora = ({ variant }: Pick<NodeSpec, 'variant'>): boolean =>
+  variant === 'rdbms.aurora' || variant === 'rdbms.auroraMysql';
+
+/**
+ * Until 2026-12-27 Aurora was offered with the deployments of RDS, which billed servers nobody chose. A node saved with
+ * one is read as a cluster with the readers it names; one that was in several zones keeps at least one, to stay there.
+ */
+export function withoutRdsDeployment(node: NodeSpec): NodeSpec {
+  if (!isAurora(node) || !('deployment' in node.config)) return node;
+  const { deployment, ...config } = node.config;
+  const named = typeof config['readReplicas'] === 'number' ? config['readReplicas'] : 0;
+  return {
+    ...node,
+    config: { ...config, readReplicas: deployment === 'singleAz' ? named : Math.max(1, named) },
+  };
+}
+
 /** The node with its retired variant replaced, or the node itself when no alias applies. */
 export function aliasNode(node: NodeSpec, aliases: readonly VariantAlias[]): NodeSpec {
   const alias = aliases.find((a) => a.from === node.variant);
-  if (!alias) return node;
+  if (!alias) return withoutRdsDeployment(node);
   return {
     ...node,
     type: alias.type,
@@ -31,8 +49,10 @@ export function applyVariantAliases(
   const moved: AliasedNode[] = [];
   const nodes = doc.nodes.map((node) => {
     const next = aliasNode(node, aliases);
-    if (next !== node) moved.push({ nodeId: node.id, from: node.variant, to: next.variant });
+    if (next.variant !== node.variant)
+      moved.push({ nodeId: node.id, from: node.variant, to: next.variant });
     return next;
   });
-  return moved.length === 0 ? { doc, moved } : { doc: { ...doc, nodes }, moved };
+  const changed = nodes.some((node, i) => node !== doc.nodes[i]);
+  return { doc: changed ? { ...doc, nodes } : doc, moved };
 }

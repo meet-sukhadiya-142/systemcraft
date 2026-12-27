@@ -29,6 +29,12 @@ export const replaceNode = (doc: ArchitectureDoc, next: NodeSpec): ArchitectureD
   nodes: doc.nodes.map((n) => (n.id === next.id ? next : n)),
 });
 
+/** A load balancer that users now reach themselves. */
+export const exposed = (node: NodeSpec): NodeSpec =>
+  node.type === 'loadBalancer' && node.config['scheme'] === 'internal'
+    ? { ...node, config: { ...node.config, scheme: 'internetFacing', publicIPv4Count: 2 } }
+    : node;
+
 /** `base`, or the first free `base_n`. */
 export function freeNodeId(doc: ArchitectureDoc, base: string): string {
   const taken = new Set(doc.nodes.map((n) => n.id));

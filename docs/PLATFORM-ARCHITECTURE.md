@@ -1094,7 +1094,7 @@ Modules 16–22 come after the hackathon's modules 01–15, in this order ([modu
 | AS-5 | Community posts are visible to signed-in users only | D-40 |
 | AS-6 | The capacity figures in §17.3 hold for the first months | To be checked by load tests |
 | AS-7 | No billing or plans in M1; quotas are set by platform administrators | Won't (A§14.5) stays for M1 |
-| AS-8 | Deleting a single project is not needed in M1 | A project is removed only with its workspace ([§4.1](#41-tenant-model-and-lifecycle)); single-project deletion is Later (M2+), as in the hackathon plan |
+| AS-8 | ~~Deleting a single project is not needed in M1~~ Superseded by D-49 | A project can be deleted (soft delete, creator or owner/admin) and restored for an hour; its workspace is still the only thing that removes data for good ([§4.1](#41-tenant-model-and-lifecycle)) |
 | AS-9 | Workspaces accept that SystemCraft stores their provider key, encrypted, on the server | D-44; a key kept only in the browser cannot serve background jobs (§13.5) |
 
 ### 20.2 Open decisions

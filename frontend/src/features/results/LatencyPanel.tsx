@@ -45,6 +45,7 @@ function HopRow({
   doc,
   labelOf,
   defaultHopMs,
+  slowestMs,
 }: {
   hop: PathWitness['hops'][number];
   result: ValidResult;
@@ -52,6 +53,8 @@ function HopRow({
   doc: ArchitectureDoc | undefined;
   labelOf: (id: string) => string;
   defaultHopMs: number | null;
+  /** The slowest hop of this path, which scales the bar. */
+  slowestMs: number;
 }) {
   const node = result.regimes[regime]?.nodes[hop.nodeId];
   const lf = result.derivations[hop.pointer]?.inputs['lfMs'];
@@ -60,7 +63,21 @@ function HopRow({
   const base = `/regimes/${regime}/nodes/${hop.nodeId}`;
   return (
     <tr className="border-b border-line/40 last:border-0">
-      <td className="py-0.5 pr-3 text-text">{labelOf(hop.nodeId)}</td>
+      <td className="py-0.5 pr-3 text-text">
+        {labelOf(hop.nodeId)}
+        {typeof hop.ms === 'number' && slowestMs > 0 && (
+          // The longest bar is the slowest hop; it is the one worth looking at first.
+          <div aria-hidden className="mt-0.5 h-1 w-28 overflow-hidden rounded-full bg-line">
+            <div
+              className={cn(
+                'h-full rounded-full',
+                hop.ms >= slowestMs ? 'bg-warning' : 'bg-line-strong',
+              )}
+              style={{ width: `${Math.max(2, (hop.ms / slowestMs) * 100)}%` }}
+            />
+          </div>
+        )}
+      </td>
       <td className="py-0.5 pr-3 text-right">
         <ExplainNumber pointer={hop.pointer} label={`${labelOf(hop.nodeId)} hop latency`}>
           {ms2(hop.ms)}
@@ -287,6 +304,10 @@ export function LatencyPanel({
                         doc={doc}
                         labelOf={labelOf}
                         defaultHopMs={defaultHopMs}
+                        slowestMs={Math.max(
+                          0,
+                          ...path.hops.map((h) => (typeof h.ms === 'number' ? h.ms : 0)),
+                        )}
                       />
                     ))}
                   </tbody>

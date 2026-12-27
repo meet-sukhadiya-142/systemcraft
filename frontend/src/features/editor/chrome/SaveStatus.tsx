@@ -40,6 +40,7 @@ export function SaveStatus({ className }: { className?: string }) {
     verifying,
     serverState,
     serverHashes,
+    rechecked,
     savedAt,
   } = useEditor(
     useShallow((s) => ({
@@ -51,6 +52,7 @@ export function SaveStatus({ className }: { className?: string }) {
       verifying: s.verifying,
       serverState: s.serverState,
       serverHashes: s.serverHashes,
+      rechecked: s.recheckedVersionId !== null && s.recheckedVersionId === s.headVersionId,
       savedAt: s.savedAt,
     })),
   );
@@ -60,6 +62,7 @@ export function SaveStatus({ className }: { className?: string }) {
       resultHash: s.baseHashes?.resultHash ?? null,
     })),
   );
+  const emptyDesign = useEditor((s) => s.doc.nodes.length === 0);
   const match = hashMatch(serverHashes, preview);
   useTick(30_000);
   if (readOnly) {
@@ -105,6 +108,12 @@ export function SaveStatus({ className }: { className?: string }) {
     hint =
       'Saved, but the result in your browser differs from the server engine for the same input. The server result is the one stored; the difference has been reported.';
     tone = 'text-warning';
+  } else if (serverState === 'verified' && match === 'waiting' && rechecked) {
+    // Run again and still about another input: this page and the server are not the same release.
+    icon = <CircleAlert className="h-3.5 w-3.5 text-warning" />;
+    text = 'Saved · reload to verify';
+    hint = 'Saved. SystemCraft was updated since this page was opened; reload it to verify.';
+    tone = 'text-warning';
   } else if (serverState === 'verified' && match === 'waiting') {
     icon = <Spinner className="h-3.5 w-3.5" />;
     text = 'Verifying…';
@@ -121,6 +130,10 @@ export function SaveStatus({ className }: { className?: string }) {
     text = 'Unverified';
     hint = 'Saved, but the server engine has not verified this version yet. Click to verify.';
     action = 'verify';
+  } else if (serverState === 'invalid' && emptyDesign) {
+    // An empty design has no client yet, so the engine cannot compute it; that is not a problem to fix.
+    text = 'Saved';
+    hint = 'The design is empty. Add a component, or draft one with AI, to see results.';
   } else if (serverState === 'invalid') {
     icon = <OctagonAlert className="h-3.5 w-3.5 text-warning" />;
     text = 'Saved · has issues';

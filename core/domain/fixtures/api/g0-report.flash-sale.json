@@ -1,0 +1,101 @@
+{
+  "spans": [
+    {
+      "inputId": "in-1",
+      "span": [21, 30],
+      "value": 2000,
+      "unit": "rps",
+      "candidateFields": ["rps"],
+      "binding": {
+        "field": "rps",
+        "by": "model"
+      }
+    },
+    {
+      "inputId": "in-2",
+      "span": [41, 44],
+      "value": 10,
+      "unit": "x",
+      "candidateFields": ["peakMultiplier"],
+      "binding": {
+        "field": "peakMultiplier",
+        "by": "code"
+      }
+    },
+    {
+      "inputId": "in-3",
+      "span": [52, 64],
+      "value": 3000,
+      "unit": "usd",
+      "candidateFields": ["budgetUsd"],
+      "binding": {
+        "field": "budgetUsd",
+        "by": "model"
+      }
+    }
+  ],
+  "resolved": [
+    {
+      "name": "rps",
+      "value": 2000,
+      "unit": "rps",
+      "span": [21, 30],
+      "origin": "draft"
+    },
+    {
+      "name": "peakMultiplier",
+      "value": 10,
+      "unit": "x",
+      "span": [41, 44],
+      "origin": "draft"
+    },
+    {
+      "name": "budgetUsd",
+      "value": 3000,
+      "unit": "usd",
+      "span": [52, 64],
+      "origin": "draft"
+    }
+  ],
+  "assumed": [
+    {
+      "pointer": "/workload/peak/durationSec",
+      "value": 900,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/peak/perMonth",
+      "value": 8,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/constraints/maxLatencyMs",
+      "value": 300,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/readShare",
+      "value": 0.7,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/payloadKB",
+      "value": 2,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/workload/asyncTargetSec",
+      "value": 300,
+      "origin": "profile_default"
+    },
+    {
+      "pointer": "/constraints/feasibilityMode",
+      "value": "no_critical",
+      "origin": "profile_default"
+    }
+  ],
+  "missing": [],
+  "conflicts": [],
+  "status": "pass",
+  "clarification": null
+}

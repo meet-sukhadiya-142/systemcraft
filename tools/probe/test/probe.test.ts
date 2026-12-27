@@ -11,7 +11,7 @@ const provider = (preset: 'crest' | 'openai' = 'crest'): ProviderConfig => ({
   baseUrl: 'https://dry-run.invalid',
   apiKey: 'sk-sentinel-probe',
   tokenParam: PRESETS[preset].tokenParam,
-  routes: PRESETS[preset].routes,
+  efforts: PRESETS[preset].efforts,
   caFiles: [],
   checkTimeoutMs: 1000,
   requestTimeoutMs: 1000,

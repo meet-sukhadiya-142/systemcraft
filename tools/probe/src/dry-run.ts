@@ -63,7 +63,7 @@ export function dryRunTransport(
 ): DirectTransport & { calls: number } {
   const headers = options.headers ?? true;
   const models = [
-    ...Object.values(PRESETS[preset].routes).flatMap((r) => [r.primary, r.fallback]),
+    ...Object.values(PRESETS[preset].efforts.medium).flatMap((r) => [r.primary, r.fallback]),
     ...Object.values(CANDIDATES[preset]).flat(),
   ].filter((m): m is string => typeof m === 'string');
   const state = {

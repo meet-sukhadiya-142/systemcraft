@@ -1,12 +1,22 @@
-import { ChevronLeft, Command, History, Keyboard, Redo2, Undo2 } from 'lucide-react';
+import { ChevronLeft, Command, Redo2, Undo2 } from 'lucide-react';
 import { type Role, codePointLength, sanitiseLabel } from '@systemcraft/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useStore } from 'zustand';
-import { JobsButton } from '@/features/jobs';
-import { useRenameProject } from '@/shared/api/queries';
-import { Button, EnvBadge, Kbd, Logo, Tooltip, UserMenu, cn } from '@/shared/ui';
+import { AssistantButton } from '@/features/ai';
+import { useMe, useProject, useRenameProject } from '@/shared/api/queries';
+import { canDeleteProject } from '@/shared/projects';
+import {
+  Button,
+  DeleteProjectDialog,
+  EnvBadge,
+  Kbd,
+  Logo,
+  Tooltip,
+  UserMenu,
+  cn,
+} from '@/shared/ui';
 import { redo, undo, useEditor } from '../model/store';
 import { useView } from '../model/view';
 import { flush } from '../sync/autosave';
@@ -35,12 +45,15 @@ export function EditorHeader({
   role: Role;
 }) {
   const readOnly = role === 'viewer';
-  // Replays run against the saved head, which autosave keeps current.
-  const headVersionId = useEditor((s) => s.headVersionId);
   const canUndo = useStore(useEditor.temporal, (s) => s.pastStates.length > 0);
   const canRedo = useStore(useEditor.temporal, (s) => s.futureStates.length > 0);
   const setView = useView((s) => s.set);
   const nameRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+  const me = useMe().data;
+  const creatorId = useProject(projectId).data?.project.createdBy?.userId ?? null;
+  const mayDelete = me ? canDeleteProject(role, creatorId, me.user.userId) : false;
+  const [deleting, setDeleting] = useState(false);
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-3">
@@ -67,6 +80,7 @@ export function EditorHeader({
             nameRef.current?.focus();
             nameRef.current?.select();
           }}
+          onDelete={mayDelete ? () => setDeleting(true) : undefined}
         />
       </div>
       <SaveStatus className="hidden shrink-0 sm:flex" />
@@ -132,42 +146,22 @@ export function EditorHeader({
             <Command className="h-4 w-4" />
           </Button>
         </Tooltip>
-        <Tooltip content="Version history">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Version history"
-            className="hidden sm:inline-flex"
-            onClick={() => setView({ historyOpen: true })}
-          >
-            <History className="h-4 w-4" />
-          </Button>
-        </Tooltip>
-        <Tooltip
-          content={
-            <span className="flex items-center gap-1.5">
-              Keyboard shortcuts <Kbd>?</Kbd>
-            </span>
-          }
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Keyboard shortcuts"
-            className="hidden sm:inline-flex"
-            onClick={() => setView({ shortcutsOpen: true })}
-          >
-            <Keyboard className="h-4 w-4" />
-          </Button>
-        </Tooltip>
         <span className="hidden md:contents">
           <EnvBadge />
         </span>
         <span className="mx-1 h-5 w-px bg-line" aria-hidden />
-        <JobsButton projectId={projectId} versionId={headVersionId} readOnly={readOnly} />
+        <AssistantButton />
         <ShareButton projectId={projectId} name={name} role={role} />
         <UserMenu tour="editor" beforeSignOut={saveBeforeSignOut} />
       </div>
+      <DeleteProjectDialog
+        project={deleting ? { projectId, name } : null}
+        onOpenChange={setDeleting}
+        // Nothing may be waiting to save when the project goes: a save after the delete would be refused.
+        beforeDelete={saveBeforeSignOut}
+        onDeleted={() => void navigate('/', { replace: true })}
+        onRestored={(restored) => void navigate(`/p/${restored.projectId}`)}
+      />
     </header>
   );
 }

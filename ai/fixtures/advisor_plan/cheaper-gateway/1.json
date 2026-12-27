@@ -1,0 +1,21 @@
+{
+  "description": "B8-4: whether the gateway is needed becomes a search for a cheaper design.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "cheaper-gateway",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "recommend_fix",
+    "steps": [
+      {
+        "tool": "findCheaper"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 40
+  }
+}

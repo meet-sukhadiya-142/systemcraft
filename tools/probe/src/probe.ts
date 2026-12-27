@@ -130,7 +130,7 @@ export async function runProbe(options: ProbeOptions): Promise<ProbeReport> {
     };
     return report;
   };
-  const defaults = (profile: Profile) => provider.routes[profile];
+  const defaults = (profile: Profile) => provider.efforts.medium[profile];
   const everyCandidate = (verdict: Verdict) =>
     (['fast', 'design', 'explain', 'critic'] as const).flatMap((profile) => {
       const primary = defaults(profile).primary;

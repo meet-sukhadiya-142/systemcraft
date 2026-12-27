@@ -1,0 +1,81 @@
+{
+  "description": "I3: cited trade-offs for keeping PostgreSQL or moving to DynamoDB at 3×.",
+  "match": {
+    "task": "report",
+    "scenarioId": "i3-nosql",
+    "promptVersion": "report@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": [],
+    "prosCons": [
+      {
+        "optionId": "baseline",
+        "dimension": "consistency",
+        "polarity": "pro",
+        "factIds": ["rds-postgres-acid"],
+        "text": "A transaction that does not finish leaves no partial change behind."
+      },
+      {
+        "optionId": "baseline",
+        "dimension": "throughputCeiling",
+        "polarity": "con",
+        "factIds": ["rds-primary-only-writes"],
+        "text": "All writes go to the primary, so read replicas do not relieve a write bottleneck."
+      },
+      {
+        "optionId": "swapped",
+        "dimension": "scalingModel",
+        "polarity": "pro",
+        "factIds": ["ddb-scale-out"],
+        "text": "The table spreads its work over many machines, so one server is no longer the ceiling."
+      },
+      {
+        "optionId": "swapped",
+        "dimension": "accessPatternRigidity",
+        "polarity": "con",
+        "factIds": ["ddb-design-access-patterns-first"],
+        "text": "The questions the table must answer have to be known before its keys are designed."
+      },
+      {
+        "optionId": "swapped_sized",
+        "dimension": "scalingModel",
+        "polarity": "pro",
+        "factIds": ["ddb-scale-out"],
+        "text": "The table spreads its work over many machines, so one server is no longer the ceiling."
+      },
+      {
+        "optionId": "swapped_sized",
+        "dimension": "accessPatternRigidity",
+        "polarity": "con",
+        "factIds": ["ddb-design-access-patterns-first"],
+        "text": "The questions the table must answer have to be known before its keys are designed."
+      },
+      {
+        "optionId": "next",
+        "dimension": "scalingModel",
+        "polarity": "pro",
+        "factIds": ["ddb-scale-out"],
+        "text": "The table spreads its work over many machines, so one server is no longer the ceiling."
+      },
+      {
+        "optionId": "next",
+        "dimension": "accessPatternRigidity",
+        "polarity": "con",
+        "factIds": ["ddb-design-access-patterns-first"],
+        "text": "The questions the table must answer have to be known before its keys are designed."
+      }
+    ],
+    "notes": [
+      {
+        "kind": "consider",
+        "text": "Start the move by analysing the query logs, because the new keys follow from the queries.",
+        "factIds": ["ddb-migrate-access-patterns"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 8200,
+    "outputTokens": 900
+  }
+}

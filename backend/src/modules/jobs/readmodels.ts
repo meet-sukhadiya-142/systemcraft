@@ -1,6 +1,7 @@
 import { type Executor, schema } from '@systemcraft/db';
 import {
   AppError,
+  aiEffortSchema,
   type AdvisorThreadResponse,
   advisorMessageSchema,
   architectureDocSchema,
@@ -30,6 +31,7 @@ import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
 import type { JobsCore } from './core.js';
+import { KINDS } from './kinds.js';
 import { traceIdOf } from './tracing/span.js';
 
 const { advisorMessages, advisorThreads, jobEvents, jobs, proposals, reports, traceSpans } = schema;
@@ -143,11 +145,18 @@ export function createReadModels(core: JobsCore) {
     const ref = resultRefSchema.safeParse(row.resultRef);
     const search = ref.success ? ref.data.search : undefined;
     const now = latest.get(row.id);
+    const kind = jobKindSchema.parse(row.kind);
+    // The effort the job was admitted with, pinned in its settings snapshot; null for non-LLM kinds.
+    const effort = KINDS[kind].usesLlm
+      ? (aiEffortSchema.safeParse(z.record(z.string(), z.unknown()).parse(row.config)['ai.effort'])
+          .data ?? 'medium')
+      : null;
     return {
       jobId: row.id,
       projectId: row.projectId,
       versionId: row.versionId,
-      kind: jobKindSchema.parse(row.kind),
+      kind,
+      effort,
       status: jobStatusSchema.parse(row.status),
       stage: now?.stage ?? null,
       progress: now?.progress ?? null,
@@ -160,6 +169,7 @@ export function createReadModels(core: JobsCore) {
       basis: 'basis' in input && input.basis ? basisRequestSchema.parse(input.basis) : null,
       baselineRunId: row.baselineRunId,
       destinationHeadVersionId: row.destinationHeadId,
+      ...('threadId' in input && input.threadId ? { threadId: input.threadId } : {}),
       attempt: row.attempt,
       cancelRequested: row.cancelRequestedAt !== null,
       tags: row.tags,
@@ -317,10 +327,17 @@ export function createReadModels(core: JobsCore) {
         ]);
         return rows.map((row) => {
           const f = facts.get(row.id);
+          const kind = jobKindSchema.parse(row.kind);
+          const effort = KINDS[kind].usesLlm
+            ? (aiEffortSchema.safeParse(
+                z.record(z.string(), z.unknown()).parse(row.config)['ai.effort'],
+              ).data ?? 'medium')
+            : null;
           return {
             traceId: traceIdOf(row.id),
             jobId: row.id,
-            kind: jobKindSchema.parse(row.kind),
+            kind,
+            effort,
             status: jobStatusSchema.parse(row.status),
             startedAt: row.startedAt ? row.startedAt.toISOString() : null,
             durationMs:
@@ -348,7 +365,8 @@ export function createReadModels(core: JobsCore) {
         await requireProject(tx, c, row.projectId, 'read').catch(() => {
           throw new AppError('E_NOT_FOUND', 'No such report.');
         });
-        return decisionReportSchema.parse(row.report);
+        const report = decisionReportSchema.parse(row.report);
+        return row.jobId === null ? report : { ...report, jobId: row.jobId };
       });
     },
 

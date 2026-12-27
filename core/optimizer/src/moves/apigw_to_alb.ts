@@ -1,6 +1,6 @@
 import type { NodeSpec } from '@systemcraft/domain';
 import { gatewayFeatures, gatewayRoute } from '@systemcraft/knowledge';
-import { addEdges, freeNodeId, nodeOf, refuse, type Rewrite, without } from './edit.js';
+import { addEdges, exposed, freeNodeId, nodeOf, refuse, type Rewrite, without } from './edit.js';
 
 // The one ingress rewrite (A§5.13). An ALB already on the route is kept and charged once; otherwise one is added
 // where the gateway was. Callers check the policy first, through the same predicate module.
@@ -21,6 +21,8 @@ export const apigwToAlb: Rewrite = (doc, move) => {
   if (albId !== null)
     return {
       ...base,
+      // Behind a gateway it may have been internal. Users reach it themselves now.
+      nodes: base.nodes.map((n) => (n.id === albId ? exposed(n) : n)),
       edges: addEdges(
         kept,
         incoming.map((edge) => ({ ...edge, target: successorId })),

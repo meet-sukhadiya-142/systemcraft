@@ -53,6 +53,10 @@ export default defineConfig([
     '.turbo/**',
     'docs/**',
     'evidence/**',
+    // vendored agent skills (installed by `npx skills` or a skill's own installer)
+    '.agents/**',
+    '.claude/skills/**',
+    '.github/skills/**',
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,
@@ -67,6 +71,27 @@ export default defineConfig([
   {
     files: ['tools/**/*.ts'],
     rules: { 'no-console': 'off' },
+  },
+  {
+    // The VM serves the app over plain HTTP (D-45): APIs limited to secure contexts are missing there, so the
+    // web app reaches them only through the fallbacks in frontend/src/shared/browser.ts.
+    files: ['frontend/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'crypto',
+          property: 'randomUUID',
+          message: 'Missing on plain HTTP (the VM): use randomUuid() from @/shared/browser.',
+        },
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message: 'Missing on plain HTTP (the VM): use copyText() from @/shared/browser.',
+        },
+      ],
+    },
   },
   {
     files: ['backend/**/*.ts', 'database/**/*.ts', 'tools/**/*.ts'],
@@ -116,9 +141,9 @@ export default defineConfig([
     },
   },
   {
-    // CONTRACTS §10 check 11: the pipeline adapters type everything through the schemas, never by a cast.
-    files: ['backend/src/modules/jobs/**/*.ts'],
-    ignores: ['**/*.test.ts'],
+    // CONTRACTS §10 check 11: the pipelines and their adapters type everything through the schemas, never by a cast.
+    files: ['backend/src/modules/jobs/**/*.ts', 'ai/pipelines/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/test/**'],
     rules: {
       '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
     },

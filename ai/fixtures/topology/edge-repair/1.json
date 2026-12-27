@@ -1,0 +1,136 @@
+{
+  "description": "The client calls the database directly, which the edge rules forbid (G2).",
+  "match": {
+    "task": "topology",
+    "scenarioId": "edge-repair",
+    "promptVersion": "topology@v1"
+  },
+  "status": "ok",
+  "response": {
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "variant": "client.web",
+        "label": "Web clients",
+        "rationale": {
+          "text": "Sends the user traffic.",
+          "patternIds": [],
+          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+        }
+      },
+      {
+        "id": "gw",
+        "type": "apiGateway",
+        "variant": "apiGateway.http",
+        "label": "API Gateway",
+        "rationale": {
+          "text": "Authenticates, throttles and routes API calls.",
+          "patternIds": [],
+          "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        }
+      },
+      {
+        "id": "lb",
+        "type": "loadBalancer",
+        "variant": "loadBalancer.alb",
+        "label": "Load balancer",
+        "qualitative": {
+          "scheme": "internetFacing"
+        },
+        "rationale": {
+          "text": "Spreads requests across the service tasks.",
+          "patternIds": [],
+          "factIds": ["alb-layer7-routing", "alb-rule-conditions"]
+        }
+      },
+      {
+        "id": "app",
+        "type": "compute",
+        "variant": "compute.fargate",
+        "label": "App service",
+        "rationale": {
+          "text": "Runs the stateless service.",
+          "patternIds": [],
+          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+        }
+      },
+      {
+        "id": "cache",
+        "type": "cache",
+        "variant": "cache.redis",
+        "label": "Redis cache",
+        "qualitative": {
+          "writePolicy": "invalidate"
+        },
+        "rationale": {
+          "text": "Absorbs repeated reads in front of the store.",
+          "patternIds": [],
+          "factIds": ["cache-lazy-loading", "cache-lazy-new-nodes"]
+        }
+      },
+      {
+        "id": "db",
+        "type": "rdbms",
+        "variant": "rdbms.postgres",
+        "label": "PostgreSQL",
+        "qualitative": {
+          "deployment": "singleAz"
+        },
+        "rationale": {
+          "text": "Holds the system-of-record data with transactions.",
+          "patternIds": [],
+          "factIds": ["rds-read-replica-async", "rds-replicas-scale-reads"]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "client",
+        "target": "db",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Web clients to API Gateway, synchronous"
+      },
+      {
+        "source": "gw",
+        "target": "lb",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "API Gateway to Load balancer, synchronous"
+      },
+      {
+        "source": "lb",
+        "target": "app",
+        "mode": "sync",
+        "carries": "both",
+        "purpose": "Load balancer to App service, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "cache",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "App service to Redis cache, synchronous"
+      },
+      {
+        "source": "cache",
+        "target": "db",
+        "mode": "sync",
+        "carries": "reads",
+        "purpose": "Redis cache to PostgreSQL, synchronous"
+      },
+      {
+        "source": "app",
+        "target": "db",
+        "mode": "sync",
+        "carries": "writes",
+        "purpose": "App service to PostgreSQL, synchronous"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 6400,
+    "outputTokens": 1700
+  }
+}

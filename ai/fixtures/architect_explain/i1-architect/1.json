@@ -1,0 +1,29 @@
+{
+  "description": "I1: why the gateway goes and what is lost, with cited facts and no figure.",
+  "match": {
+    "task": "architect_explain",
+    "scenarioId": "i1-architect",
+    "promptVersion": "architect_explain@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": [],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The gateway charges for each call it receives, while the load balancer behind it can take the traffic directly.",
+        "factIds": ["apigw-request-pricing"]
+      },
+      {
+        "kind": "consider",
+        "text": "Check first that no caller depends on gateway features such as usage plans.",
+        "factIds": ["apigw-rest-only-features"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 3900,
+    "outputTokens": 150
+  }
+}

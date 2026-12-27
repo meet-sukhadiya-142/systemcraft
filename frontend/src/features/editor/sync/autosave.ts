@@ -168,6 +168,31 @@ export async function verifyHead(): Promise<boolean> {
   }
 }
 
+/**
+ * Runs a saved version again when its stored run can no longer match this browser: an engine or catalog update since
+ * then changes the hash of the same design. Without it the save status would wait for that match for good. Once per
+ * version; when the run fails, the version is unverified and can be verified by hand.
+ */
+export async function recheckOutdated(previewInputHash: string): Promise<void> {
+  const s = useEditor.getState();
+  if (
+    s.readOnly ||
+    s.saving ||
+    s.rev !== s.savedRev ||
+    s.serverState !== 'verified' ||
+    !s.serverHashes ||
+    s.serverHashes.inputHash === previewInputHash ||
+    s.recheckedVersionId === s.headVersionId
+  )
+    return;
+  s.patchSync({
+    recheckedVersionId: s.headVersionId,
+    serverState: 'pending',
+    serverHashes: null,
+  });
+  await verifyHead();
+}
+
 async function rebaseOnto(projectId: string, headId: string) {
   const theirs = await fetchVersion(headId);
   const s = useEditor.getState();

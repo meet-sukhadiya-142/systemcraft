@@ -7,10 +7,12 @@ import {
   FileText,
   FolderOpen,
   History,
+  Keyboard,
   LayoutGrid,
   Pencil,
   Plus,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { DropdownMenu as M } from 'radix-ui';
 import { type ReactNode, useMemo, useRef } from 'react';
@@ -35,11 +37,14 @@ export function ProjectMenu({
   name,
   canRename,
   onRename,
+  onDelete,
 }: {
   projectId: string;
   name: string;
   canRename: boolean;
   onRename: () => void;
+  /** Offered only to who may delete the project (D-49). */
+  onDelete?: (() => void) | undefined;
 }) {
   const navigate = useNavigate();
   const projects = useProjects();
@@ -103,25 +108,34 @@ export function ProjectMenu({
           <Item icon={<Copy />} onSelect={file.duplicateProject}>
             Duplicate project
           </Item>
-          <Item icon={<Download />} onSelect={file.exportJson}>
-            Export as JSON
+          <Item
+            icon={<Keyboard />}
+            hint="?"
+            onSelect={() => useView.getState().set({ shortcutsOpen: true })}
+          >
+            Keyboard shortcuts
+          </Item>
+          <Separator />
+          <M.Label className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted">Export</M.Label>
+          <Item icon={<FileText />} disabled={exports.busy} onSelect={exports.exportPdf}>
+            PDF report
           </Item>
           <Item
             icon={<FileImage />}
             disabled={exports.busy}
             onSelect={() => exports.exportImage('png')}
           >
-            Export as PNG
+            PNG image
           </Item>
           <Item
             icon={<FileImage />}
             disabled={exports.busy}
             onSelect={() => exports.exportImage('svg')}
           >
-            Export as SVG
+            SVG image
           </Item>
-          <Item icon={<FileText />} disabled={exports.busy} onSelect={exports.exportPdf}>
-            Export as PDF report
+          <Item icon={<Download />} onSelect={file.exportJson}>
+            JSON file
           </Item>
           <Separator />
           <M.Label className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted">
@@ -154,6 +168,14 @@ export function ProjectMenu({
           <Item icon={<Sparkles />} onSelect={() => createProject('Checkout API (sample)', 'I1')}>
             Copy the checkout sample
           </Item>
+          {onDelete && (
+            <>
+              <Separator />
+              <Item icon={<Trash2 />} danger onSelect={() => (afterClose.current = onDelete)}>
+                Delete project
+              </Item>
+            </>
+          )}
         </M.Content>
       </M.Portal>
     </M.Root>
@@ -165,9 +187,11 @@ function Item({
   hint,
   children,
   disabled,
+  danger,
   onSelect,
 }: {
   icon: ReactNode;
+  danger?: boolean;
   hint?: string;
   children: ReactNode;
   disabled?: boolean;
@@ -179,6 +203,7 @@ function Item({
       onSelect={onSelect}
       className={cn(
         'flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm text-text outline-none select-none data-[highlighted]:bg-tile-hover',
+        danger && 'text-danger [&_span]:text-danger',
         'data-[disabled]:cursor-default data-[disabled]:text-muted',
       )}
     >

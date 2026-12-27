@@ -1,0 +1,29 @@
+{
+  "description": "Concept answer from the cache-aside card only.",
+  "match": {
+    "task": "advisor_answer",
+    "scenarioId": "concept-cache-aside",
+    "promptVersion": "advisor_answer@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": [],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The service asks the cache first and reads the database only when the entry is missing.",
+        "factIds": ["cache-aside-reduces-reads"]
+      },
+      {
+        "kind": "consider",
+        "text": "A direct change in the database can leave an old value in the cache.",
+        "factIds": ["cache-aside-stale-data"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1900,
+    "outputTokens": 210
+  }
+}

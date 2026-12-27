@@ -31,6 +31,8 @@ export type SelectOption<V extends string = string> = {
   hint?: string;
   /** A second line in the list only, explaining the choice. */
   description?: string;
+  /** Greyed out and not selectable. */
+  disabled?: boolean;
 };
 
 type SelectProps<V extends string> = {
@@ -97,17 +99,18 @@ export function Select<V extends string>({
           position="popper"
           sideOffset={6}
           collisionPadding={8}
-          className="z-[60] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-surface shadow-panel motion-safe:animate-[pop_120ms_ease-out]"
+          className="z-[60] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(max(var(--radix-select-trigger-width),24rem),calc(100vw-16px))] overflow-hidden rounded-xl border border-line bg-surface shadow-panel motion-safe:animate-[pop_120ms_ease-out]"
         >
           <S.Viewport className="p-1.5">
             {options.map((o) => (
               <S.Item
                 key={o.value}
                 value={o.value}
+                disabled={o.disabled}
                 className={cn(
-                  'relative flex cursor-pointer items-center gap-2 rounded-md py-1.5 pr-2 pl-7 text-sm text-text outline-none select-none',
+                  'relative flex cursor-pointer items-start gap-3 rounded-md py-1.5 pr-2 pl-7 text-sm text-text outline-none select-none',
                   'data-[highlighted]:bg-tile-hover data-[state=checked]:text-accent',
-                  'data-[disabled]:cursor-default data-[disabled]:text-muted',
+                  'data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60',
                 )}
               >
                 <S.ItemIndicator className="absolute top-[9px] left-2 flex">
@@ -117,7 +120,11 @@ export function Select<V extends string>({
                   <S.ItemText>{o.label}</S.ItemText>
                   {o.description && <span className="text-xs text-muted">{o.description}</span>}
                 </span>
-                {o.hint && <span className="shrink-0 text-[11px] text-subtle">{o.hint}</span>}
+                {o.hint && (
+                  <span className="mt-0.5 min-w-8 shrink-0 text-right text-[11px] text-subtle tabular-nums">
+                    {o.hint}
+                  </span>
+                )}
               </S.Item>
             ))}
           </S.Viewport>

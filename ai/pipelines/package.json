@@ -9,5 +9,18 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root ../.. --project @systemcraft/ai --passWithNoTests"
+  },
+  "dependencies": {
+    "@systemcraft/catalog": "workspace:*",
+    "@systemcraft/domain": "workspace:*",
+    "@systemcraft/knowledge": "workspace:*",
+    "@systemcraft/optimizer": "workspace:*",
+    "@systemcraft/quality": "workspace:*",
+    "@systemcraft/scenarios": "workspace:*",
+    "elkjs": "0.12.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@systemcraft/engine": "workspace:*"
   }
 }

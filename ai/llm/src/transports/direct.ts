@@ -39,6 +39,8 @@ export interface ChatResponse {
   refusal: string | null;
   finishReason: string | null;
   usage: { inputTokens: number; outputTokens: number } | null;
+  /** The part of the output tokens spent on thinking; null when the provider does not say. */
+  reasoningTokens?: number | null;
   /** `x-litellm-model-group` when present, else the response's model. */
   servedModel: string | null;
   /** `x-litellm-response-cost` in USD, when the proxy sends it. */
@@ -101,6 +103,7 @@ export function createDirectTransport(provider: ProviderConfig): DirectTransport
         usage: data.usage
           ? { inputTokens: data.usage.prompt_tokens, outputTokens: data.usage.completion_tokens }
           : null,
+        reasoningTokens: data.usage?.completion_tokens_details?.reasoning_tokens ?? null,
         servedModel: response.headers.get('x-litellm-model-group') ?? data.model ?? null,
         proxyCostUsd: Number.isFinite(cost) && cost >= 0 ? cost : null,
         proxy: {

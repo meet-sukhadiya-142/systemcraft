@@ -1,0 +1,28 @@
+{
+  "clarificationId": "clr_aaaaaaaaaaaaaaaa",
+  "textHash": "3d501a3acc9d300446fdef48911fae0d07279feadefe44e4da0f40d9ccf3c869",
+  "items": [
+    {
+      "itemId": "unsupported_target:maxLatencyMs",
+      "field": "maxLatencyMs",
+      "kind": "unsupported_target",
+      "message": "P99 targets are not modelled; the engine checks mean latency.",
+      "options": [
+        {
+          "kind": "use_value",
+          "value": 300,
+          "unit": "ms",
+          "label": "Use 300 ms as the mean-latency target"
+        },
+        {
+          "kind": "typed",
+          "unit": "ms",
+          "min": 1,
+          "max": 60000,
+          "label": "Enter a mean-latency target"
+        }
+      ],
+      "spans": [[38, 44]]
+    }
+  ]
+}

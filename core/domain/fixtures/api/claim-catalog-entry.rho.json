@@ -1,0 +1,6 @@
+{
+  "claimId": "c1",
+  "subject": "db",
+  "metric": "utilisation",
+  "regime": "baseline"
+}

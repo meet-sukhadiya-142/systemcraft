@@ -1,9 +1,14 @@
 import {
   type EdgeSpec,
   type NodeSpec,
+  STAND_INS,
+  type StandsFor,
+  standInOf,
+  standsForSchema,
   type ValidResult,
   codePointLength,
   sanitiseLabel,
+  toPointer,
 } from '@systemcraft/domain';
 import {
   ArrowLeftRight,
@@ -24,11 +29,14 @@ import { bindingUtilisation } from '../canvas/derive';
 import { checkEdge } from '../model/catalog';
 import { deleteSelection, duplicateSelection } from '../model/commands';
 import { useCatalogIndex } from '../model/context';
-import { familyIcon } from '../model/meta';
+import { familyChipStyle, familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
 import { useView } from '../model/view';
+import { OriginChip } from '../workload/OriginChip';
+import { Autoscaling } from './Autoscaling';
 import { ConfigForm } from './ConfigForm';
 import { Field, NumberInput, Segmented, Toggle } from './fields';
+import { ShareFields, TrafficShares } from './TrafficShares';
 
 /** The inspector (EDT-05): the design overview, or the selected component or connection. */
 const CARRIES_OPTIONS: SelectOption<EdgeSpec['carries']>[] = [
@@ -165,6 +173,36 @@ function LabelEditor({
   );
 }
 
+/** D-47: what this component represents when the palette has none of its own for it. The checks read it, not the label. */
+function StandsForField({ node }: { node: NodeSpec }) {
+  const { updateNode } = useEditor.getState();
+  const choices = standsForSchema.options.filter((o) => STAND_INS[o].variant === node.variant);
+  if (choices.length === 0) return null;
+  return (
+    <Field
+      label="Stands for"
+      htmlFor={`stands-${node.id}`}
+      hint="Tells the checks and the AI what this component represents. Its load and cost stay the same."
+    >
+      <Select<StandsFor | 'itself'>
+        id={`stands-${node.id}`}
+        size="sm"
+        value={standInOf(node) && node.standsFor ? node.standsFor : 'itself'}
+        onValueChange={(next) =>
+          updateNode(node.id, (n) => {
+            if (next === 'itself') delete n.standsFor;
+            else n.standsFor = next;
+          })
+        }
+        options={[
+          { value: 'itself', label: 'Itself' },
+          ...choices.map((value) => ({ value, label: STAND_INS[value].label })),
+        ]}
+      />
+    </Field>
+  );
+}
+
 function NodeInspector({ node }: { node: NodeSpec }) {
   const index = useCatalogIndex();
   const variant = index.variants.get(node.variant);
@@ -186,7 +224,10 @@ function NodeInspector({ node }: { node: NodeSpec }) {
   return (
     <>
       <div className="flex items-start gap-3 border-b border-line px-4 py-4">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-tile text-accent">
+        <div
+          style={familyChipStyle(variant?.family ?? node.type)}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
+        >
           <Icon className="h-4.5 w-4.5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -355,6 +396,8 @@ function NodeInspector({ node }: { node: NodeSpec }) {
             </Field>
           )}
           <ConfigForm node={node} variant={variant} />
+          <Autoscaling node={node} variant={variant} />
+          <StandsForField node={node} />
         </div>
       </Section>
 
@@ -417,7 +460,18 @@ function NodeInspector({ node }: { node: NodeSpec }) {
 function EdgeInspector({ edge }: { edge: EdgeSpec }) {
   const index = useCatalogIndex();
   const doc = useEditor((s) => s.doc);
-  const { updateEdge } = useEditor.getState();
+  const { updateEdge, setDocField } = useEditor.getState();
+  const pointerTo = (field: string) =>
+    toPointer(['edges', doc.edges.findIndex((e) => e.id === edge.id), field]);
+  /** Sets a value a draft may have assumed or read from the text: from here on it is the user's. */
+  const setOwn = (field: 'payloadKB' | 'itemsPerFile', value: number | undefined) =>
+    setDocField(
+      (d) => {
+        const own = d.edges.find((e) => e.id === edge.id);
+        if (own) own[field] = value;
+      },
+      { [pointerTo(field)]: 'user' },
+    );
   const result = usePreview((s) => s.result);
   const regime = useView((s) => s.regime);
   const source = doc.nodes.find((n) => n.id === edge.source);
@@ -519,6 +573,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               options={CARRIES_OPTIONS}
             />
           </Field>
+          <ShareFields edge={edge} />
           <Field
             label="Calls per request"
             hint="How many calls each request makes over this connection."
@@ -531,6 +586,34 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               onCommit={(v) => updateEdge(edge.id, (x) => void (x.callsPerRequest = v))}
             />
           </Field>
+          <Field
+            label="Data per call"
+            hint="What each call sends. Leave it empty to use the workload's payload size."
+          >
+            <NumberInput
+              label="Data per call"
+              value={edge.payloadKB}
+              placeholder={String(doc.workload.payloadKB)}
+              unit="KB"
+              rules={{ min: 0.01 }}
+              onCommit={(v) => setOwn('payloadKB', v)}
+            />
+          </Field>
+          {target?.type === 'objectStorage' && edge.carries !== 'reads' && (
+            <Field
+              label="Items per file"
+              hint="Storage charges for each file. Use 1 when every item is a file, such as a photo; more when small records, such as log lines, are collected into one."
+              aside={<OriginChip pointer={pointerTo('itemsPerFile')} />}
+            >
+              <NumberInput
+                label="Items per file"
+                value={edge.itemsPerFile}
+                placeholder="1"
+                rules={{ min: 1 }}
+                onCommit={(v) => setOwn('itemsPerFile', v)}
+              />
+            </Field>
+          )}
           <Field
             label="Network hop"
             hint="Extra latency on this hop, on top of each component's own."
@@ -588,6 +671,7 @@ function MultiInspector({ count }: { count: number }) {
 
 function Overview() {
   const doc = useEditor((s) => s.doc);
+  const readOnly = useEditor((s) => s.readOnly);
   const setDocField = useEditor((s) => s.setDocField);
   const select = useEditor((s) => s.select);
   const result = usePreview((s) => s.result);
@@ -632,6 +716,9 @@ function Overview() {
           <Metric label="Breaks at" value={valid ? ceiling(valid.ceilings.breaksAtRps) : '—'} />
         </div>
       </Section>
+      <div className="border-b border-line px-4 py-4 empty:hidden">
+        <TrafficShares canEdit={!readOnly} />
+      </div>
       <Section title="Hotspots">
         {hotspots.length > 0 ? (
           <ul className="flex flex-col gap-1">

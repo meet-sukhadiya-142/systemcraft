@@ -118,14 +118,22 @@
   "B5": {
     "spec": {
       "domain": "data_pipeline",
-      "summary": "Data pipeline: streamed device events enriched and written to a lake, with no data loss (the D-47 palette has no batch source or warehouse)",
+      "summary": "Data pipeline: streamed device events and a nightly 200-million-record file batch into a lake and a warehouse, with no data loss",
       "capabilities": [
         {
           "id": "durability.no_data_loss",
           "level": "must"
         },
         {
+          "id": "ingest.batch",
+          "level": "must"
+        },
+        {
           "id": "ingest.stream",
+          "level": "must"
+        },
+        {
+          "id": "storage.warehouse",
           "level": "must"
         }
       ],
@@ -140,7 +148,9 @@
       "write_heavy",
       "nightly_peak",
       "no_data_loss",
-      "large_payloads"
+      "large_payloads",
+      "batch_ingestion",
+      "completion_window"
     ]
   },
   "B6": {

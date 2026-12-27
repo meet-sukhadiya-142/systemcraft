@@ -1,4 +1,10 @@
-import type { ArchitectureDoc, Issue, ScenarioSpec, WhatIfPatch } from '@systemcraft/domain';
+import {
+  type ArchitectureDoc,
+  isAurora,
+  type Issue,
+  type ScenarioSpec,
+  type WhatIfPatch,
+} from '@systemcraft/domain';
 import { type Model, nameOf, type RNode } from './model.js';
 import { propagate } from './propagate.js';
 import type { RegimePlan } from './regimes.js';
@@ -121,7 +127,21 @@ export function surviving(node: RNode, provisioned: number): number {
 
 const multiAz = (node: RNode): boolean => (node.deployment?.physicalInstancesPerNode ?? 1) > 1;
 
+/** An Aurora cluster goes on as long as one of its servers is left: a reader takes over from the writer. */
+function failWriter(node: RNode): Issue {
+  const readers = count(node, 'readReplicas', 0);
+  const left = node.fault?.loss ? surviving(node, 1 + readers) : readers;
+  node.fault = { ...node.fault, primary: left > 0 ? 'promoted' : 'lost' };
+  return effect(
+    left > 0
+      ? `a reader is promoted to writer and leaves the read pool: ${left - 1} of ${readers} readers remain`
+      : 'the only server of the cluster is lost, so writes stop',
+    node,
+  );
+}
+
 function failPrimary(node: RNode): Issue {
+  if (isAurora(node.spec)) return failWriter(node);
   const promoted = multiAz(node);
   node.fault = { ...node.fault, primary: promoted ? 'promoted' : 'lost' };
   if (!promoted) {
@@ -142,7 +162,7 @@ function failZone(node: RNode, zones: number): Issue | undefined {
     node.fault = { loss: { zones } };
     const replicas = count(node, 'readReplicas', 0);
     const issue = failPrimary(node);
-    return replicas > 0
+    return replicas > 0 && !isAurora(node.spec)
       ? {
           ...issue,
           message: `${issue.message}. ${surviving(node, replicas)} of ${replicas} read replicas remain`,

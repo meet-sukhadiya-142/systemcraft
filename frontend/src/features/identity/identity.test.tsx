@@ -240,6 +240,27 @@ describe('IAM-07 · workspace settings', () => {
     expect(await screen.findByRole('heading', { name: 'Activity' })).toBeInTheDocument();
   });
 
+  it('an owner changes the default AI effort; levels above the platform cap are off', async () => {
+    settingsRoutes();
+    routes['PATCH /api/workspaces/wsp_adaworkspace234a/settings'] = () => ({
+      status: 200,
+      json: settings,
+    });
+    Element.prototype.scrollIntoView ??= vi.fn();
+    mount(<WorkspaceSettingsPage />);
+    const select = await screen.findByRole('combobox', { name: 'Default AI effort' });
+    const user = userEvent.setup();
+    await user.click(select);
+    // The fixture caps the platform at 'high', so Advanced stays listed but unselectable.
+    expect(screen.getByRole('option', { name: /^Advanced/ })).toHaveAttribute('data-disabled');
+    await user.click(screen.getByRole('option', { name: /^High/ }));
+    expect(
+      calls.find(
+        (c) => c.method === 'PATCH' && c.path === '/api/workspaces/wsp_adaworkspace234a/settings',
+      )?.body,
+    ).toMatchObject({ patch: { 'ai.effort': 'high' } });
+  });
+
   it('a viewer sees the members read-only, with no invitations, activity or role controls', async () => {
     settingsRoutes();
     mount(<WorkspaceSettingsPage />, { me: asViewer });

@@ -15,7 +15,9 @@ export function ConfigForm({
   variant: CatalogVariant | undefined;
 }) {
   const updateNode = useEditor((s) => s.updateNode);
-  const props = configProperties(variant);
+  // An autoscaled pool has a range instead of a count, so a fixed count would change nothing.
+  const scaled = node.policies?.autoscaling !== undefined;
+  const props = configProperties(variant).filter(([key]) => !(scaled && key === 'replicas'));
   if (props.length === 0)
     return <p className="text-xs text-subtle">This component has no settings.</p>;
   const config = effectiveConfig(variant, node);

@@ -88,6 +88,11 @@ export function TraceList({
               </span>
               <span className="grid w-full grid-cols-2 gap-x-3 gap-y-0.5">
                 <Fact label="Duration">{runDuration(run)}</Fact>
+                {run.effort && (
+                  <Fact label="AI effort">
+                    {run.effort.slice(0, 1).toUpperCase() + run.effort.slice(1)}
+                  </Fact>
+                )}
                 <Fact label="LLM calls">{count(run.llmCalls)}</Fact>
                 <Fact label="Tokens">
                   {count(run.tokensIn)} in · {count(run.tokensOut)} out

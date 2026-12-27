@@ -98,6 +98,8 @@ export interface JobContext {
   jobDeadline: string;
   remaining: WorkAllowance;
   checkpoint: Readonly<Record<string, unknown>>;
+  /** `advise` only: the thread's last messages before this question, oldest first. */
+  history?: AdvisorMessage[];
   /** Settings pinned when the job was created (module 07); later changes never reach a running job. */
   config: Readonly<Record<string, unknown>>;
   /** Aborted on cancel, on lost ownership, and `JOBS_DEADLINE_MARGIN_SEC` before the attempt deadline. */
@@ -236,6 +238,8 @@ export interface PipelineStore {
   /** Review jobs only: the adapter attaches the reviewed subject as the target. */
   saveFindings(findings: ComputedFinding[]): Promise<Finding[]>;
   saveProposal(record: ProposalRecord): Promise<string>;
+  /** The open findings of the latest finished AI review of a saved version; null when it was never reviewed. */
+  reviewOf(versionId: string): Promise<ComputedFinding[] | null>;
 }
 
 export interface PipelineDeps {

@@ -2,6 +2,7 @@
   "note": "Entries delivered (module 02 CAT-03/CAT-04). pnpm data:check validates each one and fails if a delivered entry stops being selectable. Every P0 and P0-lite entry is delivered.",
   "delivered": [
     "client.web",
+    "source.batch",
     "cdn.cloudfront",
     "loadBalancer.alb",
     "loadBalancer.nlb",
@@ -33,6 +34,7 @@
     "queue.sqs",
     "pubsub.sns",
     "pubsub.eventbridge",
-    "objectStorage.s3"
+    "objectStorage.s3",
+    "warehouse.redshiftServerless"
   ]
 }

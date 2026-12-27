@@ -1,6 +1,14 @@
-import type { Health } from '@systemcraft/domain';
+import { type Health, isAurora } from '@systemcraft/domain';
 import { surviving } from './failure.js';
-import { isDeadLetter, isSource, type Model, type Propagation, type RNode } from './model.js';
+import {
+  type Flow,
+  isDeadLetter,
+  isSource,
+  type Model,
+  type Propagation,
+  type RNode,
+  zeroFlow,
+} from './model.js';
 import {
   addFrac,
   classify,
@@ -243,30 +251,57 @@ function consumerRate(model: Model, edge: { target: string }): number {
   return rate;
 }
 
+const isProcessing = (node: RNode): boolean =>
+  node.archetype.startsWith('buffer.') &&
+  !isDeadLetter(node) &&
+  typeof node.config['bufferSec'] !== 'number';
+
+/** What a consumer takes for good, below its limit so that it can catch up (A§8.6). */
+const paced = (model: Model, rate: number): number =>
+  Number.isFinite(rate)
+    ? rate * model.assumption('queue.consumerDrainCap', 0.95)
+    : Number.POSITIVE_INFINITY;
+
 /**
- * Drain rate μ of a processing buffer (A§8.6): queues add competing consumers, streams take the slowest
- * consumer group, capped at the drain-cap share. Undefined for dead-letter and delivery buffers; 0 with no
- * consumer; Infinity when no consumer has a modelled limit.
+ * The pace of each reader of a stream, by its connection, in messages of the stream a second. Every reader has its own
+ * place in the stream, so a slow one falls behind alone. A reader that only takes a part moves through it faster.
+ */
+export function readerRates(model: Model, node: RNode): Map<string, number> {
+  if (node.archetype !== 'buffer.stream' || !isProcessing(node)) return new Map();
+  return new Map(
+    (model.out.get(node.id) ?? []).map((e) => {
+      const part = (e.carries.write ? e.share.write : 0) * e.calls * e.attempts;
+      const rate = part > 0 ? consumerRate(model, e) / part : Number.POSITIVE_INFINITY;
+      return [e.id, paced(model, rate)];
+    }),
+  );
+}
+
+/**
+ * Drain rate μ of a processing buffer (A§8.6): queues add competing consumers, a stream is as far as its slowest reader,
+ * capped at the drain-cap share. Undefined for dead-letter and delivery buffers; 0 with no consumer; Infinity when no
+ * consumer has a modelled limit.
  */
 export function drainRate(model: Model, node: RNode): number | undefined {
-  if (!node.archetype.startsWith('buffer.') || isDeadLetter(node)) return undefined;
-  if (typeof node.config['bufferSec'] === 'number') return undefined;
-  const rates = (model.out.get(node.id) ?? []).map((e) => consumerRate(model, e));
-  if (rates.length === 0) return 0;
-  const raw =
-    node.archetype === 'buffer.stream'
-      ? rates.reduce((a, b) => Math.min(a, b))
-      : rates.reduce((a, b) => a + b, 0);
-  return Number.isFinite(raw)
-    ? raw * model.assumption('queue.consumerDrainCap', 0.95)
-    : Number.POSITIVE_INFINITY;
+  if (!isProcessing(node)) return undefined;
+  const out = model.out.get(node.id) ?? [];
+  if (out.length === 0) return 0;
+  if (node.archetype === 'buffer.stream')
+    return [...readerRates(model, node).values()].reduce((a, b) => Math.min(a, b));
+  return paced(
+    model,
+    // A message that is several items of work, such as a file of records, is drained that much slower.
+    out
+      .map((e) => (e.calls > 0 ? consumerRate(model, e) / e.calls : consumerRate(model, e)))
+      .reduce((a, b) => a + b, 0),
+  );
 }
 
 export interface StoreShape {
   vcpu: number;
   muRead: number;
   muWrite: number;
-  /** Readable standbys of a Multi-AZ DB cluster: the primary's instance class. */
+  /** Readers of the primary's instance class: a Multi-AZ DB cluster's standbys, or an Aurora cluster's readers. */
   standbys: number;
   /** Read replicas: always one `sql.replica` each, whatever the primary's tier (A§5.15). */
   replicas: number;
@@ -287,8 +322,13 @@ export function storeShape(node: RNode, model: Model): StoreShape {
   const muWrite = chart ?? vcpu * model.assumption('rdbms.writesPerVcpu', 150);
   // A promoted reader stops reading (A§9.4).
   const promoted = node.fault?.primary === 'promoted' ? 1 : 0;
-  const standbys = Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1 - promoted);
-  const replicas = surviving(node, num(node, 'readReplicas', 0));
+  const chosen = num(node, 'readReplicas', 0);
+  // Aurora's readers have the writer's class, and any of them can take over. After a zone loss one of the servers that
+  // are left writes, and the others read.
+  const standbys = isAurora(node.spec)
+    ? Math.max(0, node.fault?.loss ? surviving(node, 1 + chosen) - 1 : chosen - promoted)
+    : Math.max(0, (node.deployment?.readableInstancesPerNode ?? 1) - 1 - promoted);
+  const replicas = isAurora(node.spec) ? 0 : surviving(node, chosen);
   return {
     vcpu,
     muRead,
@@ -353,7 +393,6 @@ export function cacheShape(node: RNode): CacheShape {
 }
 
 export interface DynamoUnits {
-  kb: number;
   rruPerRead: number;
   wruPerWrite: number;
   rru: number;
@@ -370,28 +409,28 @@ export interface DynamoUnits {
  * DynamoDB request units (A§8.7): WRU = ⌈KB⌉ × (1 + transactional share) per table write, plus one copy per
  * GSI; RRU = ⌈KB ÷ 4⌉ × (½ eventual, 1 strong) for plain reads and × 2 for transactional reads.
  */
-export function dynamoUnits(
-  node: RNode,
-  inflow: { read: number; write: number; bytes: number },
-  fallbackKB: number,
-): DynamoUnits {
-  const lambda = inflow.read + inflow.write;
+/** Whole billing blocks of an item. A size is a quotient, so 4 KB may come out a hair above 4 and is still one block. */
+const blocksOf = (kb: number, blockKB: number): number => Math.ceil(kb / blockKB - 1e-9);
+
+export function dynamoUnits(node: RNode, inflow: Flow, fallbackKB: number): DynamoUnits {
   const configured = node.config['itemSizeKB'];
-  const kb =
+  // Reads and writes are billed by their own size: small usage records do not shrink a 4 KB read, or grow with it.
+  const sizeKB = (bytes: number, requests: number): number =>
     typeof configured === 'number'
       ? configured
-      : lambda > 0 && inflow.bytes > 0
-        ? inflow.bytes / lambda / 1024
+      : requests > 0 && bytes > 0
+        ? bytes / requests / 1024
         : fallbackKB;
+  const readKB = sizeKB(inflow.bytes - inflow.writeBytes, inflow.read);
+  const writeKB = sizeKB(inflow.writeBytes, inflow.write);
   const ts = num(node, 'transactionalShare', 0);
   const gsi = num(node, 'gsiCount', 0);
   const strong = node.config['readConsistency'] === 'strong';
-  const readBlocks = Math.ceil(kb / 4);
+  const readBlocks = blocksOf(readKB, 4);
   const rruPerRead = readBlocks * (strong ? 1 : 0.5) * (1 - ts) + readBlocks * 2 * ts;
-  const wruBasePerWrite = Math.ceil(kb) * (1 + ts);
+  const wruBasePerWrite = blocksOf(writeKB, 1) * (1 + ts);
   const wruPerWrite = wruBasePerWrite * (1 + gsi);
   return {
-    kb,
     rruPerRead,
     wruPerWrite,
     rru: inflow.read * rruPerRead,
@@ -623,7 +662,7 @@ function extraDims(
         other.config['capacityMode'] !== 'provisioned'
       )
         continue;
-      const d = dynamoUnits(other, prop.nodeIn.get(id) ?? { read: 0, write: 0, bytes: 0 }, 1);
+      const d = dynamoUnits(other, prop.nodeIn.get(id) ?? zeroFlow(), 1);
       rcu += d.rru;
       wcu += d.wru;
     }
@@ -672,7 +711,7 @@ function extraDims(
 
 /** Every capacity dimension of a node at one propagation (A§8.7 table), in a fixed order. */
 export function nodeLoad(model: Model, node: RNode, prop: Propagation): NodeLoad {
-  const inflow = prop.nodeIn.get(node.id) ?? { read: 0, write: 0, bytes: 0 };
+  const inflow = prop.nodeIn.get(node.id) ?? zeroFlow();
   const lambda = inflow.read + inflow.write;
   const dims: Dimension[] = [];
   const load: NodeLoad = { read: inflow.read, write: inflow.write, bytes: inflow.bytes, dims };

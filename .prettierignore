@@ -16,3 +16,6 @@ core/domain/fixtures/api/preview-bundle.json
 # vendored agent skills (installed by `npx skills`)
 .agents/
 .claude/skills/
+.github/skills/
+# local cache of the Impeccable design skill
+.impeccable/

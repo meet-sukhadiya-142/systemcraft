@@ -57,7 +57,7 @@ AI drafts, Advisor answers, decision reports, reviews, the AI Architect and the 
 |---|---|---|
 | JOB-NFR-01 | Reliability: no lost or duplicated job | A crash at any point between insert and send still completes exactly one job |
 | JOB-NFR-02 | Reliability: bounded work | A recovered job never makes more LLM calls, repairs or search evaluations than an uninterrupted one |
-| JOB-NFR-03 | Reliability: bounded time | A job's wall-clock window is at most 2 × attempt deadline + 60 s lease (180 s for draft and Architect) |
+| JOB-NFR-03 | Reliability: bounded time | A job's wall-clock window is at most 2 × attempt deadline + 60 s lease (300 s for a draft, 180 s for the Architect) |
 | JOB-NFR-04 | Reliability: SSE delivery | Every committed event is delivered exactly once per stream, at the latest by the next 15 s heartbeat |
 | JOB-NFR-05 | Observability: crash evidence | A crash loses at most the last unflushed second of buffered spans; LLM and job-stage spans, events and ledger rows are never lost |
 | JOB-NFR-06 | Security: isolation | A prompt record or cache entry of project A is never readable by project B (`404`) |
@@ -87,7 +87,7 @@ AI drafts, Advisor answers, decision reports, reviews, the AI Architect and the 
 | `LLM_TRANSPORT` | env var (owned by [09](./09-ai-gateway-and-providers.md)) | `fixture` | `fixture`, `direct` | `fixture` turns on fixture tags |
 | Lease length | code constant (ARCHITECTURE §7.4) | 60 s | — | Never extends past the attempt deadline |
 | Attempts per job | code constant (GD-17) | 2 | — | — |
-| Attempt deadlines per kind | code constant (ARCHITECTURE §7.4, §10.8) | draft, architect 60 s; review 45 s; advise, report 30 s; alternatives 10 s | — | Platform setting `jobs.<kind>.maxDurationSec` in M1 ([07](./07-settings-and-administration.md)) |
+| Attempt deadlines per kind | code constant (ARCHITECTURE §7.4, §10.8) | draft 120 s; architect 60 s; review 45 s; advise, report 30 s; alternatives 10 s | — | Platform setting `jobs.<kind>.maxDurationSec` in M1 ([07](./07-settings-and-administration.md)) |
 | SSE heartbeat | code constant (CONTRACTS §6) | 15 s | — | `: ping` and a re-query |
 | Budget thresholds | code constant (CONTRACTS `BudgetSummary`) | warn 60%; non-demo block 85%; demo reserve 1,500,000 micro-USD | — | Ledger states |
 | Job input text limit | code constant (CONTRACTS §5.8) | 2,000 code points | — | Zod check at submission |
@@ -201,13 +201,14 @@ Check the option names against the pinned pg-boss version.
 **Time and work limits** (GD-17).
 
 - The 60 s limit of ARCHITECTURE §7.4 and §10.8 applies **per attempt** (ARCHITECTURE errata 2026-12-18, recheck).
-- A job has at most **2 attempts**, so a draft or Architect job's wall-clock window is at most 180 s: one 60 s attempt, up to 60 s until its lease expires, and one 60 s recovery attempt. NFR-3's "Architect under 60 s" is the normal, unrecovered case.
+- A job has at most **2 attempts**, so an Architect job's wall-clock window is at most 180 s (a draft's 300 s): one 60 s attempt, up to 60 s until its lease expires, and one 60 s recovery attempt. NFR-3's "Architect under 60 s" is the normal, unrecovered case.
 - The work allowance (`remaining`: LLM calls, repairs, search evaluations) is charged when work is dispatched and kept across attempts, so a recovered job never does more total work than an uninterrupted one.
 - The lease is 60 s, renewed every 20 s, and never extends past the attempt deadline.
 
 | Kind | Attempt deadline (from claim) | Job deadline (set at first claim) |
 |---|---|---|
-| draft, architect (every mode, including `continue`) | 60 s | first claim + 2 × 60 s + 60 s lease |
+| draft | 120 s | first claim + 2 × 120 s + 60 s lease |
+| architect (every mode, including `continue`) | 60 s | first claim + 2 × 60 s + 60 s lease |
 | review | 45 s | first claim + 2 × 45 s + 60 s |
 | advise, report | 30 s | first claim + 2 × 30 s + 60 s |
 | alternatives | 10 s | first claim + 2 × 10 s + 60 s |
@@ -498,7 +499,7 @@ These rules exist because a LiteLLM proxy may retry or fall back on its own, may
 <a id="build-status"></a>
 ### 3.5 Build status and recorded deviations
 
-**Built:** [JOB-01](#job-01) to [JOB-08](#job-08). **Not built:** [JOB-09](#job-09) (Should; needed only under organiser bound sources 1 or 2, see [P-4](#proposals-for-review)). No AI pipeline is registered yet: modules 11 and 13 plug theirs into `ModuleContext.jobs.pipelines` without a runner change, so today only replays run in a deployment, and the tests run a scripted pipeline.
+**Built:** [JOB-01](#job-01) to [JOB-08](#job-08). **Not built:** [JOB-09](#job-09) (Should; needed only under organiser bound sources 1 or 2, see [P-4](#proposals-for-review)). Modules 11 and 13 plug their pipelines into `ModuleContext.jobs.pipelines`; this module's own tests run a scripted one.
 
 - **Server** (`backend/src/modules/jobs`): `submit.ts` (one insert, pins, idempotency, fixture tags, AI-job limits), `dispatcher.ts` (outbox → pg-boss), `queue.ts`, `runner.ts` (claim, lease renewal, deadlines, cancel at step boundaries, finalisation), `ownership.ts` (`withOwnership`, `finaliseLocked`, forced ends), `sweeper.ts` (expired leases, unclaimed jobs, the daily prompt purge, and boot reclaim), `worker.ts`, `events.ts` and `events/bus.ts`, `sse/stream.ts`, `deps.ts` (the per-job `PipelineDeps`), `llm-port.ts` (since module 09's call chain: the PostgreSQL recorder behind `createCaller`), `policy.ts` (module 10's policy digest and knowledge port), `checkpoint.ts` (checkpoints and the work allowance), `tracing/` (`span.ts`, `ledger.ts` with `openLedger`, `prompts.ts`, `llm-cache.ts`), `requirements.ts`, `proposals.ts` (apply and cancel), `readmodels.ts`, `recordings.ts`, `replay.ts`, `routes/` and the `ledger-opening.ts` command (built as `dist/modules/jobs/ledger-opening.js`). `/readyz` gains `jobRunner`, and on `crest` `ledgerOpening`.
 - **Web** (`frontend/src/features/jobs`): `sse/jobStream.ts` (`openJobStream`: frames checked against `JobEvent`, duplicate or older `seq` ignored, closed for good after `done`, reconnecting after 1, 2, 4, 8 then 10 s with `?lastEventId=`), `sse/jobStore.ts` (`reduceJobEvent`, `useJobState` with Cancel: 200, 202 and 409 handled; on `done` the job is refetched so the charge comes from the ledger), `JobStateChip.tsx`, `trace/TraceList.tsx`, `trace/TraceTimeline.tsx` (time bars, abandoned spans and gaps marked), `trace/PromptInspector.tsx`, `ReplayPicker.tsx` (team view with visibility and **Publish for judges** behind a confirmation; judges see published recordings only), `BudgetIndicator.tsx` and `JobsPanel.tsx`: the editor header's **AI runs** button opens a side panel with Runs (list → timeline → prompt) and Replays, and the budget at the top. Tests run against the committed scripted stream with a fake `EventSource`.
@@ -523,6 +524,7 @@ These rules exist because a LiteLLM proxy may retry or fall back on its own, may
 | D15 | **`ratesConfirmed`** in `GET /api/budget` is true when the transport is live, discovery has routes and every routed model has a rate and an accepted bound source (module 09's gate, its D1). Settling under the strict bound sources is LLM-09 and JOB-09. | The same rule that authorises a paid call |
 | D16 | **Replay from the picker works for review recordings only.** A replay input must carry the original question (the draft's requirement, the Advisor's question, the report's scenario set), which `RecordingSummary` does not include, so the picker greys out Replay for the other kinds and says why ([P-5](#proposals-for-review)). There is no screen to create a recording yet (`POST /api/recordings` exists); recordings come from verified live jobs, which need modules 11 and 13. | Replaying a different question can never match the digest |
 | D17 | **The job-state chip** says "Queued" without a queue position (the `Job` contract has none); a job that has already ended is not streamed, so its chip shows the saved status and charge without per-gate detail; viewers get no Cancel (the server requires run permission). Budget and recordings queries are keyed by the active workspace. | The contracts as they stand |
+| D18 | **Reviews** (2026-12-25, module 13 AID-03, needs this module's review). The runner queues the automatic review when a draft or Architect job ends (`follow-ups.ts`). A review of a saved version pins its stored run like an Advisor question. A review of a proposal takes the simulated scenario of the job that stored it, and a repeated attempt returns the findings it already stored. | R1 needs the run it cites, once per result, and simulated mode has no other key for a proposal |
 
 ## 4. Testing
 

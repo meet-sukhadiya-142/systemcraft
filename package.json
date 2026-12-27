@@ -36,7 +36,8 @@
     "pricing:verify": "pnpm --filter @systemcraft/pricing-snapshot run --silent snapshot verify",
     "bundles:manifest": "pnpm --filter @systemcraft/server run --silent bundles:manifest",
     "data:check": "pnpm --filter @systemcraft/eval run --silent data:check",
-    "knowledge:check": "pnpm --filter @systemcraft/knowledge run --silent cards:check"
+    "knowledge:check": "pnpm --filter @systemcraft/knowledge run --silent cards:check",
+    "eval": "pnpm --filter @systemcraft/eval run --silent eval"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

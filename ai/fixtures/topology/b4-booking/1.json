@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic topology for the booking marketplace (Appendix B.4), written from the committed seed design; ",
+  "description": "Synthetic topology for the booking marketplace (Appendix B.4), written from the committed seed design.",
   "match": {
     "task": "topology",
     "scenarioId": "b4-booking",
@@ -60,7 +60,7 @@
         "rationale": {
           "text": "Filters abusive requests before they reach the gateway.",
           "patternIds": [],
-          "factIds": ["admission-waf-rate-rule"]
+          "factIds": ["waf-inspection"]
         }
       },
       {
@@ -72,6 +72,9 @@
           "text": "Authenticates, throttles and routes API calls.",
           "patternIds": [],
           "factIds": ["apigw-managed-front-door", "apigw-concurrent-calls"]
+        },
+        "qualitative": {
+          "usagePlans": true
         }
       },
       {
@@ -116,6 +119,9 @@
           "text": "Holds the system-of-record data with transactions.",
           "patternIds": [],
           "factIds": ["rds-read-replica-async", "rds-replicas-scale-reads"]
+        },
+        "qualitative": {
+          "deployment": "multiAzInstance"
         }
       },
       {
@@ -131,24 +137,24 @@
       },
       {
         "id": "pay",
-        "type": "compute",
-        "variant": "compute.fargate",
-        "label": "Payment provider (provider adapter)",
+        "type": "external",
+        "variant": "external.payment",
+        "label": "Payment provider",
         "rationale": {
-          "text": "Calls the external provider within its rate limit.",
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+          "factIds": ["idem-client-request-id"]
         }
       },
       {
         "id": "saga",
-        "type": "serverless",
-        "variant": "serverless.lambda",
-        "label": "Booking saga (Lambda orchestrator)",
+        "type": "workflow",
+        "variant": "workflow.stepFunctions",
+        "label": "Booking saga",
         "rationale": {
           "text": "Coordinates multi-step work with retries.",
           "patternIds": [],
-          "factIds": ["lambda-scales-per-request", "lambda-scaling-rate"]
+          "factIds": ["os-step-functions-orchestrator"]
         }
       },
       {
@@ -160,6 +166,9 @@
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -175,13 +184,13 @@
       },
       {
         "id": "hotel",
-        "type": "compute",
-        "variant": "compute.fargate",
-        "label": "Hotel provider (provider adapter)",
+        "type": "external",
+        "variant": "external.api",
+        "label": "Hotel provider",
         "rationale": {
-          "text": "Calls the external provider within its rate limit.",
+          "text": "Is a third-party provider called with timeouts, retries and a circuit breaker.",
           "patternIds": [],
-          "factIds": ["compute-scheduled-scaling", "fargate-launch-rate"]
+          "factIds": ["cb-probe-recovery"]
         }
       },
       {
@@ -204,6 +213,9 @@
           "text": "Buffers work for asynchronous consumers.",
           "patternIds": [],
           "factIds": ["sqs-decouple", "sqs-queue-growth"]
+        },
+        "qualitative": {
+          "dlq": true
         }
       },
       {
@@ -219,24 +231,24 @@
       },
       {
         "id": "ses",
-        "type": "pubsub",
-        "variant": "pubsub.sns",
-        "label": "Email notifications (SNS email)",
+        "type": "email",
+        "variant": "email.ses",
+        "label": "Email (SES)",
         "rationale": {
-          "text": "Sends notification emails to an SNS email subscription.",
+          "text": "Sends notification emails.",
           "patternIds": [],
           "factIds": ["notify-retry-provider"]
         }
       },
       {
         "id": "cron",
-        "type": "client",
-        "variant": "client.web",
-        "label": "Scheduler (scheduled trigger)",
+        "type": "scheduler",
+        "variant": "scheduler.eventbridge",
+        "label": "Scheduler",
         "rationale": {
-          "text": "Starts scheduled work at a fixed rate.",
+          "text": "Starts scheduled work.",
           "patternIds": [],
-          "factIds": ["client-retry-backoff-jitter", "client-retry-cap"]
+          "factIds": ["sched-cron-target"]
         }
       },
       {
@@ -334,21 +346,21 @@
         "target": "pay",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Booking API to Payment provider (provider adapter), synchronous"
+        "purpose": "Booking API to Payment provider, synchronous"
       },
       {
         "source": "api",
         "target": "saga",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Booking API to Booking saga (Lambda orchestrator), asynchronous"
+        "purpose": "Booking API to Booking saga, asynchronous"
       },
       {
         "source": "saga",
         "target": "hotelq",
         "mode": "async",
         "carries": "writes",
-        "purpose": "Booking saga (Lambda orchestrator) to Hotel queue, asynchronous"
+        "purpose": "Booking saga to Hotel queue, asynchronous"
       },
       {
         "source": "hotelq",
@@ -362,7 +374,7 @@
         "target": "hotel",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Hotel worker to Hotel provider (provider adapter), synchronous"
+        "purpose": "Hotel worker to Hotel provider, synchronous"
       },
       {
         "source": "hotelw",
@@ -395,23 +407,25 @@
       {
         "source": "mailer",
         "target": "ses",
-        "mode": "async",
+        "mode": "sync",
         "carries": "writes",
-        "purpose": "Mailer to Email notifications (SNS email), asynchronous"
+        "purpose": "Mailer to Email (SES), synchronous"
       },
       {
         "source": "cron",
         "target": "jobs",
         "mode": "async",
-        "carries": "both",
-        "purpose": "Scheduler (scheduled trigger) to Scheduled jobs, asynchronous"
+        "carries": "writes",
+        "purpose": "Scheduler to Scheduled jobs, asynchronous",
+        "patternId": "scheduler-worker"
       },
       {
         "source": "jobs",
         "target": "db",
         "mode": "sync",
         "carries": "writes",
-        "purpose": "Scheduled jobs to Bookings DB, synchronous"
+        "purpose": "Scheduled jobs to Bookings DB, synchronous",
+        "classMap": "w_to_rw"
       }
     ]
   },

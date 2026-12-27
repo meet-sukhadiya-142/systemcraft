@@ -114,7 +114,6 @@ describe.skipIf(!testDatabaseUrl())('policy checks and findings (module 10 KNW-0
   };
 
   it('a sample copy carries its confirmed requirement, and the project view reports G4 coverage', async () => {
-    // D-47: B.5 is the sample whose musts the 33-component palette fully covers.
     const { project, version } = await create('Pipeline', 'B5');
     const shown = await detail(project.projectId);
     expect(shown.requirement).toMatchObject({ rev: 1, source: 'sample', confirmed: true });

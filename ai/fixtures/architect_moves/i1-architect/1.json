@@ -1,0 +1,25 @@
+{
+  "description": "I1: the gateway is the largest cost, so the model picks the change that removes it.",
+  "match": {
+    "task": "architect_moves",
+    "scenarioId": "i1-architect",
+    "promptVersion": "architect_moves@v1"
+  },
+  "status": "ok",
+  "response": {
+    "moves": [
+      {
+        "moveId": "apigw_to_alb",
+        "targetIds": ["gw"],
+        "params": {},
+        "addresses": "The largest cost driver",
+        "rationale": "The gateway charges for each call it receives.",
+        "factIds": ["apigw-request-pricing"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 4200,
+    "outputTokens": 90
+  }
+}

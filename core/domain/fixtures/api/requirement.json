@@ -12,11 +12,11 @@
     "stated": [
       {
         "name": "rps",
-        "inputId": "q1"
+        "inputId": "in-1"
       },
       {
         "name": "budgetUsd",
-        "inputId": "q2"
+        "inputId": "in-2"
       }
     ],
     "unmapped": [],

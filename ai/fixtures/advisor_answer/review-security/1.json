@@ -1,0 +1,29 @@
+{
+  "description": "Why the open security points of a design behind an API gateway matter.",
+  "match": {
+    "task": "advisor_answer",
+    "scenarioId": "review-security",
+    "promptVersion": "advisor_answer@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": [],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "An API gateway can refuse callers it cannot identify, so sign-in can be enforced before a request reaches a service.",
+        "factIds": ["apigw-authorizer-options"]
+      },
+      {
+        "kind": "consider",
+        "text": "The load balancer can also sign users in through an identity provider before it passes their requests on.",
+        "factIds": ["alb-oidc-auth"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 1300,
+    "outputTokens": 60
+  }
+}

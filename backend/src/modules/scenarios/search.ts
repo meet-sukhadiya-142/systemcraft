@@ -89,6 +89,8 @@ export interface SearchJob {
   policy: PolicyContext;
   /** The job a `continue` job resumes. */
   resumeOf: string | null;
+  /** The job tells the user the least budget that works, so the search has to find it. */
+  leastBudget: boolean;
   /** Evaluations the job may still use. */
   evaluations(): Promise<number>;
   /** Asks the search to wrap up: before the attempt deadline, or on cancel. */
@@ -554,7 +556,14 @@ export function createSearchService(ctx: ModuleContext, runs: RunService) {
       );
     });
     try {
-      const call: SearchCall = { input: baseline, space, policy, record, port: there };
+      const call: SearchCall = {
+        input: baseline,
+        space,
+        policy,
+        record,
+        leastBudget: job.leastBudget,
+        port: there,
+      };
       const summary = await runTask(call, there, job);
       if (failure) throw failure;
       return await conclude(job, scope, baseline, summary, record);

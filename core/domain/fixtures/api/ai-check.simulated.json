@@ -1,0 +1,12 @@
+{
+  "mode": "simulated",
+  "ok": true,
+  "checkedAt": "2026-12-26T07:00:00.000Z",
+  "latencyMs": null,
+  "modelsListed": null,
+  "routesVerified": null,
+  "efforts": ["low", "medium", "high", "advanced"],
+  "missingModels": 0,
+  "reason": null,
+  "message": "Simulated AI is on: answers come from recorded fixtures, so no model is called."
+}

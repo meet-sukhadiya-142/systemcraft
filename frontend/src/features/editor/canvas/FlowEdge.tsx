@@ -13,6 +13,7 @@ const labelFits = (text: string, length: number) => length >= text.length * 6.1 
 /** Problems first, then selection, then the focused path, then the engine's path overlays. */
 export function edgeColour(data: FlowEdgeData | undefined, selected: boolean | undefined) {
   if (data?.problem) return 'var(--critical)';
+  if (data?.spotlit) return 'var(--accent)';
   if (selected) return 'var(--accent)';
   if (data?.onPath || data?.critical) return 'var(--warning)';
   if (data?.miss) return 'var(--info)';

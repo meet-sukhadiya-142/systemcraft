@@ -1,3 +1,4 @@
+import { openReport } from '@/features/ai';
 import { type EditorPort, FailureDialog, OptionsDialog } from '@/features/scenarios';
 import { useProject } from '@/shared/api/queries';
 import { useEditor } from './model/store';
@@ -21,6 +22,7 @@ export function ScenarioOptions({
         savedHead={savedHead}
         labelOf={labelOf}
         editor={editor}
+        onReport={openReport}
       />
       <FailureDialog doc={doc} labelOf={labelOf} editor={editor} />
     </>

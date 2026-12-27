@@ -3,7 +3,11 @@ import { useEffect } from 'react';
 import { useBlocker } from 'react-router';
 import { keys } from '@/shared/api/queries';
 import { useEditor } from '../model/store';
-import { flush, resetAutosave, schedule, setOnSaved } from './autosave';
+import { usePreview } from '@/features/results';
+import { flush, recheckOutdated, resetAutosave, schedule, setOnSaved } from './autosave';
+
+/** Longer than the preview takes to catch up with a save, so only a lasting difference counts. */
+const OUTDATED_AFTER_MS = 1500;
 
 /** Wires autosave to the store: idle saves, a refresh of cached project data, and the leave guards. */
 export function useAutosave() {
@@ -33,6 +37,15 @@ export function useAutosave() {
       resetAutosave();
     };
   }, [client]);
+
+  const previewHash = usePreview((s) => s.baseHashes?.inputHash ?? null);
+  const serverHash = useEditor((s) => s.serverHashes?.inputHash ?? null);
+  const clean = useEditor((s) => s.rev === s.savedRev && !s.saving);
+  useEffect(() => {
+    if (!clean || !previewHash || !serverHash || previewHash === serverHash) return;
+    const id = setTimeout(() => void recheckOutdated(previewHash), OUTDATED_AFTER_MS);
+    return () => clearTimeout(id);
+  }, [clean, previewHash, serverHash]);
 
   // In-app navigation waits for pending saves instead of dropping them.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {

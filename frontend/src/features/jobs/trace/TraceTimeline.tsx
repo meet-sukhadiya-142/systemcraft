@@ -111,6 +111,15 @@ function LlmDetails({
           <Badge tone={ORIGIN_TONE[llm.origin]}>{ORIGIN_LABEL[llm.origin]}</Badge>
           {llm.cacheHit && <span className="ml-1.5">Cache hit</span>}
         </dd>
+        {typeof span.attrs.effort === 'string' && (
+          <>
+            <dt>AI effort</dt>
+            <dd className="text-text">
+              {String(span.attrs.effort).slice(0, 1).toUpperCase() +
+                String(span.attrs.effort).slice(1)}
+            </dd>
+          </>
+        )}
         <dt>Tokens</dt>
         <dd className="font-mono text-text tabular-nums">
           {count(llm.tokensIn)} in · {count(llm.tokensOut)} out

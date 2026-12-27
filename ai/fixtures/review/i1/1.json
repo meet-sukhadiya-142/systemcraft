@@ -1,0 +1,36 @@
+{
+  "description": "I1: an open gateway, and two front doors that do the same job.",
+  "match": {
+    "task": "review",
+    "scenarioId": "i1",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": [
+      {
+        "item": "J6",
+        "severity": "warn",
+        "nodeIds": ["gw"],
+        "rationale": "API Gateway accepts calls without checking who sent them, because no authoriser is set. Anyone who finds the address can reach the services behind it. Check where callers are identified, and set an authoriser if nothing else does it.",
+        "factIds": ["apigw-authorizer-options"],
+        "claimIds": [],
+        "confidence": "high"
+      },
+      {
+        "item": "J7",
+        "severity": "info",
+        "nodeIds": ["lb", "gw"],
+        "rationale": "API Gateway and the Load balancer both stand in front of the App service, so the team configures and watches two entry layers. Check which gateway features are really used. If none are, one entry layer is simpler to run.",
+        "factIds": ["apigw-managed-front-door"],
+        "claimIds": [],
+        "confidence": "medium",
+        "suggestedMoveId": "apigw_to_alb"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 180
+  }
+}

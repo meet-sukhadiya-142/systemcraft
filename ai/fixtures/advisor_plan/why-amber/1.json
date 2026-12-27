@@ -1,0 +1,22 @@
+{
+  "description": "B8-1 on I1: the question about the amber database names its utilisation claim.",
+  "match": {
+    "task": "advisor_plan",
+    "scenarioId": "why-amber",
+    "promptVersion": "advisor_plan@v1"
+  },
+  "status": "ok",
+  "response": {
+    "intent": "explain_metric",
+    "steps": [
+      {
+        "tool": "explainMetric",
+        "claimId": "c9"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 3981,
+    "outputTokens": 63
+  }
+}

@@ -45,7 +45,7 @@ const provider: ProviderConfig = {
   baseUrl: defaults.baseUrl ?? 'https://dry-run.invalid',
   apiKey: env['LLM_API_KEY'] ?? '',
   tokenParam: defaults.tokenParam,
-  routes: defaults.routes,
+  efforts: defaults.efforts,
   caFiles: (env['LLM_CA_BUNDLE'] ?? '')
     .split(',')
     .filter(Boolean)

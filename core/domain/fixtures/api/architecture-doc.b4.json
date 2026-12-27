@@ -117,14 +117,16 @@
         "cpuMsPerRequest": 2,
         "ioOverheadMs": 300
       },
-      "tier": "compute.small"
+      "tier": "compute.small",
+      "standsFor": "payment"
     },
     {
       "id": "saga",
       "type": "serverless",
       "variant": "serverless.lambda",
       "label": "Booking saga (Lambda orchestrator)",
-      "config": {}
+      "config": {},
+      "standsFor": "workflow"
     },
     {
       "id": "hotelq",
@@ -161,7 +163,8 @@
         "cpuMsPerRequest": 100,
         "ioOverheadMs": 150
       },
-      "tier": "compute.small"
+      "tier": "compute.small",
+      "standsFor": "third_party"
     },
     {
       "id": "events",
@@ -205,7 +208,8 @@
       "label": "Scheduler (scheduled trigger)",
       "config": {
         "share": 1.11112e-5
-      }
+      },
+      "standsFor": "schedule"
     },
     {
       "id": "jobs",
@@ -382,7 +386,15 @@
       "source": "cron",
       "target": "jobs",
       "mode": "async",
-      "carries": "both"
+      "carries": "both",
+      "classMap": {
+        "read": {
+          "write": 1
+        },
+        "write": {
+          "write": 1
+        }
+      }
     },
     {
       "id": "jobs__db",

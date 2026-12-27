@@ -24,7 +24,7 @@ import {
   versionStateSchema,
 } from './engine.js';
 import { architectureDocSchema, inputOriginsSchema, scenarioSpecSchema } from './graph.js';
-import { confirmedRequirementSchema, coverageReportSchema, findingSchema } from './ai.js';
+import { confirmedRequirementSchema, coverageReportSchema } from './ai.js';
 import { knowledgeCardSchema, knowledgeSubsetSchema } from './knowledge.js';
 import { personSchema, roleSchema } from './identity.js';
 
@@ -207,6 +207,15 @@ export const renameProjectRequestSchema = z
   .meta({ id: 'RenameProjectRequest' });
 
 export const renameProjectResponseSchema = z.strictObject({ project: projectSummarySchema });
+
+/** `DELETE /api/projects/:id`: a soft delete; the project disappears from every list and link. */
+export const deleteProjectResponseSchema = z
+  .strictObject({ projectId: idSchema('prj'), deletedAt: z.iso.datetime() })
+  .meta({ id: 'DeleteProjectResponse' });
+export type DeleteProjectResponse = z.infer<typeof deleteProjectResponseSchema>;
+
+/** `POST /api/projects/:id/restore`: undoes a delete made within the last hour. */
+export const restoreProjectResponseSchema = renameProjectResponseSchema;
 
 // ── §5.5 Versions and head ──────────────────────────────────────────────────────────────────────
 
@@ -402,10 +411,7 @@ export const findingsQuerySchema = z.strictObject({
   projectId: idSchema('prj'),
   versionId: idSchema('ver').optional(),
   proposalId: idSchema('prp').optional(),
+  /** With a version: when it has no finished review, the findings of the latest reviewed version before it. */
+  earlier: z.enum(['true', 'false']).optional(),
 });
 export type FindingsQuery = z.infer<typeof findingsQuerySchema>;
-
-export const findingsResponseSchema = z
-  .strictObject({ findings: z.array(findingSchema) })
-  .meta({ id: 'FindingsResponse' });
-export type FindingsResponse = z.infer<typeof findingsResponseSchema>;

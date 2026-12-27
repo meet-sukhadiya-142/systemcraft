@@ -14,9 +14,17 @@ import type {
   PriceRef,
   Regime,
 } from '@systemcraft/domain';
+import { isOutside } from '@systemcraft/domain';
 import type { Derivations } from './derive.js';
 import { autoscaledReplicas, dynamoUnits, functionShape, poolShape } from './capacity.js';
-import { isDeadLetter, type Model, nameOf, type Propagation, type RNode } from './model.js';
+import {
+  isDeadLetter,
+  type Model,
+  nameOf,
+  type Propagation,
+  type RNode,
+  zeroFlow,
+} from './model.js';
 import { fmt } from './numeric.js';
 
 // Cost (module 03 ENG-11, A§8.9): per node and meter, a quantity in the price's base unit (hours, GB, GB-month
@@ -217,6 +225,30 @@ const kbOf = (p: Propagation, id: string, fallback: number): number => {
   return n > 0 && f && f.bytes > 0 ? f.bytes / n / 1024 : fallback;
 };
 
+/**
+ * The part of the reads into a node that no CDN answers. Route 53 and a firewall are only on the way to what does, so a
+ * CDN behind them still sends the answers (A§8.9, errata 2026-12-27).
+ */
+function pastCdn(model: Model, prop: Propagation, id: string): number {
+  const archetype = model.nodes.get(id)?.archetype;
+  if (archetype === 'cache.edge') return 0;
+  if (archetype !== 'router.dns' && archetype !== 'filter') return 1;
+  const onward = (model.out.get(id) ?? []).map((e) => ({
+    reads: prop.edges.get(e.id)?.source.read ?? 0,
+    target: e.target,
+  }));
+  const total = onward.reduce((sum, { reads }) => sum + reads, 0);
+  if (!(total > 0)) return 1;
+  return onward.reduce((sum, e) => sum + e.reads * pastCdn(model, prop, e.target), 0) / total;
+}
+
+/** KB a second that a node sends back to its callers: each connection's reads at its own size (A§8.9). */
+const servedKB = (model: Model, p: Propagation, id: string): number =>
+  (model.in.get(id) ?? []).reduce(
+    (sum, e) => sum + (p.edges.get(e.id)?.read ?? 0) * e.payloadKB,
+    0,
+  );
+
 /** Inbound requests weighted by ⌈edge payload ÷ chunk⌉ (API Gateway 512 KB, SNS 64 KB, WebSocket 32 KB). */
 const chunkedInbound = (model: Model, p: Propagation, id: string, chunkKB: number): number =>
   (model.in.get(id) ?? []).reduce((sum, e) => {
@@ -327,7 +359,7 @@ function meterUsage(
     case 'cost.cdnEgress':
       return {
         item: 'Data transfer out',
-        quantity: (integrate((p) => p.nodeIn.get(id)?.read ?? 0) * payloadKB) / GIB_KB,
+        quantity: integrate((p) => servedKB(model, p, id)) / GIB_KB,
       };
     case 'cost.lambdaRequests': {
       const f = functionShape(model, node);
@@ -391,7 +423,7 @@ function meterUsage(
       const provisioned = node.config['capacityMode'] === 'provisioned';
       const target = model.assumption('dynamodb.provisionedTarget', 0.7);
       const units = (p: Propagation) => {
-        const f = p.nodeIn.get(id) ?? { read: 0, write: 0, bytes: 0 };
+        const f = p.nodeIn.get(id) ?? zeroFlow();
         const d = dynamoUnits(node, f, payloadKB);
         return reads ? d.rru : d.wru;
       };
@@ -493,6 +525,12 @@ function meterUsage(
       return { item: 'Storage', quantity: num(node, 'storageGB', 0) * (billing?.storage ?? 1) };
     case 'cost.replicas':
       return { item: 'Read replicas', quantity: num(node, 'readReplicas', 0) * HOURS_PER_MONTH };
+    // Each replica keeps a full copy in one zone, whatever the primary's deployment (A§8.9). Aurora has no such meter.
+    case 'cost.replicaStorage':
+      return {
+        item: 'Read replica storage',
+        quantity: num(node, 'readReplicas', 0) * num(node, 'storageGB', 0),
+      };
     case 'cost.cacheNodes': {
       const nodes = num(node, 'shards', 1) * (1 + num(node, 'replicasPerShard', 0));
       return {
@@ -502,22 +540,18 @@ function meterUsage(
     }
     case 'cost.egress': {
       const share = model.assumption('egress.share', 1);
+      // Reads answered through a CDN are billed as CDN data transfer, not as origin egress. Every other answer has the
+      // size of its connection, and the client pays for it once, however often it had to be asked for.
       const outs = model.out.get(id) ?? [];
-      const viaCdn = outs.some((e) => model.nodes.get(e.target)?.archetype === 'cache.edge');
-      // Reads answered through a CDN are billed as CDN data transfer, not as origin egress.
-      const reads = (p: Propagation) =>
-        viaCdn
-          ? outs.reduce(
-              (sum, e) =>
-                model.nodes.get(e.target)?.archetype === 'cache.edge'
-                  ? sum
-                  : sum + (p.edges.get(e.id)?.source.read ?? 0),
-              0,
-            )
-          : (p.seeds.get(id)?.read ?? 0);
+      const answersKB = (p: Propagation) =>
+        outs.reduce(
+          (sum, e) =>
+            sum + (p.edges.get(e.id)?.source.read ?? 0) * e.payloadKB * pastCdn(model, p, e.target),
+          0,
+        );
       return {
         item: 'Internet egress',
-        quantity: (integrate(reads) * payloadKB * share) / GIB_KB,
+        quantity: (integrate(answersKB) * share) / GIB_KB,
       };
     }
     case 'cost.countMonth':
@@ -542,7 +576,7 @@ function meterUsage(
         item: 'Shield Advanced data transfer out',
         quantity:
           node.config['shieldAdvanced'] === true
-            ? (integrate((p) => p.nodeIn.get(id)?.read ?? 0) * payloadKB) / GIB_KB
+            ? integrate((p) => servedKB(model, p, id)) / GIB_KB
             : 0,
       };
     case 'cost.kpuHours':
@@ -758,6 +792,62 @@ function transferUsages(model: Model, periods: readonly CostPeriod[]): Usage[] {
   return usages;
 }
 
+/** NAT gateways of a design that calls outside: one in each of two Availability Zones (assumed, A§8.9). */
+const NAT_GATEWAYS = 2;
+
+/** Instances run in private subnets; a function joins the VPC only to reach what lives there. */
+function inVpc(model: Model, node: RNode): boolean {
+  if (node.archetype === 'pool.instances') return true;
+  return (model.out.get(node.id) ?? []).some((e) => {
+    const target = model.nodes.get(e.target);
+    return (
+      target !== undefined &&
+      !isOutside(target.spec) &&
+      (target.archetype === 'pool.instances' ||
+        target.archetype === 'store.primaryReplica' ||
+        target.archetype === 'cache.distributed')
+    );
+  });
+}
+
+/**
+ * Data sent to systems someone else runs (A§8.9, errata 2026-12-26): every call sends its connection's payload over
+ * the internet and, from inside the VPC, through a NAT gateway. What comes back is free to receive; its NAT
+ * processing is not counted, because no input gives its size. Attributed to the caller, who pays for it.
+ */
+function outsideUsages(model: Model, periods: readonly CostPeriod[]): Usage[] {
+  const usages: Usage[] = [];
+  const behindNat = new Map<string, RNode>();
+  const add = (node: RNode, meterId: string, priceId: string, quantity: number, item: string) =>
+    usages.push({
+      node,
+      meter: { meterId, priceIds: [priceId], quantityFormulaId: 'cost.outsideTransfer' },
+      priceId,
+      quantity,
+      item,
+    });
+  for (const e of model.edges) {
+    const source = model.nodes.get(e.source);
+    const target = model.nodes.get(e.target);
+    if (!source || !target || !isOutside(target.spec) || isOutside(source.spec)) continue;
+    let gb = 0;
+    for (const period of periods)
+      gb += ((period.prop.edges.get(e.id)?.bytes ?? 0) * period.seconds) / (GIB_KB * 1024);
+    if (!(gb > 0)) continue;
+    const way = `${e.source} → ${e.target}`;
+    add(source, 'outsideTransfer', 'aws.dataTransfer.internetOut', gb, `Data sent out ${way}`);
+    if (!inVpc(model, source)) continue;
+    add(source, 'natData', 'chart.nat.data', gb, `NAT gateway data ${way}`);
+    behindNat.set(source.id, source);
+  }
+  const shared = behindNat.size > 1 ? `, shared by ${behindNat.size} callers` : '';
+  for (const node of behindNat.values()) {
+    const hours = (NAT_GATEWAYS * HOURS_PER_MONTH) / behindNat.size;
+    add(node, 'natGateway', 'chart.nat.base', hours, `NAT gateways × ${NAT_GATEWAYS}${shared}`);
+  }
+  return usages;
+}
+
 export interface CostOutcome {
   cost: CostResult;
   totalMicro?: bigint;
@@ -775,7 +865,8 @@ export function computeCost(
   const usages: Usage[] = [];
   for (const id of model.nodeIds) {
     const node = model.nodes.get(id);
-    if (!node) continue;
+    // Whoever runs an outside system pays for it; only the data sent there is ours.
+    if (!node || isOutside(node.spec)) continue;
     for (const meter of node.variant.meters) {
       const priceId = pickPrice(node, meter);
       const { quantity, item } = meterUsage(model, node, meter, periods, payloadKB);
@@ -798,7 +889,7 @@ export function computeCost(
     }
   }
 
-  const transfer = transferUsages(model, periods);
+  const transfer = [...transferUsages(model, periods), ...outsideUsages(model, periods)];
   for (const usage of transfer) {
     if ('code' in provider.price(usage.priceId)) {
       return {

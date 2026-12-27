@@ -1411,6 +1411,16 @@
     "retrievedAt": "2026-12-24"
   },
   {
+    "variant": "warehouse.redshiftServerless",
+    "dimension": "records",
+    "value": 5000,
+    "unit": "records/s per RPU",
+    "scope": "instance",
+    "sourceType": "benchmark_assumption",
+    "rationale": "COPY/load profile: about 5,000 records/s per RPU; work = volume ÷ window (A§8.7)",
+    "retrievedAt": "2026-12-23"
+  },
+  {
     "variant": "queue.sqs",
     "dimension": "inFlight",
     "value": 120000,

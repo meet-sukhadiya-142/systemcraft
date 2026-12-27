@@ -1,3 +1,4 @@
+import { cpSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 
 // One entry per command the image runs (REPO §2): the server, migrate, the compute worker, the llm check and
@@ -16,4 +17,6 @@ export default defineConfig({
   outDir: 'dist',
   clean: true,
   noExternal: [/^@systemcraft\//],
+  // The prompt files are read at start-up and checked against bundles.manifest.json.
+  onSuccess: async () => cpSync('../ai/pipelines/prompts', 'dist/prompts', { recursive: true }),
 });

@@ -1,0 +1,29 @@
+{
+  "description": "B8-1: why the database is amber, with cited facts; code states the band and the figure.",
+  "match": {
+    "task": "advisor_answer",
+    "scenarioId": "why-amber",
+    "promptVersion": "advisor_answer@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": [],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The instance class fixes the processor and memory the database has, so its load has to fit that class.",
+        "factIds": ["rds-class-sets-capacity"]
+      },
+      {
+        "kind": "consider",
+        "text": "Moving to another class interrupts the database, so plan a window for it.",
+        "factIds": ["rds-class-change-downtime"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 2198,
+    "outputTokens": 110
+  }
+}

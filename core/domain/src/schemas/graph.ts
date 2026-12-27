@@ -51,6 +51,10 @@ export const nodePoliciesSchema = z.strictObject({
   autoscaling: z.strictObject({ min: finite, max: finite, target: finite }).optional(),
 });
 
+/** What a component represents when the palette has none of its own for it (`stand-ins.ts`). */
+export const standsForSchema = z.enum(['payment', 'third_party', 'schedule', 'workflow']);
+export type StandsFor = z.infer<typeof standsForSchema>;
+
 export const nodeSpecSchema = z
   .strictObject({
     id: slugSchema,
@@ -60,6 +64,7 @@ export const nodeSpecSchema = z
     tier: tierIdSchema.optional(),
     config: z.record(z.string(), z.unknown()),
     policies: nodePoliciesSchema.optional(),
+    standsFor: standsForSchema.optional(),
   })
   .meta({ id: 'NodeSpec' });
 export type NodeSpec = z.infer<typeof nodeSpecSchema>;
@@ -84,6 +89,8 @@ export const edgeSpecSchema = z
     share: z.strictObject({ read: finite.optional(), write: finite.optional() }).optional(),
     callsPerRequest: finite.optional(),
     batchUnit: z.enum(['record', 'file']).optional(),
+    /** Into object storage: how many items the caller collects into one file; 1 when each is a file of its own. */
+    itemsPerFile: finite.optional(),
     classMap: z.partialRecord(classes, z.partialRecord(classes, finite)).optional(),
     retry: z.strictObject({ maxRetries: finite, failureRate: finite }).optional(),
     hopLatencyMs: finite.optional(),

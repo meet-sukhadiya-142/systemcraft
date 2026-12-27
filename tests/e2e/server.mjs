@@ -28,6 +28,15 @@ const env = {
   DATABASE_URL: url.href,
   APP_ENV: 'local',
   LLM_TRANSPORT: 'fixture',
+  // A developer's own provider in .env must neither be used nor stop the server from starting.
+  LLM_PRESET: '',
+  LLM_BASE_URL: '',
+  LLM_API_KEY: '',
+  LLM_API_KEY_DEMO: '',
+  LLM_MODEL_ROUTES: '',
+  LLM_CA_BUNDLE: '',
+  LLM_TOKEN_PARAM: '',
+  LLM_BUDGET_USD: '',
   LOG_LEVEL: 'warn',
 };
 const migrated = spawnSync(process.execPath, ['dist/core/migrate.js'], {

@@ -68,8 +68,6 @@ export function gatewayRoute(doc: ArchitectureDoc, gatewayId: string): GatewayRo
     at = next.length === 1 && next[0]?.mode === 'sync' ? node(next[0].target) : undefined;
   }
   const alb = at?.variant === ALB ? at : undefined;
-  if (alb?.config['scheme'] === 'internal')
-    return no(`${alb.id} is an internal load balancer, which clients cannot reach`);
   const parallel = into.some((e) =>
     doc.edges.some((o) => o.source === e.source && o.target === hop.target),
   );

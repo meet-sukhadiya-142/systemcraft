@@ -31,5 +31,6 @@
     "autosaveIdleMs": 2000,
     "recentProjects": 8,
     "typingDebounceMs": 50
-  }
+  },
+  "aiEfforts": ["low", "medium", "high", "advanced"]
 }

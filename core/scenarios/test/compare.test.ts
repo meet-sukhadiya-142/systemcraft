@@ -156,7 +156,8 @@ describe('SCN-06 next step (A§13.1)', () => {
   it('skips a blocked first move and tries the next', () => {
     const doc = i1();
     doc.nodes.find((n) => n.id === 'gw')!.variant = 'apiGateway.rest';
-    doc.nodes.find((n) => n.id === 'lb')!.config['scheme'] = 'internal';
+    // The hop is no plain pass-through, which only the move to a load balancer asks for.
+    doc.edges.find((e) => e.source === 'gw')!.callsPerRequest = 1;
     const noFit = nextOf(doc);
     expect(noFit?.trials).toMatchObject([
       { moveId: 'apigw_to_alb', status: 'skipped' },
@@ -167,7 +168,7 @@ describe('SCN-06 next step (A§13.1)', () => {
 
   it('hands over to the Architect when no listed move helps', () => {
     const doc = i1();
-    doc.nodes.find((n) => n.id === 'lb')!.config['scheme'] = 'internal';
+    doc.nodes.find((n) => n.id === 'gw')!.config['usagePlans'] = true;
     const noFit = nextOf(doc);
     expect(noFit?.action).toEqual({ kind: 'run_architect' });
     expect(noFit?.trials.map((t) => t.status)).toEqual(['skipped', 'skipped']);

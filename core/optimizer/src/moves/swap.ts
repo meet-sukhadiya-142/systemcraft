@@ -72,8 +72,18 @@ export const asyncViaQueue: Rewrite = (doc, move) => {
     hopLatencyMs,
     batchUnit,
     payloadKB,
+    itemsPerFile,
   } = edge;
-  const sending = omit(edge, 'id', 'classMap', 'retry', 'hopLatencyMs', 'batchUnit', 'payloadKB');
+  const sending = omit(
+    edge,
+    'id',
+    'classMap',
+    'retry',
+    'hopLatencyMs',
+    'batchUnit',
+    'payloadKB',
+    'itemsPerFile',
+  );
   const payload = payloadKB === undefined ? {} : { payloadKB };
   const queue: NodeSpec = {
     id: freeNodeId(doc, 'queue'),
@@ -115,6 +125,7 @@ export const asyncViaQueue: Rewrite = (doc, move) => {
         ...(retry ? { retry } : {}),
         ...(hopLatencyMs === undefined ? {} : { hopLatencyMs }),
         ...(batchUnit ? { batchUnit } : {}),
+        ...(itemsPerFile === undefined ? {} : { itemsPerFile }),
       },
     ]),
     layout: { ...doc.layout, [queue.id]: below(1 / 3), [worker.id]: below(2 / 3) },

@@ -1,0 +1,29 @@
+{
+  "description": "B8-4: the search result explained with cited gateway facts.",
+  "match": {
+    "task": "advisor_answer",
+    "scenarioId": "cheaper-gateway",
+    "promptVersion": "advisor_answer@v1"
+  },
+  "status": "ok",
+  "response": {
+    "claimIds": [],
+    "prosCons": [],
+    "notes": [
+      {
+        "kind": "explain",
+        "text": "The gateway charges for each call it receives, while a load balancer in front of the service does not.",
+        "factIds": ["apigw-request-pricing"]
+      },
+      {
+        "kind": "consider",
+        "text": "Keep the gateway if you need its own features, such as usage plans.",
+        "factIds": ["apigw-rest-only-features"]
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 5200,
+    "outputTokens": 320
+  }
+}

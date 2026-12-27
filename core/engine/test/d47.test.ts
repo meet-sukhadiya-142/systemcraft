@@ -280,8 +280,11 @@ describe('D-47 limits and prices', () => {
         });
       return lines(run(doc), 'db').map((l) => l.priceRefs[0].priceId);
     };
-    expect(aurora({})).toEqual(['aws.rds.auroraMysql.db.r6g.large', 'aws.rds.auroraMysql.storage']);
-    expect(aurora({ storageConfiguration: 'standard' })).toEqual([
+    expect(aurora({ readReplicas: 0 })).toEqual([
+      'aws.rds.auroraMysql.db.r6g.large',
+      'aws.rds.auroraMysql.storage',
+    ]);
+    expect(aurora({ readReplicas: 0, storageConfiguration: 'standard' })).toEqual([
       'aws.rds.auroraMysql.standard.db.r6g.large',
       'aws.rds.auroraMysql.standard.storage',
       'aws.rds.auroraMysql.standard.io',

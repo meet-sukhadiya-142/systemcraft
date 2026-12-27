@@ -1,6 +1,6 @@
 import { type Executor, schema, type Tx, withTenant } from '@systemcraft/db';
 import { AppError, type Person, type Role } from '@systemcraft/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { type ModuleContext, type RequestContext, requireDb } from '#core/http/context.js';
 
 // Module 06 §2.2, the second isolation layer: every project-scoped route resolves its project through
@@ -22,7 +22,8 @@ const PROJECT_ROLES: Record<ProjectAction, readonly Role[]> = {
   manage: ['owner', 'admin'],
 };
 
-export type WorkspaceAction = 'read' | 'manage_members' | 'rename' | 'audit' | 'settings';
+export type WorkspaceAction =
+  'read' | 'manage_members' | 'rename' | 'audit' | 'settings' | 'delete';
 
 /** Renaming is owner and admin (CONTRACTS §11.2, which wins over the guide's owner-only line; P-06-01). */
 const WORKSPACE_ROLES: Record<WorkspaceAction, readonly Role[]> = {
@@ -31,15 +32,26 @@ const WORKSPACE_ROLES: Record<WorkspaceAction, readonly Role[]> = {
   rename: ['owner', 'admin'],
   audit: ['owner', 'admin'],
   settings: ['owner', 'admin'],
+  /** ADM-04 (D-51): only an owner deletes a workspace. */
+  delete: ['owner'],
 };
 
 export const canOnProject = (role: Role, action: ProjectAction) =>
   PROJECT_ROLES[action].includes(role);
 
+/** Deleting a project: a workspace owner or admin, or the editor who created it. */
+export const canDeleteProject = (role: Role, createdBy: string | null, userId: string) =>
+  role === 'owner' || role === 'admin' || (role === 'editor' && createdBy === userId);
+
 const article = (role: Role) => (role === 'owner' || role === 'admin' ? 'an' : 'a');
 
 function roleError(role: Role, allowed: readonly Role[]): AppError {
-  const need = allowed.length === 2 ? 'an owner or admin' : 'an owner, admin or editor';
+  const need =
+    allowed.length === 1
+      ? 'an owner'
+      : allowed.length === 2
+        ? 'an owner or admin'
+        : 'an owner, admin or editor';
   return new AppError(
     'E_FORBIDDEN_ROLE',
     `Only ${need} can do this; you are ${article(role)} ${role}.`,
@@ -73,12 +85,20 @@ export async function requireProject(
   ctx: RequestContext,
   projectId: string,
   action: ProjectAction,
+  options: { includeDeleted?: boolean } = {},
 ): Promise<ProjectAccess> {
   const [row] = await tx
     .select({ project: projects, creator: creatorColumns })
     .from(projects)
     .leftJoin(users, eq(users.id, projects.createdBy))
-    .where(and(eq(projects.id, projectId), eq(projects.workspaceId, ctx.workspace.id)));
+    .where(
+      and(
+        eq(projects.id, projectId),
+        eq(projects.workspaceId, ctx.workspace.id),
+        // A deleted project answers 404 like one that never existed, except to its own restore.
+        options.includeDeleted ? undefined : isNull(projects.deletedAt),
+      ),
+    );
   if (!row) {
     throw new AppError('E_NOT_FOUND', 'No such project.', { details: [{ field: 'projectId' }] });
   }
@@ -110,7 +130,8 @@ export async function requireWorkspace(
       memberships,
       and(eq(memberships.workspaceId, workspaces.id), eq(memberships.userId, ctx.actor.userId)),
     )
-    .where(eq(workspaces.id, workspaceId));
+    // A workspace being deleted (D-51) is gone for everyone at once.
+    .where(and(eq(workspaces.id, workspaceId), eq(workspaces.status, 'active')));
   if (!row) throw new AppError('E_NOT_FOUND', 'No such workspace.');
   const role = roleOf(row.role);
   if (!WORKSPACE_ROLES[action].includes(role)) throw roleError(role, WORKSPACE_ROLES[action]);
@@ -134,14 +155,20 @@ export async function projectElsewhere(
     .select({ id: workspaces.id, name: workspaces.name })
     .from(memberships)
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
-    .where(eq(memberships.userId, ctx.actor.userId));
+    .where(and(eq(memberships.userId, ctx.actor.userId), eq(workspaces.status, 'active')));
   for (const other of others) {
     if (other.id === ctx.workspace.id) continue;
     const found = await withTenant(db, other.id, (tx) =>
       tx
         .select({ id: projects.id })
         .from(projects)
-        .where(and(eq(projects.id, projectId), eq(projects.workspaceId, other.id))),
+        .where(
+          and(
+            eq(projects.id, projectId),
+            eq(projects.workspaceId, other.id),
+            isNull(projects.deletedAt),
+          ),
+        ),
     );
     if (found.length) return { workspaceId: other.id, workspaceName: other.name };
   }

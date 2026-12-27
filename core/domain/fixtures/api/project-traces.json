@@ -12,7 +12,8 @@
       "tokensOut": 0,
       "llmCostMicroUsd": 0,
       "engineRuns": 1,
-      "origin": "fixture"
+      "origin": "fixture",
+      "effort": "medium"
     }
   ]
 }

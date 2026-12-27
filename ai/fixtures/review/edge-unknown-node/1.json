@@ -1,0 +1,35 @@
+{
+  "description": "One sound finding and one about a component that does not exist: only the second goes back.",
+  "match": {
+    "task": "review",
+    "scenarioId": "edge-unknown-node",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": [
+      {
+        "item": "J6",
+        "severity": "warn",
+        "nodeIds": ["gw"],
+        "rationale": "API Gateway accepts calls without checking who sent them, because no authoriser is set. Anyone who finds the address can reach the services behind it. Check where callers are identified, and set an authoriser if nothing else does it.",
+        "factIds": ["apigw-authorizer-options"],
+        "claimIds": [],
+        "confidence": "high"
+      },
+      {
+        "item": "J3",
+        "severity": "warn",
+        "nodeIds": ["stripe"],
+        "rationale": "The payment service has no fallback.",
+        "factIds": ["apigw-authorizer-options"],
+        "claimIds": [],
+        "confidence": "medium"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 180
+  }
+}

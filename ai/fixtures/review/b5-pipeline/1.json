@@ -1,0 +1,35 @@
+{
+  "description": "B.5: device events arrive through an open gateway.",
+  "match": {
+    "task": "review",
+    "scenarioId": "b5-pipeline",
+    "promptVersion": "review@v1"
+  },
+  "status": "ok",
+  "response": {
+    "findings": [
+      {
+        "item": "J6",
+        "severity": "warn",
+        "nodeIds": ["ingest", "devices"],
+        "rationale": "The Ingest API accepts events without checking which device sent them. Unknown senders could fill the Data lake with false records. Give devices an identity that the gateway can check.",
+        "factIds": ["apigw-authorizer-options"],
+        "claimIds": [],
+        "confidence": "high"
+      },
+      {
+        "item": "J4",
+        "severity": "info",
+        "nodeIds": ["stream", "enrich"],
+        "rationale": "If the Enricher stops, events wait in the Event stream only until its retention period ends, and then they are gone. Check that the period leaves the team time to find and repair a fault.",
+        "factIds": ["kinesis-retention-recovery"],
+        "claimIds": [],
+        "confidence": "medium"
+      }
+    ]
+  },
+  "usage": {
+    "inputTokens": 9000,
+    "outputTokens": 180
+  }
+}

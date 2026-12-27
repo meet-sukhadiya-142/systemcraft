@@ -3,6 +3,7 @@
   "note": "Stub card index until module 10 lands (plan K5). Each ID marks a family covered by a pending card.",
   "cardIds": [
     "client",
+    "source",
     "cdn",
     "loadBalancer",
     "apiGateway",
@@ -20,6 +21,7 @@
     "stream",
     "queue",
     "pubsub",
-    "objectStorage"
+    "objectStorage",
+    "warehouse"
   ]
 }
