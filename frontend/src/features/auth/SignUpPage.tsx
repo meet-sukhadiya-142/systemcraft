@@ -1,7 +1,7 @@
 import { PASSWORD_MIN } from '@systemcraft/domain';
 import { ArrowRight, Check } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { useInvitationPreview, useMe, useMeta, useSignUp } from '@/shared/api/queries';
 import { Button, Input, Spinner, cn } from '@/shared/ui';
 import { AuthLayout, Field, PasswordInput, describedBy } from './AuthLayout';
@@ -26,7 +26,6 @@ export function SignUpPage() {
   const me = useMe();
   const meta = useMeta();
   const signUp = useSignUp();
-  const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const invite = params.get('invite');
@@ -44,7 +43,14 @@ export function SignUpPage() {
     if (lockedEmail) setFields((f) => ({ ...f, email: lockedEmail }));
   }, [lockedEmail]);
 
-  if (me.data) return <Navigate to={returnTo(location.state)} replace />;
+  if (me.data) {
+    // The account exists before the mutation settles, so this is the only redirect after signing up. A new account
+    // lands on the project its invitation names, else on the home page, where the welcome tour starts. It never goes
+    // back to the page it came from: that may be the invitation, which signing up has just used.
+    const created = signUp.isPending || signUp.isSuccess;
+    const landing = invitation?.projectId ? `/p/${invitation.projectId}` : '/';
+    return <Navigate to={created ? landing : returnTo(location.state)} replace />;
+  }
 
   const local = checkSignUp(fields, codeRequired);
   const errorOf = (key: keyof SignUpFields) =>
@@ -82,14 +88,7 @@ export function SignUpPage() {
         ...(codeRequired ? { accessCode: fields.accessCode.trim() } : {}),
         ...(invite ? { invitationToken: invite } : {}),
       },
-      {
-        // New accounts land on the home page, where the welcome tour starts; an invitation may name a project.
-        onSuccess: () =>
-          void navigate(invitation?.projectId ? `/p/${invitation.projectId}` : '/', {
-            replace: true,
-          }),
-        onError: (error) => setServer(serverErrors(error)),
-      },
+      { onError: (error) => setServer(serverErrors(error)) },
     );
   };
 
