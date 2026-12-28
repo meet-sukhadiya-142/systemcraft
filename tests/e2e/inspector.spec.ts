@@ -34,3 +34,42 @@ test('EDT: after the inspector is hidden, clicking a component shows it again wi
   await page.locator('.react-flow__edge').first().click({ force: true });
   await expect(inspector).toBeVisible();
 });
+
+test('EDT: with the AI Assistant open, clicking a component shows it in the inspector and the Assistant keeps its tab', async ({
+  page,
+}) => {
+  await signUp(page);
+  await openCheckoutSample(page);
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  const assistant = page.getByRole('dialog', { name: 'Assistant' });
+  const shown = inspector.getByRole('textbox', { name: 'Component name' });
+  const node = (name: string) =>
+    page
+      .locator('.react-flow__node')
+      .filter({ hasText: name })
+      .first()
+      .getByText(name, { exact: true });
+
+  // The Assistant takes the inspector's place on the right.
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  await expect(assistant).toBeVisible();
+  await expect(inspector).toBeHidden();
+  await assistant.getByRole('tab', { name: 'Review' }).click();
+
+  // A click on a component swaps it for the inspector, describing that component.
+  await node('PostgreSQL').click();
+  await expect(inspector).toBeVisible();
+  await expect(shown).toHaveValue('PostgreSQL');
+  await expect(assistant).toBeHidden();
+
+  // The Assistant comes back where it was, and a click on another component swaps again.
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  await expect(assistant.getByRole('tab', { name: 'Review' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(inspector).toBeHidden();
+  await node('Redis cache').click();
+  await expect(inspector).toBeVisible();
+  await expect(shown).toHaveValue('Redis cache');
+});
