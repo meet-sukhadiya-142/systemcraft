@@ -116,7 +116,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install from a zip
+        shell: bash # with pipefail
         run: |
+          exec > >(tee -a "$RUNNER_TEMP/vm.log") 2>&1
           ./scripts/make-zip.sh
           cp dist/systemcraft-*.zip ~/
           unzip -q ~/systemcraft-*.zip 'scripts/*' -d ~/systemcraft-setup
@@ -134,7 +136,9 @@ jobs:
 
       - name: Check HTTPS, the firewall and the sign-up gate
         if: matrix.site != ''
+        shell: bash
         run: |
+          exec > >(tee -a "$RUNNER_TEMP/vm.log") 2>&1
           sudo cp /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt /usr/local/share/ca-certificates/caddy-local.crt
           sudo update-ca-certificates
           systemcraft status
@@ -149,7 +153,10 @@ jobs:
           sudo iptables-restore --test /etc/iptables/rules.v4
 
       - name: Sign up, back up, restore and run the setup again
+        shell: bash
         run: |
+          exec > >(tee -a "$RUNNER_TEMP/vm.log") 2>&1
+          expect() { echo "$1: got $2, want $3"; [ "$2" = "$3" ]; }
           url="${SITE:+https://$SITE}"; url="${url:-http://127.0.0.1:8080}"
           signup() { # signup <email> [access code]: prints the HTTP status
             jq -n --arg e "$1" --arg c "${2:-}" '{firstName: "Vm", lastName: "Check", email: $e, password: "a long test password"} + (if $c == "" then {} else {accessCode: $c} end)' |
@@ -159,18 +166,25 @@ jobs:
             jq -n --arg e "$1" '{email: $e, password: "a long test password"}' |
               curl -sS -o /dev/null -w '%{http_code}' -H 'content-type: application/json' --data-binary @- "$url/api/auth/login"
           }
-          if [ -n "$SITE" ]; then test "$(signup nocode@example.com)" = 401; fi
-          test "$(signup kept@example.com "$(systemcraft code)")" = 201
+          if [ -n "$SITE" ]; then expect 'sign up without a code' "$(signup nocode@example.com)" 401; fi
+          expect 'sign up' "$(signup kept@example.com "$(systemcraft code)")" 201
           systemcraft backup
           dump="$(ls -1t /srv/systemcraft/native/backups/*.dump | head -n 1)"
-          test "$(signup later@example.com "$(systemcraft code)")" = 201
+          expect 'sign up after the backup' "$(signup later@example.com "$(systemcraft code)")" 201
           sleep 1
           systemcraft restore "$dump" --yes
-          test "$(login kept@example.com)" = 200
-          test "$(login later@example.com)" = 401
+          expect 'the first account signs in' "$(login kept@example.com)" 200
+          expect 'the later account is gone' "$(login later@example.com)" 401
           systemcraft signup invite
-          test "$(signup invited@example.com "$(systemcraft code)")" = 401
+          expect 'invitation only: a code is refused' "$(signup invited@example.com "$(systemcraft code)")" 401
           # Without SC_SITE this time: the host name, the secrets, the data and the chosen gate all stay.
           bash /srv/systemcraft/native/bin/setup-installation.sh
-          test "$(login kept@example.com)" = 200
-          test "$(signup again@example.com "$(systemcraft code)")" = 401
+          expect 'the first account signs in' "$(login kept@example.com)" 200
+          expect 'the gate stayed' "$(signup again@example.com "$(systemcraft code)")" 401
+
+      - name: Show why it failed
+        if: failure()
+        run: |
+          sudo journalctl -u systemcraft-app -u caddy -n 40 --no-pager || true
+          # An annotation, so the reason shows on the pull request itself.
+          echo "::error::$(tail -n 25 "$RUNNER_TEMP/vm.log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"

@@ -273,7 +273,7 @@ The team preview runs on the company VM **natively, without Docker** ([D-45](./A
 | Secrets: session secret, database password, team code (used only if an administrator gates sign-up) | `/etc/systemcraft/app.env` (root only, mode 600; never print or copy it) |
 | Services | `systemcraft-app` (the server and web app, port 8080, user `systemcraft`), `postgresql@16-main` (127.0.0.1 only), `systemcraft-backup.timer` (02:30) |
 
-> **Run on the VM (2026-12-24).** Setup, deploy, migrations (including `0002_tenancy` on existing data), the automatic rollback and sign-up ran on the company VM (Ubuntu 22.04). The first runs found and fixed three problems: PostgreSQL's cluster tools need a generated locale (setup now uses `C.UTF-8`), release folders were readable only by the deploy user, and `pg_dump` as the table owner fails under forced row-level security (backups now run as the superuser). `systemcraft restore` and `systemcraft rollback` have not been run on the VM yet.
+> **Run on the VM (2026-12-24).** Setup, deploy, migrations (including `0002_tenancy` on existing data), the automatic rollback and sign-up ran on the company VM (Ubuntu 22.04). The first runs found and fixed three problems: PostgreSQL's cluster tools need a generated locale (setup now uses `C.UTF-8`), release folders were readable only by the deploy user, and `pg_dump` as the table owner fails under forced row-level security (backups now run as the superuser). `systemcraft rollback` has not been run on the VM yet. `systemcraft restore` failed until 2026-12-28 (it could not replace the job queue's partitioned tables) and now restores into a new database; the fix has not been run on the company VM yet.
 
 Plain HTTP inside the VPN, with no proxy in front (`TRUST_PROXY=false`), until the organisers approve a host name and certificate. Accounts work over plain HTTP, because the session cookie is marked `Secure` only on HTTPS. T1, the judges' deployment with live AI, still uses the Compose path ([6.4](#64-t1-the-crest-deployment)).
 
@@ -397,7 +397,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 
 Every deploy backs up before it migrates, and `systemcraft-backup.timer` backs up nightly at 02:30. Both write `pg_dump` custom-format files to `/srv/systemcraft/native/backups/` and keep them for 7 days. Backups and restores run as the PostgreSQL superuser over the local socket, because the tables force row-level security, which even their owner cannot read past; a restore keeps `systemcraft` as the owner. Copy important ones off the VM; a backup on the same disk does not survive losing the VM.
 
-**Restore a backup.** This replaces all SystemCraft data with the dump. It backs up the current state first and asks you to type `yes`:
+**Restore a backup.** This replaces all SystemCraft data with the dump. It asks you to type `yes`, backs up the current state, restores into a new database and switches to that only when it is complete. If a step fails, the app keeps running on the data from before:
 
 ```sh
 ls -lt /srv/systemcraft/native/backups/

@@ -491,6 +491,23 @@ cmd_status() {
   [ -z "$SITE" ] || public_check
 }
 
+admin_sql() { # runs the statements on stdin as the superuser, outside the systemcraft database
+  { echo "SET client_min_messages = warning;" && cat; } |
+    as_postgres psql --dbname=postgres -X -q -v ON_ERROR_STOP=1 -o /dev/null
+}
+
+swap_db() { # swap_db <new> <kept>: <new> becomes the live database, the live one is kept as <kept>
+  printf '%s\n' \
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('systemcraft', '$1');" \
+    "BEGIN;" \
+    "ALTER DATABASE systemcraft RENAME TO $2;" \
+    "ALTER DATABASE $1 RENAME TO systemcraft;" \
+    "COMMIT;" | admin_sql
+}
+
+# The dump goes into a new database, which replaces the live one only when it is complete. `pg_restore --clean`
+# into the live one cannot work: the job queue's tables are partitioned, and PostgreSQL refuses to drop a
+# partition's inherited constraint, which left the data half replaced.
 cmd_restore() {
   local dump="${1:-}" yes="${2:-}"
   [ -n "$dump" ] && [ -f "$dump" ] || die "Usage: systemcraft restore <file.dump>" "Backups: ls -lt $BACKUPS"
@@ -504,11 +521,30 @@ cmd_restore() {
   lock
   db_up
   do_backup
+  printf '%s\n' \
+    "DROP DATABASE IF EXISTS systemcraft_restore;" \
+    "DROP DATABASE IF EXISTS systemcraft_replaced;" \
+    "CREATE DATABASE systemcraft_restore OWNER systemcraft ENCODING 'UTF8' LOCALE 'C.UTF-8' TEMPLATE template0;" \
+    "REVOKE ALL ON DATABASE systemcraft_restore FROM PUBLIC;" | admin_sql ||
+    die "Could not create the database to restore into; nothing changed."
+  as_postgres pg_restore --dbname=systemcraft_restore --exit-on-error <"$dump" || {
+    echo "DROP DATABASE IF EXISTS systemcraft_restore;" | admin_sql || true
+    die "pg_restore failed; nothing changed and the app is still running."
+  }
   sudo systemctl stop "$APP_UNIT"
-  as_postgres pg_restore --clean --if-exists --exit-on-error <"$dump" ||
-    die "pg_restore failed; the app is stopped." "Restore the backup above, then systemcraft start"
+  swap_db systemcraft_restore systemcraft_replaced || {
+    sudo systemctl start "$APP_UNIT"
+    die "Could not switch to the restored database; the app runs on the data from before."
+  }
   sudo systemctl start "$APP_UNIT"
-  wait_ready || die "Restored, but the app is not ready." "systemcraft logs app"
+  wait_ready || {
+    sudo systemctl stop "$APP_UNIT"
+    swap_db systemcraft_replaced systemcraft_restore || die "Not ready, and could not switch back." "systemcraft logs db"
+    sudo systemctl start "$APP_UNIT"
+    die "The app was not ready on the restored data, so it runs on the data from before." \
+      "A backup from before a schema change needs its own release: systemcraft rollback, then restore"
+  }
+  echo "DROP DATABASE IF EXISTS systemcraft_replaced;" | admin_sql || ui_warn "The replaced database systemcraft_replaced is still there"
   ui_ok "Restored $(basename "$dump"); the app is ready"
 }
 
