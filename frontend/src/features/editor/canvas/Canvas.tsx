@@ -69,10 +69,12 @@ export function Canvas() {
   const flow = useReactFlow();
   const narrow = useNarrow();
   // A click on a component or connection opens the inspector if it was closed (also a re-click of the
-  // item already selected, which changes no selection).
+  // item already selected, which changes no selection), in place of the AI panel if that is open.
   const inspectOnClick = useCallback(() => {
     const change = panelsOnItemClick(useView.getState(), useAssistant.getState().open, narrow);
-    if (change) useView.getState().set(change);
+    if (!change) return;
+    if (change.closeAssistant) useAssistant.setState({ open: false });
+    useView.getState().set(change.view);
   }, [narrow]);
   const [overlay, setOverlay] = useState<Record<string, { x: number; y: number }>>({});
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({});
