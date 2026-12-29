@@ -115,6 +115,23 @@ describe('RES-04 run inspector ("Explain this number")', () => {
     expect(within(sheet).getByText('edge.hopLatencyMs')).toBeInTheDocument();
   });
 
+  it('ENG-01: a cost line (pointer …/microUsd) shows dollars beside its micro-USD', async () => {
+    const { doc, result } = runI1();
+    showPreview(result, doc);
+    wrap(<RunInspector />);
+    const lines = result.cost.status === 'AVAILABLE' ? result.cost.lines : [];
+    const index = lines.findIndex((l) => l.nodeId === 'app');
+    const micro = lines[index]!.microUsd;
+    explainPreviewNumber(`/cost/lines/${index}/microUsd`);
+    const sheet = await screen.findByRole('dialog', { name: 'Explain this number' });
+    const dollars = `$${(micro / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+    expect(
+      await within(sheet).findAllByText(`${dollars} (${micro.toLocaleString('en-US')} µUSD)`, {
+        exact: false,
+      }),
+    ).not.toHaveLength(0);
+  });
+
   it('RES-04: an input with its own derivation is clickable, and Back returns', async () => {
     const { doc, result } = runI1();
     showPreview(result, doc);

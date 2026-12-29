@@ -44,9 +44,9 @@ type Source =
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** A stored value as text; amounts of money (`…MicroUsd`) also in dollars. */
+/** A stored value as text; amounts of money (`…MicroUsd`, cost lines' `…/microUsd`) also in dollars. */
 function show(value: unknown, pointer?: string): string {
-  if (typeof value === 'number' && pointer?.endsWith('MicroUsd')) {
+  if (typeof value === 'number' && pointer !== undefined && /microusd$/i.test(pointer)) {
     return `${formatMoney(value)} (${plain(value)} µUSD)`;
   }
   if (typeof value === 'number' || typeof value === 'string') return plain(value);
@@ -179,7 +179,7 @@ function Explanation({
                   .filter(([, v]) => typeof v !== 'object')
                   .map(([key, v]) => (
                     <Field key={key} label={key}>
-                      <span className="font-mono">{show(v)}</span>
+                      <span className="font-mono">{show(v, key)}</span>
                     </Field>
                   ))}
               </dl>
@@ -226,14 +226,14 @@ function Explanation({
                         <button
                           type="button"
                           onClick={() => follow(link)}
-                          aria-label={`${name} ${show(shownValue)}: explain this input`}
+                          aria-label={`${name} ${show(shownValue, name)}: explain this input`}
                           title={link}
                           className="rounded-sm underline decoration-dotted underline-offset-2 outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-accent"
                         >
-                          {show(shownValue)}
+                          {show(shownValue, name)}
                         </button>
                       ) : (
-                        show(shownValue)
+                        show(shownValue, name)
                       )}
                     </td>
                   </tr>

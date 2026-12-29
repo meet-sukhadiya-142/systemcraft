@@ -1,6 +1,7 @@
 import type { Ceiling, Health, NodeMetrics } from '@systemcraft/domain';
 import { CircleCheck, CircleDashed, CircleGauge, OctagonAlert, TriangleAlert } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { pct } from '@/shared/format';
 
 // Health is always colour + icon + text (WCAG 1.4.1): the colour alone never carries the meaning.
 
@@ -59,7 +60,7 @@ export function ringOf(metrics: NodeMetrics | undefined): Ring {
   return { kind: 'value', rho: metrics.rho };
 }
 
-export const percent = (rho: number) => `${Math.round(rho * 100)}%`;
+export const percent = (rho: number) => pct(rho);
 
 /** The node's one-line verdict, for example "80% cpu · Warning" or "∞ · Elastic". */
 export function healthText(metrics: NodeMetrics): string {

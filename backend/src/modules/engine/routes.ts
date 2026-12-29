@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { ctxOf, type ModuleContext, type RequestContext } from '#core/http/context.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
 import type { RunService } from './service.js';
+import { checkPricingSnapshot } from './snapshot.js';
 
 const { graphVersions } = schema;
 
@@ -48,6 +49,11 @@ export const engineRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext; runs: Run
           });
         return version.doc as ArchitectureDoc;
       });
+      checkPricingSnapshot(
+        doc,
+        ctx.bundles.catalog.bundles.pricing.snapshotId,
+        body.versionId ? '/versionId' : '/doc/settings/pricingSnapshotId',
+      );
       const input = { doc, ...(body.scenario ? { scenario: body.scenario } : {}) };
       const outcome = await runs.run(tenant, body.projectId, input);
       if (outcome.kind === 'invalid') {
