@@ -1,6 +1,7 @@
-import type { NodeSpec } from '@systemcraft/domain';
+import { type NodeSpec, LABEL_MAX, codePointLength, sanitiseLabel } from '@systemcraft/domain';
 import { RotateCcw } from 'lucide-react';
-import { Select, Tooltip } from '@/shared/ui';
+import { useEffect, useState } from 'react';
+import { Input, Select, Tooltip } from '@/shared/ui';
 import { type ConfigProperty, configProperties, effectiveConfig } from '../model/actions';
 import type { CatalogVariant } from '../model/catalog';
 import { useEditor } from '../model/store';
@@ -58,6 +59,7 @@ export function ConfigForm({
               label={prop.title ?? key}
               value={config[key]}
               onChange={(v) => set(key, v)}
+              onReset={() => reset(key)}
             />
           </Field>
         );
@@ -72,12 +74,14 @@ function ConfigInput({
   label,
   value,
   onChange,
+  onReset,
 }: {
   id: string;
   prop: ConfigProperty;
   label: string;
   value: unknown;
   onChange: (value: unknown) => void;
+  onReset: () => void;
 }) {
   if (prop.type === 'boolean') {
     return (
@@ -115,5 +119,79 @@ function ConfigInput({
       />
     );
   }
+  if (prop.type === 'string') {
+    return (
+      <TextSetting
+        id={id}
+        label={label}
+        value={typeof value === 'string' ? value : ''}
+        onCommit={(text) => (text === '' ? onReset() : onChange(text))}
+      />
+    );
+  }
   return <p className="text-xs text-subtle">Unsupported setting</p>;
+}
+
+/**
+ * A free-text setting (EDT-04), such as a tenant key: cleaned like a name and committed on Enter or blur.
+ * An empty box removes the setting.
+ */
+function TextSetting({
+  id,
+  label,
+  value,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onCommit: (text: string) => void;
+}) {
+  const [text, setText] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setText(value);
+    setError(null);
+  }, [value]);
+  const errorId = `${id}-error`;
+  const commit = () => {
+    const clean = sanitiseLabel(text);
+    if (codePointLength(clean) > LABEL_MAX) {
+      setError(`At most ${LABEL_MAX} characters`);
+      return;
+    }
+    setError(null);
+    setText(clean);
+    if (clean !== value) onCommit(clean);
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <Input
+        id={id}
+        aria-label={label}
+        invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        value={text}
+        placeholder="Not set"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          }
+          if (e.key === 'Escape') {
+            setText(value);
+            setError(null);
+          }
+        }}
+        className="h-8 font-mono text-[13px]"
+      />
+      {error && (
+        <p id={errorId} role="alert" className="text-[11px] text-critical">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }

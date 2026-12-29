@@ -69,3 +69,25 @@ describe('the sizes of a connection', () => {
     expect(useEditor.getState().doc.edges[other]?.payloadKB).toBe(10);
   });
 });
+
+describe('EDT-03: clearing an override goes back to the default', () => {
+  it.each([
+    ['Data per call', 'payloadKB', '5'],
+    ['Calls per request', 'callsPerRequest', '2'],
+    ['Network hop latency', 'hopLatencyMs', '3'],
+  ] as const)('an empty %s removes the override', async (name, field, typed) => {
+    const other = sample.edges.findIndex(
+      (e) => sample.nodes.find((n) => n.id === e.target)?.type !== 'objectStorage',
+    );
+    show(other);
+    const input = screen.getByRole('textbox', { name });
+    await userEvent.type(input, `${typed}{Enter}`);
+    expect(useEditor.getState().doc.edges[other]?.[field]).toBe(Number(typed));
+    await userEvent.clear(input);
+    await userEvent.type(input, '{Enter}');
+    const { doc, inputOrigins } = useEditor.getState();
+    expect(field in doc.edges[other]!).toBe(false);
+    expect(inputOrigins[`/edges/${other}/${field}`]).toBeUndefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

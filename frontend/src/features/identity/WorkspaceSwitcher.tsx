@@ -1,10 +1,11 @@
-import { sanitiseLabel, WORKSPACE_NAME_MAX } from '@systemcraft/domain';
+import { type Me, sanitiseLabel, WORKSPACE_NAME_MAX } from '@systemcraft/domain';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronsUpDown, Plus, Settings } from 'lucide-react';
 import { DropdownMenu as M } from 'radix-ui';
-import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { type FormEvent, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { useCreateWorkspace, useMe, useSwitchWorkspace } from '@/shared/api/queries';
+import { keys, useCreateWorkspace, useMe, useSwitchWorkspace } from '@/shared/api/queries';
 import { Badge, Button, Dialog, Input, MenuItem, MenuSeparator, Spinner } from '@/shared/ui';
 import { ROLE_LABEL } from './roles';
 
@@ -12,8 +13,33 @@ import { ROLE_LABEL } from './roles';
  * IAM-07: the header's workspace switcher. Every project belongs to one workspace; switching changes the
  * projects the app shows (IAM-FR-09). "Create workspace" asks only for a name.
  */
+/**
+ * ACC-08: the server can move this session to another workspace (an owner deleted the active one), so every
+ * page that shows the switcher re-reads the account. When the workspace it showed is gone, a notice says so,
+ * and the cached projects (of the old workspace) are dropped.
+ */
+function useFreshAccount() {
+  const client = useQueryClient();
+  const { key } = useLocation();
+  useEffect(() => {
+    const before = client.getQueryData<Me | null>(keys.me)?.activeWorkspace;
+    void client.refetchQueries({ queryKey: keys.me }).then(() => {
+      const now = client.getQueryData<Me | null>(keys.me);
+      if (!before || !now || now.activeWorkspace.workspaceId === before.workspaceId) return;
+      if (now.workspaces.some((w) => w.workspaceId === before.workspaceId)) return;
+      client.removeQueries({ queryKey: keys.projects });
+      void client.invalidateQueries({ queryKey: keys.projects });
+      toast.info(`${before.name} is no longer available`, {
+        id: 'workspace-gone',
+        description: `It was deleted or you were removed. You are now in ${now.activeWorkspace.name}.`,
+      });
+    });
+  }, [client, key]);
+}
+
 export function WorkspaceSwitcher() {
   const { data: me } = useMe();
+  useFreshAccount();
   const switcher = useSwitchWorkspace();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -130,12 +156,11 @@ export function CreateWorkspaceDialog({
         <Input
           id="workspace-name"
           autoFocus
-          maxLength={WORKSPACE_NAME_MAX}
           value={name}
           invalid={Boolean(create.error)}
           aria-describedby={create.error ? 'workspace-name-error' : undefined}
           onChange={(event) => {
-            setName(event.target.value);
+            setName(limitWorkspaceName(event.target.value));
             if (create.error) create.reset();
           }}
           placeholder="e.g. Payments team"
@@ -157,3 +182,12 @@ export function CreateWorkspaceDialog({
     </Dialog>
   );
 }
+
+/**
+ * ACC-10: caps a typed workspace name at the limit in code points, as the server counts (an emoji counts once).
+ * The browser's maxLength counts UTF-16 units, so it stopped at 40 emoji.
+ */
+export const limitWorkspaceName = (text: string): string => {
+  const points = [...text];
+  return points.length <= WORKSPACE_NAME_MAX ? text : points.slice(0, WORKSPACE_NAME_MAX).join('');
+};

@@ -67,6 +67,17 @@ describe('JOB-06 trace list', () => {
     await userEvent.click(review);
     expect(onSelect).toHaveBeenCalledWith(projectTraces.runs[0]);
   });
+
+  it('AI-06: the token counts take a whole row and keep their full value in a tooltip', async () => {
+    const big: ProjectTraceRun = { ...projectTraces.runs[0]!, tokensIn: 11600, tokensOut: 1960 };
+    serve({ [`/api/projects/${PROJECT_ID}/traces`]: reply({ runs: [big] }) });
+    renderWithClient(<TraceList projectId={PROJECT_ID} onSelect={vi.fn()} />);
+    const run = await screen.findByRole('button', { name: /Design review/ });
+    const tokens = within(run).getByText('11,600 in · 1,960 out');
+    expect(tokens).toHaveAttribute('title', '11,600 in · 1,960 out');
+    // The other figures share the row two by two; the tokens need the full width of the panel.
+    expect(tokens.parentElement).toHaveClass('col-span-2');
+  });
 });
 
 describe('JOB-08 trace timeline', () => {

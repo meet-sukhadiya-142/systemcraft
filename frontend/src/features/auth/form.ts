@@ -24,15 +24,16 @@ export function checkSignUp(fields: SignUpFields, accessCodeRequired: boolean): 
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const key = String(issue.path[0] ?? 'form') as keyof FieldErrors;
+      // Names say 'Required' or 'At most 60 characters' (the schema's own message).
       errors[key] ??=
-        key === 'firstName' || key === 'lastName'
-          ? 'Required'
-          : key === 'password'
-            ? `Use at least ${PASSWORD_MIN} characters`
-            : issue.message;
+        key === 'password' ? `Use at least ${PASSWORD_MIN} characters` : issue.message;
     }
   }
-  if (fields.password && fields.password.toLowerCase() === fields.email.trim().toLowerCase())
+  if (
+    fields.password &&
+    fields.password.normalize('NFC').trim().toLowerCase() ===
+      fields.email.normalize('NFC').trim().toLowerCase()
+  )
     errors.password ??= 'Choose a password that is not your email';
   if (accessCodeRequired && fields.accessCode.trim().length < 8)
     errors.accessCode = "Enter your team's access code";

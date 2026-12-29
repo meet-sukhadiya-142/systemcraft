@@ -27,6 +27,14 @@ export const usdCompact = (micro: number): string => {
   return `$${k < 10 ? k.toFixed(1).replace(/\.0$/, '') : int.format(k)}k`;
 };
 export const usdWhole = (dollars: number): string => usd0.format(dollars);
+const usd6 = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
+/** Money to the micro-dollar (`$3,341.340879`), for telling apart two amounts that agree to the cent. */
+export const usdPrecise = (micro: number): string => usd6.format(micro / 1_000_000);
 /** Palette-sized money: whole dollars from $100, cents below. */
 export const usdBrief = (micro: number): string => {
   const dollars = micro / 1_000_000;
@@ -39,8 +47,21 @@ export const ms = (value: number | 'unstable' | string): string =>
   typeof value === 'number'
     ? `${value >= 100 ? int.format(value) : value.toFixed(1)} ms`
     : String(value);
+/**
+ * A utilisation as a whole percentage that never contradicts its A§8.7 band (Healthy < 70% ≤ Warning ≤ 95%
+ * < Critical, decided on the unrounded ratio). A value just below 70% or just above 95% that would round
+ * onto the edge shows one decimal, rounded away from it: 69.99% → 69.9%, 95.04% → 95.1% (ENG-03).
+ */
+export const percentNumber = (fraction: number): string => {
+  const p = fraction * 100;
+  const whole = Math.round(p);
+  // The tolerance absorbs float noise in ρ (0.95 × 100 may be 95.00000000000001); bands use exact fractions.
+  if (p < 70 - 1e-9 && whole >= 70) return (Math.floor(p * 10) / 10).toFixed(1);
+  if (p > 95 + 1e-9 && whole <= 95) return (Math.ceil(p * 10) / 10).toFixed(1);
+  return int.format(whole);
+};
 export const pct = (fraction: number | string): string =>
-  typeof fraction === 'number' ? `${Math.round(fraction * 100)}%` : String(fraction);
+  typeof fraction === 'number' ? `${percentNumber(fraction)}%` : String(fraction);
 /** A duration in seconds as s, min or h; `unbounded` and other markers pass through. */
 export const seconds = (value: number | string): string => {
   if (typeof value !== 'number') return value === 'unbounded' ? 'never' : String(value);

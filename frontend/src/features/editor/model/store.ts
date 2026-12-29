@@ -12,6 +12,7 @@ import { immer } from 'zustand/middleware/immer';
 import { freeShift } from '../canvas/placement';
 import { NODE_HEIGHT, NODE_WIDTH } from '../canvas/types';
 import { edgeId, nodeId } from './ids';
+import { copyLabel, duplicateSize, sizeProblem } from './limits';
 import { familySlug } from './meta';
 import { movedOrigins, originsById, originsByPosition } from '@systemcraft/domain';
 
@@ -81,7 +82,11 @@ export interface EditorState extends SyncState {
   removeSelection: () => void;
   duplicateSelection: () => void;
   setBrief: (pointer: BriefPointer, value: number | string | boolean) => void;
-  setDocField: (recipe: (doc: ArchitectureDoc) => void, origins?: Record<string, 'user'>) => void;
+  /** `origins` marks pointers as the user's own; `null` removes a pointer whose value was removed. */
+  setDocField: (
+    recipe: (doc: ArchitectureDoc) => void,
+    origins?: Record<string, 'user' | null>,
+  ) => void;
   /** Shows a version the server has made the head, as one undo step: it is saved already. */
   adoptVersion: (version: VersionDetail) => void;
   /** Makes a computed design current in one undo step; the name, workload and targets stay. */
@@ -201,7 +206,7 @@ export const useEditor = create<EditorState>()(
           }),
 
         addNode: ({ family, ...spec }, position) => {
-          if (get().readOnly) return '';
+          if (get().readOnly || sizeProblem(get().doc, 1, 0)) return '';
           const id = nodeId(familySlug(family), new Set(get().doc.nodes.map((n) => n.id)));
           edit((s) => {
             s.doc.nodes.push({ ...spec, id } as NodeSpec);
@@ -229,7 +234,7 @@ export const useEditor = create<EditorState>()(
           }),
 
         connect: (source, target, mode) => {
-          if (get().readOnly) return '';
+          if (get().readOnly || sizeProblem(get().doc, 0, 1)) return '';
           const id = edgeId(source, target, new Set(get().doc.edges.map((e) => e.id)));
           edit((s) => {
             s.doc.edges.push({ id, source, target, mode, carries: 'auto' });
@@ -284,6 +289,11 @@ export const useEditor = create<EditorState>()(
           edit((s) => {
             const picked = s.doc.nodes.filter((n) => s.selection.nodes.includes(n.id));
             if (picked.length === 0) return;
+            const size = duplicateSize(
+              s.doc,
+              picked.map((n) => n.id),
+            );
+            if (sizeProblem(s.doc, size.nodes, size.edges)) return;
             const taken = new Set(s.doc.nodes.map((n) => n.id));
             const renamed = new Map<string, string>();
             const box = (id: string) => ({
@@ -302,7 +312,7 @@ export const useEditor = create<EditorState>()(
               renamed.set(node.id, id);
               const copy = JSON.parse(JSON.stringify(node)) as NodeSpec;
               copy.id = id;
-              copy.label = `${node.label} copy`.slice(0, 60);
+              copy.label = copyLabel(node.label);
               s.doc.nodes.push(copy);
               const at = s.doc.layout[node.id] ?? { x: 0, y: 0 };
               s.doc.layout[id] = { x: at.x + shift.x, y: at.y + shift.y };
@@ -377,7 +387,10 @@ export const useEditor = create<EditorState>()(
         setDocField: (recipe, origins) =>
           edit((s) => {
             recipe(s.doc as ArchitectureDoc);
-            if (origins) Object.assign(s.inputOrigins, origins);
+            for (const [pointer, origin] of Object.entries(origins ?? {})) {
+              if (origin === null) delete s.inputOrigins[pointer];
+              else s.inputOrigins[pointer] = origin;
+            }
             s.rev += 1;
           }),
       };

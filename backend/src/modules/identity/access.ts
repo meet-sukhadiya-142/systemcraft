@@ -43,7 +43,7 @@ export const canOnProject = (role: Role, action: ProjectAction) =>
 export const canDeleteProject = (role: Role, createdBy: string | null, userId: string) =>
   role === 'owner' || role === 'admin' || (role === 'editor' && createdBy === userId);
 
-const article = (role: Role) => (role === 'owner' || role === 'admin' ? 'an' : 'a');
+const article = (role: Role) => (/^[aeiou]/.test(role) ? 'an' : 'a');
 
 function roleError(role: Role, allowed: readonly Role[]): AppError {
   const need =

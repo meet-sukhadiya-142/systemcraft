@@ -8,7 +8,7 @@ import {
   ROLE_RANK,
   type Role,
 } from '@systemcraft/domain';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { RequestContext } from '#core/http/context.js';
 import { newId } from '#core/ids.js';
 import { roleOf } from './access.js';
@@ -199,6 +199,7 @@ export async function previewInvitation(db: Database, token: string): Promise<In
       })
     : null;
   return {
+    workspaceId: row.workspaceId,
     workspaceName: meta.workspaceName,
     inviterName: `${meta.inviterFirst} ${meta.inviterLast}`.trim(),
     role: roleOf(row.role),
@@ -210,8 +211,29 @@ export async function previewInvitation(db: Database, token: string): Promise<In
 }
 
 /**
+ * The invitation's project if it still exists (not deleted). Read under the invitation's workspace, which the
+ * user has just joined, so this transaction's tenant becomes that workspace (row-level security, IAM-06).
+ */
+async function liveProjectId(tx: Executor, row: InvitationRow): Promise<string | null> {
+  if (!row.projectId) return null;
+  await tx.execute(sql`SELECT set_config('app.workspace_id', ${row.workspaceId}, true)`);
+  const [project] = await tx
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.id, row.projectId),
+        eq(projects.workspaceId, row.workspaceId),
+        isNull(projects.deletedAt),
+      ),
+    );
+  return project?.id ?? null;
+}
+
+/**
  * Joins the user to the invitation's workspace. An invitation that names an email only works for that
- * account. Someone already a member keeps their role; accepting twice is idempotent.
+ * account. Someone already a member keeps their role and the link stays unused for its real invitee
+ * (ACC-01); accepting twice is idempotent. A project deleted since the link was made is not returned (ACC-04).
  */
 export async function acceptInvitation(
   tx: Executor,
@@ -225,11 +247,12 @@ export async function acceptInvitation(
       'This invitation is for another email address. Sign in with that account.',
     );
   }
-  await tx
+  const joined = await tx
     .insert(memberships)
     .values({ id: newId('mbr'), workspaceId: row.workspaceId, userId: user.userId, role: row.role })
-    .onConflictDoNothing({ target: [memberships.workspaceId, memberships.userId] });
-  if (!row.acceptedAt) {
+    .onConflictDoNothing({ target: [memberships.workspaceId, memberships.userId] })
+    .returning({ id: memberships.id });
+  if (joined.length > 0 && !row.acceptedAt) {
     await tx
       .update(invitations)
       .set({ acceptedBy: user.userId, acceptedAt: new Date() })
@@ -243,5 +266,5 @@ export async function acceptInvitation(
       details: { role: row.role },
     });
   }
-  return { workspaceId: row.workspaceId, projectId: row.projectId };
+  return { workspaceId: row.workspaceId, projectId: await liveProjectId(tx, row) };
 }

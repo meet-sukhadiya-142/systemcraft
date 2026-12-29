@@ -7,7 +7,6 @@ import {
   type Me,
   type Role,
   sanitiseLabel,
-  WORKSPACE_NAME_MAX,
   type WorkspaceMember,
 } from '@systemcraft/domain';
 import { EFFORT_LEVELS, effortBlockedReason, effortLevel, effortOf } from '@/features/ai';
@@ -15,7 +14,9 @@ import { LogOut, MonitorSmartphone, ShieldCheck, Trash2, UserX } from 'lucide-re
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  keys,
   useAudit,
   useInvitations,
   useMe,
@@ -49,7 +50,7 @@ import { AiProviderSection } from './AiProviderSection';
 import { DeleteWorkspaceSection } from './DeleteWorkspace';
 import { InviteForm } from './InviteForm';
 import { canManage, ROLE_DESCRIPTION, ROLE_LABEL } from './roles';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { limitWorkspaceName, WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 const roleOption = (role: Role): SelectOption<Role> => ({
   value: role,
@@ -165,9 +166,8 @@ function WorkspaceName({ me, manager }: { me: Me; manager: boolean }) {
       <Input
         id="rename-workspace"
         autoFocus
-        maxLength={WORKSPACE_NAME_MAX}
         value={name}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => setName(limitWorkspaceName(event.target.value))}
         className="w-72"
       />
       <Button type="submit" variant="primary" disabled={!clean || rename.isPending}>
@@ -238,6 +238,7 @@ function MemberRow({
   const workspaceId = me.activeWorkspace.workspaceId;
   const update = useUpdateWorkspaceMember();
   const remove = useRemoveWorkspaceMember();
+  const client = useQueryClient();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const self = member.userId === me.user.userId;
@@ -264,8 +265,11 @@ function MemberRow({
     remove.mutate(
       { workspaceId, userId: member.userId },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           if (self) {
+            // ACC-02: still signed in, now in another workspace: load it before leaving this page.
+            await client.refetchQueries({ queryKey: keys.me });
+            client.removeQueries({ queryKey: keys.projects });
             toast.success('You left the workspace');
             void navigate('/', { replace: true });
           } else toast.success(`Removed ${name}`);
@@ -290,7 +294,18 @@ function MemberRow({
         </div>
       </div>
       {busy && <Spinner className="h-3.5 w-3.5 text-muted" />}
-      {canEdit ? (
+      {canEdit && confirm ? (
+        // ACC-03: removal ends the member's sessions at once, so it is confirmed like Leave.
+        <>
+          <span className="text-xs text-muted">Remove {member.firstName}?</span>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="sm" disabled={busy} onClick={removeMember} autoFocus>
+            <UserX className="h-3.5 w-3.5" /> Remove
+          </Button>
+        </>
+      ) : canEdit ? (
         <>
           <Select<Role>
             aria-label={`Role for ${name}`}
@@ -307,7 +322,7 @@ function MemberRow({
               size="icon-sm"
               aria-label={`Remove ${name}`}
               disabled={busy}
-              onClick={removeMember}
+              onClick={() => setConfirm(true)}
             >
               <UserX className="h-4 w-4" />
             </Button>

@@ -108,7 +108,8 @@ export const authRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = async (
           details: [{ field: '/password' }],
         });
       }
-      if (password.normalize('NFC').toLowerCase() === account.email) {
+      // Surrounding spaces don't make the email a different password (ACC-11).
+      if (password.normalize('NFC').trim().toLowerCase() === account.email) {
         throw new AppError('E_WEAK_PASSWORD', 'Choose a password that is not your email.', {
           details: [{ field: '/password' }],
         });

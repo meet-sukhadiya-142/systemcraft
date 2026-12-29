@@ -161,3 +161,36 @@ describe('EDT-07 · a version last checked by an older engine', () => {
     expect(posts()).toEqual([]);
   });
 });
+
+describe('EDT-05 · a design over the size limit', () => {
+  beforeEach(() => {
+    resetAutosave();
+    vi.mocked(api).mockReset();
+  });
+
+  it('says which limit the failed save broke instead of "The request body is invalid"', async () => {
+    addCache();
+    vi.mocked(api).mockRejectedValueOnce(
+      new ApiError(413, 'E_GRAPH_TOO_LARGE', 'The request body is invalid.', [
+        { field: '/doc/nodes', message: 'At most 100 nodes' },
+      ]),
+    );
+    await flush();
+    expect(useEditor.getState().saveError).toBe(
+      'A design can have at most 100 components. Remove some to save again.',
+    );
+  });
+
+  it('names the connection limit too', async () => {
+    addCache();
+    vi.mocked(api).mockRejectedValueOnce(
+      new ApiError(413, 'E_GRAPH_TOO_LARGE', 'The request body is invalid.', [
+        { field: '/doc/edges', message: 'At most 300 edges' },
+      ]),
+    );
+    await flush();
+    expect(useEditor.getState().saveError).toBe(
+      'A design can have at most 300 connections. Remove some to save again.',
+    );
+  });
+});

@@ -3,10 +3,12 @@ import type {
   ComputedFinding,
   EngineResult,
   Finding,
+  Issue,
+  MeasuredCheck,
   Regime,
   ValidResult,
 } from '@systemcraft/domain';
-import { ms, rps } from '@/shared/format';
+import { ms, pct, rps, usd, usdPrecise } from '@/shared/format';
 import { formatMoney } from '@/shared/ui';
 import { ceiling, dimension, healthText } from './health';
 import { regimeOf } from './overlays/paths';
@@ -48,9 +50,37 @@ export function checkValue(value: number | string, unit: string): string {
   if (typeof value !== 'number') return value === 'unbounded' ? '∞' : value;
   if (unit === 'microUSD') return `${formatMoney(value, 'short')}/mo`;
   if (unit === 'ms') return ms(value);
-  if (unit === 'ratio') return `${Math.round(value * 100)}%`;
+  if (unit === 'ratio') return pct(value);
   if (unit === 'rps' || unit === 'RPS') return `${rps(value)} RPS`;
   return `${rps(value)} ${unit}`;
+}
+
+/**
+ * A check's actual and target as text. When the two would read the same but differ (a budget of $3,341.34
+ * against a cost of $3,341.340879), money gains cents and then micro-dollars and milliseconds a second
+ * decimal, so a FAIL never reads "$3,341 against $3,341" (ENG-05).
+ */
+export function checkValues(check: MeasuredCheck): [actual: string, target: string] {
+  const { actual, target, unit } = check;
+  const short: [string, string] = [checkValue(actual, unit), checkValue(target, unit)];
+  if (typeof actual !== 'number' || typeof target !== 'number' || actual === target) return short;
+  if (short[0] !== short[1]) return short;
+  if (unit === 'microUSD') {
+    const cents: [string, string] = [`${usd(actual)}/mo`, `${usd(target)}/mo`];
+    return cents[0] !== cents[1] ? cents : [`${usdPrecise(actual)}/mo`, `${usdPrecise(target)}/mo`];
+  }
+  if (unit === 'ms') return [`${actual.toFixed(2)} ms`, `${target.toFixed(2)} ms`];
+  return short;
+}
+
+/**
+ * An issue's text for people. `E_NUMERIC_RANGE` carries the engine's internal amount ("Amount … micro-USD
+ * is out of the safe range"), so it names the values to lower instead and keeps that text as the detail.
+ */
+export function issueText(issue: Pick<Issue, 'code' | 'message'>): string {
+  if (issue.code === 'E_NUMERIC_RANGE')
+    return 'The numbers are too large to compute. Lower Traffic (at most 10,000,000 RPS) or the daily peak multiplier.';
+  return issue.message;
 }
 
 function checkMessage(check: Check, labelOf: (id: string) => string): Message {
@@ -70,7 +100,7 @@ function checkMessage(check: Check, labelOf: (id: string) => string): Message {
     id,
     kind: pass ? 'success' : 'error',
     severity: pass ? 'success' : 'error',
-    text: `${label} ${pass ? 'passes' : 'fails'}: ${checkValue(check.actual, check.unit)} against ${checkValue(check.target, check.unit)}${limiting}`,
+    text: `${label} ${pass ? 'passes' : 'fails'}: ${checkValues(check).join(' against ')}${limiting}`,
     nodeId: check.limiting?.nodeId,
     pointer: check.evidencePointer,
   };
@@ -95,8 +125,8 @@ export function buildMessages(
     id: `issue-${i}`,
     kind: issue.severity === 'error' ? 'error' : 'info',
     severity: issue.severity,
-    text: issue.message,
-    detail: issue.hint,
+    text: issueText(issue),
+    detail: issue.code === 'E_NUMERIC_RANGE' ? issue.message : issue.hint,
     code: issue.code,
     nodeId: issue.nodeId,
     edgeId: issue.edgeId,

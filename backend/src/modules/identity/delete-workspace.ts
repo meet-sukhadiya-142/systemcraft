@@ -23,6 +23,34 @@ export const DELETED_WORKSPACE_DAYS = 30;
 export const workspaceEvents = new EventEmitter<{ deleted: [{ workspaceId: string }] }>();
 workspaceEvents.setMaxListeners(0);
 
+/**
+ * Moves the live sessions in a workspace (only `userId`'s when given) to another workspace of their user, or
+ * to a new personal one. Call it once the workspace is no longer active, or the user no longer a member, so
+ * landingWorkspace skips it. Used by workspace deletion and by leaving a workspace (ACC-02).
+ */
+export async function moveSessionsOut(
+  tx: Executor,
+  workspaceId: string,
+  userId?: string,
+): Promise<void> {
+  const open = await tx
+    .select({ id: sessions.id, userId: sessions.userId })
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.workspaceId, workspaceId),
+        isNull(sessions.revokedAt),
+        userId ? eq(sessions.userId, userId) : undefined,
+      ),
+    );
+  for (const session of open) {
+    const target =
+      (await landingWorkspace(tx, session.userId)) ??
+      (await ensureLanding(tx, await findUser(tx, session.userId)));
+    await setActiveWorkspace(tx, session.id, target);
+  }
+}
+
 export interface DeletedWorkspace {
   purgeAfter: Date;
   /** Every member, so their live streams can be told they lost the workspace. */
@@ -88,16 +116,7 @@ export async function deleteWorkspace(
 
   // Every live session in it moves to another workspace of its user (the workspace is no longer active, so
   // landingWorkspace skips it), or to a new personal workspace for someone who had no other.
-  const open = await tx
-    .select({ id: sessions.id, userId: sessions.userId })
-    .from(sessions)
-    .where(and(eq(sessions.workspaceId, workspaceId), isNull(sessions.revokedAt)));
-  for (const session of open) {
-    const target =
-      (await landingWorkspace(tx, session.userId)) ??
-      (await ensureLanding(tx, await findUser(tx, session.userId)));
-    await setActiveWorkspace(tx, session.id, target);
-  }
+  await moveSessionsOut(tx, workspaceId);
 
   const members = await tx
     .select({ userId: memberships.userId })

@@ -12,9 +12,27 @@ export const codePointLength = (text: string): number => [...text].length;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 
-/** Label sanitiser: NFC, control characters become spaces, whitespace collapsed, trimmed. */
-export const sanitiseLabel = (text: string): string =>
-  text.normalize('NFC').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
+// Unpaired UTF-16 surrogates (half an emoji, e.g. from cutting a string by UTF-16 units): PostgreSQL refuses
+// them, so a label never keeps one. In a `u` regex a paired surrogate is one astral code point and never matches.
+const LONE_SURROGATE = /\p{Cs}/gu;
+
+// Characters that draw nothing: zero-width spaces and joiners, format characters, variation selectors, tags.
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/**
+ * Label sanitiser: NFC, unpaired surrogates removed, control characters become spaces, whitespace collapsed,
+ * trimmed. A label with nothing visible (only whitespace and zero-width characters) becomes empty, so a
+ * schema that requires a name refuses it; invisible characters inside a visible label (an emoji's ZWJ) stay.
+ */
+export const sanitiseLabel = (text: string): string => {
+  const clean = text
+    .replace(LONE_SURROGATE, '')
+    .normalize('NFC')
+    .replace(CONTROL, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean.replace(INVISIBLE, '').trim() === '' ? '' : clean;
+};
 
 const limited = (max: number) =>
   z.string().refine((value) => codePointLength(value) <= max, {

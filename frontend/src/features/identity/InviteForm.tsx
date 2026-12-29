@@ -92,7 +92,8 @@ export function InviteForm({
               setInvalid(false);
               if (create.error) create.reset();
             }}
-            className="min-w-0 flex-1"
+            // ACC-07: grow only along the row; in the stacked mobile layout flex-1 collapsed its height.
+            className="min-w-0 sm:flex-1"
           />
           <div className="flex gap-2">
             <Select<Role>

@@ -30,6 +30,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
 import { requireProject, tenantDb } from '#modules/identity/index.js';
+import { requireJob } from './access.js';
 import type { JobsCore } from './core.js';
 import { KINDS } from './kinds.js';
 import { traceIdOf } from './tracing/span.js';
@@ -121,16 +122,8 @@ export function proposalOf(row: typeof proposals.$inferSelect): Proposal {
 
 export function createReadModels(core: JobsCore) {
   /** A job of a project in the caller's workspace; 404 for anything else. */
-  async function readableJob(tx: Executor, c: RequestContext, jobId: string) {
-    const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));
-    if (!job) throw new AppError('E_NOT_FOUND', 'No such job.');
-    await requireProject(tx, c, job.projectId, 'read').catch((error: unknown) => {
-      throw error instanceof AppError && error.code === 'E_NOT_FOUND'
-        ? new AppError('E_NOT_FOUND', 'No such job.')
-        : error;
-    });
-    return job;
-  }
+  const readableJob = (tx: Executor, c: RequestContext, jobId: string) =>
+    requireJob(tx, c, jobId, 'read');
 
   async function jobView(tx: Executor, row: typeof jobs.$inferSelect): Promise<Job> {
     const [latest, facts, costs, proposal] = await Promise.all([

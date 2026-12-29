@@ -342,6 +342,36 @@ describe('Draft panel (AIA-FR-17, AIA-FR-19)', () => {
     expect(api.calls('POST', '/api/jobs')).toHaveLength(0);
   });
 
+  it('AI-05 · an applied draft that was undone can be applied again: its version is the design again', async () => {
+    const applied = {
+      ...proposal(queuedJob.jobId),
+      state: 'applied' as const,
+      appliedVersionId: NEXT,
+    };
+    const job = { current: draftJob({ status: 'succeeded', proposal: applied }) };
+    const api = serve(job);
+    useAssistant.setState((s) => ({ draft: { ...s.draft, jobId: queuedJob.jobId } }));
+    const port = portOf();
+    // The canvas shows the draft: it is applied, and there is nothing to apply again.
+    const { rerender } = renderWithClient(
+      <DraftPanel port={port} doc={i1()} requirementRev={null} />,
+    );
+    const card = await screen.findByRole('region', { name: 'Proposed design' });
+    expect(within(card).getByRole('button', { name: 'Applied' })).toBeDisabled();
+    // Undo empties the canvas again.
+    const empty = { ...i1(), nodes: [], edges: [] };
+    rerender(<DraftPanel port={port} doc={empty} requirementRev={null} />);
+    const again = await within(card).findByRole('button', { name: 'Apply it again' });
+    expect(again).toBeEnabled();
+    await userEvent.click(again);
+    // The version the draft became comes back whole, with the draft's workload and targets.
+    await waitFor(() => expect(port.restore).toHaveBeenCalledWith(NEXT));
+    // The proposal was applied once on the server; applying it again is no second apply.
+    expect(api.requests.filter((r) => r.path.endsWith('/apply'))).toHaveLength(0);
+    rerender(<DraftPanel port={port} doc={i1()} requirementRev={null} />);
+    expect(await within(card).findByRole('button', { name: 'Applied' })).toBeDisabled();
+  });
+
   it('a question is answered with the text it was asked about', async () => {
     const clarification: Clarification = {
       clarificationId: 'clr_aaaaaaaaaaaaaaaa',

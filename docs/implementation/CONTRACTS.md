@@ -1270,11 +1270,11 @@ Set-Cookie: sc_session=<encrypted session id>; HttpOnly; Secure; SameSite=Strict
 | `PATCH /api/workspaces/:id` `{ "name" }` | owner, admin | `200 Workspace` |
 | `GET /api/workspaces/:id/members` | any member | `{ "members": WorkspaceMember[] }` |
 | `PATCH /api/workspaces/:id/members/:userId` `{ "role" }` | owner, admin (owner role: owner only) | `200 WorkspaceMember`; open SSE streams of a removed or demoted member close |
-| `DELETE /api/workspaces/:id/members/:userId` | owner, admin, or the member themself (leave) | `204`; the last owner → `409 E_LAST_OWNER` |
+| `DELETE /api/workspaces/:id/members/:userId` | owner, admin, or the member themself (leave) | `204`; a removed member's sessions in it end, while a member who leaves stays signed in and their sessions move to another of their workspaces (or a new personal one); the last owner → `409 E_LAST_OWNER` |
 | `POST /api/workspaces/:id/invitations` `{ "role", "email"?, "projectId"?, "expiresInDays"? }` | owner, admin | `201 { "invitation", "url" }`; the URL carries the token (32 random bytes, only its SHA-256 is stored) and is returned only here; at most 7 days |
 | `GET /api/workspaces/:id/invitations`; `DELETE …/invitations/:invitationId` | owner, admin | The list with `status`; revoke → `204` |
-| `GET /api/invitations/:token` | anyone (rate-limited) | `InvitationPreview` `{ workspaceName, inviterName, role, expiresAt, projectName, projectId, email }`; unknown, expired, used or revoked → `404 E_INVITE_INVALID` |
-| `POST /api/invitations/:token/accept` | user (not guest) | `{ "workspaceId", "projectId" }`; that workspace becomes active; an invitation for another email → `404 E_INVITE_INVALID` |
+| `GET /api/invitations/:token` | anyone (rate-limited) | `InvitationPreview` `{ workspaceId, workspaceName, inviterName, role, expiresAt, projectName, projectId, email }` (`workspaceId` lets a signed-in member see they already belong); unknown, expired, used or revoked → `404 E_INVITE_INVALID` |
+| `POST /api/invitations/:token/accept` | user (not guest) | `{ "workspaceId", "projectId" }`; that workspace becomes active; `projectId` is null when the project was deleted since; someone already a member keeps their role and the link stays unused; an invitation for another email → `404 E_INVITE_INVALID` |
 | `GET /api/workspaces/:id/audit?cursor&limit` | owner, admin | `{ "events": AuditEvent[], "next" }`, newest first |
 | `GET /api/workspaces/:id/settings` | any member | `EffectiveSettingsResponse` `{ values, source, bounds }` for the keys a workspace may see (module 07) |
 | `PATCH /api/workspaces/:id/settings` `{ "patch", "reason"? }` | owner, admin | The new effective settings; a value outside its bounds or a platform-only key → `422 E_SETTING_INVALID`; audited |
@@ -1584,7 +1584,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
 { "jobId": "job_…", "status": "queued", "eventsUrl": "/api/jobs/job_…/events" }
 ```
 
-- **Validation.** `input.kind` equals `kind`; text limits (`E_TEXT_LIMIT`). The base is required per mode:
+- **Validation.** `input.kind` equals `kind`; text limits (`E_TEXT_LIMIT`); a draft `requirement` and an `advise` or `report` `question` that is blank (only whitespace or zero-width characters) is `422 E_VALIDATION`, checked on the request only, so stored jobs stay readable. The base is required per mode:
   - `draft`, `advise`, `review`: `versionId` (or `basis.versionId`) must belong to the project. A `review` job with `input.proposalId` takes no `versionId`, and an `alternatives` job with it takes no `basis`; the proposal must belong to the project and be `checked` or `applied`, otherwise `409 E_PROOF_STALE`. Such a job pins the proposal's own `requirement_rev`, stored `policy` and run, not the project's current requirement (errata 2026-12-19);
   - `architect improve`: `basis.versionId` must be a verified version;
   - `from_proposal`: `proposalId` must be a `checked` draft proposal of this project. `from_numbers` takes no base: it starts from the disclosed generic B.1 topology with the given workload and constraints (A§10.8). Both pin a **baseline run** and the **destination head** (§3.8 `JobContext`) and never create a version before apply;
@@ -1593,7 +1593,7 @@ A reload reads the stored set and never recalculates it. Options always fork fro
   - `report.scenarioSetId` must belong to the project;
   - `replay.recordingId` must be visible to the session (§5.13).
 - **Editor generation** (finding 16). Jobs started from the editor send `clientRev` after flushing autosave. The server stores it with the job and its proposal, and the client keeps `{jobId → clientRev, basis}` for the apply checks below.
-- **Rate limits.** LLM-using kinds (not `alternatives`, `continue` or replays): 10 per 10 minutes per session and per IP; at most 2 concurrent LLM jobs per process (A§12.1). The check runs before the insert, so after `429 E_RATE_LIMITED` a client waits for `Retry-After` and resubmits with the same idempotency key (errata 2026-12-19).
+- **Rate limits.** LLM-using kinds (not `alternatives`, `continue` or replays): 10 per 10 minutes per session and per IP; at most 2 concurrent LLM jobs per process (A§12.1). The check runs before the insert and only when the idempotency key names no job yet: a resubmission of an existing job returns it (`200`) even at the limit. After `429 E_RATE_LIMITED`, whose `Retry-After` header equals `details[].retryAfterSec` (the general limit's `X-RateLimit-*` headers are left off), a client waits and resubmits with the same idempotency key (errata 2026-12-19).
 - **Idempotency.** Unique `(projectId, kind, idempotencyKey)`. The same key with the same pinned base, input digest and confirmed-requirement revision → `200` with the existing job. Anything different → `409 E_IDEMPOTENCY_CONFLICT`.
 - **Single insert, durable dispatch.** The job row is inserted once, as `queued`, in the same transaction that pins `basisId` and `requirementRev` [GD-22]. That row is the transactional outbox: a dispatcher sends it to the queue, so a crash between commit and send loses nothing ([Jobs: job system](./modules/08-jobs-events-and-tracing.md#job-system)).
 - **Budget at paid dispatch only.** Submission is never budget-gated. The budget is checked when a paid model attempt is reserved (A§10.2): a reservation that cannot fit moves the job to `blocked` with `E_BUDGET_BLOCKED`, after delivering any deterministic results already produced.

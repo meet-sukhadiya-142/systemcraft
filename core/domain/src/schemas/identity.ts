@@ -280,6 +280,8 @@ export type ListInvitationsResponse = z.infer<typeof listInvitationsResponseSche
 /** What `/invite/:token` shows before anyone signs in. */
 export const invitationPreviewSchema = z
   .strictObject({
+    /** Lets a signed-in member see that they already belong to it (ACC-01). */
+    workspaceId: idSchema('wsp'),
     workspaceName: z.string(),
     inviterName: z.string(),
     role: roleSchema,

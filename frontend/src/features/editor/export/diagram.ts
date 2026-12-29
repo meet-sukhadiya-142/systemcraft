@@ -1,6 +1,7 @@
 import type { ReactFlowInstance } from '@xyflow/react';
 import { toPng, toSvg } from 'html-to-image';
 import { HEALTH, HEALTH_BANDS } from '@/features/results';
+import { edgeColour } from '../canvas/FlowEdge';
 
 // EDT-10 PNG and SVG: the whole graph, including nodes outside the current view, with directional
 // edges, edge labels, health text, icons and a legend. Images carry no prices: a price on an image
@@ -47,7 +48,7 @@ export function frameFor(bounds: {
 }
 
 /** A static legend (no buttons) placed under the graph, built from text nodes only. */
-function legendElement(frame: DiagramFrame, paths: { critical: boolean; miss: boolean }) {
+export function legendElement(frame: DiagramFrame, paths: { critical: boolean; miss: boolean }) {
   const legend = document.createElement('div');
   legend.setAttribute('data-export-legend', '');
   Object.assign(legend.style, {
@@ -82,8 +83,11 @@ function legendElement(frame: DiagramFrame, paths: { critical: boolean; miss: bo
   };
   for (const { health, range } of HEALTH_BANDS)
     item(HEALTH[health].color, HEALTH[health].label, range);
-  if (paths.critical) item('var(--warning)', 'Critical path', 'slowest active path', true);
-  if (paths.miss) item('var(--accent)', 'Cache-miss path', 'reads that miss the cache', true);
+  // The same colours as the canvas edges, so the legend always matches them (EDT-09).
+  if (paths.critical)
+    item(edgeColour({ critical: true }, false), 'Critical path', 'slowest active path', true);
+  if (paths.miss)
+    item(edgeColour({ miss: true }, false), 'Cache-miss path', 'reads that miss the cache', true);
   return legend;
 }
 

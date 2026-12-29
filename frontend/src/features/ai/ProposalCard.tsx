@@ -88,12 +88,15 @@ export function ProposalCard({
   state,
   port,
   requirementRev,
+  outdated = false,
 }: {
   job: Job;
   state: JobState | null;
   port: AssistantPort;
   /** The project's current requirement revision. */
   requirementRev: number | null;
+  /** It was applied, and the canvas no longer shows it (undone or edited since). */
+  outdated?: boolean;
 }) {
   const proposal = job.proposal!;
   const { proposedVersionDoc: doc, versionOrigin, diffSummary } = proposal.readyToApply;
@@ -113,6 +116,8 @@ export function ProposalCard({
   // A verdict only covers the figures the design uses; the summary names the others.
   const partial = proposal.checks.some((c) => c.gate === 'G0' && c.status !== 'pass');
   const applied = proposal.state === 'applied';
+  // AI-05: a draft is applied once on the server; after an undo (or later edits) its version can come back.
+  const again = applied && outdated;
 
   const apply = async (confirmed: boolean) => {
     setApplying(true);
@@ -135,6 +140,23 @@ export function ProposalCard({
             ),
       },
     });
+  };
+
+  // The version the draft became holds its workload and targets too, so it is made the current design again.
+  const applyAgain = async () => {
+    setApplying(true);
+    setProblem(null);
+    try {
+      if (proposal.appliedVersionId) await port.restore(proposal.appliedVersionId);
+      else await port.edit(doc);
+      toast.success('The draft is on the canvas again', {
+        description: 'The design it replaced stays in the version history.',
+      });
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'The draft could not be applied again.');
+    } finally {
+      setApplying(false);
+    }
   };
 
   return (
@@ -224,15 +246,17 @@ export function ProposalCard({
           <Button
             variant="primary"
             size="sm"
-            disabled={applying || proposal.state !== 'checked'}
-            onClick={() => void apply(false)}
+            disabled={applying || (proposal.state !== 'checked' && !again)}
+            onClick={() => void (again ? applyAgain() : apply(false))}
           >
             {applying && <Spinner className="size-3" />}
-            {applied ? 'Applied' : 'Apply to the canvas'}
+            {again ? 'Apply it again' : applied ? 'Applied' : 'Apply to the canvas'}
           </Button>
-          {proposal.state === 'checked' && (
+          {(proposal.state === 'checked' || again) && (
             <span className="text-xs text-muted">
-              Replaces the canvas as one step. You can undo it.
+              {again
+                ? 'Makes the version this draft became your design again; the current one stays in the history.'
+                : 'Replaces the canvas as one step. You can undo it.'}
             </span>
           )}
         </div>

@@ -48,6 +48,14 @@ describe('validation (V1–V11)', () => {
     expect(codes(doc)).toContain('E_EDGE_PAIR');
   });
 
+  it('V3: the disallowed-pair message uses "an" before a vowel (EDT-11)', () => {
+    const doc = i1();
+    doc.edges.find((e) => e.id === 'client__gw')!.mode = 'async';
+    const result = evaluate({ doc }, bundles);
+    const issue = result.valid ? undefined : result.issues.find((i) => i.code === 'E_EDGE_PAIR');
+    expect(issue?.message).toBe('An entry cannot make an async call to an ingress');
+  });
+
   it('V4: rejects a call cycle', () => {
     const doc = i1();
     doc.edges.push(edge('app', 'lb'));

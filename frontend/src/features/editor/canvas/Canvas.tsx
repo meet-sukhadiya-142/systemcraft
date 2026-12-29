@@ -29,7 +29,7 @@ import { Button, Kbd, Tooltip, cn } from '@/shared/ui';
 import { addVariant } from '../model/actions';
 import { useNarrow } from '../useNarrow';
 import { panelsOnItemClick } from './inspect';
-import { checkEdge } from '../model/catalog';
+import { connectNodes } from '../model/commands';
 import { useCatalogIndex } from '../model/context';
 import { useEditor } from '../model/store';
 import { useView } from '../model/view';
@@ -218,20 +218,7 @@ export function Canvas() {
   );
 
   const onConnect = useCallback(
-    (c: Connection) => {
-      const state = useEditor.getState();
-      const source = state.doc.nodes.find((n) => n.id === c.source);
-      const target = state.doc.nodes.find((n) => n.id === c.target);
-      if (!source || !target) return;
-      const check = checkEdge(index, source, target);
-      state.connect(source.id, target.id, check.mode);
-      if (!check.ok) {
-        toast.warning(`${source.label} → ${target.label} is not an allowed connection`, {
-          description:
-            'It stays on the canvas so you can fix it; the engine reports it as an issue.',
-        });
-      }
-    },
+    (c: Connection) => connectNodes(index, c.source, c.target),
     [index],
   );
 

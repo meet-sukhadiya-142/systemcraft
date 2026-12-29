@@ -196,7 +196,11 @@ export async function changeRole(
   return { type: 'role_changed', workspaceId, userId: targetUserId, role };
 }
 
-/** Removes a member, or lets a member leave. Returns the event to publish after the commit. */
+/**
+ * Removes a member, or lets a member leave. A removed member's sessions in the workspace end (IAM-FR-10); a
+ * member who leaves stays signed in, and the caller moves their sessions out (`moveSessionsOut`, ACC-02).
+ * Returns the event to publish after the commit.
+ */
 export async function removeMember(
   tx: Executor,
   ctx: RequestContext,
@@ -216,7 +220,7 @@ export async function removeMember(
   await tx
     .delete(memberships)
     .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, targetUserId)));
-  await revokeSessionsIn(tx, workspaceId, targetUserId);
+  if (!self) await revokeSessionsIn(tx, workspaceId, targetUserId);
   await audit(tx, {
     workspaceId,
     actorUserId: ctx.actor.userId,

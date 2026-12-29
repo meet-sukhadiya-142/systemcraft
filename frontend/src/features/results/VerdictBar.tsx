@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, Tooltip, cn } from '@/shared/ui';
-import { checkValue } from './messageList';
+import { checkValue, checkValues, issueText } from './messageList';
 import type { PreviewStatus } from './preview';
 import { ExplainNumber } from './run-inspector/ExplainNumber';
 
@@ -35,11 +35,12 @@ function CheckChip({
   const Icon = meta.icon;
   const unavailable = check.status === 'UNAVAILABLE';
   const pass = check.status === 'PASS';
+  const [actual, target] = check.status === 'UNAVAILABLE' ? ['', ''] : checkValues(check);
   const detail = unavailable
     ? check.reason.message
     : check.check === 'throughput'
-      ? `The busiest component runs at ${checkValue(check.actual, check.unit)} utilisation; the limit is ${checkValue(check.target, check.unit)}.`
-      : `${checkValue(check.actual, check.unit)} against a limit of ${checkValue(check.target, check.unit)}.`;
+      ? `The busiest component runs at ${actual} utilisation; the limit is ${target}.`
+      : `${actual} against a limit of ${target}.`;
   const limiting = !unavailable ? check.limiting?.nodeId : undefined;
   const hint = limiting ? `${detail} Limited by ${labelOf(limiting)}; click to select it.` : detail;
   return (
@@ -121,7 +122,7 @@ export function VerdictLine({
           fix before results
         </Badge>
         {first && (
-          <span className="truncate text-xs text-muted hover:text-text">{first.message}</span>
+          <span className="truncate text-xs text-muted hover:text-text">{issueText(first)}</span>
         )}
       </button>
     );

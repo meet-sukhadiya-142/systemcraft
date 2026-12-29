@@ -4204,6 +4204,10 @@
       "InvitationPreviewInput": {
         "type": "object",
         "properties": {
+          "workspaceId": {
+            "type": "string",
+            "pattern": "^wsp_[a-z2-7]{16}$"
+          },
           "workspaceName": {
             "type": "string"
           },
@@ -4249,6 +4253,7 @@
           }
         },
         "required": [
+          "workspaceId",
           "workspaceName",
           "inviterName",
           "role",
@@ -24879,6 +24884,10 @@
       "InvitationPreview": {
         "type": "object",
         "properties": {
+          "workspaceId": {
+            "type": "string",
+            "pattern": "^wsp_[a-z2-7]{16}$"
+          },
           "workspaceName": {
             "type": "string"
           },
@@ -24924,6 +24933,7 @@
           }
         },
         "required": [
+          "workspaceId",
           "workspaceName",
           "inviterName",
           "role",

@@ -50,6 +50,8 @@ export function InvitePage() {
   const account = me.data;
   const wrongEmail =
     account && invitation.email !== null && invitation.email !== account.user.email.toLowerCase();
+  // ACC-01: a member keeps their role; opening the link only switches to the workspace and leaves it unused.
+  const membership = account?.workspaces.find((w) => w.workspaceId === invitation.workspaceId);
 
   return (
     <div className="flex min-h-full items-center justify-center px-4 py-12">
@@ -99,6 +101,16 @@ export function InvitePage() {
           </p>
         ) : account ? (
           <div className="mt-6 space-y-3">
+            {membership && (
+              <p role="status" className="text-sm text-muted">
+                You are already {membership.role === 'viewer' ? 'a' : 'an'}{' '}
+                <span className="font-medium text-text">
+                  {ROLE_LABEL[membership.role].toLowerCase()}
+                </span>{' '}
+                in {invitation.workspaceName}. This link does not change your role; ask an owner or
+                admin if you need a different one.
+              </p>
+            )}
             {wrongEmail && (
               <p role="alert" className="text-sm text-warning">
                 This invitation is for {invitation.email}, but you are signed in as{' '}
@@ -121,7 +133,8 @@ export function InvitePage() {
                 <Spinner />
               ) : (
                 <>
-                  Accept and open <ArrowRight className="h-4 w-4" />
+                  {membership ? `Open ${invitation.workspaceName}` : 'Accept and open'}{' '}
+                  <ArrowRight className="h-4 w-4" />
                 </>
               )}
             </Button>

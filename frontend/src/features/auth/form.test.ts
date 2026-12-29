@@ -37,6 +37,29 @@ describe('checkSignUp', () => {
   });
 });
 
+describe('checkSignUp bug-bash cases', () => {
+  it('ACC-13 a name over 60 characters says so instead of Required', () => {
+    const errors = checkSignUp(
+      { ...valid, firstName: 'a'.repeat(61), lastName: 'b'.repeat(61) },
+      false,
+    );
+    expect(errors.firstName).toBe('At most 60 characters');
+    expect(errors.lastName).toBe('At most 60 characters');
+  });
+
+  it('ACC-11 the email with surrounding spaces is still the email', () => {
+    for (const password of [' ada.lovelace@x.io', 'ADA.lovelace@x.io  ']) {
+      expect(checkSignUp({ ...valid, email: 'ada.lovelace@x.io', password }, false).password).toBe(
+        'Choose a password that is not your email',
+      );
+    }
+  });
+
+  it('ACC-12 a name of only zero-width characters is Required', () => {
+    expect(checkSignUp({ ...valid, firstName: '\u200b\u200b' }, false).firstName).toBe('Required');
+  });
+});
+
 describe('serverErrors', () => {
   it('puts field errors next to their field', () => {
     expect(serverErrors(new ApiError(409, 'E_EMAIL_TAKEN', 'x'))).toEqual({

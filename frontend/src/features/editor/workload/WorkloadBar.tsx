@@ -11,6 +11,7 @@ import { viewport } from '../canvas/viewport';
 import { type BriefPointer, useEditor } from '../model/store';
 import { useView } from '../model/view';
 import { OriginChip } from './OriginChip';
+import { LATENCY_TARGET_RULES, RPS_RULES, peakMultiplierRules } from './rules';
 
 // The workload bar (EDT-06): the five brief values that drive every number stay visible. Values the person
 // has not confirmed carry an origin chip, so an assumption never passes for a requirement.
@@ -221,7 +222,7 @@ export function WorkloadBar() {
             className="w-32"
             unit="RPS"
             value={workload.rps}
-            rules={{ min: 0 }}
+            rules={RPS_RULES}
             onCommit={set('/workload/rps')}
           />
         </Brief>
@@ -271,7 +272,7 @@ export function WorkloadBar() {
             className="w-28"
             unit="ms"
             value={constraints.maxLatencyMs}
-            rules={{ min: 0 }}
+            rules={LATENCY_TARGET_RULES}
             onCommit={set('/constraints/maxLatencyMs')}
           />
         </Brief>
@@ -381,7 +382,7 @@ function AdvancedWorkload() {
                 label="Peak multiplier"
                 unit="×"
                 value={peak.multiplier}
-                rules={{ min: 1 }}
+                rules={peakMultiplierRules(workload.rps)}
                 onCommit={(v) => setPeak({ multiplier: v }, '/workload/peak/multiplier')}
               />
             </Field>
