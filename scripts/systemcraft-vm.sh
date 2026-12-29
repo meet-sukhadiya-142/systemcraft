@@ -6,6 +6,7 @@
 #   systemcraft status             services, running release and the health check
 #   systemcraft logs [app|db] [-f] recent logs (follow with -f)
 #   systemcraft code               print the team access code (used only if sign-up is gated)
+#   systemcraft signup <open|code|invite>  who may create an account (code: invitation or team access code)
 #   systemcraft backup             pg_dump now (deploys and the nightly timer also back up)
 #   systemcraft restore <dump>     replace the data with a backup (backs up the current data first)
 #   systemcraft rollback           back to the previous release (migrations are not undone)
@@ -30,6 +31,7 @@ CONF="${SC_CONF:-/etc/systemcraft/vm.conf}"
 BASE="${SC_BASE:-/srv/systemcraft/native}"
 PORT="${SC_PORT:-8080}"
 APP_USER="${SC_APP_USER:-systemcraft}"
+SITE="${SC_SITE:-}" # the public host name behind Caddy; empty on a VPN-only VM
 ENV_FILE="${SC_ENV_FILE:-/etc/systemcraft/app.env}"
 PG_BIN="${SC_PG_BIN:-/usr/lib/postgresql/16/bin}"
 DB_UNIT="${SC_DB_UNIT:-postgresql@16-main}"
@@ -103,7 +105,12 @@ unpack() {
 }
 
 toolchain() {
-  local major pnpm_ver base sums line file tmp
+  local major pnpm_ver base sums line file tmp arch
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64) arch=arm64 ;;
+    *) die "No Node build is used for $(uname -m)." ;;
+  esac
   major="$(tr -d '[:space:]v' <"$RELEASE/.nvmrc")"
   pnpm_ver="$(sed -n 's/.*"packageManager": *"pnpm@\([^"]*\)".*/\1/p' "$RELEASE/package.json")"
   mkdir -p "$TC"
@@ -112,8 +119,8 @@ toolchain() {
   else
     base="https://nodejs.org/dist/latest-v${major}.x"
     sums="$(curl -fsSL --retry 2 "$base/SHASUMS256.txt")" || die "Cannot download $base/SHASUMS256.txt"
-    line="$(printf '%s\n' "$sums" | grep -E " node-v[0-9.]+-linux-x64\.tar\.gz$" | head -n 1 || true)"
-    [ -n "$line" ] || die "No Node $major build for linux-x64 on nodejs.org."
+    line="$(printf '%s\n' "$sums" | grep -E " node-v[0-9.]+-linux-$arch\.tar\.gz$" | head -n 1 || true)"
+    [ -n "$line" ] || die "No Node $major build for linux-$arch on nodejs.org."
     file="${line##* }"
     tmp="$(mktemp -d "$TC/.node.XXXXXX")"
     curl -fsSL --retry 2 -o "$tmp/$file" "$base/$file" || die "Cannot download $file"
@@ -234,6 +241,35 @@ migrate() {
     die "Migrations failed; the running release was not changed." \
       "The backup above is the state before migrating: systemcraft restore <file>"
   ui_ok "Migrations applied"
+}
+
+# Who may create an account: the platform setting auth.signup (D-46). There is no administrator screen yet, so it
+# is written here, in the shape modules/admin writes it; the running server hears the notification at once.
+set_signup() { # set_signup <gate> [keep]: `keep` leaves a gate somebody already chose
+  local change='UPDATE SET value = EXCLUDED.value, version = platform_settings.version + 1, updated_by = NULL, updated_at = now()'
+  [ "${2:-}" != keep ] || change=NOTHING
+  printf '%s\n' \
+    "INSERT INTO platform_settings (key, value) VALUES ('auth.signup', '\"$1\"') ON CONFLICT (key) DO $change;" \
+    "SELECT pg_notify('settings_changed', 'platform');" |
+    as_postgres psql -v ON_ERROR_STOP=1 -q -o /dev/null || die "Could not change who may sign up."
+}
+
+cmd_signup() {
+  local gate
+  case "${1:-}" in
+    open) gate=open ;;
+    code) gate=invite_or_code ;;
+    invite) gate=invite_only ;;
+    *) die "Usage: systemcraft signup open | code | invite" ;;
+  esac
+  installed
+  db_up
+  set_signup "$gate"
+  case "$gate" in
+    open) ui_ok "Anyone who can open the site may create an account" ;;
+    invite_or_code) ui_ok "Sign-up needs an invitation link or the team access code (systemcraft code)" ;;
+    invite_only) ui_ok "Sign-up needs an invitation link from a workspace" ;;
+  esac
 }
 
 wait_ready() {
@@ -405,6 +441,8 @@ cmd_deploy() {
   do_backup
   ui_step "Migrations"
   migrate
+  # On a public site, before the app first starts: nobody signs up without an invitation or the team code.
+  [ -z "$SITE" ] || set_signup invite_or_code keep
   ui_step "Starting commit $SHA"
   app_unit
   prev="$(readlink "$CUR" 2>/dev/null || true)"
@@ -424,7 +462,22 @@ cmd_deploy() {
   bash "$RELEASE/scripts/health-check.sh" "$URL" || die "Health check failed." "systemcraft logs app"
   refresh_command
   prune
-  ui_box "Deployed $SHA" "Open http://$(vm_ip):$PORT from the VPN and create an account (email and password)"
+  if [ -z "$SITE" ]; then
+    ui_box "Deployed $SHA" "Open http://$(vm_ip):$PORT from the VPN and create an account (email and password)"
+    return
+  fi
+  public_check || true
+  ui_box "Deployed $SHA" "Open https://$SITE and create an account" "The team access code for sign-up: systemcraft code"
+}
+
+public_check() { # the whole way in: name, network rules, certificate, Caddy and the app
+  local i
+  for i in 1 2 3 4 5 6; do
+    curl -fsS -o /dev/null --max-time 10 "https://$SITE/readyz" 2>/dev/null && ui_ok "https://$SITE answers" && return 0
+    [ "$i" = 6 ] || sleep 5
+  done
+  ui_warn "https://$SITE does not answer yet: check that the name points at this VM and that 80 and 443 are open (sudo journalctl -u caddy -n 50)"
+  return 1
 }
 
 cmd_status() {
@@ -435,8 +488,26 @@ cmd_status() {
   ui_info "Release $(basename "$(readlink "$CUR" 2>/dev/null || echo none)"), previous $(basename "$(cat "$BASE/previous" 2>/dev/null || echo none)")"
   ui_info "Latest backup: $(ls -1t "$BACKUPS"/systemcraft-*.dump 2>/dev/null | head -n 1 || echo none)"
   [ -f "$CUR/scripts/health-check.sh" ] && bash "$CUR/scripts/health-check.sh" "$URL"
+  [ -z "$SITE" ] || public_check
 }
 
+admin_sql() { # runs the statements on stdin as the superuser, outside the systemcraft database
+  { echo "SET client_min_messages = warning;" && cat; } |
+    as_postgres psql --dbname=postgres -X -q -v ON_ERROR_STOP=1 -o /dev/null
+}
+
+swap_db() { # swap_db <new> <kept>: <new> becomes the live database, the live one is kept as <kept>
+  printf '%s\n' \
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('systemcraft', '$1');" \
+    "BEGIN;" \
+    "ALTER DATABASE systemcraft RENAME TO $2;" \
+    "ALTER DATABASE $1 RENAME TO systemcraft;" \
+    "COMMIT;" | admin_sql
+}
+
+# The dump goes into a new database, which replaces the live one only when it is complete. `pg_restore --clean`
+# into the live one cannot work: the job queue's tables are partitioned, and PostgreSQL refuses to drop a
+# partition's inherited constraint, which left the data half replaced.
 cmd_restore() {
   local dump="${1:-}" yes="${2:-}"
   [ -n "$dump" ] && [ -f "$dump" ] || die "Usage: systemcraft restore <file.dump>" "Backups: ls -lt $BACKUPS"
@@ -450,11 +521,30 @@ cmd_restore() {
   lock
   db_up
   do_backup
+  printf '%s\n' \
+    "DROP DATABASE IF EXISTS systemcraft_restore;" \
+    "DROP DATABASE IF EXISTS systemcraft_replaced;" \
+    "CREATE DATABASE systemcraft_restore OWNER systemcraft ENCODING 'UTF8' LOCALE 'C.UTF-8' TEMPLATE template0;" \
+    "REVOKE ALL ON DATABASE systemcraft_restore FROM PUBLIC;" | admin_sql ||
+    die "Could not create the database to restore into; nothing changed."
+  as_postgres pg_restore --dbname=systemcraft_restore --exit-on-error <"$dump" || {
+    echo "DROP DATABASE IF EXISTS systemcraft_restore;" | admin_sql || true
+    die "pg_restore failed; nothing changed and the app is still running."
+  }
   sudo systemctl stop "$APP_UNIT"
-  as_postgres pg_restore --clean --if-exists --exit-on-error <"$dump" ||
-    die "pg_restore failed; the app is stopped." "Restore the backup above, then systemcraft start"
+  swap_db systemcraft_restore systemcraft_replaced || {
+    sudo systemctl start "$APP_UNIT"
+    die "Could not switch to the restored database; the app runs on the data from before."
+  }
   sudo systemctl start "$APP_UNIT"
-  wait_ready || die "Restored, but the app is not ready." "systemcraft logs app"
+  wait_ready || {
+    sudo systemctl stop "$APP_UNIT"
+    swap_db systemcraft_replaced systemcraft_restore || die "Not ready, and could not switch back." "systemcraft logs db"
+    sudo systemctl start "$APP_UNIT"
+    die "The app was not ready on the restored data, so it runs on the data from before." \
+      "A backup from before a schema change needs its own release: systemcraft rollback, then restore"
+  }
+  echo "DROP DATABASE IF EXISTS systemcraft_replaced;" | admin_sql || ui_warn "The replaced database systemcraft_replaced is still there"
   ui_ok "Restored $(basename "$dump"); the app is ready"
 }
 
@@ -485,6 +575,7 @@ case "${1:-}" in
     fi
     ;;
   code) sudo sed -n 's/^APP_ACCESS_CODE=//p' "$ENV_FILE" ;;
+  signup) shift && cmd_signup "$@" ;;
   backup)
     installed
     lock
@@ -510,5 +601,5 @@ case "${1:-}" in
   stop) sudo systemctl stop "$APP_UNIT" && ui_ok "Stopped the app (PostgreSQL and data kept)" ;;
   crest) shift && cmd_crest "$@" ;;
   ai-check) cmd_ai_check ;;
-  *) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,16p' "$SELF" | sed 's/^# \{0,1\}//' ;;
 esac

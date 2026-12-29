@@ -273,13 +273,13 @@ The team preview runs on the company VM **natively, without Docker** ([D-45](./A
 | Secrets: session secret, database password, team code (used only if an administrator gates sign-up) | `/etc/systemcraft/app.env` (root only, mode 600; never print or copy it) |
 | Services | `systemcraft-app` (the server and web app, port 8080, user `systemcraft`), `postgresql@16-main` (127.0.0.1 only), `systemcraft-backup.timer` (02:30) |
 
-> **Run on the VM (2026-12-24).** Setup, deploy, migrations (including `0002_tenancy` on existing data), the automatic rollback and sign-up ran on the company VM (Ubuntu 22.04). The first runs found and fixed three problems: PostgreSQL's cluster tools need a generated locale (setup now uses `C.UTF-8`), release folders were readable only by the deploy user, and `pg_dump` as the table owner fails under forced row-level security (backups now run as the superuser). `systemcraft restore` and `systemcraft rollback` have not been run on the VM yet.
+> **Run on the VM (2026-12-24).** Setup, deploy, migrations (including `0002_tenancy` on existing data), the automatic rollback and sign-up ran on the company VM (Ubuntu 22.04). The first runs found and fixed three problems: PostgreSQL's cluster tools need a generated locale (setup now uses `C.UTF-8`), release folders were readable only by the deploy user, and `pg_dump` as the table owner fails under forced row-level security (backups now run as the superuser). `systemcraft rollback` has not been run on the VM yet. `systemcraft restore` failed until 2026-12-28 (it could not replace the job queue's partitioned tables) and now restores into a new database; the fix has not been run on the company VM yet.
 
 Plain HTTP inside the VPN, with no proxy in front (`TRUST_PROXY=false`), until the organisers approve a host name and certificate. Accounts work over plain HTTP, because the session cookie is marked `Secure` only on HTTPS. T1, the judges' deployment with live AI, still uses the Compose path ([6.4](#64-t1-the-crest-deployment)).
 
 ### 6.1 Check the VM (once)
 
-You need Ubuntu (22.04 or later) on `x86_64`, passwordless `sudo`, systemd, 5 GB free disk and outbound HTTPS to `nodejs.org`, `registry.npmjs.org` and `apt.postgresql.org`. No Docker and no access to GitHub or GitLab. The setup script checks all of this before it changes anything; for a full read-only report of what the network allows, run `dist/vm-diagnose.sh` if you have it.
+You need Ubuntu (22.04 or later) on `x86_64` or `aarch64` (arm64), passwordless `sudo`, systemd, 5 GB free disk and outbound HTTPS to `nodejs.org`, `registry.npmjs.org` and `apt.postgresql.org`. No Docker and no access to GitHub or GitLab. The setup script checks all of this before it changes anything; for a full read-only report of what the network allows, run `dist/vm-diagnose.sh` if you have it.
 
 From your laptop, check that the VM's port 8080 can be reached over the VPN once the app runs ([6.3](#63-sign-up-and-check)); the setup opens it in `ufw` and leaves the other rules alone.
 
@@ -302,7 +302,7 @@ bash ~/systemcraft-setup/scripts/setup-installation.sh       # deploys the newes
 
 `setup-installation.sh` runs nine steps and names the next command if one fails:
 
-1. **Checks** Ubuntu, `x86_64`, `sudo`, disk, the clock and the three download sources.
+1. **Checks** Ubuntu, the processor (`x86_64` or `aarch64`), `sudo`, disk, the clock and the three download sources.
 2. **Installs PostgreSQL 16** from `apt.postgresql.org`, after checking the signing key's fingerprint, and keeps it on `127.0.0.1`.
 3. **Creates the service user** `systemcraft` (no login, no home).
 4. **Creates the folders** in `/srv/systemcraft/native/`.
@@ -384,6 +384,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 | Services, running release, latest backup and the health check | `systemcraft status` |
 | Logs | `systemcraft logs [app\|db] [-f]` |
 | The team access code (asked for only if an administrator gates sign-up) | `systemcraft code` |
+| Who may create an account: anyone, an invitation or the team access code, or an invitation only | `systemcraft signup open`, `systemcraft signup code` or `systemcraft signup invite` (at once, no restart) |
 | Back up now | `systemcraft backup` |
 | Go back to the previous release | `systemcraft rollback` (migrations are not undone; see [6.6](#66-backups-and-restore)) |
 | Releases on disk | `systemcraft releases` |
@@ -396,7 +397,7 @@ From a Windows laptop with SSH access, the copy and the deploy are two commands:
 
 Every deploy backs up before it migrates, and `systemcraft-backup.timer` backs up nightly at 02:30. Both write `pg_dump` custom-format files to `/srv/systemcraft/native/backups/` and keep them for 7 days. Backups and restores run as the PostgreSQL superuser over the local socket, because the tables force row-level security, which even their owner cannot read past; a restore keeps `systemcraft` as the owner. Copy important ones off the VM; a backup on the same disk does not survive losing the VM.
 
-**Restore a backup.** This replaces all SystemCraft data with the dump. It backs up the current state first and asks you to type `yes`:
+**Restore a backup.** This replaces all SystemCraft data with the dump. It asks you to type `yes`, backs up the current state, restores into a new database and switches to that only when it is complete. If a step fails, the app keeps running on the data from before:
 
 ```sh
 ls -lt /srv/systemcraft/native/backups/
@@ -404,6 +405,59 @@ systemcraft restore /srv/systemcraft/native/backups/systemcraft-<time>.dump
 ```
 
 To undo a deploy whose migration changed the schema, run `systemcraft rollback`, then restore the backup that deploy took (the newest one from before it).
+
+### 6.7 Run on a VM open to the internet
+
+> **Status: written, not yet run on a cloud VM.** The `VM install` job of `.github/workflows/setup.yml` installs it on GitHub's Ubuntu machines (arm64 with HTTPS, x86_64 without); a real certificate and a cloud provider's network rules are not covered there.
+
+The same scripts also run SystemCraft for a small team outside the VPN, on any Ubuntu VM with a public address. The steps below use Oracle Cloud's Always Free ARM VM. With a host name in `SC_SITE`, the setup differs from [6.2](#62-start-the-preview-first-time) in four ways ([D-52](./ARCHITECTURE.md#13-decision-register)):
+
+- **HTTPS.** Caddy, from its own apt repository (signing key fingerprint checked), gets and renews the certificate.
+- **The app is private to the VM.** It listens on `127.0.0.1` only; Caddy is the one way in.
+- **The host firewall** opens 80 and 443, in `ufw` or in the `iptables` rules that Oracle's Ubuntu images use.
+- **Sign-up needs an invitation link or the team access code,** from before the first start. Change it with `systemcraft signup`.
+
+It runs as `APP_ENV=preview`, so AI is simulated until a workspace owner saves a provider key. The team's Crest key never goes on this VM.
+
+**1. Create the VM** in the Oracle Cloud console (limits and terms change: check Oracle's Always Free page first).
+
+- Choose the home region nearest your users; it cannot be changed, and free VMs run only there.
+- Upgrade the account to Pay As You Go, so that an idle VM is not reclaimed, and set a budget alert. The alert warns; it does not stop charges. Create only this one VM.
+- Create an instance: image **Ubuntu 24.04**, shape **VM.Standard.A1.Flex** with 2 OCPUs and 12 GB, a public IPv4 address and your SSH public key.
+- In the subnet's security list, add two ingress rules: source `0.0.0.0/0`, TCP, destination ports `80` and `443`. Leave port 22 as it is, and do not open 8080 or 5432.
+
+**2. Point a host name at the VM's public IP address:** an `A` record on a domain you own, or a free name from a dynamic DNS service such as DuckDNS. Check it with `nslookup <host name>`.
+
+**3. Copy the code and install,** from the laptop. Commit first; the zip holds committed files only.
+
+```sh
+./scripts/make-zip.sh
+scp dist/systemcraft-<commit>.zip ubuntu@<vm-address>:~/
+ssh ubuntu@<vm-address>
+```
+
+On the VM (`sudo apt-get install -y unzip` first if `unzip` is missing):
+
+```sh
+unzip -o ~/systemcraft-<commit>.zip 'scripts/*' -d ~/systemcraft-setup
+SC_SITE=<host name> bash ~/systemcraft-setup/scripts/setup-installation.sh
+```
+
+The host name is kept in `/etc/systemcraft/vm.conf`, so later runs and deploys do not need `SC_SITE`. Updates work as in [6.5](#65-every-day).
+
+**4. Sign up.** Open `https://<host name>` and create the first account with the code from `systemcraft code`. Invite the others from **Workspace settings → Invitations**; an invitation link needs no code. After that, `systemcraft signup invite` retires the code.
+
+**5. Keep a copy of the data somewhere else.** On a laptop with SSH access, this takes a fresh backup on the VM, copies it to `~/SystemCraft-backups` and compares the checksum:
+
+```sh
+./scripts/fetch-backup.sh ubuntu@<vm-address>
+```
+
+To run it every day, add it to `crontab -e` with the full path, for example `0 13 * * * "/path/to/systemcraft/scripts/fetch-backup.sh" ubuntu@<vm-address>`; it runs only while the laptop is awake. The files hold every account and project, so keep the folder private.
+
+**To move to another VM,** install there as above, copy a backup over and run `systemcraft restore <file>` ([6.6](#66-backups-and-restore)). AI provider keys are sealed with a secret in the old VM's `app.env`, so owners enter them again.
+
+If the site does not open, `systemcraft status` checks the app and then the public address. When only the public address fails, check the security list, the host name and `sudo journalctl -u caddy -n 50`.
 
 ## 7. What works today
 

@@ -1,6 +1,6 @@
 # PLT-13 · Proves the one-command setup on each operating system from a clean checkout: the bootstrap
 # scripts, the project-local toolchain, the embedded PostgreSQL, migrations, the doctor, the health
-# script against a running development server, and teardown.
+# script against a running development server, and teardown. The `vm` job proves the native VM installation.
 # Runs only when the setup code changes.
 name: Setup
 
@@ -97,3 +97,94 @@ jobs:
           .\scripts\teardown.ps1 -Yes -All
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ((Test-Path .toolchain) -or (Test-Path node_modules)) { throw 'teardown left files behind' }
+
+  # D-45, D-52 · The native VM installation on a real Ubuntu machine: arm64 behind Caddy with a public-style
+  # host name (Caddy signs `.internal` names itself), and x86_64 on plain HTTP as on the company VM.
+  vm:
+    name: VM install on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, site: systemcraft.internal }
+          - { os: ubuntu-22.04, site: '' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      SITE: ${{ matrix.site }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install from a zip
+        shell: bash # with pipefail
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/vm.log") 2>&1
+          ./scripts/make-zip.sh
+          cp dist/systemcraft-*.zip ~/
+          unzip -q ~/systemcraft-*.zip 'scripts/*' -d ~/systemcraft-setup
+          if [ -n "$SITE" ]; then
+            echo "127.0.0.1 $SITE" | sudo tee -a /etc/hosts
+            # The INPUT chain of Oracle's Ubuntu images, live and saved.
+            sudo iptables -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
+            sudo iptables -A INPUT -i lo -j ACCEPT
+            sudo iptables -A INPUT -j REJECT --reject-with icmp-host-prohibited
+            sudo mkdir -p /etc/iptables
+            sudo iptables-save | sudo tee /etc/iptables/rules.v4 >/dev/null
+            export SC_SITE="$SITE"
+          fi
+          bash ~/systemcraft-setup/scripts/setup-installation.sh
+
+      - name: Check HTTPS, the firewall and the sign-up gate
+        if: matrix.site != ''
+        shell: bash
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/vm.log") 2>&1
+          sudo cp /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt /usr/local/share/ca-certificates/caddy-local.crt
+          sudo update-ca-certificates
+          systemcraft status
+          curl -fsS "https://$SITE/api/meta" | jq -e '.signup.accessCodeRequired == true'
+          ss -Hltn 'sport = :8080' | tee listen.txt
+          test -s listen.txt && ! grep -v '127.0.0.1:8080' listen.txt
+          sudo iptables -S INPUT
+          for port in 80 443; do
+            sudo grep -n -e "--dport $port -j ACCEPT" -e '-j REJECT' /etc/iptables/rules.v4 | head -n 1 | grep -q -e "--dport"
+            sudo iptables -S INPUT | grep -n -e "--dport $port -j ACCEPT" -e '-j REJECT' | head -n 1 | grep -q -e "--dport"
+          done
+          sudo iptables-restore --test /etc/iptables/rules.v4
+
+      - name: Sign up, back up, restore and run the setup again
+        shell: bash
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/vm.log") 2>&1
+          expect() { echo "$1: got $2, want $3"; [ "$2" = "$3" ]; }
+          url="${SITE:+https://$SITE}"; url="${url:-http://127.0.0.1:8080}"
+          signup() { # signup <email> [access code]: prints the HTTP status
+            jq -n --arg e "$1" --arg c "${2:-}" '{firstName: "Vm", lastName: "Check", email: $e, password: "a long test password"} + (if $c == "" then {} else {accessCode: $c} end)' |
+              curl -sS -o /dev/null -w '%{http_code}' -H 'content-type: application/json' --data-binary @- "$url/api/auth/signup"
+          }
+          login() {
+            jq -n --arg e "$1" '{email: $e, password: "a long test password"}' |
+              curl -sS -o /dev/null -w '%{http_code}' -H 'content-type: application/json' --data-binary @- "$url/api/auth/login"
+          }
+          if [ -n "$SITE" ]; then expect 'sign up without a code' "$(signup nocode@example.com)" 401; fi
+          expect 'sign up' "$(signup kept@example.com "$(systemcraft code)")" 201
+          systemcraft backup
+          dump="$(ls -1t /srv/systemcraft/native/backups/*.dump | head -n 1)"
+          expect 'sign up after the backup' "$(signup later@example.com "$(systemcraft code)")" 201
+          sleep 1
+          systemcraft restore "$dump" --yes
+          expect 'the first account signs in' "$(login kept@example.com)" 200
+          expect 'the later account is gone' "$(login later@example.com)" 401
+          systemcraft signup invite
+          expect 'invitation only: a code is refused' "$(signup invited@example.com "$(systemcraft code)")" 401
+          # Without SC_SITE this time: the host name, the secrets, the data and the chosen gate all stay.
+          bash /srv/systemcraft/native/bin/setup-installation.sh
+          expect 'the first account signs in' "$(login kept@example.com)" 200
+          expect 'the gate stayed' "$(signup again@example.com "$(systemcraft code)")" 401
+
+      - name: Show why it failed
+        if: failure()
+        run: |
+          sudo journalctl -u systemcraft-app -u caddy -n 40 --no-pager || true
+          # An annotation, so the reason shows on the pull request itself.
+          echo "::error::$(tail -n 25 "$RUNNER_TEMP/vm.log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
