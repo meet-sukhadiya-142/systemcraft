@@ -1,4 +1,5 @@
 import {
+  AppError,
   applyJobRequestSchema,
   applyJobResponseSchema,
   cancelJobResponseSchema,
@@ -7,6 +8,7 @@ import {
   idSchema,
   jobSchema,
 } from '@systemcraft/domain';
+import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ctxOf } from '#core/http/context.js';
@@ -20,6 +22,18 @@ import { submitJob } from '../submit.js';
 // CONTRACTS §5.8 and §6: submit, read, cancel, apply and the event stream.
 
 const params = z.strictObject({ id: idSchema('job') });
+
+/**
+ * The AI job limit's 429 (AI-03): `Retry-After` carries its wait, and the general per-minute limit's headers
+ * are dropped, since they describe another limit and would suggest quota is left.
+ */
+function limitedBy(reply: FastifyReply, error: AppError): void {
+  const wait = error.details.find((d) => typeof d.retryAfterSec === 'number')?.retryAfterSec;
+  if (typeof wait === 'number') reply.header('retry-after', String(wait));
+  for (const name of ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset']) {
+    reply.removeHeader(name);
+  }
+}
 
 export const jobRoutes: FastifyPluginAsyncZod<{
   core: JobsCore;
@@ -38,7 +52,12 @@ export const jobRoutes: FastifyPluginAsyncZod<{
       },
     },
     async (request, reply) => {
-      const submitted = await submitJob(core, ctxOf(request), request.body);
+      const submitted = await submitJob(core, ctxOf(request), request.body).catch(
+        (error: unknown) => {
+          if (error instanceof AppError && error.code === 'E_RATE_LIMITED') limitedBy(reply, error);
+          throw error;
+        },
+      );
       return reply.code(submitted.created ? 202 : 200).send({
         jobId: submitted.jobId,
         status: submitted.status,

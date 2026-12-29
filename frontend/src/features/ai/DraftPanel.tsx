@@ -202,6 +202,7 @@ export function DraftPanel({
           state={state}
           port={port}
           requirementRev={requirementRev}
+          outdated={outdated}
         />
       )}
       {ready && port.canEdit && (

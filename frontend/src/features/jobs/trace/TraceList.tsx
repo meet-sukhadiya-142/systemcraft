@@ -1,8 +1,7 @@
 import type { ProjectTraceRun } from '@systemcraft/domain';
 import { ListTree } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { relativeTime } from '@/shared/format';
-import { Badge, EmptyState, Skeleton } from '@/shared/ui';
+import { Badge, EmptyState, Skeleton, cn } from '@/shared/ui';
 import { useProjectTraces } from '../api';
 import {
   KIND_LABEL,
@@ -19,11 +18,14 @@ import {
 // Module 08 JOB-06: the project's jobs, newest first, each with what it did and what it cost. The LLM cost
 // is the ledger's (CONTRACTS §5.10): unknown stays "unknown", never $0.00.
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** One figure of a run; a wide one takes the whole row, and a cut-off value is still in its tooltip (AI-06). */
+function Fact({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
   return (
-    <span className="flex min-w-0 items-baseline gap-1">
-      <span className="text-subtle">{label}</span>
-      <span className="truncate font-mono text-text tabular-nums">{children}</span>
+    <span className={cn('flex min-w-0 items-baseline gap-1', wide && 'col-span-2')}>
+      <span className="shrink-0 text-subtle">{label}</span>
+      <span className="truncate font-mono text-text tabular-nums" title={value}>
+        {value}
+      </span>
     </span>
   );
 }
@@ -87,18 +89,21 @@ export function TraceList({
                 </span>
               </span>
               <span className="grid w-full grid-cols-2 gap-x-3 gap-y-0.5">
-                <Fact label="Duration">{runDuration(run)}</Fact>
+                <Fact label="Duration" value={runDuration(run)} />
                 {run.effort && (
-                  <Fact label="AI effort">
-                    {run.effort.slice(0, 1).toUpperCase() + run.effort.slice(1)}
-                  </Fact>
+                  <Fact
+                    label="AI effort"
+                    value={run.effort.slice(0, 1).toUpperCase() + run.effort.slice(1)}
+                  />
                 )}
-                <Fact label="LLM calls">{count(run.llmCalls)}</Fact>
-                <Fact label="Tokens">
-                  {count(run.tokensIn)} in · {count(run.tokensOut)} out
-                </Fact>
-                <Fact label="LLM cost">{charge(run.llmCostMicroUsd)}</Fact>
-                <Fact label="Engine runs">{count(run.engineRuns)}</Fact>
+                <Fact label="LLM calls" value={count(run.llmCalls)} />
+                <Fact label="LLM cost" value={charge(run.llmCostMicroUsd)} />
+                <Fact label="Engine runs" value={count(run.engineRuns)} />
+                <Fact
+                  label="Tokens"
+                  value={`${count(run.tokensIn)} in · ${count(run.tokensOut)} out`}
+                  wide
+                />
               </span>
             </button>
           </li>

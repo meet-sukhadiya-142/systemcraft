@@ -362,13 +362,15 @@ export async function submitJob(
     );
   }
   const aiJob = countsAsAiJob(body.input);
-  if (aiJob) {
+  // Only a new job counts against the AI job limit: a retry with the same idempotency key returns its job
+  // even at the limit (AI-02), so the limit is checked once the key is known to be unused.
+  const refuseWhenLimited = () => {
     const retry = core.ctx.limiters.aiJobs.check(callerKey(c), c.workspace.id, {
       perUser: c.config['limits.aiJobsPerUserPer10Min'],
       perWorkspace: c.config['limits.aiJobsPerWorkspacePer10Min'],
     });
     if (retry > 0) throw rateLimited(retry);
-  }
+  };
   // Jobs of the Judges workspace are demo jobs (GD-21); clients cannot set tags.
   const demo = c.workspace.kind === 'demo';
 
@@ -377,6 +379,19 @@ export async function submitJob(
     c,
   )(async (tx): Promise<Submitted> => {
     const { project } = await requireProject(tx, c, body.projectId, 'run_job');
+    if (aiJob) {
+      const [earlier] = await tx
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.projectId, project.id),
+            eq(jobs.kind, body.input.kind),
+            eq(jobs.idempotencyKey, body.idempotencyKey),
+          ),
+        );
+      if (!earlier) refuseWhenLimited();
+    }
     const input: JobInput =
       body.input.kind === 'draft' && body.input.answers
         ? {

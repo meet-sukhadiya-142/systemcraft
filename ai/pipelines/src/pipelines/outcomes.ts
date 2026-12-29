@@ -26,12 +26,25 @@ export const failed = (code: string, message: string): JobOutcome => ({
   error: { code, message },
 });
 
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 /** A model step that gave nothing usable: a blocked budget is not a failure of the requirement. */
 export function unavailable(
   answer: Extract<AskResult<never>, { status: 'stopped' }>,
   step: string,
 ) {
   const status = answer.reason === 'blocked' ? ('blocked' as const) : ('failed' as const);
+  // Simulated AI answers only what a fixture prepares (AI-04): say so, rather than suggest an outage.
+  if (answer.code === 'E_FIXTURE_MISSING') {
+    return {
+      status,
+      result: null,
+      error: {
+        code: answer.code,
+        message: `Simulated AI has no prepared answer for this request, so ${lowerFirst(step)} stopped. In this preview only the example questions, descriptions and designs have answers: try one of the suggestions.`,
+      },
+    } satisfies JobOutcome;
+  }
   const why = {
     refused: 'the model declined to answer',
     incomplete:

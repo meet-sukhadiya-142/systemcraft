@@ -15,7 +15,8 @@ import {
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { RequestContext } from '#core/http/context.js';
-import { audit, requireProject, tenantDb } from '#modules/identity/index.js';
+import { audit, tenantDb } from '#modules/identity/index.js';
+import { requireJob } from './access.js';
 import type { JobsCore } from './core.js';
 import { finaliseLocked, systemAppender } from './ownership.js';
 import { newRequirementRevision } from './requirements.js';
@@ -47,9 +48,7 @@ export async function applyJob(
 
   // Read without locks, then evaluate outside the transaction (a confirmed draft re-runs its checks).
   const peek = await tenant(async (tx) => {
-    const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));
-    if (!job) throw new AppError('E_NOT_FOUND', 'No such job.');
-    await requireProject(tx, c, job.projectId, 'apply');
+    const job = await requireJob(tx, c, jobId, 'apply');
     const [proposal] = await tx.select().from(proposals).where(eq(proposals.jobId, jobId));
     return { job, proposal };
   });
@@ -207,9 +206,7 @@ export async function cancelJob(
     core.ctx,
     c,
   )(async (tx) => {
-    const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId)).for('update');
-    if (!job) throw new AppError('E_NOT_FOUND', 'No such job.');
-    await requireProject(tx, c, job.projectId, 'run_job');
+    const job = await requireJob(tx, c, jobId, 'run_job', { lock: true });
     if (job.status === 'queued') {
       const writer = systemAppender(tx, core.events, job.id, job.attempt);
       await finaliseLocked(tx, writer.append, job.id, {

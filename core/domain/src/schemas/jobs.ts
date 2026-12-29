@@ -67,6 +67,9 @@ export type TerminalJobStatus = z.infer<typeof terminalJobStatusSchema>;
 export const replayRefSchema = z.strictObject({ recordingId: idSchema('rec') });
 
 const replay = { replay: replayRefSchema.optional() };
+
+// Characters that draw nothing (zero-width spaces and joiners): text of only these and whitespace is blank.
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 const space = { space: spaceRequestSchema.optional() };
 
 /** §3.8 `JobInput`. Texts are ≤ 2,000 code points (`E_TEXT_LIMIT`). */
@@ -160,6 +163,21 @@ export const createJobRequestSchema = z
   .superRefine((body, ctx) => {
     if (body.input.kind !== body.kind) {
       ctx.addIssue({ code: 'custom', path: ['input', 'kind'], message: 'Must equal kind' });
+    }
+    // A new job needs something to ask (AI-01): blank text would reach the model step and use quota.
+    // Only the request is checked, so stored jobs and empty requirement documents stay valid.
+    const text =
+      body.input.kind === 'draft'
+        ? { field: 'requirement', value: body.input.requirement }
+        : body.input.kind === 'advise' || body.input.kind === 'report'
+          ? { field: 'question', value: body.input.question }
+          : null;
+    if (text?.value !== undefined && text.value.replace(INVISIBLE, '').trim() === '') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['input', text.field],
+        message: text.field === 'requirement' ? 'Describe the system to draft' : 'Enter a question',
+      });
     }
   })
   .meta({ id: 'CreateJobRequest' });
