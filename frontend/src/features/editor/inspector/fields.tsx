@@ -10,16 +10,25 @@ export interface NumberRules {
   above?: number;
 }
 
+/**
+ * The largest number any field takes when it has no maximum of its own. Larger values mean nothing in a
+ * design, and a budget above it would not fit in integer micro-USD (int64) any more.
+ */
+export const LARGEST_INPUT = 1e12;
+
 /** Checks a typed number; returns the problem in words, or null. */
 export function numberProblem(text: string, rules: NumberRules): string | null {
   if (text.trim() === '') return 'Enter a number';
   const value = Number(text);
   if (!Number.isFinite(value)) return 'Enter a number';
+  if (rules.max === undefined && Math.abs(value) > LARGEST_INPUT)
+    return `Must be at most ${LARGEST_INPUT.toLocaleString('en-GB')}`;
   if (rules.integer && !Number.isInteger(value)) return 'Enter a whole number';
   if (rules.above !== undefined && !(value > rules.above))
     return `Must be greater than ${rules.above}`;
   if (rules.min !== undefined && value < rules.min) return `Must be at least ${rules.min}`;
-  if (rules.max !== undefined && value > rules.max) return `Must be at most ${rules.max}`;
+  if (rules.max !== undefined && value > rules.max)
+    return `Must be at most ${rules.max.toLocaleString('en-GB')}`;
   return null;
 }
 
@@ -30,6 +39,7 @@ export function numberProblem(text: string, rules: NumberRules): string | null {
 export function NumberInput({
   value,
   onCommit,
+  onClear,
   rules = {},
   unit,
   label,
@@ -43,6 +53,8 @@ export function NumberInput({
 }: {
   value: number | undefined;
   onCommit: (value: number) => void;
+  /** Makes the field optional: an empty value calls this (to remove the override) instead of an error. */
+  onClear?: () => void;
   rules?: NumberRules;
   unit?: string;
   label: string;
@@ -73,6 +85,11 @@ export function NumberInput({
       setError(null);
       return;
     }
+    if (onClear && text.trim() === '') {
+      setError(null);
+      onClear();
+      return;
+    }
     const scaledRules: NumberRules = {
       ...rules,
       min: rules.min === undefined ? undefined : rules.min * scale,
@@ -80,8 +97,11 @@ export function NumberInput({
       above: rules.above === undefined ? undefined : rules.above * scale,
     };
     const problem = numberProblem(text, scaledRules);
-    setError(problem);
-    if (!problem) onCommit(round(Number(text) / scale));
+    const next = round(Number(text) / scale);
+    // The stored value must stay a finite number, whatever the display scale does to it.
+    const committed = problem ?? (Number.isFinite(next) ? null : 'Enter a smaller number');
+    setError(committed);
+    if (!committed) onCommit(next);
   };
 
   return (
@@ -138,7 +158,9 @@ export function NumberInput({
   );
 }
 
-const round = (v: number) => Math.round(v * 1e9) / 1e9;
+/** Drops float noise below 1e-9 (0.1 + 0.2 shows as 0.3). Large values are kept as they are: there is
+ * nothing that small to drop, and multiplying by 1e9 overflows to Infinity above about 1.8e299 (EDT-02). */
+const round = (v: number) => (Math.abs(v) >= 1e15 ? v : Math.round(v * 1e9) / 1e9);
 
 export function Field({
   label,

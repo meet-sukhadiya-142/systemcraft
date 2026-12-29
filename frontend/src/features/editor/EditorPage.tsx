@@ -56,7 +56,7 @@ import { blockingError, refreshError } from '@/shared/api/refresh';
 import { Tour } from '@/shared/tour';
 import { Button, EmptyState, Spinner, Tooltip, cn } from '@/shared/ui';
 import { viewport } from './canvas/viewport';
-import { ConflictDialog, ShortcutsDialog } from './chrome/Dialogs';
+import { ConflictDialog, ShortcutsDialog, UnsavedChangesDialog } from './chrome/Dialogs';
 import { CommandPalette } from './chrome/CommandPalette';
 import { EditorHeader } from './chrome/EditorHeader';
 import { HistoryPanel } from './chrome/HistoryPanel';
@@ -305,7 +305,7 @@ export function EditorPage() {
 
 function Workspace({ projectId, name, role }: { projectId: string; name: string; role: Role }) {
   const readOnly = role === 'viewer';
-  const leaving = useAutosave();
+  const { leaving, unsaved } = useAutosave();
   const narrow = useNarrow();
   const flow = useReactFlow();
   const view = useView();
@@ -492,6 +492,7 @@ function Workspace({ projectId, name, role }: { projectId: string; name: string;
       <ShortcutsDialog />
       <CommandPalette projectId={projectId} name={name} />
       <ConflictDialog />
+      <UnsavedChangesDialog choice={unsaved} />
       <HistoryPanel projectId={projectId} />
       <ScenarioOptions editor={editor} labelOf={labelOf} />
       <ReportDialog projectId={projectId} readOnly={readOnly} />

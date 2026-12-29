@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { api, isApiError } from '@/shared/api/client';
 import { fetchVersion } from '@/shared/api/queries';
 import { acknowledgePreviewSpans, takePreviewSpans } from '@/features/results';
+import { TOO_MANY_EDGES, TOO_MANY_NODES } from '../model/limits';
 import { type Conflict, type Resolution, rebase } from '../model/rebase';
 import { useEditor } from '../model/store';
 
@@ -123,8 +124,18 @@ async function saveOnce(): Promise<void> {
   }
 }
 
+/** The reason a save failed, in words the person can act on. */
+function saveErrorText(error: unknown): string {
+  // A design over the graph size limits (CONTRACTS §3.1) can only be saved after removing something.
+  if (isApiError(error, 'E_GRAPH_TOO_LARGE')) {
+    const edges = error.details.some((d) => d.field?.endsWith('/edges'));
+    return `${edges ? TOO_MANY_EDGES : TOO_MANY_NODES}. Remove some to save again.`;
+  }
+  return error instanceof Error ? error.message : 'The save failed.';
+}
+
 function fail(error: unknown) {
-  const message = error instanceof Error ? error.message : 'The save failed.';
+  const message = saveErrorText(error);
   useEditor.getState().patchSync({ saving: false, saveError: message });
   // Retry only what can recover by itself: the network and server errors, with capped backoff.
   const retriable =

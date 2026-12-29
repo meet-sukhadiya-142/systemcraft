@@ -1,5 +1,7 @@
 import type { NodeSpec } from '@systemcraft/domain';
+import { toast } from 'sonner';
 import type { CatalogIndex, CatalogVariant } from './catalog';
+import { sizeProblem } from './limits';
 import { type Position, useEditor } from './store';
 
 /** Places a catalog variant on the canvas with its defaults and default tier. */
@@ -10,6 +12,12 @@ export function addVariant(
 ): string | null {
   const variant = index.variants.get(variantId);
   if (!variant || !variant.selectable) return null;
+  const { doc, readOnly } = useEditor.getState();
+  const tooLarge = sizeProblem(doc, 1, 0);
+  if (tooLarge && !readOnly) {
+    toast.error(tooLarge, { description: 'Remove a component before you add another.' });
+    return null;
+  }
   const spec: Omit<NodeSpec, 'id'> & { family: string } = {
     family: variant.family,
     type: variant.family,

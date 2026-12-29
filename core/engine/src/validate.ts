@@ -558,7 +558,7 @@ export function validateAndResolve(
         issues.push(
           err(
             'E_EDGE_PAIR',
-            `A ${source.role} cannot make a ${edge.mode} call to a ${target.role}`,
+            `${capitalise(article(source.role))} ${source.role} cannot make ${article(edge.mode)} ${edge.mode} call to ${article(target.role)} ${target.role}`,
             {
               ruleId: 'V3',
               edgeId,
@@ -965,3 +965,7 @@ export function validateAndResolve(
     },
   };
 }
+
+/** "a" or "an" before a role or mode name (all of them are spelt as they sound). */
+const article = (word: string) => (/^[aeiou]/.test(word) ? 'an' : 'a');
+const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);

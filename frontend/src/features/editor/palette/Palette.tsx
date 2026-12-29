@@ -128,6 +128,13 @@ export function Palette() {
   );
 }
 
+/** The button's accessible name; the price part only when there is a price hint (EDT-10). */
+export function paletteItemLabel(variant: CatalogVariant, price: string | null): string {
+  if (!variant.selectable)
+    return `${variant.label}, unavailable: ${variant.unselectableReason ?? 'not yet modelled'}`;
+  return `${variant.label}${price ? `, ${price}` : ''}. Add to canvas`;
+}
+
 function PaletteItem({
   variant,
   familyId,
@@ -158,7 +165,7 @@ function PaletteItem({
             ? 'cursor-not-allowed opacity-50'
             : 'cursor-grab hover:bg-tile-hover active:cursor-grabbing',
         )}
-        aria-label={`${variant.label}${disabled ? `, unavailable: ${variant.unselectableReason ?? 'not yet modelled'}` : `, ${price ?? ''}. Add to canvas`}`}
+        aria-label={paletteItemLabel(variant, price)}
       >
         <span
           style={familyChipStyle(familyId)}

@@ -35,7 +35,7 @@ import { useView } from '../model/view';
 import { OriginChip } from '../workload/OriginChip';
 import { Autoscaling } from './Autoscaling';
 import { ConfigForm } from './ConfigForm';
-import { Field, NumberInput, Segmented, Toggle } from './fields';
+import { Field, NumberInput, Segmented } from './fields';
 import { ShareFields, TrafficShares } from './TrafficShares';
 
 /** The inspector (EDT-05): the design overview, or the selected component or connection. */
@@ -472,6 +472,15 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
       },
       { [pointerTo(field)]: 'user' },
     );
+  /** Removes an optional override, so the connection uses its default again (EDT-03). */
+  const clear = (field: 'payloadKB' | 'itemsPerFile' | 'callsPerRequest' | 'hopLatencyMs') =>
+    setDocField(
+      (d) => {
+        const own = d.edges.find((e) => e.id === edge.id);
+        if (own) delete own[field];
+      },
+      { [pointerTo(field)]: null },
+    );
   const result = usePreview((s) => s.result);
   const regime = useView((s) => s.regime);
   const source = doc.nodes.find((n) => n.id === edge.source);
@@ -576,7 +585,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
           <ShareFields edge={edge} />
           <Field
             label="Calls per request"
-            hint="How many calls each request makes over this connection."
+            hint="How many calls each request makes over this connection. Leave it empty for one."
           >
             <NumberInput
               label="Calls per request"
@@ -584,6 +593,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               placeholder="1"
               rules={{ min: 0 }}
               onCommit={(v) => updateEdge(edge.id, (x) => void (x.callsPerRequest = v))}
+              onClear={() => clear('callsPerRequest')}
             />
           </Field>
           <Field
@@ -597,6 +607,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               unit="KB"
               rules={{ min: 0.01 }}
               onCommit={(v) => setOwn('payloadKB', v)}
+              onClear={() => clear('payloadKB')}
             />
           </Field>
           {target?.type === 'objectStorage' && edge.carries !== 'reads' && (
@@ -611,12 +622,13 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
                 placeholder="1"
                 rules={{ min: 1 }}
                 onCommit={(v) => setOwn('itemsPerFile', v)}
+                onClear={() => clear('itemsPerFile')}
               />
             </Field>
           )}
           <Field
             label="Network hop"
-            hint="Extra latency on this hop, on top of each component's own."
+            hint="Extra latency on this hop, on top of each component's own. Leave it empty for the default."
           >
             <NumberInput
               label="Network hop latency"
@@ -625,6 +637,7 @@ function EdgeInspector({ edge }: { edge: EdgeSpec }) {
               unit="ms"
               rules={{ min: 0 }}
               onCommit={(v) => updateEdge(edge.id, (x) => void (x.hopLatencyMs = v))}
+              onClear={() => clear('hopLatencyMs')}
             />
           </Field>
         </div>
@@ -779,18 +792,13 @@ function Overview() {
               ]}
             />
           </Field>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-medium text-muted">AWS Free Tier</div>
-              <div className="text-[11px] text-subtle">
-                Subtract free-tier allowances from usage.
-              </div>
+          {/* ENG-04: prices are on-demand with the free tier off (D-18) and the snapshot holds no allowances,
+              so there is no switch here until the engine models them. */}
+          <div>
+            <div className="text-xs font-medium text-muted">AWS Free Tier</div>
+            <div className="text-[11px] text-subtle">
+              Off. Free-tier allowances are not modelled yet, so costs are full on-demand prices.
             </div>
-            <Toggle
-              label="AWS Free Tier"
-              checked={doc.settings.freeTier}
-              onChange={(v) => setDocField((d) => void (d.settings.freeTier = v))}
-            />
           </div>
           <div className="text-[11px] text-subtle">
             {doc.settings.provider.toUpperCase()} · {doc.settings.region} · on-demand · prices{' '}

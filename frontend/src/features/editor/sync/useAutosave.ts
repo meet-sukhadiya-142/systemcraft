@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useBlocker } from 'react-router';
 import { keys } from '@/shared/api/queries';
 import { useEditor } from '../model/store';
@@ -47,11 +47,14 @@ export function useAutosave() {
     return () => clearTimeout(id);
   }, [clean, previewHash, serverHash]);
 
-  // In-app navigation waits for pending saves instead of dropping them.
+  // In-app navigation waits for pending saves instead of dropping them. When the save still fails, the
+  // person decides: stay, try again, or leave without the changes (EDT-08); it never fails silently.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     const s = useEditor.getState();
     return currentLocation.pathname !== nextLocation.pathname && (s.rev !== s.savedRev || s.saving);
   });
+  const [unsaved, setUnsaved] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
     let cancelled = false;
@@ -59,12 +62,32 @@ export function useAutosave() {
       if (cancelled) return;
       const s = useEditor.getState();
       if (s.rev === s.savedRev) blocker.proceed();
-      else blocker.reset();
+      else setUnsaved(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [blocker]);
+  }, [blocker, attempt]);
 
-  return blocker.state === 'blocked';
+  const blocked = blocker.state === 'blocked';
+  return {
+    leaving: blocked && !unsaved,
+    unsaved:
+      blocked && unsaved
+        ? {
+            stay: () => {
+              setUnsaved(false);
+              blocker.reset();
+            },
+            retry: () => {
+              setUnsaved(false);
+              setAttempt((n) => n + 1);
+            },
+            leave: () => {
+              setUnsaved(false);
+              blocker.proceed();
+            },
+          }
+        : null,
+  };
 }

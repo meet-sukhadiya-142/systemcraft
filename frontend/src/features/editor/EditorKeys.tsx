@@ -10,6 +10,7 @@ import {
   setSelectedEdgeMode,
   undo,
 } from './model/commands';
+import { useCatalogIndex } from './model/context';
 import { useEditor } from './model/store';
 import { useView } from './model/view';
 import { PALETTE_SEARCH_ID } from './palette/Palette';
@@ -57,6 +58,7 @@ export function ownsKeys(target: EventTarget | null, doc: Document = document): 
 /** Editor-wide shortcuts. Text fields keep their own keys (including native undo). */
 export function EditorKeys() {
   const flow = useReactFlow();
+  const index = useCatalogIndex();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -114,12 +116,12 @@ export function EditorKeys() {
       } else if (key === 'l') {
         void tidy(flow.fitView);
       } else if (key === 's' || key === 'a') {
-        setSelectedEdgeMode(key === 's' ? 'sync' : 'async');
+        setSelectedEdgeMode(key === 's' ? 'sync' : 'async', index);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flow]);
+  }, [flow, index]);
 
   return null;
 }

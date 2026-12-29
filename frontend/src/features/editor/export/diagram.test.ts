@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { frameFor, imageFileName } from './diagram';
+import { edgeColour } from '../canvas/FlowEdge';
+import { frameFor, imageFileName, legendElement } from './diagram';
 
 // EDT-10: the image frame fits every node (including off-screen ones) plus padding and the legend.
 
@@ -22,5 +23,22 @@ describe('frameFor', () => {
   it('names files after the project', () => {
     expect(imageFileName('Checkout API (copy)', 'png')).toBe('checkout-api-copy.png');
     expect(imageFileName('!!!', 'pdf')).toBe('architecture.pdf');
+  });
+});
+
+describe('EDT-09: the exported legend', () => {
+  const swatch = (legend: HTMLElement, name: string) => {
+    const row = [...legend.children].find((r) => r.textContent?.includes(name)) as HTMLElement;
+    return (row.firstElementChild as HTMLElement).style.background;
+  };
+
+  it('draws the cache-miss and critical paths in the colours the canvas edges use', () => {
+    const legend = legendElement(frameFor({ x: 0, y: 0, width: 800, height: 400 }), {
+      critical: true,
+      miss: true,
+    });
+    expect(swatch(legend, 'Cache-miss path')).toBe(edgeColour({ miss: true }, false));
+    expect(swatch(legend, 'Critical path')).toBe(edgeColour({ critical: true }, false));
+    expect(swatch(legend, 'Cache-miss path')).toBe('var(--info)');
   });
 });

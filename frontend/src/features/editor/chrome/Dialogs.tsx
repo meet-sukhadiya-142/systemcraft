@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, Dialog, Kbd } from '@/shared/ui';
 import { useView } from '../model/view';
+import { useEditor } from '../model/store';
 import { useConflict } from '../sync/autosave';
 import { modKey } from './EditorHeader';
 
@@ -177,6 +178,41 @@ export function ConflictDialog() {
         </Button>
         <Button variant="primary" onClick={() => prompt.resolve('keep')}>
           Keep my version
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Leaving the editor while the last save failed (EDT-08): the changes are never dropped silently. */
+export function UnsavedChangesDialog({
+  choice,
+}: {
+  choice: { stay: () => void; retry: () => void; leave: () => void } | null;
+}) {
+  const reason = useEditor((s) => s.saveError);
+  return (
+    <Dialog
+      open={choice !== null}
+      onOpenChange={(next) => !next && choice?.stay()}
+      title="Your changes are not saved"
+      description="If you leave now, the changes since the last save are lost."
+    >
+      {reason && (
+        <div className="flex gap-3 rounded-xl border border-warning/40 bg-warning/8 p-3 text-sm text-text">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <span>{reason}</span>
+        </div>
+      )}
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={() => choice?.leave()}>
+          Leave without saving
+        </Button>
+        <Button variant="secondary" onClick={() => choice?.retry()}>
+          Try again
+        </Button>
+        <Button variant="primary" onClick={() => choice?.stay()}>
+          Stay
         </Button>
       </div>
     </Dialog>

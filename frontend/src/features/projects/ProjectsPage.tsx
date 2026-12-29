@@ -319,9 +319,10 @@ export function ProjectsPage() {
           <Input
             id="project-name"
             autoFocus
-            maxLength={60}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            // 60 characters as the counter and the server count them (code points); the native maxLength
+            // counts UTF-16 units and would stop at 30 emoji (EDT-07).
+            onChange={(e) => setName([...e.target.value].slice(0, 60).join(''))}
             placeholder="e.g. Checkout API"
           />
           <div className="mt-1 text-right text-[11px] text-subtle">{[...name].length}/60</div>

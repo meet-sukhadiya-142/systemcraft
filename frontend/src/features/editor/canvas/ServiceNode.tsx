@@ -2,6 +2,7 @@ import { Handle, type NodeProps, Position } from '@xyflow/react';
 import { Flame, Minus, OctagonAlert, Plus, TriangleAlert } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import { HEALTH, type Ring, explainPreviewNumber } from '@/features/results';
+import { percentNumber } from '@/shared/format';
 import { MoneyLink, cn, formatMoney } from '@/shared/ui';
 import { familyChipStyle, familyIcon } from '../model/meta';
 import { useEditor } from '../model/store';
@@ -18,7 +19,7 @@ function UtilisationRing({ ring, color }: { ring: Ring; color: string }) {
     ring.kind === 'value'
       ? ring.rho > 9.99
         ? '>999'
-        : String(Math.round(ring.rho * 100))
+        : percentNumber(ring.rho)
       : ring.kind === 'elastic'
         ? '∞'
         : '';
