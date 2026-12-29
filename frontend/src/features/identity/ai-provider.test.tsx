@@ -198,4 +198,31 @@ describe('KEY-04 · AI provider in Workspace settings (D-50)', () => {
     expect(screen.queryByLabelText('API key')).toBeNull();
     expect(screen.queryByRole('button', { name: /Use the platform/ })).toBeNull();
   });
+
+  it('ACC-05 a member is never told an untested workspace key is ready', async () => {
+    mount(<AiProviderSection workspaceId={WS} />, member as AiProviderState);
+    await screen.findByText(/Only a workspace owner or admin/);
+    expect(banner()).toHaveAttribute('data-tone', 'neutral');
+    expect(banner()).toHaveTextContent('New AI jobs use: OpenAI (this workspace’s key)');
+    expect(banner()).not.toHaveTextContent(/ready|Your/);
+  });
+
+  it('ACC-06 a key that is too short or has a space says why, is not sent and stays in the field', async () => {
+    mount(<AiProviderSection workspaceId={WS} />, ownerNone as AiProviderState);
+    const field = within(await waitFor(form)).getByLabelText('API key');
+    await userEvent.type(field, 'sk-short');
+    await userEvent.click(within(form()).getByRole('button', { name: 'Save' }));
+    expect(await within(form()).findByRole('alert')).toHaveTextContent(
+      /An API key has at least \d+ characters\./,
+    );
+    expect(field).toHaveValue('sk-short');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'sk-test with-a-space-in-the-middle');
+    await userEvent.click(within(form()).getByRole('button', { name: 'Save' }));
+    expect(await within(form()).findByRole('alert')).toHaveTextContent(
+      'An API key has no spaces or line breaks.',
+    );
+    expect(field).toHaveValue('sk-test with-a-space-in-the-middle');
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
 });

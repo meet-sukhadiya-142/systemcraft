@@ -21,7 +21,7 @@ import { TooltipProvider } from '@/shared/ui';
 import { InvitePage } from './InvitePage';
 import { workspaceOfMissing } from './SwitchWorkspaceOffer';
 import { WorkspaceSettingsPage } from './WorkspaceSettingsPage';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { CreateWorkspaceDialog, limitWorkspaceName, WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 // IAM-07 against the committed IAM-01 fixtures: the switcher, the invitation journey and the settings page.
 
@@ -112,6 +112,26 @@ describe('IAM-07 · workspace switcher', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
   });
 
+  it('ACC-08 a page visit re-reads the account, so a workspace deleted by its owner leaves the header', async () => {
+    const team = ME.workspaces[1]!;
+    routes['GET /api/me'] = () => ({
+      status: 200,
+      json: { ...ME, activeWorkspace: team, workspaces: [team] },
+    });
+    mount(<WorkspaceSwitcher />);
+    expect(
+      await screen.findByRole('button', { name: /Workspace Platform team, your role Editor/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('ACC-10 workspace names are capped at 80 code points, so 80 emoji fit', () => {
+    const rocket = '\u{1f680}';
+    expect([...limitWorkspaceName(rocket.repeat(81))]).toHaveLength(80);
+    expect(limitWorkspaceName(rocket.repeat(80))).toBe(rocket.repeat(80));
+    mount(<CreateWorkspaceDialog open onOpenChange={() => {}} />);
+    expect(screen.getByLabelText('Workspace name')).not.toHaveAttribute('maxlength');
+  });
+
   it('IAM-FR-17 · a 404 that names another workspace of the user offers to switch', () => {
     const error = new ApiError(404, 'E_NOT_FOUND', 'In another workspace', [
       { field: 'projectId', workspaceId: 'wsp_platformteam2345', workspaceName: 'Platform team' },
@@ -176,6 +196,31 @@ describe('IAM-07 · invitation journey', () => {
     );
   });
 
+  it('ACC-01 signed in as a member already: says so and opens the workspace without a new role', async () => {
+    const team = ME.workspaces[1]!;
+    routes['GET /api/invitations/tok'] = () => ({
+      status: 200,
+      json: { ...preview, workspaceId: team.workspaceId, role: 'admin', email: null },
+    });
+    routes['POST /api/invitations/tok/accept'] = () => ({
+      status: 200,
+      json: { workspaceId: team.workspaceId, projectId: null },
+    });
+    routes['GET /api/me'] = () => ({ status: 200, json: ME });
+    mount(
+      <Routes>
+        <Route path="/invite/:token" element={<InvitePage />} />
+      </Routes>,
+      { me: ME, at: '/invite/tok' },
+    );
+    expect(await screen.findByText(/You are already an/)).toHaveTextContent(
+      `You are already an ${team.role} in`,
+    );
+    expect(screen.getByText(/This link does not change your role/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Open / }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
+  });
+
   it('sign-up through the link sends the token, needs no access code and fixes the email', async () => {
     routes['GET /api/invitations/tok'] = () => ({ status: 200, json: preview });
     routes['POST /api/auth/signup'] = () => ({ status: 201, json: ME });
@@ -238,6 +283,29 @@ describe('IAM-07 · workspace settings', () => {
       role: settings.values['workspace.defaultInviteRole'],
     });
     expect(await screen.findByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+  });
+
+  it('ACC-03 removing a member asks for confirmation first', async () => {
+    settingsRoutes();
+    routes['DELETE /api/workspaces/wsp_adaworkspace234a/members/usr_gracehopper23456'] = () => ({
+      status: 204,
+    });
+    mount(<WorkspaceSettingsPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Remove Grace Hopper' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    expect(screen.getByText('Remove Grace?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Remove Grace Hopper' }));
+    await user.click(screen.getByRole('button', { name: /^Remove$/ }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: 'DELETE',
+        path: '/api/workspaces/wsp_adaworkspace234a/members/usr_gracehopper23456',
+        body: undefined,
+      }),
+    );
   });
 
   it('an owner changes the default AI effort; levels above the platform cap are off', async () => {

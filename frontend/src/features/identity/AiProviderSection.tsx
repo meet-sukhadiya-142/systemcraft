@@ -1,8 +1,9 @@
-import type {
-  AiCheck,
-  AiProviderId,
-  AiProviderState,
-  ProviderKeySummary,
+import {
+  type AiCheck,
+  type AiProviderId,
+  type AiProviderState,
+  type ProviderKeySummary,
+  saveProviderKeyRequestSchema,
 } from '@systemcraft/domain';
 import { CircleAlert, CircleCheck, Info, KeyRound, PlugZap, Save, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
@@ -90,7 +91,17 @@ function bannerOf(state: AiProviderState): { tone: Tone; title: string; body: st
     return {
       tone: 'problem',
       title: `The ${label} key was rejected`,
-      body: 'AI jobs are refused until the key is replaced. Paste a current key below and choose Save & test.',
+      body: state.providers
+        ? 'AI jobs are refused until the key is replaced. Paste a current key below and choose Save & test.'
+        : 'AI jobs are refused until an owner or admin replaces the key.',
+    };
+  }
+  // ACC-05: members who cannot manage keys do not get the key's test status, so never claim it is ready.
+  if (!state.providers) {
+    return {
+      tone: 'neutral',
+      title: `New AI jobs use: ${activeLabel(state)}`,
+      body: 'An owner or admin added and manages this key.',
     };
   }
   if (key?.status === 'unchecked') {
@@ -217,11 +228,17 @@ function KeyForm({ workspaceId, state }: { workspaceId: string; state: AiProvide
 
   const submit = (test: boolean) => {
     const key = apiKey.trim();
-    // The key leaves the field at once: it is sent once and never kept in the page.
-    setApiKey('');
     setError(null);
     setLastCheck(null);
     if (!key) return;
+    // ACC-06: a key the server would refuse is never sent; it stays in the field to be corrected.
+    const checked = saveProviderKeyRequestSchema.shape.apiKey.safeParse(key);
+    if (!checked.success) {
+      setError(checked.error.issues[0]?.message ?? 'This is not a valid API key.');
+      return;
+    }
+    // The key leaves the field at once: it is sent once and never kept in the page.
+    setApiKey('');
     save.mutate(
       { workspaceId, provider, apiKey: key, test },
       {

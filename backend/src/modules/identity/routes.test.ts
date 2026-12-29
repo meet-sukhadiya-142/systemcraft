@@ -501,6 +501,146 @@ describe.skipIf(!testDatabaseUrl())('module 06: accounts, workspaces and access'
     });
   });
 
+  describe('bug bash fixes (accounts)', () => {
+    it('ACC-01: an existing member keeps their role, and the link stays usable and unaudited', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const member = await joined(owner, 'viewer');
+      const { url } = await invite(owner.cookie, workspaceId, { role: 'admin' });
+      const preview = invitationPreviewSchema.parse(
+        (await as('', 'GET', `/api/invitations/${tokenOf(url)}`)).json(),
+      );
+      expect(preview.workspaceId).toBe(workspaceId);
+      const accepted = await as(member.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`);
+      expect(accepted.statusCode).toBe(200);
+      expect((await me(member.cookie)).activeWorkspace).toMatchObject({
+        workspaceId,
+        role: 'viewer',
+      });
+      const list = listInvitationsResponseSchema.parse(
+        (await as(owner.cookie, 'GET', `/api/workspaces/${workspaceId}/invitations`)).json(),
+      );
+      expect(list.invitations.find((i) => i.role === 'admin')).toMatchObject({
+        status: 'pending',
+      });
+      const events = listAuditResponseSchema.parse(
+        (await as(owner.cookie, 'GET', `/api/workspaces/${workspaceId}/audit`)).json(),
+      ).events;
+      expect(
+        events.filter((e) => e.action === 'invitation.accepted' && e.details.role === 'admin'),
+      ).toEqual([]);
+      // The link still works for the person it was meant for.
+      const newcomer = await signUp(t.app);
+      await as(newcomer.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`);
+      expect((await me(newcomer.cookie)).activeWorkspace).toMatchObject({
+        workspaceId,
+        role: 'admin',
+      });
+    });
+
+    it('ACC-02: leaving a workspace keeps you signed in, in another of your workspaces', async () => {
+      const owner = await signUp(t.app);
+      const member = await joined(owner, 'editor');
+      const teamId = owner.me.activeWorkspace.workspaceId;
+      const ownId = member.me.workspaces[0]!.workspaceId;
+      expect((await me(member.cookie)).activeWorkspace.workspaceId).toBe(teamId);
+      const left = await as(
+        member.cookie,
+        'DELETE',
+        `/api/workspaces/${teamId}/members/${member.me.user.userId}`,
+      );
+      expect(left.statusCode).toBe(204);
+      const after = await me(member.cookie);
+      expect(after.activeWorkspace.workspaceId).toBe(ownId);
+      expect(after.workspaces.map((w) => w.workspaceId)).not.toContain(teamId);
+    });
+
+    it('ACC-04: accepting a link whose project was deleted opens the workspace, not the project', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const { project } = await newProject(owner.cookie);
+      const { url } = await invite(owner.cookie, workspaceId, {
+        role: 'viewer',
+        projectId: project.projectId,
+      });
+      expect(
+        (await as(owner.cookie, 'DELETE', `/api/projects/${project.projectId}`)).statusCode,
+      ).toBeLessThan(300);
+      const bob = await signUp(t.app);
+      const accepted = await as(bob.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`);
+      expect(acceptInvitationResponseSchema.parse(accepted.json())).toEqual({
+        workspaceId,
+        projectId: null,
+      });
+    });
+
+    it('ACC-04: a live project is still returned on accept', async () => {
+      const owner = await signUp(t.app);
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const { project } = await newProject(owner.cookie);
+      const { url } = await invite(owner.cookie, workspaceId, {
+        role: 'viewer',
+        projectId: project.projectId,
+      });
+      const bob = await signUp(t.app);
+      const accepted = await as(bob.cookie, 'POST', `/api/invitations/${tokenOf(url)}/accept`);
+      expect(acceptInvitationResponseSchema.parse(accepted.json()).projectId).toBe(
+        project.projectId,
+      );
+    });
+
+    it('ACC-09: role errors use "an editor"', async () => {
+      const owner = await signUp(t.app);
+      const editor = await joined(owner, 'editor');
+      const workspaceId = owner.me.activeWorkspace.workspaceId;
+      const response = await as(editor.cookie, 'GET', `/api/workspaces/${workspaceId}/audit`);
+      expect(errorEnvelopeSchema.parse(response.json()).message).toBe(
+        'Only an owner or admin can do this; you are an editor.',
+      );
+    });
+
+    it('ACC-11: the email with a leading or trailing space is refused as a password', async () => {
+      for (const [email, password] of [
+        ['pad-a@example.com', ' pad-a@example.com'],
+        ['pad-b@example.com', 'PAD-B@example.com  '],
+      ] as const) {
+        const response = await t.app.inject({
+          method: 'POST',
+          url: '/api/auth/signup',
+          payload: { firstName: 'A', lastName: 'B', email, password },
+        });
+        expect(status(response)).toEqual([422, 'E_WEAK_PASSWORD']);
+      }
+    });
+
+    it('ACC-12: names and workspace names of only zero-width characters are refused', async () => {
+      const response = await t.app.inject({
+        method: 'POST',
+        url: '/api/auth/signup',
+        payload: {
+          firstName: '\u200b\u200b',
+          lastName: '\u200b',
+          email: 'zw@example.com',
+          password: TEST_PASSWORD,
+        },
+      });
+      expect(status(response)).toEqual([422, 'E_VALIDATION']);
+      const owner = await signUp(t.app);
+      const created = await as(owner.cookie, 'POST', '/api/workspaces', { name: '\u200b\u200d' });
+      expect(status(created)).toEqual([422, 'E_VALIDATION']);
+    });
+
+    it('EDT-01: a label with an unpaired surrogate saves without it instead of failing', async () => {
+      const owner = await signUp(t.app);
+      const response = await as(owner.cookie, 'POST', '/api/projects', {
+        name: `${'a'.repeat(59)}\ud83d`,
+        sample: 'I1',
+      });
+      expect(response.statusCode).toBe(201);
+      expect(createProjectResponseSchema.parse(response.json()).project.name).toBe('a'.repeat(59));
+    });
+  });
+
   describe('IAM-09 audit and sessions', () => {
     it('shows owners and admins the audit list; members get 403', async () => {
       const owner = await signUp(t.app);

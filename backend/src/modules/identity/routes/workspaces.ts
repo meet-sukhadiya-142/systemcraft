@@ -25,7 +25,7 @@ import { ctxOf, type ModuleContext, requireDb } from '#core/http/context.js';
 import { rateLimited } from '#core/security/rate-limit.js';
 import { requireWorkspace } from '../access.js';
 import { audit, listAudit } from '../audit.js';
-import { deleteWorkspace, workspaceEvents } from '../delete-workspace.js';
+import { deleteWorkspace, moveSessionsOut, workspaceEvents } from '../delete-workspace.js';
 import {
   createInvitation,
   INVITATION_TOKEN_OK,
@@ -215,7 +215,10 @@ export const workspaceRoutes: FastifyPluginAsyncZod<{ ctx: ModuleContext }> = as
         if (self && c.actor.kind === 'guest') {
           throw new AppError('E_FORBIDDEN_ROLE', 'Judge access cannot leave the Judges workspace.');
         }
-        return removeMember(tx, c, role, id, userId);
+        const removed = await removeMember(tx, c, role, id, userId);
+        // Leaving keeps you signed in, in another of your workspaces (ACC-02).
+        if (self) await moveSessionsOut(tx, id, userId);
+        return removed;
       });
       publish(event);
       return reply.code(204).send();
